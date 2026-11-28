@@ -139,8 +139,14 @@ async function main() {
       return route.fulfill({ json: data });
     });
     const page = await context.newPage();
+    const openAdvanced = async targetPage => {
+      await targetPage.evaluate(() => {
+        document.getElementById('loyaltyAdvanced').open = true;
+        window.envBar.openOverlay();
+      });
+    };
     const openConfiguration = async () => {
-      if (!await page.locator('#customerEmail').isVisible()) await page.locator('#aepLabEnvMinimizeBtn').click();
+      await openAdvanced(page);
     };
     const waitForProfile = () => page.waitForFunction(() =>
       !document.getElementById('queryProfileBtn').disabled && !document.getElementById('loyaltyAbandon').disabled);
@@ -177,6 +183,11 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('SDK injection is only needed'));
+    assert.equal(await page.locator('#loyaltyAdvanced').evaluate(element => element.open), false);
+    assert.equal(await page.locator('#loyaltyDemoProfile #customerEmail').isVisible(), true);
+    assert.equal(await page.locator('#loyaltyPushNotification').isVisible(), false);
+    assert.equal(await page.locator('#loyaltyFreeCoffee').isVisible(), false);
+    await openAdvanced(page);
     await page.waitForFunction(async () => {
       const registration = await navigator.serviceWorker.getRegistration('/profile-viewer/');
       return registration?.active?.scriptURL.endsWith('/profile-viewer/alloyServiceWorker.min.js');
@@ -203,7 +214,7 @@ async function main() {
       /Demonstration experience|Web SDK preview · live state, no simulated task completion/,
       'The requested demonstration badge and phone caption stay removed');
     assert.equal(await page.locator('#loyaltyAuto').isChecked(), false, 'Task polling requires explicit opt-in');
-    assert.equal(await page.locator('#aepDemoEnvSection .loyalty-settings #lloydsLoyaltyWebPushRetryBtn').count(), 1,
+    assert.equal(await page.locator('#loyaltyNotificationControl #lloydsLoyaltyWebPushRetryBtn').count(), 1,
       'Reuse the shared push button inside the existing configuration, not the customer preview');
     assert.equal(await page.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), true, 'Push requires a resolved profile');
     const homeTab = page.locator('.loyalty-phone-nav [data-phone-view="home"]');
@@ -1803,6 +1814,9 @@ async function main() {
       if (entry.text().startsWith('[Rewards] featured-offers')) featuredLogs.push(entry.text());
     });
     await requestPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
+    await requestPage.waitForFunction(() => document.getElementById('loyaltyLocationEntry') &&
+      document.getElementById('loyaltyStatus').textContent.includes('SDK injection is only needed'));
+    await openAdvanced(requestPage);
     await requestPage.waitForFunction(() => typeof window.requestFeaturedOffers === 'function');
     await requestPage.evaluate(() => {
       window.AepGlobalSandbox.setSelected('kirkham');
@@ -1936,13 +1950,13 @@ async function main() {
       'Repeated profile loads cannot automatically retry an uncertain submitted decision request');
     assert.equal(await requestPage.evaluate(() => window.__featuredResponses.length), 4,
       'A rejected SDK request does not dispatch a raw response event');
-    if (!await requestPage.locator('#customerEmail').isVisible()) await requestPage.locator('#aepLabEnvMinimizeBtn').click();
+    await openAdvanced(requestPage);
     await requestPage.locator('#lloydsLoyaltyNs').selectOption('ecid');
     await featuredLookup('99999999999999999999999999999999999999');
     await requestPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.equal(await requestPage.evaluate(() => window.__featuredCalls.length), 5,
       'A selected ECID different from the active SDK visitor cannot request Featured Offers');
-    if (!await requestPage.locator('#customerEmail').isVisible()) await requestPage.locator('#aepLabEnvMinimizeBtn').click();
+    await openAdvanced(requestPage);
     await requestPage.locator('#lloydsLoyaltyNs').selectOption('email');
     await requestPage.evaluate(() => { window.__rejectFeaturedRequest = false; });
     await featuredLookup('combined-refresh@example.invalid');
@@ -1995,6 +2009,7 @@ async function main() {
     await progressPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
     await progressPage.waitForFunction(() =>
       document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
+    await openAdvanced(progressPage);
     await progressPage.evaluate(() => { window.AepGlobalSandbox.setSelected('kirkham'); delete window.alloy; });
     await progressPage.locator('#customerEmail').fill('automatic-progress@example.invalid');
     await progressPage.locator('#queryProfileBtn').click();
@@ -2022,7 +2037,7 @@ async function main() {
       'Manual task status also excludes unjoined challenges from progress');
     assert.equal(await progressPage.locator('#loyaltyAvailable .loyalty-available-card').count(), 1,
       'Unjoined challenges remain inspectable under Available challenges');
-    if (!await progressPage.locator('#customerEmail').isVisible()) await progressPage.locator('#aepLabEnvMinimizeBtn').click();
+    await openAdvanced(progressPage);
     if (!await progressPage.locator('.loyalty-settings').evaluate(element => element.open)) {
       await progressPage.locator('.loyalty-settings summary').click();
     }
@@ -2146,6 +2161,7 @@ async function main() {
     const spendTask = spendChallenge.tasks[0], beforeSpendSignups = signupRequests.length;
     await spendPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
     await spendPage.waitForFunction(() => document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
+    await openAdvanced(spendPage);
     await spendPage.evaluate(() => window.AepGlobalSandbox.setSelected('kirkham'));
     await spendPage.locator('#customerEmail').fill('spend-demo@example.invalid');
     await spendPage.locator('#queryProfileBtn').click();
@@ -2459,11 +2475,10 @@ async function main() {
         return {};
       };
     });
-    await pushPage.locator('.loyalty-settings summary').click();
     const pushButton = pushPage.locator('#lloydsLoyaltyWebPushRetryBtn');
     const subscribe = async () => {
       await pushButton.click();
-      await pushPage.waitForFunction(() => !document.getElementById('lloydsLoyaltyWebPushRetryBtn').disabled);
+      await pushPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     };
     assert.deepEqual(await pushPage.evaluate(() => window.__pushCalls), [], 'No automatic push subscription before explicit consent');
     await subscribe();
@@ -2472,7 +2487,9 @@ async function main() {
     await pushPage.evaluate(() => { window.__pushRegistrationFails = false; window.__pushPermission = 'denied'; });
     await subscribe();
     assert.deepEqual(await pushPage.evaluate(() => window.__pushCalls), [], 'Denied permission never sends a subscription or identity event');
-    await pushPage.evaluate(() => { window.__pushPermission = 'default'; });
+    assert.equal(await pushButton.isDisabled(), true, 'Denied permission does not repeatedly prompt');
+    assert.match(await pushPage.locator('#loyaltyNotificationStatus').textContent(), /blocked in this browser/);
+    await pushPage.evaluate(() => { window.__pushPermission = 'default'; window.dispatchEvent(new Event('focus')); });
     const readsBeforePush = reads.length, signupsBeforePush = signupRequests.length;
     await subscribe();
     assert.equal(await pushPage.evaluate(() => Notification.permission), 'granted');
@@ -2493,7 +2510,34 @@ async function main() {
     assert.match(await pushPage.locator('#loyaltyStatus').textContent(), /delivery is not yet verified/);
     assert.ok((await pushPage.evaluate(() => window.__pushRegistrations)).every(reg =>
       reg.url === '/profile-viewer/alloyServiceWorker.min.js' && reg.options.scope === '/profile-viewer/'));
-    await pushPage.evaluate(() => { window.__pushCalls = []; window.__rejectPushIdentity = true; });
+    assert.match(await pushPage.locator('#loyaltyNotificationStatus').textContent(), /Notifications enabled/);
+    assert.equal(await pushButton.isDisabled(), true, 'An accepted subscription is not repeatedly submitted');
+    await pushPage.locator('#loyaltyLocationEntry').click();
+    await pushPage.waitForFunction(() => document.getElementById('loyaltyLocationStatus').textContent.includes('Location event sent'));
+    const locationCalls = await pushPage.evaluate(() => window.__pushCalls.filter(call => call.payload?.xdm?.eventType === 'location.entry'));
+    assert.equal(locationCalls.length, 1, 'One deliberate location event is sent through the real SDK boundary');
+    assert.equal(locationCalls[0].payload.xdm.identityMap.ECID[0].primary, true);
+    assert.equal(locationCalls[0].payload.xdm.identityMap.Email[0].primary, false);
+    assert.equal(locationCalls[0].payload.xdm.identityMap.ECID[0].id, pushCalls[0].payload.xdm.identityMap.ECID[0].id);
+    assert.equal(locationCalls[0].payload.xdm.identityMap.Email[0].id, 'push-fixture@example.invalid');
+    assert.deepEqual(locationCalls[0].payload.xdm.placeContext, {
+      POIinteraction: { poiDetail: { poiID: 'BLACK-SHEEP-EDI-001', name: 'Black Sheep Coffee',
+        category: 'Coffee', distanceToPOICenter: 50, locatingType: 'gps' }, poiEntries: { value: 1 } },
+      geo: { city: 'Edinburgh', countryCode: 'GB' }, ianaTimezone: 'Europe/London',
+    });
+    assert.match(locationCalls[0].payload.xdm._id, /^[0-9a-f-]{36}$/);
+    assert.ok(Number.isFinite(Date.parse(locationCalls[0].payload.xdm.timestamp)));
+    assert.equal(locationCalls[0].payload.edgeConfigOverrides.datastreamId, 'push-fixture-stream');
+    assert.equal(await pushPage.locator('#loyaltyPushNotification').isVisible(), false, 'Location submission never shows a fake notification');
+    await pushPage.waitForTimeout(600);
+    assert.equal(await pushPage.locator('#loyaltyFreeCoffee').isVisible(), false, 'No timed or locally awarded benefit follows location');
+    assert.equal(await pushPage.locator('#loyaltyLocationEntry').isDisabled(), true, 'Do not replay the submitted location entry');
+    assert.equal(signupRequests.length, signupsBeforePush);
+    await pushPage.evaluate(() => {
+      window.__pushCalls = []; window.__rejectPushIdentity = true;
+      window.DemoLabEdgeConfig.edgeConfigOverrides = () => ({ edgeConfigOverrides: { datastreamId: 'changed-push-stream' } });
+      window.dispatchEvent(new Event('focus'));
+    });
     await subscribe();
     assert.deepEqual(await pushPage.evaluate(() => window.__pushCalls.map(call => call.command)), ['sendEvent'],
       'An unconfirmed profile link never proceeds to subscription');
@@ -2518,6 +2562,140 @@ async function main() {
     assert.deepEqual(await pushPage.evaluate(() => window.__pushCalls), [], 'Changing customer during permission blocks the stale subscription');
     assert.equal(await pushButton.isDisabled(), true, 'A changed customer requires a fresh profile lookup');
     await pushPage.close();
+    const existingPushPage = await context.newPage();
+    existingPushPage.on('pageerror', error => errors.push(error.message));
+    await existingPushPage.addInitScript(() => {
+      Object.defineProperty(Notification, 'permission', { configurable: true, value: 'granted' });
+      navigator.serviceWorker.getRegistration = async () => ({
+        scope: new URL('/profile-viewer/', location.href).href,
+        active: { scriptURL: new URL('/profile-viewer/alloyServiceWorker.min.js', location.href).href },
+        pushManager: { getSubscription: async () => ({}) },
+      });
+    });
+    await existingPushPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
+    await existingPushPage.waitForFunction(() => document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
+    await existingPushPage.evaluate(async () => {
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.open('alloyPushNotifications', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('config', { keyPath: 'id' });
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result, transaction = db.transaction('config', 'readwrite');
+          transaction.objectStore('config').put({ id: 'alloyConfig',
+            ecid: '12345678901234567890123456789012345678', datastreamId: 'existing-push-fixture-stream' });
+          transaction.oncomplete = () => { db.close(); resolve(); };
+          transaction.onerror = () => { db.close(); reject(transaction.error); };
+        };
+      });
+      window.AepGlobalSandbox.setSelected('kirkham');
+      window.DemoLabEdgeConfig.edgeConfigOverrides = () => ({ edgeConfigOverrides: { datastreamId: 'existing-push-fixture-stream' } });
+      window.__existingPushCalls = [];
+      window.alloy = async (command, payload) => {
+        window.__existingPushCalls.push({ command, payload });
+        if (command === 'getIdentity') return { identity: { ECID: '12345678901234567890123456789012345678' } };
+        if (payload?.xdm?.eventType === 'location.entry') throw new Error('Fixture: location send not confirmed');
+        return {};
+      };
+      window.DemoTagsInjection.ensureAlloyReady = async () => window.alloy;
+    });
+    await existingPushPage.locator('#customerEmail').fill('existing-subscription@example.invalid');
+    await existingPushPage.locator('#queryProfileBtn').click();
+    await existingPushPage.waitForFunction(() => document.getElementById('loyaltyNotificationStatus').textContent.includes('Notifications enabled'));
+    assert.equal(await existingPushPage.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), true);
+    assert.equal(await existingPushPage.evaluate(() => window.__existingPushCalls.filter(call =>
+      call.command === 'sendPushSubscription' || call.payload?.xdm?.eventType === 'lloyds.loyalty.identity.stitch').length), 0,
+    'Existing subscription recognition is read-only and never links an unverified different customer');
+    assert.equal(await existingPushPage.evaluate(() => window.AepDemoWebPush.hasCurrentSubscription({
+      ecid: '99999999999999999999999999999999999999', datastreamId: 'existing-push-fixture-stream',
+    })), false, 'A stored subscription for another SDK visitor is not treated as current');
+    await existingPushPage.locator('#loyaltyLocationEntry').click();
+    await existingPushPage.waitForFunction(() => document.getElementById('loyaltyLocationStatus').textContent.includes('not confirmed'));
+    assert.equal(await existingPushPage.locator('#loyaltyLocationEntry').isDisabled(), true);
+    assert.equal(await existingPushPage.locator('#loyaltyPushNotification').isVisible(), false);
+    assert.equal(await existingPushPage.locator('#loyaltyFreeCoffee').isVisible(), false);
+    await existingPushPage.locator('#loyaltyLocationEntry').dispatchEvent('click');
+    await existingPushPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
+    assert.equal(await existingPushPage.evaluate(() => window.__existingPushCalls.filter(call =>
+      call.payload?.xdm?.eventType === 'location.entry').length), 1,
+    'An uncertain location write is never replayed by a duplicate action');
+    await existingPushPage.close();
+    const continuationPage = await context.newPage();
+    continuationPage.on('pageerror', error => errors.push(error.message));
+    await continuationPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html?source=ajo-web-push&experience=free-coffee&keep=fixture#rewards');
+    await continuationPage.waitForFunction(() => !document.getElementById('loyaltyPushNotification').hidden);
+    assert.equal(new URL(continuationPage.url()).searchParams.has('source'), false, 'Push markers are consumed');
+    assert.equal(new URL(continuationPage.url()).searchParams.get('keep'), 'fixture', 'Unrelated query state is preserved');
+    assert.equal(new URL(continuationPage.url()).hash, '#rewards');
+    const overlayGeometry = await continuationPage.locator('#loyaltyPushSurface').evaluate(element => {
+      const phone = document.querySelector('.loyalty-phone');
+      return { outsideClippedPhone: !phone.contains(element), position: getComputedStyle(element).position,
+        reducedMotionAnimation: getComputedStyle(element).animationName };
+    });
+    assert.deepEqual(overlayGeometry, { outsideClippedPhone: true, position: 'absolute', reducedMotionAnimation: 'loyalty-push-fade' },
+      'Notification overlays from outside the clipped handset and uses reduced-motion fade');
+    assert.equal(await continuationPage.locator('#loyaltyFreeCoffee').isVisible(), false, 'The owned benefit opens only after selecting the continuation');
+    assert.equal(await continuationPage.locator('#loyaltyPushSurface').evaluate(element => getComputedStyle(element).transitionDuration), '0s');
+    await continuationPage.locator('#loyaltyPushNotification').focus();
+    await continuationPage.keyboard.press('Enter');
+    await continuationPage.waitForFunction(() => document.getElementById('loyaltyPushNotification').hidden);
+    assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false);
+    assert.equal(await continuationPage.locator('#loyaltyViewRewards').isVisible(), true);
+    assert.equal(await continuationPage.locator('#loyaltyFreeCoffee').isVisible(), true);
+    assert.equal(await continuationPage.locator('.loyalty-phone-nav [data-phone-view="rewards"]').getAttribute('aria-current'), 'page');
+    assert.equal(await continuationPage.locator('#loyaltyFreeCoffee').evaluate(element => element.parentElement.id), 'loyaltyPushSurface',
+      'The original notification surface becomes the benefit rather than replacing the phone');
+    assert.equal(await continuationPage.evaluate(() => document.activeElement.id), 'loyaltyBenefitTitle');
+    assert.match(await continuationPage.locator('#loyaltyBenefitAvailable').textContent(), /Earned by completing\s*Buy 3 Coffees/);
+    await continuationPage.locator('#loyaltyUseReward').click();
+    assert.equal(await continuationPage.locator('#loyaltyBenefitRedemption').isVisible(), true);
+    assert.match(await continuationPage.locator('#loyaltyBenefitRedemption').textContent(), /Non-scannable code; no merchant or POS transaction/);
+    assert.match(await continuationPage.locator('#loyaltyBenefitRedemption').textContent(), /Show this code at the till/);
+    await continuationPage.locator('#loyaltyMarkRewardUsed').click();
+    assert.equal(await continuationPage.locator('#loyaltyBenefitUsed').isVisible(), true);
+    assert.match(await continuationPage.locator('#loyaltyBenefitUsed').textContent(), /Reward used\s*Enjoy your coffee/);
+    await continuationPage.reload();
+    await continuationPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('SDK injection is only needed'));
+    assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Reload does not replay the push continuation');
+    assert.equal(await continuationPage.locator('#loyaltyFreeCoffee').isVisible(), false, 'Benefit state is not fabricated from persistent storage');
+    await continuationPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html?source=other&experience=free-coffee');
+    await continuationPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('SDK injection is only needed'));
+    assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Only the exact push routing contract activates continuation');
+    await continuationPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html?source=ajo-web-push&experience=free-coffee&view=web');
+    await continuationPage.waitForFunction(() => document.getElementById('loyaltyFreeCoffee').parentElement.id === 'loyaltyWebBenefits');
+    assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Desktop continuation never shows a phone overlay');
+    assert.equal(await continuationPage.locator('#loyaltyWebBenefits #loyaltyFreeCoffee').isVisible(), true);
+    await continuationPage.locator('[data-loyalty-preview="mobile"]').click();
+    assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Changing preview never invents another push');
+    await continuationPage.emulateMedia({ reducedMotion: 'no-preference' });
+    await continuationPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html?source=ajo-web-push&experience=free-coffee');
+    await continuationPage.waitForFunction(() => !document.getElementById('loyaltyPushSurface').hidden);
+    const arrivalGeometry = await continuationPage.locator('#loyaltyPushSurface').evaluate(element => {
+      const arrival = element.getAnimations().find(animation => animation.animationName === 'loyalty-push-arrive');
+      arrival.pause(); arrival.currentTime = 0;
+      const phone = document.querySelector('.loyalty-phone').getBoundingClientRect();
+      const start = element.getBoundingClientRect();
+      arrival.currentTime = 580;
+      const finish = element.getBoundingClientRect();
+      return { initialBottom: start.bottom - phone.top, finalTop: finish.top - phone.top - 8,
+        duration: arrival.effect.getTiming().duration, height: finish.height };
+    });
+    assert.ok(arrivalGeometry.initialBottom <= .5, 'Arrival starts above the physical handset, not inside its clipping boundary');
+    assert.equal(arrivalGeometry.finalTop, 52, 'Notification settles beneath the status area without pushing screen content');
+    assert.equal(arrivalGeometry.duration, 580);
+    assert.equal(arrivalGeometry.height, 100);
+    await continuationPage.locator('#loyaltyPushNotification').focus();
+    await continuationPage.keyboard.press('Space');
+    await continuationPage.waitForFunction(() => document.getElementById('loyaltyPushSurface').dataset.state === 'benefit');
+    assert.equal(await continuationPage.locator('#loyaltyPushSurface').evaluate(element => getComputedStyle(element).transitionDuration),
+      '0.56s, 0.56s, 0.56s', 'The same surface uses the prototype-derived geometric morph');
+    assert.equal(await continuationPage.locator('#loyaltyPushScrim').isVisible(), true);
+    for (const theme of ['light', 'dark']) {
+      await continuationPage.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
+      await continuationPage.setViewportSize({ width: 390, height: 844 });
+      assert.ok(await continuationPage.locator('#loyaltyFreeCoffee').evaluate(element => element.getBoundingClientRect().right <= innerWidth),
+        'The benefit stays inside the handset at small viewport widths in ' + theme);
+    }
+    await continuationPage.close();
     assert.deepEqual(errors, []);
     assert.ok(writes.every(path => path === '/api/lab/env-bar-preferences'),
       'Only shared personal display preferences may be saved; no profile, event-generator or Adobe mutations');

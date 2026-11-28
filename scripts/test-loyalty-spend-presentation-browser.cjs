@@ -139,7 +139,9 @@ async function main() {
         !document.getElementById('queryProfileBtn').disabled);
       await page.mouse.move(0, 0);
       await page.locator('#profileHoverZone').dispatchEvent('mouseleave');
-      if (await page.locator('#customerEmail').isVisible()) await page.locator('#aepLabEnvMinimizeBtn').click();
+      if (await page.locator('#customerEmail').isVisible() && await page.locator('#aepLabEnvMinimizeBtn').isVisible()) {
+        await page.locator('#aepLabEnvMinimizeBtn').click();
+      }
       await page.locator('.loyalty-phone-nav [data-phone-view="rewards"]').click();
       const card = page.locator('#ContentCardContainerLoyalty [data-proposition-id="proposition-0"]');
       const refresh = async () => {
