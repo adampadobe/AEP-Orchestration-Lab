@@ -25,8 +25,8 @@ Application ID, VAPID public key and push tracking dataset remain in the selecte
 Adobe Tags/Web SDK `pushNotifications` configuration, never the page.
 
 Inject the existing configured Tags library, look up the current AEP test profile,
-then open **Active Configuration → Loyalty API options → Register web push now**
-and allow browser notifications. Registration is explicit, not automatic on Tags
+then select **Enable notifications** in the **Rewards notifications** section of
+the Lloyds presentation bar and allow browser notifications. Registration is explicit, not automatic on Tags
 injection, because the selected customer must first be resolved. The button uses
 the existing profile-event identity builder and SDK, links that profile to the
 active browser ECID through `lloyds.loyalty.identity.stitch`, then calls the shared
@@ -51,7 +51,77 @@ denial, absent Alloy, missing/invalid `pushNotifications` fields or rejected Edg
 requests also indicate incomplete setup. Check the browser Network panel for the
 SDK's subscription request/response; SDK acceptance is not proof of stored AJO
 subscription or notification delivery. Prove delivery with a separately reviewed
-AJO push to the selected test profile. No in-phone notification is simulated.
+AJO push to the selected test profile.
+
+The presentation bar retains the shared customer input and Load profile action.
+It shows **Customer loaded / ready**, notification permission/subscription status,
+and the **Location moment**. All sandbox, Tags, namespace, datastream, Loyalty API
+options and detailed response diagnostics remain under collapsed **Advanced / Debug**.
+When a technical identity namespace is selected, its existing input returns to
+Advanced rather than exposing an ECID in the customer bar.
+Denied permission shows **Notifications are blocked in this browser.** and disables
+repeated prompts. Granted permission alone is not considered registration.
+On a resolved-profile visit with an already injected SDK, a read-only check can
+restore **Notifications enabled ✓** when the existing worker, real browser
+subscription, worker's saved ECID/datastream and loaded profile's ECID all match
+the current SDK. No subscription, identity stitch or event is sent by that check.
+A different/unverified profile uses the existing explicit registration flow.
+
+### Lloyds real location moment and push-click continuation
+
+**Customer arrives nearby** is labeled **Simulated physical event** because only
+the physical arrival is simulated. It requires a resolved AEP test profile and
+accepted matching Web Push context. The existing `prepareProfileEvent` obtains the
+current browser ECID using the same Alloy `getIdentity`; the location event uses
+the existing guarded `dispatchProfileEvent` and configured SDK/datastream.
+No historical identity, push credential or dataset ID is embedded in the page.
+
+The reviewed `location.entry` XDM contains a fresh `_id`/timestamp, primary ECID
+and non-primary Email in `identityMap`, plus `_demoemea.identification.core.ecid`
+and the resolved email. `placeContext.POIinteraction.poiDetail` carries
+`poiID: BLACK-SHEEP-EDI-001`, `name: Black Sheep Coffee`, `category: Coffee`,
+`distanceToPOICenter: 50`, `locatingType: gps`; `poiEntries.value` is 1.
+`placeContext.geo` is Edinburgh/GB and `ianaTimezone` is Europe/London.
+A different tenant is blocked, not silently mapped to another Journey profile path.
+The location action does not request Loyalty signup, purchases, Content Cards or
+Featured Offers. It confirms only **Location event sent ✓**; an uncertain send is
+not automatically retried and never advances notification UI.
+
+Keep the proven AJO `LocationEntry` → `Rewards-Web-Push` → `web-push-rewards`
+configuration. Set the push action's **Web URL** to:
+
+```text
+https://aep-orchestration-lab.web.app/profile-viewer/lloyds-loyalty-demo.html?source=ajo-web-push&experience=free-coffee
+```
+
+For an explicitly desktop demonstration append `&view=web`. Do not put customer
+identifiers or subscription credentials in either URL.
+The exact marker pair selects the continuation; **a public URL marker cannot
+authenticate a notification click** and can also be opened manually. Prove the
+real chain by clicking the genuine Chrome/Windows notification, not by treating
+URL context or SDK acceptance as delivery evidence. The existing Adobe worker
+opens the configured AJO URL; no worker or downstream delivery logic is replaced.
+
+The phone continuation is a sibling of the clipped handset: it enters from above,
+crosses the frame and settles 52px inside the screen, without moving banking
+content. The prototype supplies only translucent notification/scrim styling,
+580ms restrained arrival, a 560ms same-surface morph, owned Free Coffee benefit
+and illustrative redemption. Selecting it activates the existing Rewards
+navigation. **USE REWARD** opens **Ready to use**; **Mark as used** shows a
+demonstration-only used state. The placeholder barcode is visibly non-scannable:
+no merchant/POS transaction or real reward consumption occurs.
+Desktop mode highlights the same benefit first in My Benefits, with
+**READY NEAR YOU**, rather than showing a phone notification.
+
+Normal visits and location submission never show this continuation. Immediately
+after consuming the marker, `history.replaceState` removes source/experience,
+preserving other query/hash state; refresh does not replay. No unread notification
+is persisted in localStorage. Native buttons support Enter/Space and visible
+focus. Reduced motion uses a 220ms fade and instantaneous geometry changes,
+without slide or shake. No delivery timer, random trigger, simulate-push control,
+second subscription mechanism or fake push-delivery event is introduced.
+The native Chrome/Windows push and AJO execution must be verified live separately;
+offline fixtures do not establish Journey entry, ingestion or delivery.
 
 ### Recovering a blocked demo or unresolved profile
 

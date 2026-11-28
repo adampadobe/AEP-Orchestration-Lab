@@ -231,6 +231,40 @@
     );
   }
 
+  /**
+   * Read-only check of the existing browser subscription and Adobe worker's
+   * saved SDK context. Never creates a subscription or returns push credentials.
+   */
+  async function hasCurrentSubscription(opts) {
+    if (!nav || !nav.serviceWorker || !global.indexedDB || global.Notification?.permission !== 'granted') return false;
+    var norm = normaliseRegisterOpts(opts);
+    var reg = await nav.serviceWorker.getRegistration(norm.scope);
+    if (!reg || reg.scope !== new URL(norm.scope, global.location.href).href ||
+        reg.active?.scriptURL !== new URL(norm.workerScriptUrl, global.location.href).href ||
+        !(await reg.pushManager.getSubscription())) return false;
+    var databases = await global.indexedDB.databases();
+    if (!databases.some(function (entry) { return entry.name === 'alloyPushNotifications'; })) return false;
+    return new Promise(function (resolve, reject) {
+      var request = global.indexedDB.open('alloyPushNotifications');
+      request.onerror = function () { reject(new Error('Unable to read the existing notification context.')); };
+      request.onblocked = function () { reject(new Error('Existing notification context is busy.')); };
+      request.onupgradeneeded = function () { request.transaction.abort(); };
+      request.onsuccess = function () {
+        var db = request.result;
+        if (!db.objectStoreNames.contains('config')) { db.close(); resolve(false); return; }
+        var transaction = db.transaction('config', 'readonly');
+        var value = transaction.objectStore('config').get('alloyConfig');
+        value.onerror = function () { db.close(); reject(new Error('Unable to read the existing notification context.')); };
+        value.onsuccess = function () {
+          var config = value.result;
+          db.close();
+          resolve(!!opts.ecid && !!opts.datastreamId &&
+            config?.ecid === opts.ecid && config?.datastreamId === opts.datastreamId);
+        };
+      };
+    });
+  }
+
   if (doc && doc.readyState === 'loading') {
     doc.addEventListener(
       'DOMContentLoaded',
@@ -245,5 +279,6 @@
     ensureServiceWorkerRegistered: ensureServiceWorkerRegistered,
     sendPushSubscriptionIfReady: sendPushSubscriptionIfReady,
     promptAndSubscribe: promptAndSubscribe,
+    hasCurrentSubscription: hasCurrentSubscription,
   };
 })(window);

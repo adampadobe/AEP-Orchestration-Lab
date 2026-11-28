@@ -35,6 +35,8 @@
   let spendPoll = null, spendEvidence = null;
   let eventContextEvidence = null;
   let profileLookupFailed = false, diagnosticSequence = 0;
+  let pushContext = null, locationReceipt = null;
+  const locationDemo = () => !!$('loyaltyDemoBar');
   const diagnostics = [];
   function diagnose(level, event, details = {}) {
     const record = { at: new Date().toISOString(), event, ...details };
@@ -350,6 +352,7 @@
     $('loyaltyRefresh').disabled = busy || visitorBlocked || !loaded;
     $('loyaltyAbandon').disabled = busy || visitorBlocked || !loaded;
     if ($(prefix + 'WebPushRetryBtn')) $(prefix + 'WebPushRetryBtn').disabled = busy || visitorBlocked || !loaded;
+    if (locationDemo()) syncDemoControls();
     if ($('queryProfileBtn')) $('queryProfileBtn').disabled = busy || visitorBlocked;
     if ($('loyaltyRetryProfile')) {
       $('loyaltyRetryProfile').hidden = !profileLookupFailed;
@@ -489,6 +492,17 @@
         document.querySelectorAll('[data-loyalty-preview]').forEach(control => {
           control.setAttribute('aria-pressed', String(control.dataset.loyaltyPreview === mode));
         });
+        if (locationDemo()) {
+          const benefit = $('loyaltyFreeCoffee');
+          if (mode === 'web') {
+            $('loyaltyWebBenefits').append(benefit);
+            $('loyaltyPushNotification').hidden = true;
+          } else $('loyaltyReadyTitle').after(benefit);
+          $('loyaltyPushSurface').hidden = true;
+          $('loyaltyPushScrim').hidden = true;
+          // A channel switch retains the benefit, never replays notification arrival.
+          if ($('loyaltyPushSurface').dataset.state) benefit.hidden = false;
+        }
         updateFeaturedCarousel();
       });
     });
@@ -1819,10 +1833,205 @@
       },
     });
     same(ctx, token);
+    if (accepted && locationDemo()) {
+      pushContext = { profile: profileKey(), alloy: captured.alloy, edgeSnapshot: captured.edgeSnapshot,
+        ecid: captured.eventXdm[ctx.tenant].identification.core.ecid };
+    }
     diagnose(accepted ? 'info' : 'warn', 'web-push-subscription', { sdkAccepted: accepted, deliveryVerified: false });
+    if (locationDemo()) $('loyaltyNotificationStatus').textContent = accepted ? 'Notifications enabled \u2713' :
+      global.Notification?.permission === 'denied' ? 'Notifications are blocked in this browser.' :
+        'Notifications could not be enabled. See Advanced / Debug for details.';
     message(accepted ?
       'Web push subscription sent for the current Web SDK visitor and linked profile. AJO delivery is not yet verified.' :
       'Web push did not complete. Allow notifications and check Tags pushNotifications, the service worker and the [AepDemoWebPush] console errors.', !accepted);
+  }
+  function currentPushContext() {
+    return pushContext && loaded && pushContext.profile === profileKey() &&
+      pushContext.alloy === global.alloy && global.Notification?.permission === 'granted' &&
+      pushContext.edgeSnapshot === JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides());
+  }
+  let existingPushCheck = null, customerField, customerFieldOrigin;
+  async function restoreExistingPushContext() {
+    if (busy || !loaded || global.Notification?.permission !== 'granted' || typeof global.alloy !== 'function' ||
+        !global.AepDemoWebPush?.hasCurrentSubscription || currentPushContext()) return;
+    const profile = loaded, profileIdentity = profileKey(), token = version, alloy = global.alloy;
+    if (!profile.ecid) return;
+    const edgeOptions = global.DemoLabEdgeConfig.edgeConfigOverrides(), edgeSnapshot = JSON.stringify(edgeOptions);
+    const key = JSON.stringify([profileKey(), token, edgeSnapshot]);
+    if (existingPushCheck?.key === key && existingPushCheck.alloy === alloy) return;
+    existingPushCheck = { key, alloy };
+    try {
+      const identity = await alloy('getIdentity', { namespaces: ['ECID'] });
+      const ecid = identity?.identity?.ECID;
+      // A saved browser subscription alone cannot establish a different customer's identity.
+      if (!ecid || profile.ecid !== ecid) return;
+      const present = await global.AepDemoWebPush.hasCurrentSubscription({
+        ecid, datastreamId: edgeOptions.edgeConfigOverrides?.datastreamId,
+      });
+      if (!present || token !== version || loaded !== profile || profileKey() !==
+          profileIdentity || alloy !== global.alloy ||
+          edgeSnapshot !== JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides())) return;
+      pushContext = { profile: profileKey(), alloy, edgeSnapshot, ecid };
+      syncDemoControls();
+    } catch (error) {
+      if (token === version && loaded === profile) {
+        $('loyaltyNotificationStatus').textContent = 'Notification status could not be checked. See Advanced / Debug.';
+        diagnose('warn', 'web-push-status-unavailable', { sdkAccepted: false, automaticRetry: false });
+      }
+    }
+  }
+  function syncDemoControls() {
+    const blocked = busy || !!global.AepDemoVisitorReset?.isBlocked();
+    const active = currentPushContext(), denied = global.Notification?.permission === 'denied';
+    $(prefix + 'WebPushRetryBtn').disabled = blocked || !loaded || denied || !!active;
+    if (denied) $('loyaltyNotificationStatus').textContent = 'Notifications are blocked in this browser.';
+    else if (active) $('loyaltyNotificationStatus').textContent = 'Notifications enabled \u2713';
+    else if (!loaded || pushContext) {
+      $('loyaltyNotificationStatus').textContent = loaded ? 'Enable notifications for this profile.' : 'Load a profile to enable notifications.';
+    }
+    if (locationReceipt && locationReceipt.profile !== profileKey()) locationReceipt = null;
+    $('loyaltyLocationEntry').disabled = blocked || !active || !!locationReceipt;
+    if (!locationReceipt && !busy) $('loyaltyLocationStatus').textContent = active ? 'Ready' : 'Ready after notifications are enabled.';
+    $('loyaltyCustomerStatus').textContent = blocked ? 'Working...' :
+      loaded ? 'Customer loaded / ready' : profileLookupFailed ? 'Customer could not be loaded. Retry or open Advanced / Debug.' :
+        'Load your customer to begin.';
+    if (customerField) {
+      const technicalIdentity = context().namespace !== 'email';
+      if (technicalIdentity && customerField.parentNode !== customerFieldOrigin.parentNode) customerFieldOrigin.after(customerField);
+      else if (!technicalIdentity && customerField.parentElement !== $('loyaltyDemoProfile')) $('loyaltyDemoProfile').prepend(customerField);
+      customerField.querySelector('label').textContent = technicalIdentity ? 'Profile identifier' : 'Customer';
+      $('customerEmail').placeholder = technicalIdentity ? 'Enter profile identifier' : 'Enter customer email';
+      $('loyaltyCustomerName').hidden = !technicalIdentity;
+      $('loyaltyCustomerName').textContent = loaded ? $('loyaltyHomeName').textContent : 'Select a customer in Advanced / Debug.';
+    }
+    void restoreExistingPushContext();
+  }
+  async function sendLocationEntry(ctx, token) {
+    console.log('[LloydsDemo] location.entry requested');
+    if (!currentPushContext()) throw new Error('Enable notifications for the current profile before simulating location entry.');
+    if (locationReceipt) throw new Error('This location submission has already been attempted. Check Advanced / Debug; do not replay an uncertain event.');
+    if (ctx.tenant !== '_demoemea') {
+      throw new Error('LocationEntry requires the reviewed _demoemea event configuration. No location event sent.');
+    }
+    const subscription = pushContext;
+    $('loyaltyLocationStatus').textContent = 'Sending location entry...';
+    const captured = await prepareProfileEvent(ctx, token, 'location.entry');
+    const ecid = captured.eventXdm[ctx.tenant].identification.core.ecid;
+    if (!currentPushContext() || subscription !== pushContext || ecid !== subscription.ecid ||
+        captured.alloy !== subscription.alloy || captured.edgeSnapshot !== subscription.edgeSnapshot) {
+      throw new Error('The browser or notification context changed. Enable notifications for the current profile.');
+    }
+    const identityMap = Object.fromEntries(Object.entries(captured.identityMap).map(([namespace, identities]) =>
+      [namespace, identities.map(identity => ({ ...identity, primary: namespace === 'ECID' }))]));
+    identityMap.ECID = [{ id: ecid, authenticatedState: 'authenticated', primary: true }];
+    identityMap.Email = [{ id: loaded.profileEmail, authenticatedState: 'authenticated', primary: false }];
+    const payload = { ...captured.edgeOptions, renderDecisions: false,
+      personalization: { defaultPersonalizationEnabled: false },
+      xdm: { ...captured.eventXdm, _id: global.crypto.randomUUID(), timestamp: new Date().toISOString(),
+        eventType: 'location.entry', identityMap,
+        placeContext: { POIinteraction: { poiDetail: {
+          poiID: 'BLACK-SHEEP-EDI-001', name: 'Black Sheep Coffee', category: 'Coffee',
+          distanceToPOICenter: 50, locatingType: 'gps',
+        }, poiEntries: { value: 1 } }, geo: { city: 'Edinburgh', countryCode: 'GB' }, ianaTimezone: 'Europe/London' } } };
+    const receipt = locationReceipt = { profile: profileKey(), outcome: 'unknown' };
+    try {
+      await dispatchProfileEvent(captured, payload, ctx, token);
+      receipt.outcome = 'sent';
+      console.log('[LloydsDemo] location.entry sent');
+      $('loyaltyLocationStatus').textContent = 'Location event sent \u2713';
+      message('Location event accepted by Web SDK. Journey entry and push delivery are not verified.');
+    } catch (error) {
+      if (receipt === locationReceipt) $('loyaltyLocationStatus').textContent =
+        'Location submission was not confirmed. Check Advanced / Debug before sending again.';
+      throw error;
+    }
+  }
+  function initLocationDemo() {
+    const email = $('customerEmail');
+    const field = email.closest('.form-row');
+    customerField = field;
+    customerFieldOrigin = document.createComment('Shared profile identifier field');
+    field.before(customerFieldOrigin);
+    field.querySelector('label').textContent = 'Customer';
+    $('loyaltyDemoProfile').append(field, $('queryProfileBtn'));
+    $('queryProfileBtn').textContent = 'Load profile';
+    $('loyaltyNotificationControl').append($(prefix + 'WebPushRetryBtn').parentElement);
+    const pushButton = $(prefix + 'WebPushRetryBtn');
+    pushButton.textContent = 'Enable notifications';
+    pushButton.title = 'Enable Rewards notifications for the loaded profile.';
+    $('loyaltyAdvanced').addEventListener('toggle', () => {
+      if ($('loyaltyAdvanced').open) global.envBar.openOverlay();
+      else global.EnvBarCompact.closeOverlay({ force: true });
+    });
+    $('loyaltyAdvanced').append($('loyaltyStatus'));
+    document.querySelector('.loyalty-settings summary').textContent = 'Loyalty integration settings';
+    document.querySelector('.loyalty-evidence > summary').textContent = 'Event and delivery diagnostics';
+    $('loyaltyAdvanced').append(document.querySelector('.loyalty-evidence'));
+    $('loyaltyLocationEntry').addEventListener('click', () => {
+      void work(sendLocationEntry).then(() => {
+        if (!locationReceipt && $('loyaltyStatus').dataset.error === 'true') {
+          $('loyaltyLocationStatus').textContent = 'Location entry could not be prepared. See Advanced / Debug.';
+        }
+      });
+    });
+    global.addEventListener('focus', () => { existingPushCheck = null; syncDemoControls(); });
+    const notification = $('loyaltyPushNotification'), benefit = $('loyaltyFreeCoffee'),
+      surface = $('loyaltyPushSurface'), scrim = $('loyaltyPushScrim');
+    function openBenefit() {
+      if (previewMode !== 'web') {
+        showPhoneView('rewards');
+        surface.dataset.state = 'benefit';
+        surface.append(benefit);
+        surface.hidden = false;
+      }
+      benefit.hidden = false;
+      $('loyaltyBenefitTitle').focus({ preventScroll: true });
+      if (!notification.hidden) {
+        notification.inert = true;
+        const fade = notification.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: global.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180,
+        });
+        fade.onfinish = fade.oncancel = () => { notification.hidden = true; };
+      }
+      if (previewMode === 'web') $('loyaltyBenefitTitle').scrollIntoView({ behavior: phoneMotion(), block: 'center' });
+      console.log('[LloydsPushUX] free coffee benefit opened');
+    }
+    notification.addEventListener('click', openBenefit);
+    $('loyaltyUseReward').addEventListener('click', () => {
+      $('loyaltyBenefitAvailable').hidden = true;
+      $('loyaltyBenefitRedemption').hidden = false;
+      surface.dataset.state = 'redemption';
+      $('loyaltyBenefitTitle').focus({ preventScroll: true });
+      console.log('[LloydsPushUX] reward redemption opened');
+    });
+    $('loyaltyMarkRewardUsed').addEventListener('click', () => {
+      $('loyaltyBenefitRedemption').hidden = true;
+      $('loyaltyBenefitUsed').hidden = false;
+      surface.dataset.state = 'used';
+      $('loyaltyBenefitTitle').focus({ preventScroll: true });
+    });
+    $('loyaltyCloseBenefit').addEventListener('click', () => {
+      surface.hidden = true; scrim.hidden = true;
+      if (previewMode === 'web') $('loyaltyWebBenefits').append(benefit);
+      else $('loyaltyReadyTitle').after(benefit);
+      $('loyaltyBenefitTitle').focus({ preventScroll: true });
+      $('loyaltyBenefitTitle').scrollIntoView({ behavior: phoneMotion(), block: 'center' });
+    });
+    const url = new URL(location.href);
+    if (url.searchParams.get('source') === 'ajo-web-push' && url.searchParams.get('experience') === 'free-coffee') {
+      if (url.searchParams.get('view') === 'web') document.querySelector('[data-loyalty-preview="web"]').click();
+      url.searchParams.delete('source'); url.searchParams.delete('experience');
+      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      // Link markers select a continuation; they do not authenticate AJO delivery.
+      console.log('[LloydsPushUX] real AJO push entry detected', { context: 'push-link', deliveryVerified: false });
+      if (previewMode === 'web') openBenefit();
+      else {
+        surface.dataset.state = 'notification';
+        surface.hidden = false; scrim.hidden = false;
+        notification.hidden = false;
+        console.log('[LloydsPushUX] phone notification shown');
+      }
+    }
   }
   async function dispatchProfileEvent(captured, payload, ctx, token) {
     same(ctx, token);
@@ -2442,6 +2651,7 @@
       pushButton.title = 'Allow notifications and register web push for the loaded test profile using the current Web SDK.';
       pushButton.addEventListener('click', () => void work(registerWebPush));
     }
+    if (locationDemo()) initLocationDemo();
     global.DemoProfileDrawer.init({ emailInputId: 'customerEmail', profileOpenClass: 'mod-demo-page--profile-open',
       viewName, eventTimeline: 'compact', emailGetter: () => email.value, messageSetter: (text, type) => message(text, type === 'error'),
       getSelectedGeneratorTarget: getTarget, fetchBrowserEcidOnInit: true });
