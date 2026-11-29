@@ -252,7 +252,7 @@
       },
     };
     if (json !== undefined) body.json = json;
-    const response = await fetch('/api/aep', {
+    const response = await labAuthFetch('/api/aep', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

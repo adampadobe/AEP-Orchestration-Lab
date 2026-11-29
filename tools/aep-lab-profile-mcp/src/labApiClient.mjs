@@ -64,7 +64,17 @@ async function attemptOnce(url, init, timeoutMs) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(url.toString(), { ...init, signal: controller.signal });
+    const response = await fetch(url.toString(), { ...init, signal: controller.signal, redirect: 'manual' });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      return {
+        ok: false,
+        status: response.status,
+        url: url.toString(),
+        error: 'Lab API returned an unexpected redirect; the request was not followed.',
+        data: null,
+        redirectBlocked: true,
+      };
+    }
     const contentType = response.headers.get('Content-Type') || '';
     let data;
     if (contentType.toLowerCase().includes('json')) {
@@ -115,6 +125,9 @@ export async function labApiRequest(path, opts = {}) {
   const origin = String(opts.origin || getLabApiOrigin()).replace(/\/$/, '');
   const method = String(opts.method || 'GET').toUpperCase();
   const url = new URL(path.startsWith('/') ? path : `/${path}`, origin);
+  if (url.origin !== new URL(origin).origin) {
+    throw new TypeError('Lab API path must resolve to the configured origin.');
+  }
 
   if (opts.query && typeof opts.query === 'object') {
     for (const [k, v] of Object.entries(opts.query)) {
@@ -159,7 +172,7 @@ export async function labApiRequest(path, opts = {}) {
     );
     await new Promise((resolve) => setTimeout(resolve, backoff[attempt]));
   }
-  if (!result.ok && (result.status === 0 || result.status >= 500 || result.responseBodyInvalid)
+  if (!result.ok && (result.status === 0 || result.status >= 500 || result.responseBodyInvalid || result.redirectBlocked)
     && !SAFE_METHODS.has(method) && opts.idempotent !== true) {
     result.writeOutcomeUnknown = true;
     result.error += ' The write outcome may be unknown; inspect the existing operation before retrying.';

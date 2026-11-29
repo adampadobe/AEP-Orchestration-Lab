@@ -997,6 +997,59 @@ html[data-aep-theme='dark'] body.home-new-page {
 .cc-card--flush { padding: 0; overflow: hidden; }
 .cc-card--compact { padding: 12px 14px; }
 
+.home-paths {
+  margin: 0 var(--s-sp-300) var(--s-sp-300);
+}
+
+.home-paths__hint {
+  margin: 0 0 10px;
+  color: var(--dash-muted);
+  font-size: 0.8rem;
+}
+
+.home-paths__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.home-paths__card {
+  min-width: 0;
+  padding: 14px;
+  background: var(--dash-surface);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius-sm);
+}
+
+.home-paths__card h4 {
+  margin: 0 0 6px;
+  color: var(--dash-text);
+  font-size: 0.9rem;
+}
+
+.home-paths__card p {
+  margin: 0 0 10px;
+  color: var(--dash-muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.home-paths__card nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.home-paths a {
+  color: var(--dash-text);
+  font-size: 0.8rem;
+}
+
+.home-paths a:focus-visible {
+  outline: 2px solid var(--dash-text);
+  outline-offset: 3px;
+}
+
 .cc-empty { margin: 0; font-size: 11px; color: var(--cc-text-dim); }
 
 body.home-new-page .cc-access-panel.dashboard-panel {

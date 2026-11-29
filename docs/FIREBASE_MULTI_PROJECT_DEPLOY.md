@@ -128,7 +128,7 @@ Use this when first wiring **`adbe-gcp0819`** or any additional target.
 
    `apiKey` is a **public** client identifier (not a server secret), but avoid committing it until the sandbox Web app exists. If `apiKey` is empty on the sandbox host, the browser console warns and sign-in fails until step 2–3 are done.
 
-   **Lab-access API:** org policy may block `allUsers` on Cloud Run, so `GET /api/lab/lab-access/status` returns **401/403 HTML** until IAM is fixed. `aep-access-onboarding.js` treats verified `@adobe.com` Firebase sessions on the sandbox host as **`missing`** (continue setup) or **`approved`** for `apalmer@adobe.com` when the API is unreachable — portal HTML works; `/api/aep` sandboxes still need IAM separately.
+   **Lab-access API:** org policy may block `allUsers` on Cloud Run, so `GET /api/lab/lab-access/status` returns **401/403 HTML** until IAM is fixed. Onboarding requires a successful status response even for a verified Firebase session; an unreachable or invalid response keeps the access gate closed. Resolve the invocation policy and approval configuration rather than bypassing the check. `/api/aep` sandboxes still need IAM separately.
 5. **Data plane** — Firestore indexes (`firestore.indexes.json`), RTDB rules, Storage CORS, and VPC connector / Snowflake egress (if used) must exist in the **target** project per [FIREBASE_PROJECT_MIGRATION.md](./FIREBASE_PROJECT_MIGRATION.md).
 
 Before shipping Hosting changes from `main`, still run **`npm run verify:profile-viewer-routes`** (and follow CONTRIBUTING Phase C: sync `origin/main` immediately before deploy).
@@ -497,7 +497,7 @@ curl -sS -w "\nHTTP:%{http_code}\n" \
 | **400** JSON `Invalid or expired ID token` | Routing + IAM OK | Use a real Firebase ID token in the browser; check Auth project and `@adobe.com` gate / Firestore approval doc. |
 | **500** after IAM fixed | Firestore `(default)` in **Datastore mode** on `adbe-gcp0819` | Admin SDK requires **Firestore Native**. This repo uses database **`aep-lab`** (`functions/.env.adbe-gcp0819` → `FIRESTORE_DATABASE_ID=aep-lab`). Create with `gcloud firestore databases create --database=aep-lab --location=us-east4 --type=firestore-native --project=adbe-gcp0819`. Seed approval: `node scripts/seed-sandbox-lab-access-approval.mjs apalmer@adobe.com`. |
 | Login OK but “pending approval” | No `approved` doc in `labWorkspaceAccessApprovals` / user disabled | Approve via `GET /api/lab/workspace-auth/approve?uid=…&token=…` or create doc with `status: approved`. `@adobe.com` users with **no** doc and **not** disabled get `status: missing` and may continue onboarding. |
-| **403/401 HTML** + “Could not verify lab access status” (older deploy) | Same IAM block; client used production Firebase `projectId` | Redeploy Hosting with `firebase-database-config.js` hostname sandbox defaults + `aep-access-onboarding.js` sandbox fallback (May 2026). On `adbe-gcp0819.web.app`, verified `@adobe.com` sign-in continues with `missing` or `approved` (`apalmer@adobe.com`) when the API is unreachable. |
+| **403/401 HTML** + “Could not verify lab access status” | Cloud Run invocation is blocked, or the client is using the wrong Firebase project. | Check the sandbox Firebase configuration and resolve invocation policy with the project administrator. Onboarding remains closed until the status API responds successfully. |
 
 ### Org policy and public invoke (Adobe GCP)
 
@@ -551,7 +551,7 @@ curl -sS -w "\nHTTP:%{http_code}\n" -X POST \
 | **403** or **401** HTML “permission to get URL” | Same Cloud Run IAM block as lab-access (function never runs; client parses empty JSON → generic “Workspace signup request failed.”) | Org/project admin: allow public `roles/run.invoker` (see above), then `node scripts/sandbox-grant-cloud-run-public-invoker.mjs`. |
 | **400** JSON `Invalid or expired ID token` | IAM + Hosting OK | Retry in browser with a fresh Firebase session. |
 | **500** after IAM fixed | Firestore wrong DB or missing Native DB | Ensure `aep-lab` exists (`gcloud firestore databases list --project=adbe-gcp0819`). Redeploy functions so `FIRESTORE_DATABASE_ID=aep-lab` is on Gen2 env (`CONSENT_STORE_FN_OPTS` / `functions/.env.adbe-gcp0819`). |
-| Step 1 works, Step 2 fails (May 2026) | `lab-access/status` has a **sandbox client fallback** when the API is blocked; **register-from-id-token** did not | Redeploy Hosting with updated `aep-access-onboarding.js` (sandbox bypass for `apalmer@adobe.com` only — local scope until IAM is fixed). Full fix is still public invoker + server-side approval docs. |
+| Step 1 works, Step 2 fails | Workspace registration or provisioning is unavailable or rejected after a successful access-status check. | Diagnose the registration endpoint and resolve invocation policy and server-side approval configuration. The existing sandbox administrator workspace fallback does not bypass the access-status check. |
 
 **Dependencies checklist (sandbox `adbe-gcp0819`, no-sandbox mode):**
 

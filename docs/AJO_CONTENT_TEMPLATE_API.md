@@ -94,6 +94,10 @@ That script sets only `Content-Type: application/vnd.adobe.ajo.template.v1+json`
 
 The hosted **POST `/api/aep`** proxy is for **in-browser** or **app-integrated** Platform calls from the lab UI. For **creating** AJO content templates or fragments, follow the **policy above** (terminal → AEP). If you still use `/api/aep` for a template create (e.g. a quick browser test), it must send **at most one** `Content-Type` value.
 
+The optional `platform_base_url` must be an HTTPS Adobe Platform origin, without credentials, a non-default port, path, query or fragment; an invalid value returns HTTP 400, while an omitted value uses the default Platform host. The proxy does not follow upstream redirects and returns HTTP 502 if one occurs. This limits where the proxy sends server-side headers; it does **not** authenticate callers of `/api/aep`.
+
+The sandbox header is case-insensitive; provide at most one string `x-sandbox-name` entry in `platform_headers`. Conflicting case variants return HTTP 400.
+
 When you pass a custom type in `platform_headers`, use the key **`content-type`** (lowercase is fine). The proxy **collapses** `content-type` / `Content-Type` into a single `Content-Type` header before calling `fetch`, so Adobe does not see a merged invalid MIME like:
 
 `application/vnd.adobe.ajo.template.v1+json, application/json`

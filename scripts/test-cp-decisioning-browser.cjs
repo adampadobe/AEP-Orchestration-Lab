@@ -143,6 +143,7 @@ async function main() {
     await shell.setViewportSize({ width: 1600, height: 1000 });
     const writes = [];
     const outboundUpdates = [];
+    const schemaAuthHeaders = [];
     let fixtureEvents = [];
     let fixtureAudiences = { realized: [], exited: [] };
     const campaignId = 'd360b9ce-7303-465d-93eb-d31c3f19a6c4#3b882acb-398f-4faa-8331-a1ec279336ac';
@@ -171,9 +172,13 @@ async function main() {
       if (!url.pathname.startsWith('/api/')) { await route.continue(); return; }
       let data = { ok: true };
       if (url.pathname === '/api/aep') {
-        const body = request.postDataJSON();
-        data = { status: 200, platform_response: body.path.includes('schemaregistry') ? schema :
-          { sandboxes: [{ name: 'kirkham', title: 'Kirkham', type: 'development', state: 'active' }] } };
+        data = { status: 200, platform_response: { sandboxes: [{ name: 'kirkham', title: 'Kirkham', type: 'development', state: 'active' }] } };
+      } else if (url.pathname === '/api/schema-viewer/registry') {
+        assert.equal(request.method(), 'GET');
+        assert.equal(url.searchParams.get('sandbox'), 'kirkham');
+        assert.equal(url.searchParams.get('schemaId'), 'fixture');
+        schemaAuthHeaders.push(request.headers().authorization);
+        data = { schemaId: 'fixture', schema };
       } else if (url.pathname === '/api/profile/table') data = { found: true, rows, profileEmail: 'fixture@example.invalid',
         ecid: '12345678901234567890123456789012345678',
         industries: { generic: { writable: true, schemaId: 'fixture', xdmKey: '_demoemea' }, travel: { writable: true, schemaId: 'fixture', xdmKey: '_demoemea' } } };
@@ -358,10 +363,13 @@ async function main() {
       null, { timeout: 15000 });
     assert.match(await shell.locator('.aep-event-decision').textContent(), /Strategy: not returned on event/);
     assert.ok(!(await shell.locator('.aep-event-decision').textContent()).includes('Incorrect action label'));
+    await shell.evaluate(() => { window.AepLabSandboxSync.getAuthHeaders = async () => ({ Authorization: 'Bearer fixture-token' }); });
     await shell.locator('#tuiApplyProfile').click();
     await shell.waitForFunction(() => /Profile changes confirmed|cancelled/.test(document.getElementById('tuiLiveStatus').textContent));
     assert.deepEqual(dialogs, [], 'Apply must not require a separate approval dialog');
     assert.ok(outboundUpdates.length > 0);
+    assert.ok(schemaAuthHeaders.length > 0 && schemaAuthHeaders.every(value => value === 'Bearer fixture-token'),
+      'Schema preflight forwards the current lab identity');
     const arrival = outboundUpdates.flatMap(body => body.updates).find(row => row.path === 'hotel.bookingDetails.checkInDate');
     assert.equal(arrival.valueType, 'string');
     assert.equal(arrival.value, model.arrivalDate(1));
@@ -370,9 +378,13 @@ async function main() {
     assert.equal(await shell.locator('#tuiPhSignal-booking').textContent(), 'Booked');
     const acceptedWrites = writes.length;
     delete schema.properties._demoemea.properties.hotel.properties.customerContext.properties.journeyStage;
+    await shell.evaluate(() => { window.AepLabSandboxSync.getAuthHeaders = async () => ({}); });
+    const previousSchemaReads = schemaAuthHeaders.length;
     await frame.locator('#scenario-pills button').nth(0).click();
     await shell.locator('#tuiApplyProfile').click();
     await shell.waitForFunction(() => document.getElementById('tuiLiveStatus').textContent.includes('Write schema missing/incompatible field'));
+    assert.ok(schemaAuthHeaders.length > previousSchemaReads && schemaAuthHeaders.slice(previousSchemaReads).every(value => value === undefined),
+      'Anonymous schema preflight remains available without a lab session');
     assert.equal(writes.length, acceptedWrites, 'Missing ingestion fields must block before any new profile or event writes');
     rows.find(row => row.path === 'testProfile').value = false;
     await shell.locator('#tuiApplyProfile').click();

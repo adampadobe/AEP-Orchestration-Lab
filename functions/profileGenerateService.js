@@ -99,6 +99,15 @@ async function handleProfileGenerate(req, res, ctx) {
     geoMirror,
   } = ctx;
   const startedAt = Date.now();
+  const phaseDurationsMs = {};
+  async function timePhase(phase, operation) {
+    const phaseStartedAt = Date.now();
+    try {
+      return await operation();
+    } finally {
+      phaseDurationsMs[phase] = Math.max(0, Date.now() - phaseStartedAt);
+    }
+  }
   const correlationId = requestCorrelationId(req);
   setCors(res);
   res.set('x-aep-lab-correlation-id', correlationId);
@@ -214,12 +223,13 @@ async function handleProfileGenerate(req, res, ctx) {
 
   let accessToken;
   try {
-    accessToken = await getAdobeAccessToken();
+    accessToken = await timePhase('adobeAuth', getAdobeAccessToken);
   } catch (e) {
     logFunctionEvent('ERROR', 'profile.generate.auth_failed', {
       correlationId,
       errorCode: 'ADOBE_AUTH_FAILED',
       durationMs: Date.now() - startedAt,
+      phaseDurationsMs,
     });
     res.status(500).json({ error: 'Auth failed', detail: String(e.message || e) });
     return;
@@ -232,14 +242,22 @@ async function handleProfileGenerate(req, res, ctx) {
       industryKey,
     );
     if (getter) {
-      industryConnection = await getter(sandbox);
+      industryConnection = await timePhase('connectionLookup', () => getter(sandbox));
     }
   } catch (lookupErr) {
-    logFunctionEvent('WARNING', 'profile.generate.connection_lookup_failed', {
+    logFunctionEvent('ERROR', 'profile.generate.connection_lookup_failed', {
       correlationId,
       industry: industryKey,
       errorCode: 'CONNECTION_LOOKUP_FAILED',
+      durationMs: Date.now() - startedAt,
+      phaseDurationsMs,
     });
+    res.status(503).json({
+      code: 'CONNECTION_LOOKUP_FAILED',
+      correlationId,
+      error: 'Profile streaming configuration could not be loaded; no record was streamed.',
+    });
+    return;
   }
 
   const persistedStreaming =
@@ -258,6 +276,7 @@ async function handleProfileGenerate(req, res, ctx) {
       correlationId,
       industry: industryKey,
       durationMs: Date.now() - startedAt,
+      phaseDurationsMs,
     });
     res.status(400).json({
       error:
@@ -274,13 +293,8 @@ async function handleProfileGenerate(req, res, ctx) {
     ecidSource = 'continuation_token';
   } else if (appendIfExisting) {
     try {
-      const { ecid: existingEcid, diagnostics } = await profileTableHelpers.resolveExistingEcidForProfileMerge(
-        email,
-        sandbox,
-        accessToken,
-        clientId,
-        orgId,
-      );
+      const { ecid: existingEcid, diagnostics } = await timePhase('identityLookup', () =>
+        profileTableHelpers.resolveExistingEcidForProfileMerge(email, sandbox, accessToken, clientId, orgId));
       mergeDiagnostics = diagnostics;
       if (isCanonicalEcid(existingEcid)) {
         ecid = String(existingEcid).trim();
@@ -370,13 +384,15 @@ async function handleProfileGenerate(req, res, ctx) {
   let schemaAlignment;
   try {
     if (!schemaId) throw new Error('A saved schemaId is required to validate generation.');
-    const schema = await schemaViewerService.fetchSchemaById(accessToken, clientId, orgId, sandbox, schemaId);
-    schemaAlignment = alignGenerationWithSchema(
-      useEnvelope ? built.payload.body.xdmEntity : built.payload, filteredAttrs, schema, xdmKey,
-    );
+    schemaAlignment = await timePhase('schemaValidation', async () => {
+      const schema = await schemaViewerService.fetchSchemaById(accessToken, clientId, orgId, sandbox, schemaId);
+      return alignGenerationWithSchema(
+        useEnvelope ? built.payload.body.xdmEntity : built.payload, filteredAttrs, schema, xdmKey,
+      );
+    });
   } catch (error) {
     logFunctionEvent('ERROR', 'profile.generate.schema_validation_unavailable', {
-      correlationId, industry: industryKey, errorCode: 'GENERATION_SCHEMA_UNAVAILABLE',
+      correlationId, industry: industryKey, errorCode: 'GENERATION_SCHEMA_UNAVAILABLE', phaseDurationsMs,
     });
     res.status(503).json({
       code: 'GENERATION_SCHEMA_UNAVAILABLE', correlationId,
@@ -388,7 +404,7 @@ async function handleProfileGenerate(req, res, ctx) {
   if (!schemaAlignment.ok) {
     logFunctionEvent('WARNING', 'profile.generate.schema_attributes_rejected', {
       correlationId, industry: industryKey, errorCode: 'GENERATION_ATTRIBUTES_UNSUPPORTED',
-      invalidPathCount: schemaAlignment.invalidPaths.length,
+      invalidPathCount: schemaAlignment.invalidPaths.length, phaseDurationsMs,
     });
     res.status(422).json({
       code: 'GENERATION_ATTRIBUTES_UNSUPPORTED', correlationId,
@@ -414,7 +430,7 @@ async function handleProfileGenerate(req, res, ctx) {
   } catch (e) {
     logFunctionEvent('ERROR', 'profile.generate.stream_request_failed', {
       correlationId, requestCorrelationId: correlationId, industry: safeIndustry(industryKey),
-      outcome: 'transport-failed', errorCode: 'STREAM_SERIALIZATION_FAILED',
+      outcome: 'transport-failed', errorCode: 'STREAM_SERIALIZATION_FAILED', phaseDurationsMs,
     });
     res.status(502).json({ error: String(e.message || e), correlationId });
     return;
@@ -430,18 +446,21 @@ async function handleProfileGenerate(req, res, ctx) {
   let streamRes;
   let rawText;
   try {
-    streamRes = await fetch(streamUrl, {
-      method: 'POST',
-      headers,
-      body: wireBody,
-    });
-    rawText = await streamRes.text();
+    ({ streamRes, rawText } = await timePhase('streamRequest', async () => {
+      const response = await fetch(streamUrl, {
+        method: 'POST',
+        headers,
+        body: wireBody,
+      });
+      return { streamRes: response, rawText: await response.text() };
+    }));
   } catch (e) {
     logFunctionEvent('ERROR', 'profile.generate.stream_request_failed', {
       ...streamDiagnostics,
       outcome: 'transport-failed',
       errorCode: 'STREAM_REQUEST_FAILED',
       durationMs: Date.now() - startedAt,
+      phaseDurationsMs,
     });
     res.status(502).json({ error: String(e.message || e), correlationId });
     return;
@@ -466,6 +485,7 @@ async function handleProfileGenerate(req, res, ctx) {
       ...receiptDiagnostics,
       outcome: 'rejected',
       durationMs: Date.now() - startedAt,
+      phaseDurationsMs,
     });
     res.status(502).json({
       error: detail,
@@ -495,7 +515,7 @@ async function handleProfileGenerate(req, res, ctx) {
   });
 
   const geoMirrorResult = geoMirror
-    ? await geoMirror.recordProfilePlace({ sandbox, email, ecid, place: demoemea.profilePlaceContext })
+    ? await timePhase('geoMirror', () => geoMirror.recordProfilePlace({ sandbox, email, ecid, place: demoemea.profilePlaceContext }))
     : undefined;
   if (geoMirrorResult && geoMirrorResult.error) {
     logFunctionEvent('WARNING', 'profile.generate.geo_mirror_failed', {
@@ -519,6 +539,7 @@ async function handleProfileGenerate(req, res, ctx) {
     streamingStatus: streamRes.status,
     ecidSource,
     durationMs: Date.now() - startedAt,
+    phaseDurationsMs,
   });
 
   res.status(200).json({

@@ -30,6 +30,18 @@ function apiError(data, res) {
   );
 }
 
+async function fetchSchemaViewerPlatform(url, init) {
+  const res = await fetch(url, { ...init, redirect: 'manual' });
+  if ([301, 302, 303, 307, 308].includes(res.status)) {
+    const error = new Error(init.method === 'POST'
+      ? 'Adobe Platform returned an unexpected redirect. The preview creation outcome may be unknown; check Adobe before retrying.'
+      : 'Adobe Platform returned an unexpected redirect.');
+    error.code = 'SCHEMA_VIEWER_BOUNDARY';
+    throw error;
+  }
+  return res;
+}
+
 function resolveNextPageUrl(data) {
   const href =
     data?._links?.next?.href ??
@@ -41,6 +53,43 @@ function resolveNextPageUrl(data) {
     : `https://platform.adobe.io${href.startsWith('/') ? href : `/${href}`}`;
 }
 
+function registryBoundaryError() {
+  const error = new Error('Schema Registry returned an unexpected redirect or pagination URL.');
+  error.code = 'SCHEMA_REGISTRY_BOUNDARY';
+  return error;
+}
+
+function resolveRegistryNextPage(data, currentUrl) {
+  const href = data?._links?.next?.href ??
+    (typeof data?._links?.next === 'string' ? data._links.next : null);
+  if (!href && data?._page?.next != null) {
+    if (typeof data._page.next !== 'string' || !data._page.next) throw registryBoundaryError();
+    const next = new URL(currentUrl);
+    next.searchParams.set('start', data._page.next);
+    return next.href;
+  }
+  if (!href) return null;
+  if (typeof href !== 'string') throw registryBoundaryError();
+  let next;
+  try {
+    const relative = /^\/(?:tenant|global)\/schemas(?:\/|\?|$)/.test(href)
+      ? `${SCHEMA_REGISTRY_BASE}${href}` : href;
+    next = new URL(relative, currentUrl);
+  } catch {
+    throw registryBoundaryError();
+  }
+  const current = new URL(currentUrl);
+  if (next.origin !== 'https://platform.adobe.io' || next.username || next.password || next.hash ||
+    next.pathname.replace(/\/$/, '') !== current.pathname.replace(/\/$/, '')) throw registryBoundaryError();
+  return next.href;
+}
+
+async function fetchRegistryPage(url, headers) {
+  const res = await fetch(url, { headers, redirect: 'manual' });
+  if ([301, 302, 303, 307, 308].includes(res.status)) throw registryBoundaryError();
+  return res;
+}
+
 // ---------------------------------------------------------------------------
 // Schema Registry helpers
 // ---------------------------------------------------------------------------
@@ -48,15 +97,12 @@ function resolveNextPageUrl(data) {
 async function fetchSchemaById(token, clientId, orgId, sandbox, schemaId) {
   const encodedId = encodeURIComponent(schemaId);
   const url = `${SCHEMA_REGISTRY_BASE}/tenant/schemas/${encodedId}`;
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/vnd.adobe.xed-full+json;version=1',
-      Authorization: `Bearer ${token}`,
-      'x-api-key': clientId,
-      'x-gw-ims-org-id': orgId,
-      'x-sandbox-name': sandbox,
-    },
+  const res = await fetchRegistryPage(url, {
+    Accept: 'application/vnd.adobe.xed-full+json;version=1',
+    Authorization: `Bearer ${token}`,
+    'x-api-key': clientId,
+    'x-gw-ims-org-id': orgId,
+    'x-sandbox-name': sandbox,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(apiError(data, res) || `Schema Registry ${res.status}`);
@@ -75,7 +121,7 @@ async function fetchSchemaSummaryLight(token, clientId, orgId, sandbox, schemaId
   const tryOne = async (container) => {
     const base =
       container === 'global' ? `${SCHEMA_REGISTRY_BASE}/global/schemas` : `${SCHEMA_REGISTRY_BASE}/tenant/schemas`;
-    const res = await fetch(`${base}/${encodedId}`, { method: 'GET', headers });
+    const res = await fetchRegistryPage(`${base}/${encodedId}`, headers);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) return null;
     return data && typeof data === 'object' ? data : null;
@@ -94,7 +140,9 @@ async function fetchSchemaSummariesLightBatched(token, clientId, orgId, sandbox,
       try {
         const summary = await fetchSchemaSummaryLight(token, clientId, orgId, sandbox, unique[i]);
         if (summary && schemaSummaryKey(summary)) out.push(summary);
-      } catch { /* skip */ }
+      } catch (e) {
+        if (e.code === 'SCHEMA_REGISTRY_BOUNDARY') throw e;
+      }
     }
   }
   const n = Math.min(concurrency, Math.max(1, unique.length));
@@ -105,15 +153,25 @@ async function fetchSchemaSummariesLightBatched(token, clientId, orgId, sandbox,
 async function paginateSchemaRegistryList(initialUrl, headers) {
   const aggregated = [];
   let url = initialUrl;
-  for (let page = 0; page < 100; page++) {
-    const res = await fetch(url, { headers });
-    const data = await res.json().catch(() => ({}));
+  const visited = new Set();
+  while (url) {
+    if (visited.has(url) || visited.size >= 100) {
+      const error = new Error('Schema Registry pagination did not complete.');
+      error.code = 'SCHEMA_REGISTRY_BOUNDARY';
+      throw error;
+    }
+    visited.add(url);
+    const res = await fetchRegistryPage(url, headers);
+    const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(apiError(data, res) || `Schema list ${res.status}`);
+    if (!Array.isArray(data) && !Array.isArray(data?.results)) {
+      const error = new Error('Schema Registry pagination returned an invalid response.');
+      error.code = 'SCHEMA_REGISTRY_BOUNDARY';
+      throw error;
+    }
     const batch = Array.isArray(data.results) ? data.results : Array.isArray(data) ? data : [];
     aggregated.push(...batch);
-    const nextHref = resolveNextPageUrl(data);
-    if (!nextHref) break;
-    url = nextHref;
+    url = resolveRegistryNextPage(data, url);
   }
   return aggregated;
 }
@@ -129,19 +187,9 @@ async function fetchTenantSchemasPostmanList(token, clientId, orgId, sandbox, st
   const qs = new URLSearchParams({ orderby: 'title' });
   const sp = (startPrefix && String(startPrefix).trim()) || '';
   if (sp) qs.set('start', sp);
-  let url = `${SCHEMA_REGISTRY_BASE}/tenant/schemas?${qs.toString()}`;
-  const aggregated = [];
-  for (let page = 0; page < 100; page++) {
-    const res = await fetch(url, { headers });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(apiError(data, res) || `Schema Registry tenant/schemas ${res.status}`);
-    const batch = Array.isArray(data.results) ? data.results : [];
-    aggregated.push(...batch);
-    const nextHref = resolveNextPageUrl(data);
-    if (!nextHref) break;
-    url = nextHref;
-  }
-  return { sandboxName: sandbox, rawList: aggregated };
+  const url = `${SCHEMA_REGISTRY_BASE}/tenant/schemas?${qs.toString()}`;
+  const rawList = await paginateSchemaRegistryList(url, headers);
+  return { sandboxName: sandbox, rawList };
 }
 
 function schemaSummaryKey(s) {
@@ -189,10 +237,16 @@ async function fetchRegistryComposedSchemaSummaries(token, clientId, orgId, sand
     let tenantErr = null;
     try {
       tenantAgg = await paginateSchemaRegistryList(`${SCHEMA_REGISTRY_BASE}/tenant/schemas?${qs}`, headers);
-    } catch (e) { tenantErr = e; }
+    } catch (e) {
+      if (e.code === 'SCHEMA_REGISTRY_BOUNDARY') throw e;
+      tenantErr = e;
+    }
     try {
       globalAgg = await paginateSchemaRegistryList(`${SCHEMA_REGISTRY_BASE}/global/schemas?${qs}`, headers);
-    } catch { globalAgg = []; }
+    } catch (e) {
+      if (e.code === 'SCHEMA_REGISTRY_BOUNDARY') throw e;
+      globalAgg = [];
+    }
     if (tenantErr) {
       if (useMetaClassFilter) { useMetaClassFilter = false; continue; }
       throw tenantErr;
@@ -248,7 +302,11 @@ function titleLooksLikeDatasetAdhocNoise(normalizedTitle) {
 async function fetchComposedSchemasListForSandbox(token, clientId, orgId, sandbox, catalogInfoPreloaded = null) {
   let catalogInfo = catalogInfoPreloaded;
   if (!catalogInfo) {
-    try { catalogInfo = await fetchCatalogDatasetSchemaInfo(token, clientId, orgId, sandbox); } catch { catalogInfo = null; }
+    try { catalogInfo = await fetchCatalogDatasetSchemaInfo(token, clientId, orgId, sandbox); }
+    catch (e) {
+      if (e.code === 'CATALOG_PAGINATION_INCOMPLETE') throw e;
+      catalogInfo = null;
+    }
   }
   const { schemas: registryFiltered } = await fetchRegistryComposedSchemaSummaries(token, clientId, orgId, sandbox);
 
@@ -402,6 +460,12 @@ function forEachCatalogDataSetObject(data, fn) {
   }
 }
 
+function catalogPaginationError(message) {
+  const error = new Error(message);
+  error.code = 'CATALOG_PAGINATION_INCOMPLETE';
+  return error;
+}
+
 async function paginateCatalogDataSets(token, clientId, orgId, sandbox, propertiesCsv) {
   const headers = platformHeaders(token, clientId, orgId, sandbox);
   const pages = [];
@@ -410,17 +474,33 @@ async function paginateCatalogDataSets(token, clientId, orgId, sandbox, properti
   let offset = 0;
   for (let page = 0; page < 500; page++) {
     const url = `${CATALOG_BASE}/dataSets?limit=${LIMIT}&start=${offset}&properties=${propsQ}`;
-    const res = await fetch(url, { headers });
-    const data = await res.json().catch(() => ({}));
+    const res = await fetch(url, { headers, redirect: 'manual' });
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      throw catalogPaginationError('Catalog dataset listing returned an unexpected redirect; the request did not follow it.');
+    }
+    const data = await res.json().catch(() => null);
     if (!res.ok) throw new Error(apiError(data, res) || `Catalog dataSets ${res.status}`);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw catalogPaginationError('Catalog dataset pagination returned an invalid response.');
+    }
+    const records = 'children' in data ? data.children : 'results' in data ? data.results : null;
+    if (records !== null && (!Array.isArray(records) ||
+      records.some((item) => !item || typeof item !== 'object' || Array.isArray(item)))) {
+      throw catalogPaginationError('Catalog dataset pagination returned an invalid response.');
+    }
+    if (records === null && Object.entries(data).some(([key, value]) =>
+      !key.startsWith('_') && (!value || typeof value !== 'object' || Array.isArray(value)))) {
+      throw catalogPaginationError('Catalog dataset pagination returned an invalid response.');
+    }
     pages.push(data);
-    const nextHref = resolveNextPageUrl(data);
-    if (nextHref) { offset = -1; break; }
-    const datasetKeys = Object.keys(data).filter((k) => !k.startsWith('_'));
-    if (datasetKeys.length < LIMIT) break;
-    offset += datasetKeys.length;
+    let count = 0;
+    forEachCatalogDataSetObject(data, () => { count++; });
+    const hasNext = Boolean(resolveNextPageUrl(data));
+    if (!hasNext && count < LIMIT) return pages;
+    if (!count) throw catalogPaginationError('Catalog dataset pagination returned an empty page with a continuation.');
+    offset += count;
   }
-  return pages;
+  throw catalogPaginationError('Catalog dataset pagination did not complete within 500 pages.');
 }
 
 async function fetchCatalogDatasetSchemaInfo(token, clientId, orgId, sandbox) {
@@ -468,7 +548,8 @@ async function fetchCatalogDatasetsList(token, clientId, orgId, sandbox) {
   let pages;
   try {
     pages = await paginateCatalogDataSets(token, clientId, orgId, sandbox, 'schemaRef,name,created,updated');
-  } catch {
+  } catch (e) {
+    if (e.code === 'CATALOG_PAGINATION_INCOMPLETE') throw e;
     pages = await paginateCatalogDataSets(token, clientId, orgId, sandbox, 'schemaRef,name');
   }
   const datasets = [];
@@ -761,10 +842,11 @@ async function fetchCatalogBatchesByDataset(token, clientId, orgId, sandbox, dat
       property: `dataSetId==${target}`,
     });
     const url = `${CATALOG_BASE}/batches?${qs.toString()}`;
-    const res = await fetch(url, { method: 'GET', headers });
+    const res = await fetchSchemaViewerPlatform(url, { method: 'GET', headers });
     const data = await res.json().catch(() => ({}));
     if (res.ok) collectRows(data);
-  } catch {
+  } catch (error) {
+    if (error.code === 'SCHEMA_VIEWER_BOUNDARY') throw error;
     /* fall through to unfiltered fallback */
   }
 
@@ -779,7 +861,7 @@ async function fetchCatalogBatchesByDataset(token, clientId, orgId, sandbox, dat
         properties: props,
       });
       const url = `${CATALOG_BASE}/batches?${qs.toString()}`;
-      const res = await fetch(url, { method: 'GET', headers });
+      const res = await fetchSchemaViewerPlatform(url, { method: 'GET', headers });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) break;
       const before = batches.length;
@@ -875,7 +957,7 @@ function mapAudienceApiRow(raw) {
 async function fetchSegmentJobCounts(headers) {
   try {
     const url = `${SEGMENT_JOBS_BASE}?limit=1&status=SUCCEEDED&sort=updateTime:desc`;
-    const res = await fetch(url, { method: 'GET', headers });
+    const res = await fetchSchemaViewerPlatform(url, { method: 'GET', headers });
     if (!res.ok) return {};
     const data = await res.json().catch(() => ({}));
     const children = Array.isArray(data.children) ? data.children : [];
@@ -897,7 +979,8 @@ async function fetchSegmentJobCounts(headers) {
       }
     }
     return map;
-  } catch {
+  } catch (error) {
+    if (error.code === 'SCHEMA_VIEWER_BOUNDARY') throw error;
     return {};
   }
 }
@@ -909,7 +992,7 @@ async function fetchAudiencesList(token, clientId, orgId, sandbox) {
   let totalPages = null;
   for (let page = 0, guard = 0; guard < 500; guard++) {
     const url = `${AUDIENCES_BASE}?limit=${limit}&start=${page}&sort=name:asc`;
-    const res = await fetch(url, { method: 'GET', headers });
+    const res = await fetchSchemaViewerPlatform(url, { method: 'GET', headers });
     const text = await res.text();
     let data = {};
     try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
@@ -957,7 +1040,7 @@ async function fetchAudienceExpression(token, clientId, orgId, sandbox, audience
   const id = String(audienceId || '').trim();
   if (!id) throw new Error('Missing audience id');
   const url = `${AUDIENCES_BASE}/${encodeURIComponent(id)}`;
-  const res = await fetch(url, { method: 'GET', headers: platformHeaders(token, clientId, orgId, sandbox) });
+  const res = await fetchSchemaViewerPlatform(url, { method: 'GET', headers: platformHeaders(token, clientId, orgId, sandbox) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(apiError(data, res) || `Audiences API ${res.status}`);
   const expr = data.expression;
@@ -974,7 +1057,7 @@ async function runAudiencePreviewSample(token, clientId, orgId, sandbox, audienc
   const headersJson = { ...platformHeaders(token, clientId, orgId, sandbox), 'Content-Type': 'application/json' };
   const headersGet = platformHeaders(token, clientId, orgId, sandbox);
 
-  const postRes = await fetch(SEGMENTATION_PREVIEW_BASE, {
+  const postRes = await fetchSchemaViewerPlatform(SEGMENTATION_PREVIEW_BASE, {
     method: 'POST', headers: headersJson,
     body: JSON.stringify({ predicateExpression: pql, predicateType: 'pql/text', predicateModel: model, graphType: 'pdg' }),
   });
@@ -987,7 +1070,7 @@ async function runAudiencePreviewSample(token, clientId, orgId, sandbox, audienc
   let lastState = '';
   while (Date.now() < deadline) {
     const getUrl = `${SEGMENTATION_PREVIEW_BASE}/${encodeURIComponent(previewId)}?limit=100`;
-    const getRes = await fetch(getUrl, { method: 'GET', headers: headersGet });
+    const getRes = await fetchSchemaViewerPlatform(getUrl, { method: 'GET', headers: headersGet });
     const getData = await getRes.json().catch(() => ({}));
     if (!getRes.ok) throw new Error(apiError(getData, getRes) || `Preview poll ${getRes.status}`);
     lastState = getData.state || '';

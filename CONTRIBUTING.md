@@ -347,6 +347,11 @@ matches what ships on Hosting. Do **not** assume the prototype folder is the
 source of truth; syncing the old direction overwrote Hosting assets and caused
 nav icons to “revert.”
 
+Run `npm run verify:profile-viewer-mirror` to check changed files against
+`origin/main`; PR validation checks them against the PR base. The check is
+read-only and does not report pre-existing drift in untouched files. The sync
+uses `--delete`, so inspect mirror-only local files before running it.
+
 ### Brand Scraper — offline fallback
 
 When live crawl fails (403, bot protection) or LLM analysis is unreliable, **`web/profile-viewer/brand-scraper.html`** exposes **Scrape blocked? Offline fallback**:

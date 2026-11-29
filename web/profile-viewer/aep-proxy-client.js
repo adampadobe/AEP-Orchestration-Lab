@@ -7,10 +7,23 @@
 
   async function aepCall(payload) {
     var res;
+    var headers = { 'Content-Type': 'application/json' };
+    if (global.AepLabSandboxSync && typeof global.AepLabSandboxSync.getAuthHeaders === 'function') {
+      try {
+        Object.assign(headers, await global.AepLabSandboxSync.getAuthHeaders());
+      } catch (e) {
+        return {
+          httpOk: false,
+          networkError: false,
+          status: 0,
+          data: { error: 'Unable to obtain the lab session for /api/aep' },
+        };
+      }
+    }
     try {
       res = await fetch('/api/aep', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: headers,
         body: JSON.stringify(payload),
       });
     } catch (e) {

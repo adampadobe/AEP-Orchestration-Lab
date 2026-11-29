@@ -13,7 +13,10 @@ function boundedInt(value, fallback, min, max) {
 async function readJson(response, label) {
   const text = await response.text();
   let data = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = text ? { raw: text.slice(0, 20_000) } : null; }
+  try { data = text ? JSON.parse(text) : null; } catch {
+    if (response.ok) throw Object.assign(new Error(`${label} returned invalid JSON.`), { status: 502 });
+    data = text ? { raw: text.slice(0, 20_000) } : null;
+  }
   if (!response.ok) {
     const detail = data && typeof data === 'object' ? data.message || data.error || data.detail || data.title : '';
     const error = new Error(String(detail || response.statusText || `${label} ${response.status}`));
@@ -32,21 +35,24 @@ function maskValue(value) {
   return text ? '***' : text;
 }
 
-function redactAddresses(value, key = '') {
-  if (Array.isArray(value)) return value.map((item) => redactAddresses(item, key));
+function redactAddresses(value, key = '', parentKey = '') {
+  if (Array.isArray(value)) return value.map((item) => redactAddresses(item, key, parentKey));
   if (!value || typeof value !== 'object') {
-    return /address|email|domain/i.test(key) ? maskValue(value) : value;
+    return /address|email|domain/i.test(key) || (key === 'entityValue' && parentKey === 'entity')
+      ? maskValue(value) : value;
   }
-  return Object.fromEntries(Object.entries(value).map(([childKey, child]) => [childKey, redactAddresses(child, childKey)]));
+  return Object.fromEntries(Object.entries(value).map(([childKey, child]) => [
+    childKey, redactAddresses(child, childKey, key),
+  ]));
 }
 
 function firstArray(data) {
   if (Array.isArray(data)) return data;
-  if (!data || typeof data !== 'object') return [];
+  if (!data || typeof data !== 'object') return null;
   for (const key of ['items', 'results', 'data', 'experiences', 'content']) {
     if (Array.isArray(data[key])) return data[key];
   }
-  return [];
+  return null;
 }
 
 function textValue(...values) {
@@ -96,8 +102,11 @@ function createAdobeApiCapabilityService(deps) {
     const url = new URL(AJO_SUPPRESSION_URL);
     url.searchParams.set('type', safeType);
     url.searchParams.set('limit', String(safeLimit));
-    const response = await fetch(url, { method: 'GET', headers: headers(token, sandbox) });
+    url.searchParams.set('orderby', '-creationdate');
+    const response = await fetch(url, { method: 'GET', headers: headers(token, sandbox), redirect: 'manual' });
     const data = await readJson(response, 'AJO suppression API');
+    const items = firstArray(data);
+    if (!items) throw Object.assign(new Error('AJO suppression API returned an invalid list.'), { status: 502 });
     return {
       ok: true,
       evidence: 'operation_verified',
@@ -105,7 +114,7 @@ function createAdobeApiCapabilityService(deps) {
       sandbox,
       type: safeType,
       limit: safeLimit,
-      count: firstArray(data).length,
+      count: items.length,
       redacted: true,
       data: redactAddresses(data),
     };
@@ -118,10 +127,20 @@ function createAdobeApiCapabilityService(deps) {
     url.searchParams.set('limit', String(safeLimit));
     if (cursor) url.searchParams.set('cursor', String(cursor).slice(0, 2_000));
     if (channel) url.searchParams.set('channel', String(channel).slice(0, 100));
-    if (language) url.searchParams.set('language', String(language).slice(0, 40));
-    const response = await fetch(url, { method: 'GET', headers: headers(token) });
+    if (language) url.searchParams.set('languages', String(language).slice(0, 40));
+    const response = await fetch(url, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        ...headers(token),
+        'x-ims-org-id': getImsOrg(),
+        'x-adobe-accept-experimental': '1',
+      },
+    });
     const data = await readJson(response, 'GenStudio Experience API');
-    const experiences = firstArray(data).map(normalizeExperience).filter((item) => item.id);
+    const items = firstArray(data);
+    if (!items) throw Object.assign(new Error('GenStudio Experience API returned an invalid list.'), { status: 502 });
+    const experiences = items.map(normalizeExperience).filter((item) => item.id);
     return {
       ok: true,
       evidence: 'operation_verified',
@@ -129,7 +148,8 @@ function createAdobeApiCapabilityService(deps) {
       limit: safeLimit,
       count: experiences.length,
       experiences,
-      page: data?._page || data?.page || data?.pagination || null,
+      page: data?._page || data?.page || data?.pagination ||
+        (typeof data?.cursor === 'string' ? { cursor: data.cursor } : null),
       note: 'Only approved Experience summaries are returned. Asset rendition URLs require a separate bounded lookup.',
     };
   }

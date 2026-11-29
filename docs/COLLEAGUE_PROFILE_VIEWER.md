@@ -55,9 +55,21 @@ npm start
 
 Open **http://localhost:3333/home.html**
 
+The sidebar **Home** page offers workflow links for profiles and events, Snowflake, live Decisioning, and customer demos. Sandbox-backed links appear when Adobe sandbox mode is selected; the links do not grant access or verify sandbox permissions.
+
 ### Global sandbox (browser)
 
 Use **Global values** in the sidebar (**`global-settings.html`**) to load sandboxes from AEP and pick one. The choice is stored as **`localStorage['aepGlobalSandboxName']`** and reused on Profile Viewer, Data viewer, Audience, and Profile generation. On Firebase Hosting, the list is loaded via **`POST /api/aep`**; locally it uses **`/api/sandboxes`** if the proxy path is unavailable.
+The selector rejects malformed, repeated or excessive pages and tries its existing fallback rather than silently displaying incomplete results.
+
+The Firebase `/api/sandboxes` implementation does not follow redirects when calling Adobe or a configured upstream sandbox-list service. An invalid successful upstream response is reported as an error rather than as an empty list. This does not add caller authentication to sandbox listing or `/api/aep`.
+
+Firebase Schema Viewer registry reads reject redirects; registry-list pagination follows only links for the same Adobe Platform schema collection, treats `_page.next` as an opaque `start` cursor, and rejects unexpected links and incomplete cyclic pagination.
+Dataset inventory rejects redirects and uses Catalog's numeric `start`/`limit` pagination rather than following continuation URLs. Invalid responses and incomplete pagination fail explicitly rather than returning a partial inventory.
+Firebase Schema Viewer batch, audience and preview requests also reject Adobe redirects. If preview creation returns a redirect, check Adobe before retrying because the outcome may be unknown. These protections do not add caller authentication.
+CP/TUI schema preflight and CP catalog-plan preparation use the existing `/api/schema-viewer/registry` read instead of the generic proxy. That route's existing access policy is unchanged.
+
+Profile generation logs phase durations on completed requests and major failures under `phaseDurationsMs`, keyed by authentication, connection lookup, optional identity lookup, schema validation, streaming, and optional geo mirror. These logs do not include profile values or credentials. A connection-store failure returns `CONNECTION_LOOKUP_FAILED` (HTTP 503) instead of reporting the sandbox as unconfigured; no profile is streamed in that case.
 
 ### Dark mode (browser)
 

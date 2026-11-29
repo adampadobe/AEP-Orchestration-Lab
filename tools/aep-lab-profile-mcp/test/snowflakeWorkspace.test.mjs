@@ -5,6 +5,7 @@ import { registerSnowflakeWorkspaceTools } from '../src/tools/snowflakeWorkspace
 import { registerFocusedSnowflakeTools, registerProfileTools } from '../src/tools/index.mjs';
 import { requestContext } from '../src/requestContext.mjs';
 import { listMcpContexts, recommendMcpContexts } from '../src/framework/mcpContextGuide.mjs';
+import { auditDocument, writeAuditLog } from '../src/auditLog.mjs';
 
 process.env.AEP_LAB_MCP_FIRESTORE = 'off';
 
@@ -112,6 +113,163 @@ test('transport preserves jobs and provider errors and never retries ambiguous s
   assert.equal(failure.isError, true);
   assert.equal(JSON.parse(failure.content[0].text).detail.error.code, 'OUTCOME_UNKNOWN');
   assert.equal(calls.filter((item) => item === 'failure').length, 1);
+});
+
+test('query failures record only bounded diagnostic codes and HTTP status', async (t) => {
+  const logs = [];
+  t.mock.method(console, 'log', value => logs.push(JSON.parse(value)));
+  let response = { ok: false, result: { ok: false, error: {
+    code: 'STALE_CONTEXT', message: 'sensitive SQL and values',
+  } } };
+  t.mock.method(globalThis, 'fetch', async () => Response.json(response, { status: 400 }));
+  const failure = await invoke('query_status', { job_id: 'a'.repeat(64) });
+  assert.equal(failure.isError, true);
+  assert.equal(JSON.parse(failure.content[0].text).detail.error.code, 'STALE_CONTEXT');
+  assert.equal(logs[0].errorCode, 'STALE_CONTEXT');
+  assert.equal(logs[0].httpStatus, 400);
+  assert.equal(auditDocument(logs[0]).errorCode, 'STALE_CONTEXT');
+  assert.equal(auditDocument(logs[0]).httpStatus, 400);
+  assert.doesNotMatch(JSON.stringify(logs[0]), /sensitive SQL|aaaaaa/);
+
+  response = { ok: false, result: { ok: false, error: {
+    code: 'SECRET_VALUE', message: 'sensitive SQL and values',
+  } } };
+  await invoke('query_results', { job_id: 'a'.repeat(64) });
+  assert.equal(logs[1].errorCode, 'UNCLASSIFIED');
+  assert.doesNotMatch(JSON.stringify(auditDocument(logs[1])), /SECRET_VALUE|sensitive SQL|aaaaaa/);
+
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    ok: false, error: { code: 'WORKSPACE_REQUEST_FAILED', message: 'sensitive failure' },
+  }, { status: 500 }));
+  await invoke('query_status', { job_id: 'a'.repeat(64) });
+  assert.equal(logs[2].errorCode, 'WORKSPACE_REQUEST_FAILED');
+  assert.equal(logs[2].httpStatus, 500);
+  assert.doesNotMatch(JSON.stringify(logs[2]), /sensitive/);
+
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('sensitive network error'); });
+  await invoke('query_results', { job_id: 'a'.repeat(64) });
+  assert.equal(logs[3].errorCode, 'TRANSPORT_ERROR');
+  assert.equal(logs[3].httpStatus, 0);
+  assert.doesNotMatch(JSON.stringify(logs[3]), /sensitive/);
+
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true, result: { ok: true } }));
+  await invoke('query_status', { job_id: 'a'.repeat(64) });
+  assert.equal(logs[4].result, 'ok');
+  assert.equal('errorCode' in logs[4], false);
+  assert.equal('httpStatus' in auditDocument(logs[4]), false);
+});
+
+test('query diagnostics distinguish failed jobs, redirects, malformed responses and local request errors', async (t) => {
+  const logs = [];
+  t.mock.method(console, 'log', value => logs.push(JSON.parse(value)));
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return Response.json({ ok: false, result: { ok: false, state: 'failed',
+      error: { code: 'QUERY_FAILED', message: 'private SQL and provider details' },
+      job_id: 'private-job-id' } }, { status: 400 });
+  });
+  assert.equal((await invoke('query_status', { job_id: 'private-job-id' })).isError, true);
+  assert.equal(logs[0].errorCode, 'QUERY_FAILED');
+  assert.equal(logs[0].httpStatus, 400);
+
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return new Response(null, { status: 302, headers: { Location: 'https://example.test/secret' } });
+  });
+  await invoke('query_results', { job_id: 'private-job-id' });
+  assert.equal(logs[1].errorCode, 'REDIRECT_BLOCKED');
+  assert.equal(logs[1].httpStatus, 302);
+
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return new Response('{broken secret', { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  await invoke('query_status', { job_id: 'private-job-id' });
+  assert.equal(logs[2].errorCode, 'INVALID_RESPONSE');
+  assert.equal(logs[2].httpStatus, 200);
+
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return Response.json({ ok: true }, { status: 200 });
+  });
+  await invoke('query_status', { job_id: 'private-job-id' });
+  assert.equal(logs[3].errorCode, 'UNCLASSIFIED');
+  assert.equal(logs[3].httpStatus, 200);
+  assert.equal(calls, 4);
+
+  const previous = process.env.AEP_LAB_FUNCTIONS_ORIGIN;
+  t.after(() => {
+    if (previous === undefined) delete process.env.AEP_LAB_FUNCTIONS_ORIGIN;
+    else process.env.AEP_LAB_FUNCTIONS_ORIGIN = previous;
+  });
+  process.env.AEP_LAB_FUNCTIONS_ORIGIN = 'not a URL';
+  await assert.rejects(invoke('query_status', { job_id: 'private-job-id' }));
+  assert.equal(logs[4].errorCode, 'LOCAL_REQUEST_ERROR');
+  assert.equal('httpStatus' in logs[4], false);
+  assert.equal(calls, 4);
+  assert.doesNotMatch(JSON.stringify(logs), /private|secret|example\.test/);
+  assert.doesNotMatch(JSON.stringify(logs.map(auditDocument)), /private|secret|example\.test/);
+});
+
+test('workspace failures retain their known classifications without inferring an HTTP cause', async (t) => {
+  const logs = [];
+  t.mock.method(console, 'log', value => logs.push(JSON.parse(value)));
+  let code;
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    ok: false, result: { ok: false, error: { code, message: 'private provider detail' } },
+  }, { status: 400 }));
+  for (code of ['NOT_FOUND', 'PERMISSION_DENIED', 'PROVIDER_TIMEOUT', 'RECONCILIATION_REQUIRED', 'AUDIT_UNAVAILABLE']) {
+    await invoke('query_status', { job_id: 'private-job-id' });
+  }
+  assert.deepEqual(logs.map(log => log.errorCode), [
+    'NOT_FOUND', 'PERMISSION_DENIED', 'PROVIDER_TIMEOUT', 'RECONCILIATION_REQUIRED', 'AUDIT_UNAVAILABLE',
+  ]);
+  assert.ok(logs.every(log => log.httpStatus === 400));
+  assert.doesNotMatch(JSON.stringify(logs), /private/);
+
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    ok: false, error: 'private authentication detail',
+  }, { status: 401 }));
+  await invoke('query_results', { job_id: 'private-job-id' });
+  assert.equal(logs.at(-1).errorCode, 'UNCLASSIFIED');
+  assert.equal(logs.at(-1).httpStatus, 401);
+  assert.doesNotMatch(JSON.stringify(logs.at(-1)), /private/);
+});
+
+test('audit persistence writes the projection and reports failures without exposing provider details', async (t) => {
+  const logs = [], warnings = [], saved = [];
+  t.mock.method(console, 'log', value => logs.push(JSON.parse(value)));
+  t.mock.method(console, 'warn', value => warnings.push(JSON.parse(value)));
+  const entry = {
+    tool: 'lab_snowflake_query_status', sandbox: 'test', result: 'error',
+    errorCode: 'AUDIT_UNAVAILABLE', httpStatus: 400,
+  };
+  await writeAuditLog(entry, { getDb: async () => ({
+    collection(name) {
+      assert.equal(name, 'mcpProfileAuditLog');
+      return { async add(doc) { saved.push(doc); } };
+    },
+  }) });
+  assert.deepEqual(saved, [auditDocument(logs[0])]);
+  assert.equal(saved[0].errorCode, 'AUDIT_UNAVAILABLE');
+  assert.equal(saved[0].httpStatus, 400);
+  assert.deepEqual(warnings, []);
+
+  await writeAuditLog(entry, { getDb: async () => null });
+  assert.equal(saved.length, 1);
+  assert.deepEqual(warnings, []);
+
+  await writeAuditLog(entry, { getDb: async () => ({
+    collection() { return { async add() { throw new Error('private SQL, job ID and secret'); } }; },
+  }) });
+  assert.equal(saved.length, 1);
+  assert.deepEqual(warnings, [{
+    type: 'aep-lab-profile-mcp-audit-persistence', result: 'error', reason: 'write_failed',
+  }]);
+  await writeAuditLog(entry, { getDb: async () => { throw new Error('private credential'); } });
+  assert.deepEqual(warnings[1], warnings[0]);
+  assert.doesNotMatch(JSON.stringify({ logs, warnings, saved }), /private|secret/);
 });
 
 test('IMS uses the existing verified passthrough transport and preserves result pagination', async (t) => {

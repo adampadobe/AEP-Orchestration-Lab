@@ -500,16 +500,33 @@ exports.aepProxy = onRequest(
     const path = body.path || '';
     const params = body.params || {};
     const jsonBody = body.json;
-    const platformHeaders = body.platform_headers;
+    let platformHeaders = body.platform_headers;
     const platformBase = resolvePlatformBaseUrl(body.platform_base_url);
 
+    if (!platformBase) {
+      res.status(400).json({ error: 'platform_base_url must be an HTTPS Adobe Platform origin.' });
+      return;
+    }
     if (typeof path !== 'string' || !path.startsWith('/')) {
       res.status(400).json({ error: 'path must be a string starting with /' });
       return;
     }
-    if (platformHeaders != null && typeof platformHeaders !== 'object') {
+    if (platformHeaders != null && (typeof platformHeaders !== 'object' || Array.isArray(platformHeaders))) {
       res.status(400).json({ error: 'platform_headers must be an object' });
       return;
+    }
+    let phSandbox = '';
+    if (platformHeaders) {
+      const sandboxKeys = Object.keys(platformHeaders).filter((key) => key.toLowerCase() === 'x-sandbox-name');
+      if (sandboxKeys.length > 1 || (sandboxKeys.length && typeof platformHeaders[sandboxKeys[0]] !== 'string')) {
+        res.status(400).json({ error: 'Provide at most one string x-sandbox-name header.' });
+        return;
+      }
+      if (sandboxKeys.length) {
+        phSandbox = platformHeaders[sandboxKeys[0]].trim();
+        platformHeaders = { ...platformHeaders };
+        delete platformHeaders[sandboxKeys[0]];
+      }
     }
 
     let accessToken;
@@ -533,10 +550,6 @@ exports.aepProxy = onRequest(
     if (q) url += (url.includes('?') ? '&' : '?') + q;
 
     const headers = aepHeaders(accessToken, platformHeaders);
-    const phSandbox =
-      platformHeaders && typeof platformHeaders['x-sandbox-name'] === 'string'
-        ? String(platformHeaders['x-sandbox-name']).trim()
-        : '';
     const envSandbox = String(process.env.ADOBE_SANDBOX_NAME || DEFAULT_ADOBE_SANDBOX).trim();
     headers['x-sandbox-name'] = phSandbox || envSandbox;
     if (['POST', 'PUT', 'PATCH'].includes(method)) {
@@ -553,7 +566,7 @@ exports.aepProxy = onRequest(
       headers['Content-Type'] = ct.trim() || 'application/json';
     }
 
-    const init = { method, headers };
+    const init = { method, headers, redirect: 'manual' };
     if (['POST', 'PUT', 'PATCH'].includes(method) && jsonBody !== undefined && jsonBody !== null) {
       init.body = JSON.stringify(jsonBody);
     }
@@ -563,6 +576,10 @@ exports.aepProxy = onRequest(
       upstream = await fetch(url, init);
     } catch (e) {
       res.status(502).json({ error: String(e.message || e) });
+      return;
+    }
+    if ([301, 302, 303, 307, 308].includes(upstream.status)) {
+      res.status(502).json({ error: 'Adobe Platform returned an unexpected redirect; the proxy did not follow it.' });
       return;
     }
 
@@ -1492,15 +1509,23 @@ exports.sandboxesProxy = onRequest(profileFnOpts, async (req, res) => {
       /** @type {Record<string, string>} */
       const headers = { Accept: 'application/json' };
       if (upstreamKey) headers['X-Sandbox-List-Key'] = upstreamKey;
-      const upstream = await fetch(upstreamUrl, { method: 'GET', headers });
-      const data = await upstream.json().catch(() => ({}));
-      const sandboxes = Array.isArray(data.sandboxes) ? data.sandboxes : [];
+      const upstream = await fetch(upstreamUrl, { method: 'GET', headers, redirect: 'manual' });
+      if ([301, 302, 303, 307, 308].includes(upstream.status)) {
+        res.status(502).json({ error: 'Sandbox list upstream returned an unexpected redirect; the request did not follow it.', sandboxes: [] });
+        return;
+      }
+      const data = await upstream.json().catch(() => null);
+      const sandboxes = Array.isArray(data?.sandboxes) ? data.sandboxes : [];
       if (!upstream.ok) {
         const status = upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502;
         res.status(status).json({
-          error: data.error || upstream.statusText || 'Upstream error',
+          error: data?.error || upstream.statusText || 'Upstream error',
           sandboxes,
         });
+        return;
+      }
+      if (!Array.isArray(data?.sandboxes)) {
+        res.status(502).json({ error: 'Sandbox list upstream returned an invalid response.', sandboxes: [] });
         return;
       }
       res.status(200).json({ sandboxes });
@@ -2616,7 +2641,11 @@ exports.schemaViewerProxy = onRequest(schemaViewerFnOpts, async (req, res) => {
         const [composed, dsResult] = await Promise.all([
           (async () => {
             let catInfo = null;
-            try { catInfo = await schemaViewerService.fetchCatalogDatasetSchemaInfo(accessToken, clientId, orgId, sandbox); } catch { catInfo = null; }
+            try { catInfo = await schemaViewerService.fetchCatalogDatasetSchemaInfo(accessToken, clientId, orgId, sandbox); }
+            catch (e) {
+              if (e.code === 'CATALOG_PAGINATION_INCOMPLETE') throw e;
+              catInfo = null;
+            }
             return schemaViewerService.fetchComposedSchemasListForSandbox(accessToken, clientId, orgId, sandbox, catInfo);
           })(),
           schemaViewerService.fetchCatalogDatasetsList(accessToken, clientId, orgId, sandbox),
@@ -2635,7 +2664,11 @@ exports.schemaViewerProxy = onRequest(schemaViewerFnOpts, async (req, res) => {
 
       case 'tenant-schemas': {
         let catInfo = null;
-        try { catInfo = await schemaViewerService.fetchCatalogDatasetSchemaInfo(accessToken, clientId, orgId, sandbox); } catch { catInfo = null; }
+        try { catInfo = await schemaViewerService.fetchCatalogDatasetSchemaInfo(accessToken, clientId, orgId, sandbox); }
+        catch (e) {
+          if (e.code === 'CATALOG_PAGINATION_INCOMPLETE') throw e;
+          catInfo = null;
+        }
         const { sandboxName, schemas: rawList, schemaListSource, catalogLightGetMisses = 0 } =
           await schemaViewerService.fetchComposedSchemasListForSandbox(accessToken, clientId, orgId, sandbox, catInfo);
         const datasetCounts = catInfo?.counts ?? null;
@@ -2655,7 +2688,11 @@ exports.schemaViewerProxy = onRequest(schemaViewerFnOpts, async (req, res) => {
       case 'datasets': {
         const { sandboxName, datasets } = await schemaViewerService.fetchCatalogDatasetsList(accessToken, clientId, orgId, sandbox);
         let enriched = datasets;
-        try { enriched = await schemaViewerService.enrichDatasetsWithSchemaTitles(accessToken, clientId, orgId, sandboxName, datasets); } catch { enriched = datasets.map((d) => ({ ...d, schemaTitle: '' })); }
+        try { enriched = await schemaViewerService.enrichDatasetsWithSchemaTitles(accessToken, clientId, orgId, sandboxName, datasets); }
+        catch (e) {
+          if (e.code === 'SCHEMA_REGISTRY_BOUNDARY') throw e;
+          enriched = datasets.map((d) => ({ ...d, schemaTitle: '' }));
+        }
         const sorted = [...enriched].sort((a, b) => String(a.name || a.id || '').localeCompare(String(b.name || b.id || ''), undefined, { sensitivity: 'base' }));
         result = { sandbox: sandboxName, count: sorted.length, datasets: sorted };
         break;
