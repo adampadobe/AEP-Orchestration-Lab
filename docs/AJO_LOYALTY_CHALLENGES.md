@@ -123,6 +123,12 @@ second subscription mechanism or fake push-delivery event is introduced.
 The native Chrome/Windows push and AJO execution must be verified live separately;
 offline fixtures do not establish Journey entry, ingestion or delivery.
 
+The profile Events list labels recorded `pushTracking.applicationOpened` as
+**Web Push Received & Opened**, reflecting a genuine notification click—not a
+separately captured arrival timestamp. Web-platform AJO `message.feedback` is
+**Web Push Delivery Feedback**, with channel **Web Push**; server feedback alone
+does not prove browser receipt. Original event types and payloads remain unchanged.
+
 ### Recovering a blocked demo or unresolved profile
 
 The shared **New visitor** reset blocks event submission until the live SDK
