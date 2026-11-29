@@ -67,6 +67,56 @@ In `enforce` mode a failed check is rejected with one of:
 - Anonymous brand demo routes are allowed but logged in every mode, pending a
   separate phase that moves them to narrow, operation-specific demo routes.
 
+### Schema Viewer demo migration (in progress)
+
+`GET /api/schema-viewer/demo/event-check` is an opt-in, read-only preflight
+for the H&M event schema and the Loyalty challenge/display event fields. It
+returns only `ok` and a boolean `supported`, never a schema document or field
+names, and uses `private, no-store` responses. It is disabled unless the server's
+`SCHEMA_VIEWER_DEMO_BINDINGS` environment variable contains an exact binding:
+
+```json
+[
+  {
+    "sandbox": "demo-sandbox",
+    "use": "hm",
+    "datastreamId": "reviewed-datastream-id",
+    "schemaId": "reviewed-schema-id"
+  }
+]
+```
+
+Allowed `use` values are `hm`, `loyalty-challenge`, and `loyalty-display`.
+Each enabled operation needs its own reviewed binding. The query must match
+all four fields, and the effective Event Tool configuration must still match
+the bound datastream and schema. Browser-editable event configuration is a
+drift check, not an authorization source. Missing bindings deny access;
+malformed bindings fail closed. No bindings are provisioned by this change.
+Direct-function calls may use the `/demo/event-check` suffix or the canonical
+`?subPath=demo/event-check` / `?path=demo/event-check` selectors alongside the
+four binding query fields. A non-empty path suffix takes precedence, then a
+non-empty `subPath`, then `path` (matching `schemaViewerSubPath()`); once
+dispatched to the check, any other routing value is rejected. The demo route
+sets `private, no-store` before the grant guard, including authorization and
+method errors. The sandbox API gateway (`functions/sandboxApiGateway.js`) also
+sets `private, no-store` for exactly the requests the backend would dispatch to
+this check (same precedence), overrides weaker upstream caching,
+and returns a generic 502 without exception detail if its own identity-token or
+transport step fails; other gateway routes keep their existing behavior.
+Dispatch is verified with offline HTTP fixtures and the checked-in
+Hosting/gateway rewrites; no live deployment or runtime dispatch is claimed.
+
+Existing demos have **not** yet switched to this endpoint. CP/TUI and Vuse
+still need safe preflights for dynamic profile snapshots before general
+registry access can be restricted without breaking anonymous demos. The
+existing `registry`, `overview-stats`, `tenant-schemas`, `datasets`, and
+`audiences` Schema Viewer subpaths therefore remain soft-allowed even in
+`enforce`; four of them also use shared CDN caching and an anonymous warmer.
+Several general profile routes likewise remain soft-allowed. Do not treat
+`enforce` as protecting those paths or enable it as a result of this partial
+migration. Existing CDN entries must expire or be purged as part of a later
+cache-policy change.
+
 Every failed check emits a structured Functions log entry
 `{type: 'sandbox-grant-check', fn, sandbox, authSource, decision, code, mutating, uidHash, mode}`.
 `decision` is `report_allow` (would have been denied, but `report` mode or an
