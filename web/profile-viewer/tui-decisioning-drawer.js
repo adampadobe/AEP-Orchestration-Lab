@@ -2273,6 +2273,11 @@ function drawerEventTitleFallback(ev) {
 
 function formatExperienceEventDisplayTitle(ev) {
   try {
+    const eventType = String(ev?.eventType || ev?.eventName || '').trim().toLowerCase();
+    if (eventType === 'pushtracking.applicationopened') return 'Web Push Received & Opened';
+    if (eventType === 'message.feedback' && aepProfileDrawerMessageChannelKind(ev) === 'web-push') {
+      return 'Web Push Delivery Feedback';
+    }
     if (isArmcomExperienceEvent(ev)) {
       const armcomTitle = formatArmcomExperienceEventTitle(ev);
       if (armcomTitle && String(armcomTitle).trim()) return armcomTitle;
@@ -2497,7 +2502,7 @@ function eventThumbForEvent(ev) {
 
 /**
  * message.feedback / message.tracking: infer channel from AJO rows (email namespace, push namespace, FCM/APNS).
- * @returns {'email'|'push'|null}
+ * @returns {'email'|'push'|'web-push'|null}
  */
 function aepProfileDrawerMessageChannelKind(ev) {
   const name = String((ev && ev.eventType) || (ev && ev.eventName) || '')
@@ -2516,6 +2521,7 @@ function aepProfileDrawerMessageChannelKind(ev) {
     if (!p.includes('pushchannelcontext')) continue;
     if (p.endsWith('.platform') || p.endsWith('_platform')) {
       const v = String(r.value || '').trim().toLowerCase();
+      if (v === 'web') return 'web-push';
       if (v === 'fcm' || v === 'apns') return 'push';
     }
   }
@@ -2542,6 +2548,7 @@ function formatDrawerEventChannelDisplay(ev) {
     if (channel === 'web') return 'Web';
   }
   const msgKind = aepProfileDrawerMessageChannelKind(ev);
+  if (msgKind === 'web-push' || String(ev?.eventType || ev?.eventName || '').toLowerCase().startsWith('pushtracking.')) return 'Web Push';
   if (msgKind === 'email') return 'Email';
   if (msgKind === 'push') return 'Push';
   if (isArmcomExperienceEvent(ev)) {
@@ -2572,6 +2579,7 @@ function journeyInferenceBlob(ev) {
 /** Cross-channel touchpoint label for the persona journey modal (richer than drawer sub-line). */
 function formatJourneyTouchpoint(ev) {
   const msgKind = aepProfileDrawerMessageChannelKind(ev);
+  if (msgKind === 'web-push') return 'Web Push notification';
   if (msgKind === 'email') return 'Marketing email';
   if (msgKind === 'push') return 'Push notification';
   const blob = journeyInferenceBlob(ev);

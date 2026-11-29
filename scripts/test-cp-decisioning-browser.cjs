@@ -266,6 +266,11 @@ async function main() {
         { path: '_experience.customerJourneyManagement.messageDeliveryfeedback.feedbackStatus', value: 'sent' },
       ] },
       { eventType: 'web.webinteraction.linkClicks', eventName: 'CP - Page action, not an offer', timestamp: Date.now() - 2, rows: [] },
+      { eventType: 'pushTracking.applicationOpened', timestamp: Date.now() - 3, rows: [] },
+      { eventType: 'message.feedback', timestamp: Date.now() - 4, rows: [
+        { path: '_experience.customerJourneyManagement.pushChannelContext.platform', value: 'web' },
+        { path: '_experience.customerJourneyManagement.messageDeliveryfeedback.feedbackStatus', value: 'sent' },
+      ] },
     ];
     fixtureAudiences = { realized: [{ segmentId: 'fixture-audience', name: 'CP fixture audience' }], exited: [] };
     await shell.waitForFunction(() => {
@@ -283,6 +288,10 @@ async function main() {
     assert.match(await decisionCard.textContent(), /Preview: Email/);
     assert.ok(await decisionCard.locator('svg').count() > 0, 'Decision card must use the shared TUI event icon');
     assert.equal(await shell.locator('.aep-event-decision').count(), 1, 'Ordinary page actions and email feedback are not delivered decisions');
+    assert.equal(await shell.locator('.aep-profile-drawer-event-title').filter({ hasText: 'Web Push Received & Opened' }).count(), 1,
+      'Actual push-open tracking clearly identifies the received and opened notification');
+    assert.equal(await shell.locator('.aep-profile-drawer-event-title').filter({ hasText: 'Web Push Delivery Feedback' }).count(), 1,
+      'Server feedback is labeled separately, never as browser receipt');
     assert.deepEqual(decisionLookups, [], 'Event-supplied names need no catalog lookup');
     assert.equal(await decisionCard.locator('.aep-profile-drawer-event-title').textContent(), 'CP - Guest care',
       'The real offer name is the headline, not the CBE content-wrapper UUID');

@@ -2011,6 +2011,7 @@ async function main() {
       document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
     await openAdvanced(progressPage);
     await progressPage.evaluate(() => { window.AepGlobalSandbox.setSelected('kirkham'); delete window.alloy; });
+    assert.equal(await progressPage.locator('#loyaltyRegion').inputValue(), 'nld2', 'A new page restores the State region remembered for kirkham');
     await progressPage.locator('#customerEmail').fill('automatic-progress@example.invalid');
     await progressPage.locator('#queryProfileBtn').click();
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('No signup was submitted'));
@@ -2131,7 +2132,7 @@ async function main() {
       'Accepted signup alone does not move a challenge into progress');
     assert.equal(await railCard.locator('button').textContent(), 'Check challenge status');
     assert.deepEqual(signupRequests.at(-1), { sandbox: 'kirkham', action: 'signup', profile_id: 'automatic-member',
-      challenge_id: 'rail-fixture', region: 'va7', test: false, confirmed: true }, 'Reuse the existing scalar-member signup body with the selected ID');
+      challenge_id: 'rail-fixture', region: 'nld2', test: false, confirmed: true }, 'Reuse the existing scalar-member signup body with the selected ID and the region remembered for kirkham');
     challengeListOverride[2] = { ...challengeListOverride[2], optedIn: true };
     await railCard.locator('button').click();
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('participation confirmed by Adobe'));
