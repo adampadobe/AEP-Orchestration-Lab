@@ -1,0 +1,2 @@
+/* Captured Lab chrome must use the canonical shared stylesheet, not a frozen fork. */
+@import url('../../shared/demo-env-bar-spectrum.css');

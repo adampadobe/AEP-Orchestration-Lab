@@ -1,6 +1,7 @@
 /**
  * Thin HTTP client for AEP Orchestration Lab public /api/* endpoints.
- * Lab functions remain public invoker in Phase 1; MCP key protects this server only.
+ * Every call to a Lab origin carries the caller's principal auth (user MCP key or
+ * validated IMS headers) via withPrincipalAuth so Lab Functions can apply sandbox grants.
  */
 
 import { getRequestKeyId, getRequestMcpApiKey, getRequestPrincipalUid, getRequestImsAuthHeaders, getPrincipalAccess } from './requestContext.mjs';
@@ -120,7 +121,30 @@ async function attemptOnce(url, init, timeoutMs) {
  * @param {boolean} [opts.idempotent] - allow retrying a non-GET/HEAD call (e.g. a read-only POST).
  * @param {number} [opts.retries] - set to 0 to force a single attempt regardless of method.
  * @param {number[]} [opts.retryBackoffMs] - override the default backoff schedule.
+ * @param {boolean} [opts.principalAuth] - set to false to skip automatic principal auth on Lab origins.
  */
+const LAB_AUTH_HEADER_NAMES = new Set(['x-aep-lab-mcp-key', 'authorization']);
+
+function isLabOrigin(origin) {
+  try {
+    const target = new URL(origin).origin;
+    return [getLabApiOrigin(), getLabFunctionsOrigin(), getBrandScraperCfOrigin()]
+      .some((labOrigin) => new URL(labOrigin).origin === target);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Single entry point for Lab Function caller identity: adds the current principal's
+ * MCP key or validated IMS headers (via principalAuthHeaders) unless the caller
+ * already supplied an explicit credential. Explicit caller headers always win.
+ */
+export function withPrincipalAuth(headers = {}) {
+  const hasCredential = Object.keys(headers).some((name) => LAB_AUTH_HEADER_NAMES.has(name.toLowerCase()));
+  return hasCredential ? headers : { ...principalAuthHeaders(), ...headers };
+}
+
 export async function labApiRequest(path, opts = {}) {
   const origin = String(opts.origin || getLabApiOrigin()).replace(/\/$/, '');
   const method = String(opts.method || 'GET').toUpperCase();
@@ -138,12 +162,13 @@ export async function labApiRequest(path, opts = {}) {
 
   const timeoutMs = opts.timeoutMs ?? 120_000;
 
+  const callerHeaders = opts.headers && typeof opts.headers === 'object' ? opts.headers : {};
   /** @type {RequestInit} */
   const init = {
     method,
     headers: {
       Accept: 'application/json',
-      ...(opts.headers && typeof opts.headers === 'object' ? opts.headers : {}),
+      ...(opts.principalAuth !== false && isLabOrigin(origin) ? withPrincipalAuth(callerHeaders) : callerHeaders),
     },
   };
 
@@ -2161,7 +2186,7 @@ export async function brandScrapeAnalyze(params) {
   try {
     response = await fetch(url.toString(), {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: withPrincipalAuth({ Accept: 'application/json', 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
       signal: controller.signal,
     });
@@ -2274,7 +2299,7 @@ export async function brandScrapeDemoBuild(params) {
   try {
     response = await fetch(url.toString(), {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: withPrincipalAuth({ Accept: 'application/json', 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
       signal: controller.signal,
     });
@@ -2357,7 +2382,7 @@ export async function clientJourneyV2Generate(body) {
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: withPrincipalAuth({ Accept: 'application/json', 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
       signal: controller.signal,
     });

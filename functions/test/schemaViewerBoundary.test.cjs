@@ -318,7 +318,7 @@ test('preview creation and polling retain their successful result and sandbox', 
 
 test('Schema Viewer routes surface boundary failures instead of returning or caching partial data', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-  const start = source.indexOf('exports.schemaViewerProxy = onRequest(');
+  const start = source.indexOf('exports.schemaViewerProxy = ');
   const end = source.indexOf('\n});', start);
   assert.ok(start >= 0 && end > start);
   const failure = (code) => Object.assign(new Error('Boundary failure'), { code });
@@ -330,7 +330,9 @@ test('Schema Viewer routes surface boundary failures instead of returning or cac
     fetchComposedSchemasListForSandbox: async () => { composedCalls++; },
   };
   const context = {
-    exports: {}, onRequest: (_options, handler) => handler, schemaViewerFnOpts: {}, setCors() {},
+    exports: {}, onRequest: (_options, handler) => handler, grantedOnRequest: () => (_options, handler) => handler,
+    resolveSchemaViewerSandbox() {}, isSchemaViewerPublicSubpath() {},
+    schemaViewerFnOpts: {}, setCors() {},
     RESOLVED_ADOBE_SANDBOX: 'sandbox', schemaViewerService: mockedService,
     getAdobeAccessToken: async () => 'fixture-token', ADOBE_CLIENT_ID: { value: () => 'client' },
     ADOBE_IMS_ORG: { value: () => 'org' }, svCache: { touchSandbox: () => { throw new Error('must not cache'); } },

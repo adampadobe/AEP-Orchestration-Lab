@@ -950,6 +950,19 @@ Resolution order: Firestore doc for caller's `keyId` → env fallback.
 
 Coworker can verify with **`lab_mcp_access_info`**.
 
+**Portal sandbox access grants.** User MCP keys and Coworker IMS enrollments are
+also checked against Firestore `sandboxAccessGrants/{sha256(trimmed Firebase uid)}`
+(`status: active`, one normalized `sandbox` per user, cached ≤60s). Grants only
+narrow existing scope. `AEP_LAB_MCP_GRANT_ENFORCEMENT` selects `off`, `report`
+(default: log `aep-lab-mcp-grant-check` events with `result` and an 8-character
+`keyIdPrefix`, never uid/email/key, and keep scope) or `enforce` (filter scope to
+the granted sandbox; a grant lookup failure denies). Under enforce, IMS
+enrollments with no granted sandbox fail with `enrollmentReason` `no-active-grant`
+(403) or `grant-lookup-failed` (503). The ops env key and emails in
+`AEP_LAB_MCP_GRANT_ADMIN_EMAILS` (plus `apalmer@adobe.com`) are exempt. Every Lab
+API call also carries the caller's user MCP key or validated IMS headers so Lab
+Functions can apply the same grant.
+
 **Seed a colleague (e.g. Kirkham, sandbox `kirkham`):**
 
 ```bash
@@ -1125,6 +1138,8 @@ openssl rand -hex 32   # AEP_LAB_MCP_API_KEY
 | `AEP_LAB_FUNCTIONS_ORIGIN` | No | Direct Cloud Functions base (default `https://us-central1-aep-orchestration-lab.cloudfunctions.net`); profile reads bypass Hosting's negative cache and Snowflake calls bypass its 60-second limit. Set this separately for local function endpoints. |
 | `AEP_LAB_BRAND_SCRAPER_CF_ORIGIN` | No | Direct CF base for brandScraperAnalyze (default us-central1 project cloudfunctions.net) |
 | `AEP_LAB_MCP_ALLOWED_SANDBOXES` | No | Env fallback allowlist (default `apalmer,kirkham`) |
+| `AEP_LAB_MCP_GRANT_ENFORCEMENT` | No | Portal sandbox grant mode: `off`, `report` (default) or `enforce` (fail closed) |
+| `AEP_LAB_MCP_GRANT_ADMIN_EMAILS` | No | Comma-separated emails exempt from grant checks, in addition to `apalmer@adobe.com` |
 | `AEP_LAB_MCP_BATCH_STORE` | No | `memory` for local; omit for Firestore on Cloud Run |
 | `AEP_LAB_MCP_BATCH_DELAY_MS` | No | Default batch delay (500ms, max 5000) |
 | `AEP_LAB_MCP_FIRESTORE` | No | Set `off` to skip Firestore audit/ACL reads locally |

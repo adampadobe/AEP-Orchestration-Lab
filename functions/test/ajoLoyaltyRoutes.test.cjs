@@ -373,3 +373,18 @@ test('signup errors distinguish Adobe signup conflicts, preflight conflicts and 
     preflight = false;
   }
 });
+
+test('Portal Loyalty reads outside demo sandboxes need a sandbox grant; demo reads stay anonymous', async () => {
+  const enforce = { checkPrincipalGrant: async () => ({ ok: false, status: 403, code: 'SANDBOX_GRANT_REQUIRED', message: 'No grant.' }) };
+  const app = setup({
+    sandboxGrantGuard: enforce,
+    labUserSandboxStore: { verifyIdTokenClaimsFromRequest: async () => ({ uid: 'uid', email: 'demo@adobe.com', isAnonymous: false }) },
+    mcpApiKeyStore: { listKeysForUser: async () => [{ sandbox: 'own', revoked: false }] },
+  });
+  const denied = await app.invoke({ headers: { authorization: 'Bearer firebase-session' }, query: { action: 'config', sandbox: 'own' } });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.code, 'SANDBOX_GRANT_REQUIRED');
+  assert.equal(app.tokenCalls(), 0);
+  const demo = await app.invoke({ headers: {}, query: { action: 'config', sandbox: 'kirkham' } });
+  assert.equal(demo.status, 200);
+});

@@ -37,6 +37,13 @@
  *   });
  */
 
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function () {
   'use strict';
 
@@ -700,7 +707,7 @@
       }
       const promise = (async () => {
         try {
-          const res = await fetch(`/api/${apiPathPrefix}-infra/status` + querySuffix());
+          const res = await aepLabAuthFetch(`/api/${apiPathPrefix}-infra/status` + querySuffix());
           const data = await res.json().catch(() => ({}));
           if (res.ok && data.ok !== false) {
             setProfileEnabledCache(profileEnabledFromStatusFlags(data));
@@ -823,7 +830,7 @@
 
     async function refreshConnectionButtonState() {
       try {
-        const res = await fetch(`/api/${apiPathPrefix}-connection` + querySuffix());
+        const res = await aepLabAuthFetch(`/api/${apiPathPrefix}-connection` + querySuffix());
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) {
           setFirestoreHasRecord(false);
@@ -932,7 +939,7 @@
 
     async function loadConnectionFromFirestore(silent) {
       try {
-        const res = await fetch(`/api/${apiPathPrefix}-connection` + querySuffix());
+        const res = await aepLabAuthFetch(`/api/${apiPathPrefix}-connection` + querySuffix());
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) {
           if (!silent) showInfraMessage(data.error || 'Failed to load saved connection.', 'error');
@@ -986,7 +993,7 @@
         body.infra = extraInfra;
       }
       try {
-        const res = await fetch(`/api/${apiPathPrefix}-connection` + querySuffix(), {
+        const res = await aepLabAuthFetch(`/api/${apiPathPrefix}-connection` + querySuffix(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
@@ -1029,7 +1036,7 @@
       busy.forEach((b) => { b.disabled = true; });
       showInfraMessage(labels[step] || 'Working…', '');
       try {
-        const res = await fetch(`/api/${apiPathPrefix}-infra/step` + querySuffix(), {
+        const res = await aepLabAuthFetch(`/api/${apiPathPrefix}-infra/step` + querySuffix(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ step }),
@@ -1213,7 +1220,7 @@
           setProgressItemState(cfg.step, 'working', 'working…');
           let res, data;
           try {
-            res = await fetch(`/api/${apiPathPrefix}-infra/step` + querySuffix(), {
+            res = await aepLabAuthFetch(`/api/${apiPathPrefix}-infra/step` + querySuffix(), {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ step: cfg.step }),
@@ -1372,7 +1379,7 @@
         let res;
         let data;
         try {
-          res = await fetch(`/api/${apiPathPrefix}-infra/enable-profile` + querySuffix(), {
+          res = await aepLabAuthFetch(`/api/${apiPathPrefix}-infra/enable-profile` + querySuffix(), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
           });
@@ -1424,7 +1431,7 @@
       checkInfraBtn.disabled = true;
       showInfraMessage('Checking…', '');
       try {
-        const res = await fetch(`/api/${apiPathPrefix}-infra/status` + querySuffix());
+        const res = await aepLabAuthFetch(`/api/${apiPathPrefix}-infra/status` + querySuffix());
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) {
           showInfraMessage(data.error || 'Status request failed', 'error');
@@ -1467,7 +1474,7 @@
         const extra = {};
         if (flowId) extra.flowId = flowId;
         if (!flowId && flowName) extra.flowName = flowName;
-        const res = await fetch(`/api/${apiPathPrefix}-infra/flow-lookup` + querySuffix(extra));
+        const res = await aepLabAuthFetch(`/api/${apiPathPrefix}-infra/flow-lookup` + querySuffix(extra));
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) {
           showInfraMessage(data.error || 'Flow lookup failed', 'error');
@@ -1523,7 +1530,7 @@
       if (_autoDiscoverAttempted.has(sb)) return false;
       _autoDiscoverAttempted.add(sb);
       try {
-        const res = await fetch(`/api/${apiPathPrefix}-infra/status` + querySuffix());
+        const res = await aepLabAuthFetch(`/api/${apiPathPrefix}-infra/status` + querySuffix());
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) return false;
         const schemaOk = !!(data.schemaFound && data.schemaId);
@@ -2068,7 +2075,7 @@
       setMessage(messageEl, `Looking up ${ns}: ${identifier}…`, '');
       try {
         const url = '/api/profile/table' + querySuffix({ identifier, namespace: ns });
-        const res = await fetch(url);
+        const res = await aepLabAuthFetch(url);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           setMessage(messageEl, data.error || `Lookup failed (HTTP ${res.status}).`, 'error');
@@ -2122,7 +2129,7 @@
         if (debugStatusEl) debugStatusEl.textContent = '…';
         if (debugResponseEl) debugResponseEl.textContent = '';
       }
-      const res = await fetch('/api/profile/update', {
+      const res = await aepLabAuthFetch('/api/profile/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

@@ -1,3 +1,10 @@
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 const params = new URLSearchParams(window.location.search);
 const email = params.get('identifier') || params.get('email');
 const namespace = params.get('namespace') || 'email';
@@ -25,7 +32,7 @@ if (!email) {
 
   (async () => {
     try {
-      const res = await fetch(`/api/profile/table?identifier=${encodeURIComponent(email)}&namespace=${encodeURIComponent(namespace)}${getSandboxParam()}`);
+      const res = await aepLabAuthFetch(`/api/profile/table?identifier=${encodeURIComponent(email)}&namespace=${encodeURIComponent(namespace)}${getSandboxParam()}`);
       const data = await res.json();
 
       loadingEl.hidden = true;

@@ -1,3 +1,10 @@
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function () {
   const statusEl = document.getElementById('journeysStatus');
   const tbody = document.getElementById('journeysTbody');
@@ -218,7 +225,7 @@
     sel.disabled = true;
     sel.innerHTML = '<option value="">Loading…</option>';
     try {
-      const res = await fetch('/api/journeys/cja-dataviews');
+      const res = await aepLabAuthFetch('/api/journeys/cja-dataviews');
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         throw new Error(data.error || data.detail || res.statusText || 'Request failed');
@@ -841,7 +848,7 @@
       if (cjaDv) url += '&cjaDataViewId=' + encodeURIComponent(cjaDv);
       url += '&cjaDateRangeId=' + encodeURIComponent(getSelectedCjaDateRangeId());
       if (forceRefresh) url += '&refresh=1';
-      const res = await fetch(url);
+      const res = await aepLabAuthFetch(url);
       const data = await res.json().catch(() => ({}));
       if (gen !== loadGen) return;
       if (data.ok === false && data.error) {

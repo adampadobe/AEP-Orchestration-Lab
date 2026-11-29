@@ -116,6 +116,9 @@ jobs:
       - name: Verify AEP ingestion diagnostics and governed scheduler recovery (offline)
         run: AEP_LAB_MCP_FIRESTORE=off node --test functions/test/aepIngestionDiagnostics*.test.cjs tools/aep-lab-profile-mcp/test/aepIngestionDiagnosticsTools.test.mjs
 
+      - name: Verify sandbox access grants, guard and backfill (offline)
+        run: AEP_LAB_MCP_FIRESTORE=off node --test functions/test/sandboxAccess*.test.cjs functions/test/sandboxGrantGuard.test.cjs functions/test/mcpKeyRoutes.test.cjs functions/test/labImsPrincipalAuth.test.cjs functions/test/audienceManagementRoutes.test.cjs functions/test/liveActivityRoutes.test.cjs functions/test/pdfPersonalisationService.test.cjs tools/aep-lab-profile-mcp/test/sandboxGrants.test.mjs scripts/test-sandbox-grant-backfill.test.mjs
+
       - name: Verify read-only AJO Loyalty authentication and API contracts (offline)
         run: AEP_LAB_MCP_FIRESTORE=off node --test functions/test/ajoLoyalty*.test.cjs tools/aep-lab-profile-mcp/test/ajoLoyaltyTools.test.mjs scripts/test-lloyds-loyalty.cjs
 
@@ -173,6 +176,8 @@ jobs:
         run: node --test scripts/test-sandbox-selector-browser.cjs
       - name: Exercise home workflows and theme layouts (local fixtures)
         run: node scripts/test-home-new-polish.cjs
+      - name: Exercise lab authFetch and grant-denied notice (local fixtures)
+        run: node --test scripts/test-lab-auth-fetch-browser.cjs
       - name: Exercise home onboarding transitions (local fixtures)
         run: node scripts/test-home-onboarding-workflows.cjs
       - name: Exercise private data-flow walkthroughs (local fixtures)

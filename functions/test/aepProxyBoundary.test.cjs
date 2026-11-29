@@ -15,6 +15,7 @@ function createProxy(fetch, getAdobeAccessToken = async () => 'test-token') {
   assert.ok(start >= 0 && end > start);
   const context = {
     exports: {}, onRequest: (_options, handler) => handler,
+    enforceSandboxGrantInline: async () => true,
     REGION: 'us-central1', ADOBE_CLIENT_ID: {}, ADOBE_CLIENT_SECRET: {},
     ADOBE_IMS_ORG: {}, ADOBE_SCOPES: {}, RESOLVED_ADOBE_SANDBOX: 'test',
     DEFAULT_ADOBE_SANDBOX: 'test', process: { env: {} }, URLSearchParams,

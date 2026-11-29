@@ -34,6 +34,7 @@
  */
 
 const statusCache = require('./profileInfraStatusCache');
+const { createGrantedOnRequest } = require('./sandboxGrantGuard');
 
 /**
  * @param {object} cfg
@@ -52,6 +53,7 @@ const statusCache = require('./profileInfraStatusCache');
  * @param {Function} cfg.ctx.adobeImsOrgValue    () => string
  * @param {Function} cfg.ctx.flowLookup          consentFlowLookup.lookupConsentHttpFlow
  * @param {Function} cfg.ctx.serializeFirestoreRecord
+ * @param {object}  [cfg.ctx.sandboxGrantGuard] Optional guard from sandboxGrantGuard.js (Adobe-reaching handlers only)
  */
 function createProfileIndustryRoutes(cfg) {
   if (!cfg || !cfg.industryKey || !cfg.infraService || !cfg.connectionStore || !cfg.ctx) {
@@ -69,6 +71,7 @@ function createProfileIndustryRoutes(cfg) {
     adobeImsOrgValue,
     flowLookup,
     serializeFirestoreRecord,
+    sandboxGrantGuard,
   } = ctx;
 
   if (!onRequest || !profileFnOpts || !storeFnOpts || !setCors || !resolveSandboxFromQuery || !getAdobeAccessToken) {
@@ -78,8 +81,11 @@ function createProfileIndustryRoutes(cfg) {
   const httpLogTag = `[${industryKey}ProfileInfra.http]`;
   const connectionLogTag = `[${industryKey}ProfileConnection]`;
   const routePrefix = routePathPrefix || `${industryKey}-profile`;
+  const grantedOnRequest = createGrantedOnRequest(onRequest, sandboxGrantGuard, {
+    resolveSandbox: resolveSandboxFromQuery,
+  });
 
-  const statusHandler = onRequest(profileFnOpts, async (req, res) => {
+  const statusHandler = grantedOnRequest(`${industryKey}ProfileInfraStatus`, {})(profileFnOpts, async (req, res) => {
     setCors(res);
     if (req.method === 'OPTIONS') {
       res.status(204).send('');
@@ -140,7 +146,7 @@ function createProfileIndustryRoutes(cfg) {
     }
   });
 
-  const stepHandler = onRequest(profileFnOpts, async (req, res) => {
+  const stepHandler = grantedOnRequest(`${industryKey}ProfileInfraStep`, { mutating: true })(profileFnOpts, async (req, res) => {
     setCors(res);
     if (req.method === 'OPTIONS') {
       res.status(204).send('');
@@ -169,7 +175,7 @@ function createProfileIndustryRoutes(cfg) {
     }
   });
 
-  const enableProfileHandler = onRequest(profileFnOpts, async (req, res) => {
+  const enableProfileHandler = grantedOnRequest(`${industryKey}ProfileInfraEnableProfile`, { mutating: true })(profileFnOpts, async (req, res) => {
     setCors(res);
     if (req.method === 'OPTIONS') {
       res.status(204).send('');
@@ -196,7 +202,7 @@ function createProfileIndustryRoutes(cfg) {
     }
   });
 
-  const flowLookupHandler = onRequest(profileFnOpts, async (req, res) => {
+  const flowLookupHandler = grantedOnRequest(`${industryKey}ProfileInfraFlowLookup`, {})(profileFnOpts, async (req, res) => {
     setCors(res);
     if (req.method === 'OPTIONS') {
       res.status(204).send('');

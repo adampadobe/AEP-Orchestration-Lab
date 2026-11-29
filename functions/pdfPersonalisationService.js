@@ -8,6 +8,7 @@ const journeyAction = require('./pdfJourneyActionService');
 const journeyTemplates = require('./pdfJourneyTemplates');
 const journeyTemplateContract = require('./pdfJourneyTemplateContract');
 const generatedImages = require('./pdfGeneratedImageService');
+const { checkSandboxGrant } = require('./labImsPrincipalAuth');
 
 const DEFAULT_ALLOWED_EMAILS = ['apalmer@adobe.com'];
 
@@ -197,6 +198,23 @@ function scopedSandbox(principal, supplied) {
     );
   }
   return principal.sandbox;
+}
+
+/** Sandbox-grant check for user principals (MCP key sandbox or the Portal user's requested sandbox). */
+async function enforceSandboxGrant(req, principal, deps = {}) {
+  if (!deps.sandboxGrantGuard || !isOwnerPrincipal(principal)) return;
+  let supplied = req.query && req.query.sandbox;
+  if (!supplied) {
+    try { supplied = jsonBody(req).sandbox; } catch { supplied = ''; }
+  }
+  const sandbox = principal.type === 'mcp' ? principal.sandbox : String(supplied || '').trim();
+  if (!sandbox) return;
+  const denied = await checkSandboxGrant(deps, { uid: principal.ownerUid, email: principal.email }, sandbox, {
+    fn: 'pdfPersonalisation',
+    mutating: !['GET', 'HEAD'].includes(req.method),
+    authSource: principal.type === 'mcp' ? 'mcp_key' : 'id_token',
+  });
+  if (denied) throw new core.PdfPersonalisationError(denied.body.error, denied.status, denied.body.code);
 }
 
 function canAccessOwnedRecord(record, principal) {
@@ -415,6 +433,7 @@ function createHandler(deps) {
       }
 
       const principal = await authorise(req, required);
+      await enforceSandboxGrant(req, principal, required);
 
       if (path === '/journey-action/keys' && req.method === 'GET') {
         if (principal.type !== 'portal') {

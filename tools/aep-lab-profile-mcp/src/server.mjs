@@ -22,6 +22,7 @@ import { loadAuthConfig, validateMcpRequest } from './auth.mjs';
 import { getLabApiOrigin } from './labApiClient.mjs';
 import { requestContext } from './requestContext.mjs';
 import { resolvePrincipalAccess } from './sandboxAllowlist.mjs';
+import { applySandboxGrantToAccess } from './sandboxGrants.mjs';
 import { registerSession, getSession, deleteSession } from './sessionRegistry.mjs';
 import { registerFrameworkResources } from './resources/frameworkResources.mjs';
 import { registerMcpGuideResources } from './resources/mcpGuideResources.mjs';
@@ -277,8 +278,15 @@ async function main() {
         else jsonRpcError(res, auth.status, auth.message);
         return;
       }
-      const principalAccess = auth.principalAccess
+      let principalAccess = auth.principalAccess
         || await resolvePrincipalAccess(auth.keyId, { source: auth.source });
+      // User MCP keys are narrowed to the owner's Portal sandbox grant. IMS enrollments
+      // are filtered inside validateImsBearer; the ops env key is exempt by design.
+      if (auth.source === 'user') {
+        principalAccess = await applySandboxGrantToAccess(principalAccess, {
+          uid: auth.principalUid, email: auth.principalEmail, keyId: auth.keyId, source: 'user',
+        });
+      }
       req.mcpAuth = { auth, principalAccess };
       next();
     };

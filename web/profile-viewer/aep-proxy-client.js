@@ -7,10 +7,14 @@
 
   async function aepCall(payload) {
     var res;
+    var sync = global.AepLabSandboxSync;
     var headers = { 'Content-Type': 'application/json' };
-    if (global.AepLabSandboxSync && typeof global.AepLabSandboxSync.getAuthHeaders === 'function') {
+    var doFetch = global.fetch;
+    if (sync && typeof sync.authFetch === 'function') {
+      doFetch = sync.authFetch;
+    } else if (sync && typeof sync.getAuthHeaders === 'function') {
       try {
-        Object.assign(headers, await global.AepLabSandboxSync.getAuthHeaders());
+        Object.assign(headers, await sync.getAuthHeaders());
       } catch (e) {
         return {
           httpOk: false,
@@ -21,7 +25,7 @@
       }
     }
     try {
-      res = await fetch('/api/aep', {
+      res = await doFetch('/api/aep', {
         method: 'POST',
         headers: headers,
         body: JSON.stringify(payload),

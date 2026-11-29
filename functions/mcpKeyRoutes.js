@@ -19,6 +19,8 @@ function registerMcpKeyRoutes(deps) {
     ADOBE_CLIENT_ID,
     ADOBE_IMS_ORG,
     sandboxesList,
+    sandboxGrantGuard,
+    sandboxAccessService,
   } = deps;
 
   const routes = {};
@@ -90,6 +92,43 @@ function registerMcpKeyRoutes(deps) {
     }
   }
 
+  /** Resolves null when allowed (or no guard is wired), else { status, body }. */
+  async function requireSandboxGrant(uid, email, sandbox) {
+    if (!sandboxGrantGuard || typeof sandboxGrantGuard.checkPrincipalGrant !== 'function') return null;
+    let result;
+    try {
+      result = await sandboxGrantGuard.checkPrincipalGrant(
+        { uid, email, authSource: 'id_token' },
+        sandbox,
+        { fn: 'labMcpKeys', mutating: true },
+      );
+    } catch (_e) {
+      return {
+        status: 503,
+        body: { ok: false, code: 'SANDBOX_GRANT_UNAVAILABLE', error: 'Sandbox grant verification is temporarily unavailable.' },
+      };
+    }
+    if (result && result.ok) return null;
+    return {
+      status: Number(result && result.status) || 403,
+      body: {
+        ok: false,
+        code: (result && result.code) || 'SANDBOX_GRANT_REQUIRED',
+        error: (result && result.message) || `An active sandbox grant for "${sandbox}" is required.`,
+      },
+    };
+  }
+
+  async function grantedSandboxesFor(uid) {
+    if (!sandboxAccessService || typeof sandboxAccessService.getGrantedSandboxes !== 'function') return undefined;
+    try {
+      const granted = await sandboxAccessService.getGrantedSandboxes(uid);
+      return Array.isArray(granted) ? granted : [];
+    } catch (_e) {
+      return null;
+    }
+  }
+
   function sandboxFromRequest(req, body) {
     const fromQuery = req.query && req.query.sandbox;
     const fromBody = body && (body.sandbox || (Array.isArray(body.sandboxes) ? body.sandboxes[0] : ''));
@@ -119,8 +158,10 @@ function registerMcpKeyRoutes(deps) {
           : mcpApiKeyStore.pickCurrentKey(keys);
         const profile = await labUserSandboxStore.getWorkspaceProfile(uid);
         const activeSandboxNames = await fetchActiveSandboxNames();
+        const grantedSandboxes = await grantedSandboxesFor(uid);
         res.status(200).json({
           ok: true,
+          ...(grantedSandboxes !== undefined && { grantedSandboxes }),
           keys,
           currentKey,
           sandbox: sandbox || null,
@@ -154,6 +195,23 @@ function registerMcpKeyRoutes(deps) {
           return;
         }
         try {
+          if (sandboxGrantGuard) {
+            const keys = await mcpApiKeyStore.listKeysForUser(uid);
+            const existing = (keys || []).find((k) => k && k.keyId === rotateKeyId);
+            const storedSandboxes = existing
+              ? [existing.sandbox, ...(Array.isArray(existing.allowedSandboxes) ? existing.allowedSandboxes : [])]
+                .map((sb) => mcpApiKeyStore.normalizeSandboxName(sb || ''))
+                .filter((sb, i, all) => sb && all.indexOf(sb) === i)
+              : [];
+            // Unknown key IDs fall through so rotateKey reports its own ownership/404 error.
+            for (const storedSandbox of storedSandboxes) {
+              const denied = await requireSandboxGrant(uid, email, storedSandbox);
+              if (denied) {
+                res.status(denied.status).json(denied.body);
+                return;
+              }
+            }
+          }
           const rotated = await mcpApiKeyStore.rotateKey(uid, rotateKeyId);
           res.status(200).json({
             ok: true,
@@ -176,6 +234,11 @@ function registerMcpKeyRoutes(deps) {
       const sandbox = sandboxFromRequest(req, body);
       if (!sandbox) {
         res.status(400).json({ ok: false, error: 'sandbox query parameter or body field is required' });
+        return;
+      }
+      const denied = await requireSandboxGrant(uid, email, sandbox);
+      if (denied) {
+        res.status(denied.status).json(denied.body);
         return;
       }
       try {

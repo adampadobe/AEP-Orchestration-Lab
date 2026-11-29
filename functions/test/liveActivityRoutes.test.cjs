@@ -156,6 +156,27 @@ describe('liveActivityRoutes', () => {
     assert.match(res.body.error, /scoped to sandbox/);
   });
 
+  it('requires a sandbox grant for Portal principals when the guard enforces', async () => {
+    const seen = [];
+    const routes = makeRoutes({
+      labGenerationPrefsAuth: {
+        resolveGenerationPrefsPrincipal: async () => ({ ok: true, uid: 'uid-portal', authSource: 'firebase', keyId: null }),
+      },
+      sandboxGrantGuard: {
+        checkPrincipalGrant: async (principal, sandbox, opts) => {
+          seen.push({ principal, sandbox, opts });
+          return { ok: false, status: 403, code: 'SANDBOX_GRANT_REQUIRED', message: 'No grant.' };
+        },
+      },
+    });
+    const res = response();
+    await routes.ajoLiveActivityTemplates.__handler({ method: 'GET', query: { sandbox: 'kirkham' }, headers: {} }, res);
+    assert.equal(res.code, 403);
+    assert.equal(res.body.code, 'SANDBOX_GRANT_REQUIRED');
+    assert.deepEqual(seen[0].opts, { fn: 'liveActivity', mutating: false });
+    assert.equal(seen[0].principal.authSource, 'id_token');
+  });
+
   it('rejects legacy arbitrary raw payload sends', async () => {
     const routes = makeRoutes();
     const res = response();
