@@ -88,7 +88,7 @@ for (const { file, prefix } of pages) {
     changed = true;
   }
 
-  const chromeTag = `<script src="${prefix}${journeyChromeScript}" defer></script>`;
+  const chromeTag = `<script src="${prefix}${journeyChromeScript}?v=20261129-drawer-identifiers" defer></script>`;
   if (!html.includes(journeyChromeScript)) {
     html = html.replace('</body>', `  ${chromeTag}\n</body>`);
     changed = true;
