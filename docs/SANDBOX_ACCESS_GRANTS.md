@@ -134,36 +134,48 @@ exempt. Extra admins: `LAB_SANDBOX_GRANT_ADMIN_EMAILS` and
 
 ## Backfill runbook
 
-`npm run grants:backfill` (`scripts/sandbox-grant-backfill.mjs`) proposes one
-grant per approved lab user using Admin SDK Application Default Credentials. It
-requires `--project` and is a dry run unless `--apply` is set.
+`npm run grants:backfill` (`scripts/sandbox-grant-backfill.mjs`) is a
+**read-only report** of approved lab users who have no grant record yet. It uses
+Admin SDK Application Default Credentials, requires `--project`, and never
+writes to Firestore.
 
-Evidence: the approval/profile `workspaceSlug` and non-revoked `mcpApiKeys`
-sandboxes are strong evidence; the env-bar `selectedSandbox` is used only when
-no strong evidence exists. Rows are classified `grant`, `already_granted`,
-`conflict` (more than one distinct strong sandbox), `no_evidence`, `admin`,
-`pending_request`, or `previously_revoked`. Output shows hashed UID prefixes and
-masked emails; `--show-identities` reveals them for the operator only.
+**Trusted-evidence boundary.** A grant may only come from authoritative evidence
+of a user's Adobe sandbox entitlement or from an administrator's explicit
+approval. No automated source of authoritative entitlement exists today:
+
+- the approval/profile `workspaceSlug` and env-bar `selectedSandbox` are
+  user-editable (self-asserted);
+- `mcpApiKeys` sandbox scopes are chosen by the user when issuing their own key
+  (self-issued).
+
+The backfill therefore cannot create grants. `--apply`, `--confirm` and
+`--skip-sandbox-validation` are rejected. A single indicated sandbox is reported
+as `unverified_candidate` (with its `source`) for follow-up only. Other
+classifications: `already_granted`, `conflict` (more than one distinct
+workspace/MCP key sandbox), `no_evidence`, `admin`, `pending_request`, and
+`previously_revoked`. Existing grant records are only read and reported, never
+changed. Output shows hashed UID prefixes and masked emails;
+`--show-identities` reveals them for the operator only, locally.
 
 1. Export the active sandbox inventory (names or `{name, state}` objects) to a
    local, uncommitted JSON file.
-2. Dry run:
+2. Report:
    `npm run grants:backfill -- --project aep-orchestration-lab --active-sandboxes-file sandboxes.json`
-3. Review `conflict` and `no_evidence` rows with the users (use
-   `--show-identities` locally); resolve them through the normal request flow.
-4. Apply with the exact `grant` count from a fresh dry run:
-   `npm run grants:backfill -- --project aep-orchestration-lab --active-sandboxes-file sandboxes.json --apply --confirm <count>`
+3. Ask users with `unverified_candidate`, `conflict` or `no_evidence` rows to
+   submit a sandbox access request. Access is granted only when an
+   administrator approves it through the request flow above (manual approval).
 
-Writes use one transaction per user and `create`, so an existing grant record
-(active, revoked, or pending) is never overwritten. Backfilled grants carry
-`grantSource: "backfill"` and `approvedBy: "backfill"`.
+Re-enabling automatic grant creation requires a reviewed change that adds an
+authoritative Adobe entitlement source; do not treat the report's candidate
+evidence as approval.
 
 ## Rollout checklist
 
 1. Deploy Functions and the MCP service with enforcement at `report`.
 2. Review `sandbox-grant-check` logs for at least N days (agree N before
    rollout); fix callers producing `report_allow` decisions that should be allowed.
-3. Run the backfill runbook above.
+3. Run the backfill report above and route users without grants through the
+   request and approval flow.
 4. Set `SANDBOX_GRANT_ENFORCEMENT=enforce_mutating` so writes (including MCP key
    creation/rotation) are enforced while reads stay in report mode.
 5. After a clean observation window, set `enforce` for all routes.
