@@ -3351,6 +3351,7 @@ exports.decisionLabConfigStore = onRequest(CONSENT_STORE_FN_OPTS, async (req, re
         tagsPropertyRef: body.tagsPropertyRef,
         targetPageUrl: body.targetPageUrl,
         placements: body.placements,
+        lastLaunchPublish: body.lastLaunchPublish,
         surfaceOverrides: body.surfaceOverrides,
         surfaceStyles: body.surfaceStyles,
       });

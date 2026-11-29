@@ -1,9 +1,9 @@
 /**
  * Edge Decisioning — Launch (Tags) rule helpers.
  *
- * Preview-only (PR-A): given a property ref (PR… id or name), a rule name,
- * a target page URL, and a placement list, find the rule's "Send Event"
- * action and compute what the updated surfaces / decisionScopes would be.
+ * Given a property ref (PR… id or name), a rule name, a target page URL,
+ * and placements, find the rule's "Send Event" action and compute the
+ * target-scoped surfaces / decisionScopes preview used by import and apply.
  *
  * Merge strategy: preserve any surface whose host+path differs from the
  * target page (the 'theirs' partition). Replace only the host+path
@@ -298,7 +298,7 @@ async function applyLaunchRuleUpdate(args) {
     afterScopes: preview.proposedScopes,
     diff: preview.diff,
     publishedToEnvironment: false,
-    publishNote: 'Settings updated in Reactor. A build + publish to the Development environment is required before users see it — PR-C wires that up.',
+    publishNote: 'Settings updated in Reactor. Build and publish to the Development environment before expecting users to see the change.',
   };
 }
 
