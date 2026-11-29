@@ -387,13 +387,20 @@ preview, not a native Mobile SDK integration or journey authoring interface.
    No region entry is required: reads use the backend's documented Adobe default
    **va7**. If your sandbox uses another confirmed region, expand **Loyalty API
    options** in the top configuration gear and set **State region override**.
-   Regions are never probed automatically. An unavailable Function is reported as
+   The override is remembered per sandbox in this browser's localStorage
+   (`aep-loyalty-state-region-v1:<sandbox>`) and restored after reload or when
+   that sandbox is selected again. Regions are never probed automatically. An unavailable Function is reported as
    a deployment error, not disguised as missing browser configuration.
    **Get task status** reads the configured Loyalty namespace before resolving the member
    identifier. Matching namespaces use the selected identifier; ECID can use the
    loaded profile's ECID; `loyaltyId` uses its loaded scalar Loyalty ID.
    For another namespace, explicitly enter that profile's
    member identifier. Profile data and Loyalty state are separate reads.
+   After a successful read, an empty **Member identifier** field is filled with the
+   resolved State member. The filled value is then used as the member override
+   until you clear it (the next read resolves it again) or type a different
+   value. Filling it does not discard in-flight reads. An identity, sandbox or
+   visitor change clears it.
    Opening the profile drawer while a lookup is pending shares the same drawer
    request for the identifier, namespace, sandbox and visitor context. It does
    not supersede the page's lookup or leave model signals unavailable after the
@@ -685,8 +692,9 @@ The optional challenge ID filters state and reads that exact metadata definition
 for challenge/task names, joined by IDs. **Completed** uses Adobe's
 separate completed-participation endpoint; it cannot be combined with State API
 test mode. Returned pagination is identified explicitly, not presented as full
-history. Changing sandbox clears the profile, region, tenant and challenge
-settings so the previous sandbox's configuration is not silently reused.
+history. Changing sandbox clears the profile and challenge, and restores only
+that sandbox's own remembered region and tenant, so the previous sandbox's
+configuration is not silently reused.
 
 Release Hosting through the normal PR/Validate/merge workflow for the API Join
 handler and partner offer changes. **Get task status and Join Challenge require the updated
