@@ -2,6 +2,8 @@
  * Schema Registry provisioning routes — extracted from index.js (Phase B).
  */
 
+const { createGrantedOnRequest } = require('./sandboxGrantGuard');
+
 /**
  * Forward selected Schema Registry list query params (Adobe supports start, limit, etc.).
  * @param {Record<string, unknown>} [q]
@@ -31,12 +33,16 @@ function registerSchemaRegistryRoutes(deps) {
     ADOBE_CLIENT_ID,
     ADOBE_IMS_ORG,
     schemaRegistryService,
+    sandboxGrantGuard,
   } = deps;
 
+  const grantedOnRequest = createGrantedOnRequest(onRequest, sandboxGrantGuard, {
+    resolveSandbox: resolveSandboxFromQuery,
+  });
   const routes = {};
 
   /** GET list / GET one ?altId= / POST create → /api/provisioning/tenant-schemas */
-  routes.provisioningTenantSchemas = onRequest(profileFnOpts, async (req, res) => {
+  routes.provisioningTenantSchemas = grantedOnRequest('provisioningTenantSchemas', { mutating: (req) => req.method === 'POST' })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -105,7 +111,7 @@ function registerSchemaRegistryRoutes(deps) {
 });
 
   /** GET /api/provisioning/field-groups */
-  routes.provisioningFieldGroups = onRequest(profileFnOpts, async (req, res) => {
+  routes.provisioningFieldGroups = grantedOnRequest('provisioningFieldGroups', {})(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -150,7 +156,7 @@ function registerSchemaRegistryRoutes(deps) {
    * POST /api/provisioning/tenant-schema/patch
    * Body: { metaAltId, operations, ifMatch? } — operations forwarded as PATCH body to Adobe.
  */
-  routes.provisioningTenantSchemaPatch = onRequest(profileFnOpts, async (req, res) => {
+  routes.provisioningTenantSchemaPatch = grantedOnRequest('provisioningTenantSchemaPatch', { mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');

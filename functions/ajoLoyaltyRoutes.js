@@ -2,6 +2,7 @@
 
 const { resolveMcpAudiencePrincipal } = require('./audienceManagementRoutes');
 const { ownerMayReadSandbox } = require('./mcpOwnerReadAccess');
+const { checkSandboxGrant } = require('./labImsPrincipalAuth');
 const { buildLoyaltyReadRequest, buildLoyaltySignupRequest } = require('./ajoLoyaltyService');
 const labUserSandboxStore = require('./labUserSandboxStore');
 const profileTableHelpers = require('./profileTableHelpers');
@@ -29,6 +30,10 @@ async function resolveLoyaltyPrincipal(req, deps) {
     return { ok: false, status: 403, body: { ok: false,
       error: 'No active Portal enrollment for this sandbox. Create a sandbox-scoped key in MCP servers; do not paste it into this page.' } };
   }
+  const denied = await checkSandboxGrant(deps, { uid: claims.uid, email: claims.email }, sandbox, {
+    fn: 'ajoLoyalty', mutating: req.method !== 'GET', authSource: 'id_token',
+  });
+  if (denied) return denied;
   return { ok: true, sandbox, principalUid: claims.uid };
 }
 
@@ -62,6 +67,10 @@ function createAjoLoyaltyHandler(deps) {
       try { permitted = await ownerMayReadSandbox(principal, sandbox, req.method, deps); }
       catch { return res.status(503).json({ ok: false, error: 'Owner read authorization is unavailable.' }); }
       if (!permitted) return res.status(403).json({ ok: false, error: 'Sandbox does not match the authenticated principal scope.' });
+      const denied = await checkSandboxGrant(deps, principal, sandbox, {
+        fn: 'ajoLoyalty', mutating: false, authSource: principal.authSource || 'mcp_key',
+      });
+      if (denied) return res.status(denied.status).json(denied.body);
     }
     if (req.headers['x-gw-ims-org-id'] && req.headers['x-gw-ims-org-id'] !== ADOBE_IMS_ORG.value()) {
       return res.status(403).json({ ok: false, error: 'Adobe organisation does not match the configured platform organisation.' });

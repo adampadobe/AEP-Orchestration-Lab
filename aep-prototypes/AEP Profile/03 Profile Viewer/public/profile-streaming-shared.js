@@ -2,6 +2,13 @@
  * Shared helpers for Profile Viewer, Consent Manager, and Profile Generation streaming responses
  * (/api/profile/update, /api/profile/generate).
  */
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function (global) {
   /**
    * @returns {{ url: string, flowId: string, datasetId: string, datasetName: string, schemaId: string, datasetInPayload: boolean } | null}
@@ -104,7 +111,7 @@
     const url = industry
       ? `/api/profile/update?industry=${encodeURIComponent(industry)}`
       : '/api/profile/update';
-    const res = await fetch(url, {
+    const res = await aepLabAuthFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

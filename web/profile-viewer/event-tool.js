@@ -378,15 +378,10 @@
   }
 
   async function labAuthFetch(url, options) {
-    options = options || {};
-    const extra =
-      typeof AepLabSandboxSync !== 'undefined' && AepLabSandboxSync.getAuthHeaders
-        ? await AepLabSandboxSync.getAuthHeaders()
-        : {};
-    return fetch(url, {
-      ...options,
-      headers: { ...extra, ...(options.headers || {}) },
-    });
+    if (typeof AepLabSandboxSync !== 'undefined' && typeof AepLabSandboxSync.authFetch === 'function') {
+      return AepLabSandboxSync.authFetch(url, options);
+    }
+    return fetch(url, options);
   }
 
   function triggerKey(t) {
@@ -563,7 +558,7 @@
       let url = '/api/events/infra/event-types' + qs;
       if (id) url += '&schemaId=' + encodeURIComponent(id);
       else url += '&schemaTitle=' + encodeURIComponent(t);
-      const res = await fetch(url);
+      const res = await labAuthFetch(url);
       const data = await res.json().catch(() => ({}));
       if (data.ok && Array.isArray(data.eventTypes) && data.eventTypes.length > 0) {
         schemaEventTypes = data.eventTypes;
@@ -856,7 +851,7 @@
     });
 
     try {
-      const res = await fetch('/api/events/infra/step' + sandboxQs(), {
+      const res = await labAuthFetch('/api/events/infra/step' + sandboxQs(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ step: 'setupEventInfra', schemaTitle, datasetName }),
@@ -974,7 +969,7 @@
         schemaId: schemaId || undefined,
         datasetName,
       };
-      const res = await fetch('/api/events/infra/step' + sandboxQs(), {
+      const res = await labAuthFetch('/api/events/infra/step' + sandboxQs(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -1024,7 +1019,7 @@
     dom.attachIndustryFgBtn.disabled = true;
     setMsg(dom.industrySchemaMsg, 'Attaching industry field groups to schema…', '');
     try {
-      const res = await fetch('/api/events/infra/step' + sandboxQs(), {
+      const res = await labAuthFetch('/api/events/infra/step' + sandboxQs(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1154,7 +1149,7 @@
     try {
       let qs = sandboxQs() + '&schemaTitle=' + encodeURIComponent(schemaTitle);
       if (datasetName) qs += '&datasetName=' + encodeURIComponent(datasetName);
-      const res = await fetch('/api/events/infra/status' + qs);
+      const res = await labAuthFetch('/api/events/infra/status' + qs);
       const data = await res.json().catch(() => ({}));
       if (!data.ok) { setMsg(dom.infraMsg, data.error || 'Check failed.', 'error'); return; }
       const parts = [];
@@ -1180,7 +1175,7 @@
     setMsg(dom.profileMsg, 'Loading…', '');
     dom.profileInfo.hidden = true;
     try {
-      const res = await fetch(
+      const res = await labAuthFetch(
         '/api/profile/consent?identifier=' + encodeURIComponent(id) +
         '&namespace=' + encodeURIComponent(ns) + sandboxQsAmp()
       );
@@ -1684,7 +1679,7 @@
     setMsg(dom.sendMsg, 'Sending…', '');
 
     try {
-      const res = await fetch('/api/events/edge', {
+      const res = await labAuthFetch('/api/events/edge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(postBody),

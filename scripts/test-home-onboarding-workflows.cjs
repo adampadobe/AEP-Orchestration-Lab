@@ -81,6 +81,7 @@ async function fixture(browser, options = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
   const requests = [];
+  const sandboxRequests = [];
   let status = options.status || 'approved';
   await page.addInitScript(({ user, mode, verifiedAt, workspaceName, workspaceSlug, tokenError, sandboxHost }) => {
     window.__fixtureTokenError = !!tokenError;
@@ -104,6 +105,24 @@ async function fixture(browser, options = {}) {
     if (url.hostname !== 'aep.test') return route.abort();
     if (url.pathname.startsWith('/api/')) {
       requests.push({ path: url.pathname, method: route.request().method() });
+      if (url.pathname === '/api/lab/sandbox-access') {
+        if (status !== 'approved') {
+          return route.fulfill({ status: 403, json: { ok: false, error: 'Approved Adobe lab account required.' } });
+        }
+        if (route.request().method() === 'POST') {
+          const body = route.request().postDataJSON();
+          sandboxRequests.push({ sandbox: body.sandbox, status: 'pending' });
+          return route.fulfill({ status: 202, json: { ok: true, status: 'pending', sandbox: body.sandbox } });
+        }
+        return route.fulfill({
+          json: {
+            ok: true,
+            activeSandboxNames: ['demo'],
+            grantedSandboxes: [],
+            requests: sandboxRequests,
+          },
+        });
+      }
       if (url.pathname === '/api/lab/lab-access/status') {
         if (status === 'timeout' || status === 'delayed-pending') await new Promise(resolve => setTimeout(resolve, 8500));
         if (status === 'stale-pending') await new Promise(resolve => setTimeout(resolve, 300));
@@ -175,6 +194,15 @@ async function main() {
         await page.locator('#aepAccessOnbPassword').fill('fixture-password');
         await page.locator('#aepAccessOnbPrimaryAuthBtn').click();
         await page.locator('#aepAccessOnbStepMode:visible').waitFor();
+        await page.waitForFunction(() =>
+          Array.from(document.querySelector('#aepAccessOnbSandboxGrantSelect').options)
+            .some(option => option.value === 'demo'));
+        const grantRequest = page.waitForRequest(request =>
+          request.url().endsWith('/api/lab/sandbox-access') && request.method() === 'POST');
+        await page.locator('#aepAccessOnbSandboxGrantBtn').click();
+        const submittedGrant = await grantRequest;
+        assert.deepEqual(JSON.parse(submittedGrant.postData()), { sandbox: 'demo' });
+        await page.waitForFunction(() => document.querySelector('#aepAccessOnbSandboxGrantStatus').textContent.includes('pending administrator approval'));
         await page.locator('#aepAccessOnbSaveBtn').click();
         await assertSandboxCards(page);
         assert.ok(requests.some(r => r.path === '/api/lab/lab-access/request-approval' && r.method === 'POST'));

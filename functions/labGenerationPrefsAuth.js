@@ -4,7 +4,7 @@
 
 const labUserSandboxStore = require('./labUserSandboxStore');
 const mcpApiKeyStore = require('./mcpApiKeyStore');
-const { resolveLabImsPrincipal } = require('./labImsPrincipalAuth');
+const { checkSandboxGrant, resolveLabImsPrincipal } = require('./labImsPrincipalAuth');
 
 const MCP_KEY_HEADER = 'x-aep-lab-mcp-key';
 
@@ -31,7 +31,7 @@ async function resolveGenerationPrefsPrincipal(req, deps) {
         },
       };
     }
-    return {
+    const principal = {
       ok: true,
       uid: keyAuth.principalUid,
       authSource: 'mcp_key',
@@ -39,6 +39,15 @@ async function resolveGenerationPrefsPrincipal(req, deps) {
       principalEmail: keyAuth.principalEmail || null,
       keySandbox: keyAuth.sandbox || null,
     };
+    if (principal.keySandbox) {
+      const denied = await checkSandboxGrant(deps, principal, principal.keySandbox, {
+        fn: deps.grantFn || 'labGenerationPrefs',
+        mutating: req.method !== 'GET',
+      });
+      if (denied) return denied;
+      if (deps.sandboxGrantGuard) principal.grantCheckedSandbox = String(principal.keySandbox).toLowerCase();
+    }
+    return principal;
   }
 
   if (req.headers['x-gw-ims-org-id']) {

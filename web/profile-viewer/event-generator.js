@@ -2,6 +2,13 @@
  * Event Generator – select profile, fill event fields, send to AEP.
  */
 
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 const customerEmail = document.getElementById('customerEmail');
 if (typeof attachEmailDatalist === 'function') attachEmailDatalist('customerEmail');
 if (typeof AepIdentityPicker !== 'undefined') AepIdentityPicker.init('customerEmail', 'eventGenNs');
@@ -40,7 +47,7 @@ async function loadGeneratorTargets() {
     return;
   }
   try {
-    const res = await fetch('/api/events/generator-targets');
+    const res = await aepLabAuthFetch('/api/events/generator-targets');
     const data = await res.json().catch(() => ({}));
     generatorTargets = Array.isArray(data.targets) ? data.targets : [];
     generatorTargetSelect.innerHTML = '';
@@ -116,7 +123,7 @@ queryProfileBtn.addEventListener('click', async () => {
   const ns = typeof AepIdentityPicker !== 'undefined' ? AepIdentityPicker.getNamespace('customerEmail') : 'email';
   setMessage(profileMessage, 'Loading…', '');
   try {
-    const res = await fetch('/api/profile/consent?identifier=' + encodeURIComponent(email) + '&namespace=' + encodeURIComponent(ns) + getSandboxParam());
+    const res = await aepLabAuthFetch('/api/profile/consent?identifier=' + encodeURIComponent(email) + '&namespace=' + encodeURIComponent(ns) + getSandboxParam());
     const data = await res.json();
     if (!res.ok) {
       setMessage(profileMessage, data.error || 'Request failed.', 'error');
@@ -190,7 +197,7 @@ if (sendEdgeBtn && edgeMessage) {
         typeof window.AepDemoGeneratorTargets !== 'undefined' && window.AepDemoGeneratorTargets.augmentGeneratorPostBody
           ? window.AepDemoGeneratorTargets.augmentGeneratorPostBody(body)
           : body;
-      const res = await fetch('/api/events/generator', {
+      const res = await aepLabAuthFetch('/api/events/generator', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(postBody),
@@ -230,7 +237,7 @@ async function loadEventTypesFromSchema() {
   if (!eventTypeInput || !eventTypeList) return;
   let fromSchema = [];
   try {
-    const res = await fetch('/api/schema/event-types?schemaId=' + encodeURIComponent(EVENT_SCHEMA_ID));
+    const res = await aepLabAuthFetch('/api/schema/event-types?schemaId=' + encodeURIComponent(EVENT_SCHEMA_ID));
     const data = await res.json().catch(() => ({}));
     if (res.ok && Array.isArray(data.eventTypes) && data.eventTypes.length > 0) {
       fromSchema = data.eventTypes;

@@ -2,6 +2,13 @@
  * Adobe Consent Manager – query profile by namespace, stream consent using profile email.
  */
 
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 const customerEmail = document.getElementById('customerEmail');
 const identityNamespace = document.getElementById('identityNamespace');
 const profileResolvedEmailLine = document.getElementById('profileResolvedEmailLine');
@@ -511,7 +518,7 @@ async function fetchConsentFlowFromAep() {
     const flowNameForLookup = nameField && String(nameField.value || '').trim();
     if (!existingFlowId && flowNameForLookup) params.set('flowName', flowNameForLookup);
     const qs = params.toString();
-    const res = await fetch('/api/consent-infra/flow-lookup' + (qs ? `?${qs}` : ''));
+    const res = await aepLabAuthFetch('/api/consent-infra/flow-lookup' + (qs ? `?${qs}` : ''));
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.ok === false) {
       showInfraMessage(data.error || 'Flow lookup failed', 'error');
@@ -565,7 +572,7 @@ function applyFirestoreRecordToStreamingForm(record) {
 
 async function pullConsentConnectionFromFirestore() {
   try {
-    const res = await fetch('/api/consent-connection' + consentInfraQuerySuffix());
+    const res = await aepLabAuthFetch('/api/consent-connection' + consentInfraQuerySuffix());
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.ok === false) {
       return false;
@@ -587,7 +594,7 @@ async function pullConsentConnectionFromFirestore() {
  */
 async function pushConsentConnectionToFirestore(extraInfra) {
   const streaming = getStreamingPayload();
-  const res = await fetch('/api/consent-connection' + consentInfraQuerySuffix(), {
+  const res = await aepLabAuthFetch('/api/consent-connection' + consentInfraQuerySuffix(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -634,7 +641,7 @@ async function checkConsentInfra() {
   checkInfraBtn.disabled = true;
   showInfraMessage('Checking…', '');
   try {
-    const res = await fetch('/api/consent-infra/status' + consentInfraQuerySuffix());
+    const res = await aepLabAuthFetch('/api/consent-infra/status' + consentInfraQuerySuffix());
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       showInfraMessage(data.error || 'Status request failed', 'error');
@@ -708,7 +715,7 @@ async function runConsentInfraWizardStep(step, btn) {
   });
   showInfraMessage(labels[step] || 'Working…', '');
   try {
-    const res = await fetch('/api/consent-infra/step' + consentInfraQuerySuffix(), {
+    const res = await aepLabAuthFetch('/api/consent-infra/step' + consentInfraQuerySuffix(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ step }),
@@ -848,7 +855,7 @@ async function runConsentInfraWizardAllSteps() {
       setConsentProgressItem(cfg.step, 'working', 'working…');
       let res, data;
       try {
-        res = await fetch('/api/consent-infra/step' + consentInfraQuerySuffix(), {
+        res = await aepLabAuthFetch('/api/consent-infra/step' + consentInfraQuerySuffix(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ step: cfg.step }),
@@ -1315,7 +1322,7 @@ async function postLegacyConsentUpdate({ payload, collectionUrl, flowId, sandbox
     const sn = getSandboxNameForApi();
     if (sn) body.sandbox = sn;
   }
-  const res = await fetch('/api/consent/legacy-update', {
+  const res = await aepLabAuthFetch('/api/consent/legacy-update', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -1343,7 +1350,7 @@ async function queryProfile() {
     p.set('identifier', identifier);
     p.set('namespace', ns);
     if (ns === 'email') p.set('email', identifier);
-    const res = await fetch('/api/profile/consent?' + p.toString() + getSandboxParam());
+    const res = await aepLabAuthFetch('/api/profile/consent?' + p.toString() + getSandboxParam());
     const text = await res.text();
     let data;
     try {
@@ -1618,7 +1625,7 @@ async function enableConsentSchemaAndDatasetForProfile() {
   try {
     let res, data;
     try {
-      res = await fetch('/api/consent-infra/enable-profile' + consentInfraQuerySuffix(), {
+      res = await aepLabAuthFetch('/api/consent-infra/enable-profile' + consentInfraQuerySuffix(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });

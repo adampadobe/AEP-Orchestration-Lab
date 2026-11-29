@@ -1,3 +1,10 @@
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 const emailInput = document.getElementById('email');
 const sandboxSelect = document.getElementById('sandboxSelect');
 const fetchBtn = document.getElementById('fetchBtn');
@@ -30,7 +37,7 @@ async function loadSandboxes() {
   }
   sandboxSelect.innerHTML = '<option value="">Loading sandboxes…</option>';
   try {
-    const res = await fetch('/api/sandboxes');
+    const res = await aepLabAuthFetch('/api/sandboxes');
     const data = await res.json().catch(() => ({}));
     sandboxSelect.innerHTML = '';
     const sandboxes = data.sandboxes || [];
@@ -562,8 +569,8 @@ async function loadDetailsSupplementaryData() {
   const sb = getSandboxParam();
   try {
     const [aRes, cRes] = await Promise.all([
-      fetch(`/api/profile/audiences?${buildIdentityQS(email)}${sb}`),
-      fetch(`/api/profile/consent?${buildIdentityQS(email)}${sb}`),
+      aepLabAuthFetch(`/api/profile/audiences?${buildIdentityQS(email)}${sb}`),
+      aepLabAuthFetch(`/api/profile/consent?${buildIdentityQS(email)}${sb}`),
     ]);
     const aData = await aRes.json().catch(() => ({}));
     const cData = await cRes.json().catch(() => ({}));
@@ -764,7 +771,7 @@ fetchBtn.addEventListener('click', async () => {
   showError('');
 
   try {
-    const res = await fetch(`/api/profile/table?${buildIdentityQS(email, ns)}${getSandboxParam()}`);
+    const res = await aepLabAuthFetch(`/api/profile/table?${buildIdentityQS(email, ns)}${getSandboxParam()}`);
     const data = await res.json();
 
     if (!res.ok) {
@@ -1772,7 +1779,7 @@ const journeyNameCache = new Map();
 async function fetchCampaignName(campaignId) {
   if (!campaignId || campaignNameCache.has(campaignId)) return campaignNameCache.get(campaignId) ?? null;
   try {
-    const res = await fetch(`/api/campaign-name?id=${encodeURIComponent(campaignId)}${getSandboxParam()}`);
+    const res = await aepLabAuthFetch(`/api/campaign-name?id=${encodeURIComponent(campaignId)}${getSandboxParam()}`);
     const data = await res.json().catch(() => ({}));
     const name = data.name || null;
     campaignNameCache.set(campaignId, name);
@@ -1786,7 +1793,7 @@ async function fetchCampaignName(campaignId) {
 async function fetchJourneyName(journeyVersionId) {
   if (!journeyVersionId || journeyNameCache.has(journeyVersionId)) return journeyNameCache.get(journeyVersionId) ?? null;
   try {
-    const res = await fetch(`/api/journey-name?id=${encodeURIComponent(journeyVersionId)}${getSandboxParam()}`);
+    const res = await aepLabAuthFetch(`/api/journey-name?id=${encodeURIComponent(journeyVersionId)}${getSandboxParam()}`);
     const data = await res.json().catch(() => ({}));
     const name = data.name || null;
     journeyNameCache.set(journeyVersionId, name);
@@ -1800,7 +1807,7 @@ async function fetchJourneyName(journeyVersionId) {
 async function fetchTreatmentName(treatmentID) {
   if (treatmentNameCache.has(treatmentID)) return treatmentNameCache.get(treatmentID);
   try {
-    const res = await fetch(`/api/decisioning/treatment-name?id=${encodeURIComponent(treatmentID)}${getSandboxParam()}`);
+    const res = await aepLabAuthFetch(`/api/decisioning/treatment-name?id=${encodeURIComponent(treatmentID)}${getSandboxParam()}`);
     const data = await res.json().catch(() => ({}));
     const name = data.name || null;
     treatmentNameCache.set(treatmentID, name);
@@ -1918,7 +1925,7 @@ async function loadEventsIfNeeded() {
   if (eventsEmptyEl) eventsEmptyEl.hidden = true;
   if (eventsListEl) eventsListEl.innerHTML = '';
   try {
-    const res = await fetch(`/api/profile/events?${buildIdentityQS(email)}${getSandboxParam()}`);
+    const res = await aepLabAuthFetch(`/api/profile/events?${buildIdentityQS(email)}${getSandboxParam()}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       eventsLoadedForEmail = null;
@@ -2041,7 +2048,7 @@ async function loadAudiencesIfNeeded() {
   audienceEmptyEl.hidden = true;
   if (audienceListEl) audienceListEl.innerHTML = '';
   try {
-    const res = await fetch(`/api/profile/audiences?${buildIdentityQS(email)}${getSandboxParam()}`);
+    const res = await aepLabAuthFetch(`/api/profile/audiences?${buildIdentityQS(email)}${getSandboxParam()}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       audiencesLoadedForEmail = null;

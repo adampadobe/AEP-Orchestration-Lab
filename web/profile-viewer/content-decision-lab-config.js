@@ -6,15 +6,10 @@
   'use strict';
 
   async function labAuthFetch(url, options) {
-    options = options || {};
-    var extra =
-      typeof AepLabSandboxSync !== 'undefined' && AepLabSandboxSync.getAuthHeaders
-        ? await AepLabSandboxSync.getAuthHeaders()
-        : {};
-    return fetch(url, {
-      ...options,
-      headers: { ...extra, ...(options.headers || {}) },
-    });
+    if (typeof AepLabSandboxSync !== 'undefined' && typeof AepLabSandboxSync.authFetch === 'function') {
+      return AepLabSandboxSync.authFetch(url, options);
+    }
+    return fetch(url, options);
   }
 
   function sandboxQs() {

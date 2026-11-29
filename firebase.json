@@ -1266,6 +1266,20 @@
         }
       },
       {
+        "source": "/api/lab/sandbox-access/approve",
+        "function": {
+          "functionId": "labSandboxAccessApprove",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/lab/sandbox-access",
+        "function": {
+          "functionId": "labSandboxAccess",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/snowflake/config",
         "function": {
           "functionId": "snowflakeConfig",

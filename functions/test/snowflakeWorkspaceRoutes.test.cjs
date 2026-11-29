@@ -86,3 +86,34 @@ test('invalid input and non-POST requests do not reach workspace service', async
   assert.equal((await f.invoke({}, 'OPTIONS')).statusCode, 204);
   assert.equal(f.calls.length, 0);
 });
+
+test('workspace route requires a sandbox grant for Portal principals when the guard enforces', async () => {
+  const calls = [];
+  const guardCalls = [];
+  const routes = registerSnowflakeRoutes({
+    onRequest: (_options, handler) => handler,
+    setCors() {},
+    resolveSandboxFromQuery: () => '',
+    snowflakePrincipalAuth: { resolveSnowflakePrincipal: async () => ({ ok: true, uid: 'user-a', authSource: 'firebase', principalEmail: 'a@adobe.com' }) },
+    snowflakeWorkspaceService: { handleWorkspace: async (input) => { calls.push(input); return { ok: true }; } },
+    sandboxGrantGuard: { checkPrincipalGrant: async (principal, sandbox, opts) => {
+      guardCalls.push({ principal, sandbox, opts });
+      return { ok: false, status: 403, code: 'SANDBOX_GRANT_REQUIRED', message: 'No grant.' };
+    } },
+  });
+  const response = {
+    statusCode: 200, headers: {},
+    status(code) { this.statusCode = code; return this; },
+    json(data) { this.body = data; return this; },
+    setHeader(key, value) { this.headers[key] = value; },
+  };
+  await routes.snowflakeWorkspace({ method: 'POST', body: { sandbox: 'test', action: 'capabilities' }, headers: {} }, response);
+  assert.equal(response.statusCode, 403);
+  assert.equal(response.body.code, 'SANDBOX_GRANT_REQUIRED');
+  assert.equal(calls.length, 0);
+  assert.deepEqual(guardCalls[0], {
+    principal: { uid: 'user-a', email: 'a@adobe.com', authSource: 'id_token' },
+    sandbox: 'test',
+    opts: { fn: 'snowflake', mutating: true },
+  });
+});
