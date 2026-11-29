@@ -86,7 +86,7 @@ jobs:
         run: node --test functions/test/demo*.test.cjs
 
       - name: Verify Vuse safe profile snapshots and additive schema manifest (offline)
-        run: node --test functions/test/profileConsentPreserve.test.cjs functions/test/vuseProfilePreferencesManifest.test.cjs
+        run: node --test functions/test/profileConsentPayload.test.cjs functions/test/profileConsentPreserve.test.cjs functions/test/vuseProfilePreferencesManifest.test.cjs
 
       - name: Install MCP dependencies
         working-directory: tools/aep-lab-profile-mcp
@@ -188,6 +188,8 @@ jobs:
         run: npm run test:riyadh-air
       - name: Exercise CP decisioning, attribution and profile refresh (local fixtures)
         run: node scripts/test-cp-decisioning-browser.cjs
+      - name: Exercise shared profile identifiers and clipboard (local fixtures)
+        run: node scripts/test-profile-drawer-identifiers-browser.cjs
       - name: Exercise Lloyds Loyalty mobile journey and task state (local fixtures)
         run: npm run test:lloyds-loyalty
       - name: Exercise Jet2 Loyalty branding and shared Adobe contracts (local fixtures)

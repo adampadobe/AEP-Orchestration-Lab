@@ -34,6 +34,23 @@ Logic (`/api/profile/table`, namespace via `AepIdentityPicker`, Tags via `DemoTa
 | `web/profile-viewer/aep-profile-drawer.js` | Profile data fetch/render (`DemoProfileDrawer`) — unchanged API |
 | `web/profile-viewer/aep-profile-drawer.css` | Drawer panel styling — unchanged |
 
+### Shared identifiers
+
+Both drawer runtimes (`aep-profile-drawer.js` and `tui-decisioning-drawer.js`)
+display Loyalty ID separately from loyalty status and provide compact copy
+buttons for email, phone, Loyalty ID and ECID. The compact hero includes these
+identifiers in Contact for every customer model, not just Loyalty demos.
+`DemoProfileDrawer.attachIdentifierCopy(valueElement, buttonId, label)` shares
+clipboard handling with the classic layout. Missing values have no active copy
+button; clipboard denial and fallback failure report “Copy unavailable” rather
+than success.
+
+`GET /api/profile/consent` returns a nullable `loyaltyId` from the tenant's
+`identification.core.loyaltyId`, or a unique `Loyalty`/`loyaltyId` identity-map
+value. The Express endpoint uses the same extraction helper. Run
+`node scripts/test-profile-drawer-identifiers-browser.cjs` for offline coverage
+of both layouts and themes, profile switching, reset and copy failures.
+
 ## Migration table
 
 | File | Pre-migration type | Variant | Duplicate markup | Action | Status |

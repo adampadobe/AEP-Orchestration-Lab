@@ -1,0 +1,181 @@
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { buildConsentGetPayload } = require('../functions/profileConsentPayload.js');
+
+async function main() {
+  const { createPreviewServer } = await import('./preview-cp-decisioning.mjs');
+  const server = createPreviewServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [runtime, loyaltyModel] of [
+      ['aep-profile-drawer', false], ['tui-decisioning-drawer', false], ['tui-decisioning-drawer', true],
+    ]) {
+      const context = await browser.newContext({ viewport: { width: 1600, height: 1100 } });
+      const errors = [], writes = [];
+      let entity = {
+        person: { name: { firstName: 'Alex' } },
+        personalEmail: { address: 'first@example.invalid' },
+        mobilePhone: { number: '+441234567890' },
+        _ownTenant: { identification: { core: { loyaltyId: 'LYL-00123', ecid: '12345678901234567890123456789012345678' } } },
+      };
+      await context.route('**/*', async route => {
+        const request = route.request(), url = new URL(request.url());
+        if (url.origin !== origin) return route.fulfill({ body: '', contentType: 'text/javascript' });
+        if (url.pathname === '/__drawer-fixture') return route.fulfill({
+          contentType: 'text/html; charset=utf-8', body: '<!doctype html><html><head><meta charset="utf-8">' +
+            '<link rel="stylesheet" href="/profile-viewer/home.css">' +
+            '<link rel="stylesheet" href="/profile-viewer/' + runtime + '.css">' +
+            '<link rel="stylesheet" href="/profile-viewer/decisioning-profile-hero.css">' +
+            '<link rel="stylesheet" href="/profile-viewer/aep-theme.css">' +
+            '</head><body class="home-dashboard-concierge aep-profile-drawer-open">' +
+            '<input id="customerEmail"><div id="profileViewerModalMount"></div>' +
+            '<script src="/profile-viewer/' + runtime + '.js"></script>' +
+            '<script src="/profile-viewer/shared/profile-viewer-modal.js"></script></body></html>',
+        });
+        if (!url.pathname.startsWith('/api/')) return route.continue();
+        if (request.method() !== 'GET') writes.push(url.pathname);
+        const data = url.pathname === '/api/profile/consent' ? buildConsentGetPayload('', { profile: { entity } })
+          : url.pathname === '/api/profile/events' ? { events: [] }
+          : url.pathname === '/api/profile/audiences' ? { realized: [], exited: [] } : { targets: [] };
+        return route.fulfill({ json: data });
+      });
+      const page = await context.newPage();
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(origin + '/__drawer-fixture');
+      await page.evaluate(() => {
+        window.__copied = [];
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: async value => { window.__copied.push(value); },
+        } });
+      });
+      async function lookup() {
+        assert.equal(await page.evaluate(() => window.DemoProfileDrawer.loadProfileDataForDrawer('first@example.invalid')), true);
+        await page.locator('#profileDrawer').focus();
+      }
+      await lookup();
+      assert.equal(await page.evaluate(() => window.DemoProfileDrawer.getLastLookedUpProfile().phone), '+441234567890');
+      const identifiers = [['Email', 'first@example.invalid'], ['Phone', '+441234567890'],
+        ['LoyaltyId', 'LYL-00123'], ['Ecid', '12345678901234567890123456789012345678']];
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
+        for (const [key, value] of identifiers) {
+          const button = page.locator('#profileDrawer' + key + 'Copy');
+          assert.equal(await button.isVisible(), true, runtime + ': ' + key + ' visible in ' + theme);
+          await button.click();
+          await page.waitForFunction(value => window.__copied.at(-1) === value, value);
+        }
+      }
+      await page.evaluate(loyaltyModel => {
+        window.DecisioningDemoModel = { profileKpis: [], fields: [
+          { key: 'consent', group: 'Consent', label: 'Email consent' },
+          ...(loyaltyModel ? [{ key: 'loyaltyId', group: 'Loyalty', label: 'Loyalty ID' }] : []),
+        ] };
+        window.__signals = { consent: 'out' };
+        window.TuiDecisioningDrawer = { getSignals: () => window.__signals ? {
+          ...window.__signals,
+          ...(loyaltyModel ? { loyaltyId: window.DemoProfileDrawer.getLastLookedUpProfile()?.loyaltyId ?? undefined } : {}),
+        } : null };
+      }, loyaltyModel);
+      await page.addScriptTag({ url: origin + '/profile-viewer/tui-profile-hero.js' });
+      await page.waitForSelector('#tuiPhLoyaltyId');
+      assert.equal(await page.locator('#tuiPhLoyaltyId').textContent(), 'LYL-00123',
+        'The compact Contact drawer exposes Loyalty ID independently of customer model fields');
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
+        for (const [key, value] of identifiers) {
+          const button = page.locator(key === 'Ecid' ? '#tuiCopyEcid' : '#tuiPh' + key + 'Copy');
+          const previous = await page.evaluate(() => window.__copied.length);
+          await button.click();
+          await page.waitForFunction(count => window.__copied.length === count + 1, previous);
+          assert.equal(await page.evaluate(() => window.__copied.at(-1)), value, 'Copies the raw current ' + key);
+        }
+      }
+      if (loyaltyModel) {
+        await page.getByRole('tab', { name: 'Loyalty', exact: true }).click();
+        await page.locator('#tuiPhSignalLoyaltyIdCopy').click();
+        await page.waitForFunction(() => window.__copied.at(-1) === 'LYL-00123');
+        await page.getByRole('tab', { name: 'Contact', exact: true }).click();
+      }
+      await page.waitForFunction(() => !document.getElementById('tuiPhEmailCopy').classList.contains('is-copied'));
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = () => new Promise(resolve => { window.__finishCopy = resolve; });
+      });
+      await page.locator('#tuiPhEmailCopy').click();
+      entity.personalEmail.address = 'second@example.invalid';
+      entity.mobilePhone.number = '+449876543210';
+      entity._ownTenant.identification.core.loyaltyId = 'LYL-00456';
+      await lookup();
+      await page.waitForFunction(() => document.getElementById('tuiPhLoyaltyId').textContent === 'LYL-00456');
+      await page.evaluate(async () => {
+        window.__finishCopy();
+        await Promise.resolve();
+        navigator.clipboard.writeText = async value => { window.__copied.push(value); };
+      });
+      assert.equal(await page.locator('#tuiPhEmailCopy').evaluate(button => button.classList.contains('is-copied')), false,
+        'A delayed copy result cannot claim the replacement profile value was copied');
+      await page.locator('#tuiPhEmailCopy').click();
+      await page.waitForFunction(() => window.__copied.at(-1) === 'second@example.invalid');
+      await page.locator('#tuiPhLoyaltyIdCopy').click();
+      await page.waitForFunction(() => window.__copied.at(-1) === 'LYL-00456');
+
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = async () => { throw new Error('Fixture clipboard denied'); };
+        window.__fallback = [];
+        document.execCommand = command => {
+          assertCopyCommand(command);
+          window.__fallback.push(document.querySelector('textarea[readonly]').value);
+          return window.__fallbackSucceeds;
+        };
+        function assertCopyCommand(command) { if (command !== 'copy') throw new Error('Unexpected clipboard command'); }
+        window.__fallbackSucceeds = true;
+      });
+      await page.locator('#tuiPhPhoneCopy').click();
+      await page.waitForFunction(() => window.__fallback.at(-1) === '+449876543210');
+      assert.equal(await page.locator('.tui-copy-feedback').textContent(), 'Copied to clipboard');
+      assert.equal(await page.locator('#tuiPhPhoneCopy').evaluate(button => document.activeElement === button), true,
+        'Clipboard fallback preserves keyboard focus in the drawer');
+      await page.evaluate(() => { window.__fallbackSucceeds = false; });
+      await page.locator('#tuiPhLoyaltyIdCopy').click();
+      await page.waitForFunction(() => document.querySelector('.tui-copy-feedback').textContent.includes('Copy unavailable'));
+      assert.equal(await page.locator('#tuiPhLoyaltyIdCopy').evaluate(button => button.classList.contains('is-copied')), false,
+        'A false fallback result must never show success');
+      await page.evaluate(() => { document.execCommand = () => { throw new Error('Fixture fallback denied'); }; });
+      await page.locator('#tuiPhPhoneCopy').click();
+      await page.waitForFunction(() => document.getElementById('tuiPhPhoneCopy').title.includes('Copy unavailable'));
+      assert.equal(await page.locator('textarea[readonly]').count(), 0, 'Fallback failures clean up the temporary control');
+      assert.equal(await page.locator('#tuiPhPhoneCopy').evaluate(button => document.activeElement === button), true);
+
+      delete entity.mobilePhone;
+      delete entity._ownTenant.identification.core.loyaltyId;
+      await lookup();
+      await page.waitForFunction(() => document.getElementById('tuiPhLoyaltyId').textContent === 'Not set');
+      for (const prefix of ['profileDrawer', 'tuiPh']) {
+        for (const key of ['Phone', 'LoyaltyId']) {
+          assert.equal(await page.locator('#' + prefix + key + 'Copy').isVisible(), false);
+          assert.equal(await page.locator('#' + prefix + key + 'Copy').isDisabled(), true);
+        }
+      }
+      await page.evaluate(() => {
+        window.__signals = null;
+        window.DemoProfileDrawer.clearDrawerVisitorState();
+        window.dispatchEvent(new Event('tui-profile-changed'));
+      });
+      await page.waitForFunction(() => document.getElementById('tuiPhLoyaltyId').textContent === 'Not loaded');
+      for (const key of ['Email', 'Phone', 'LoyaltyId']) {
+        assert.equal(await page.locator('#tuiPh' + key + 'Copy').isVisible(), false, 'Reset removes old identifiers');
+      }
+      assert.equal(await page.locator('#tuiCopyEcid').isDisabled(), true);
+      assert.deepEqual(errors, []);
+      assert.deepEqual(writes, [], 'Identifier display and copying never writes profile or Adobe state');
+      await context.close();
+    }
+    console.log('Shared drawer identifiers passed: both runtimes, classic/compact, both themes, copy fallback, profile switching and reset.');
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

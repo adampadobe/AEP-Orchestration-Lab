@@ -83,3 +83,28 @@ test('buildConsentGetPayload returns null when the profile has no Live Activity 
 
   assert.equal(payload.liveActivityPushToken, null);
 });
+
+test('buildConsentGetPayload exposes the Loyalty ID independently of loyalty status for any tenant', () => {
+  for (const tenant of ['_demoemea', '_anotherTenant']) {
+    const entity = { [tenant]: { identification: { core: { loyaltyId: 'LYL-00123' } } } };
+    assert.equal(buildConsentGetPayload('', { profile: { entity } }).loyaltyId, 'LYL-00123');
+  }
+});
+
+test('buildConsentGetPayload reads Loyalty identity maps, preferring the profile field', () => {
+  const entity = { identityMap: { LoyaltyId: [{ id: 'LYL-map' }] } };
+  assert.equal(buildConsentGetPayload('', { profile: { entity } }).loyaltyId, 'LYL-map');
+  entity._demoemea = { identification: { core: { loyaltyId: 'LYL-field' } } };
+  assert.equal(buildConsentGetPayload('', { profile: { entity } }).loyaltyId, 'LYL-field');
+});
+
+test('buildConsentGetPayload does not invent a Loyalty ID from missing, non-scalar or ambiguous values', () => {
+  for (const entity of [
+    {},
+    { _demoemea: { identification: { core: { loyaltyId: false } } } },
+    { _demoemea: { identification: { core: { loyaltyId: { value: 'not-an-id' } } } } },
+    { identityMap: { loyaltyId: [{ id: 'LYL-one' }, { id: 'LYL-two' }] } },
+  ]) {
+    assert.equal(buildConsentGetPayload('', { profile: { entity } }).loyaltyId, null);
+  }
+});

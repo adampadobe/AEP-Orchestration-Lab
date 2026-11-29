@@ -18,6 +18,7 @@ const profileStreamingCore = requireCjs(join(__dirname, '../../../functions/prof
 const tagsReactorService = requireCjs(join(__dirname, '../../../functions/tagsReactorService.js'));
 const joLookups = requireCjs(join(__dirname, '../../../functions/joLookups.js'));
 const { deriveEventChannel } = requireCjs(join(__dirname, '../../../functions/profileEventChannel.js'));
+const { getLoyaltyIdForConsent, getMobilePhoneForConsent } = requireCjs(join(__dirname, '../../../functions/profileConsentPayload.js'));
 dotenv.config({ path: join(__dirname, '.env') });
 
 /** Journey names cache (AJO system schema workaround). Loaded from journey-names.json if present. */
@@ -3512,6 +3513,8 @@ app.get('/api/profile/consent', async (req, res) => {
       profileSource: 'Adobe Experience Platform',
       ecid: ecid || null,
       identities,
+      loyaltyId: getLoyaltyIdForConsent(entity),
+      phone: getMobilePhoneForConsent(entity, response),
       marketingConsent: marketingConsent ?? null,
       channelOptInOut: channelOptInOut ?? null,
       channels: channels && Object.keys(channels).length ? channels : null,
