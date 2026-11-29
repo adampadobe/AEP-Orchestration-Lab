@@ -278,22 +278,31 @@ async function main() {
     for (const value of ['_travelFixture', '_demoemea', '_travelFixture', '_experience', 'not a tenant', '']) {
       await enterTenant(value);
     }
+    const setRegion = value => page.evaluate(next => {
+      const select = document.getElementById('loyaltyRegion');
+      select.value = next; select.dispatchEvent(new Event('change', { bubbles: true }));
+    }, value);
     assert.deepEqual(await tenantOptions(), ['_travelFixture', '_demoemea'],
       'Valid entries are deduplicated and ordered by most recently used; invalid/reserved entries are not cached');
+    await setRegion('nld2');
     await page.reload();
     await page.waitForFunction(() => document.getElementById('loyaltyTenantHistory'));
     assert.equal(await tenantInput.inputValue(), '_travelFixture', 'The last namespace survives reload');
+    assert.equal(await page.locator('#loyaltyRegion').inputValue(), 'nld2', 'The State region override survives reload');
     assert.deepEqual(await tenantOptions(), ['_travelFixture', '_demoemea']);
     await page.evaluate(() => {
       window.EnvBarCompact.openOverlay({ pinned: true });
       window.AepGlobalSandbox.setSelected('apalmer');
     });
     assert.equal(await tenantInput.inputValue(), '', 'A different sandbox does not inherit the previous tenant');
+    assert.equal(await page.locator('#loyaltyRegion').inputValue(), '', 'A different sandbox does not inherit the region override');
     assert.deepEqual(await tenantOptions(), []);
     await enterTenant('_apalmerFixture');
     await enterTenant('_demoemea');
     await page.evaluate(() => window.AepGlobalSandbox.setSelected('kirkham'));
     assert.equal(await tenantInput.inputValue(), '_travelFixture');
+    assert.equal(await page.locator('#loyaltyRegion').inputValue(), 'nld2', 'Region overrides are restored per sandbox');
+    await setRegion('');
     assert.deepEqual(await tenantOptions(), ['_travelFixture', '_demoemea']);
     await page.evaluate(() => window.AepGlobalSandbox.setSelected('apalmer'));
     assert.equal(await tenantInput.inputValue(), '_demoemea');
@@ -383,6 +392,9 @@ async function main() {
       !document.getElementById('queryProfileBtn').disabled);
     assert.equal(stateReads.at(-1).profile_id, 'jet2-member-fixture');
     assert.equal(stateReads.at(-1).sandbox, 'apalmer');
+    assert.equal(await page.locator('#loyaltyMember').inputValue(), 'jet2-member-fixture', 'The resolved State member fills the identifier field');
+    assert.equal(await page.locator('#loyaltyMember').getAttribute('data-resolved'), 'jet2-member-fixture');
+    assert.doesNotMatch(await page.locator('#loyaltyStatus').textContent(), /context changed/i, 'Filling the resolved member does not discard in-flight work');
     assert.match(await page.locator('#loyaltyTasks').textContent(), /QAR/);
     assert.ok((await page.evaluate(() => window.__qatarSubscription.surfaces[0])).includes('/content-decision-live-edge.html#ContentCardContainerLoyalty'));
     await page.waitForFunction(() => document.querySelectorAll('#ContentCardContainerLoyalty article').length === 2);
@@ -416,6 +428,29 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('qatarPurchaseReadiness').textContent.includes('Accepted by Web SDK'));
     assert.match(await page.locator('#qatarPurchaseReadiness').textContent(), /qualification not confirmed/);
     assert.equal(await page.locator('#loyaltyPartnerOffers').isVisible(), false);
+    await page.evaluate(() => {
+      const input = document.getElementById('loyaltyMember');
+      input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const beforeClearedRead = stateReads.length;
+    await page.locator('#loyaltyRefresh').click();
+    while (stateReads.length === beforeClearedRead) await page.waitForTimeout(50);
+    await page.waitForFunction(() => /^Read /.test(document.getElementById('loyaltyUpdated').textContent) &&
+      !document.getElementById('queryProfileBtn').disabled);
+    assert.equal(stateReads.at(-1).profile_id, 'jet2-member-fixture', 'Clearing the field resolves the member again');
+    assert.equal(await page.locator('#loyaltyMember').inputValue(), 'jet2-member-fixture', 'The re-resolved member fills the cleared field');
+    await page.evaluate(() => {
+      const input = document.getElementById('loyaltyMember');
+      input.value = 'manual-member-fixture'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    assert.equal(await page.locator('#loyaltyMember').getAttribute('data-resolved'), null, 'Typing turns the value into a manual override');
+    const beforeManualRead = stateReads.length;
+    await page.locator('#loyaltyRefresh').click();
+    while (stateReads.length === beforeManualRead) await page.waitForTimeout(50);
+    await page.waitForFunction(() => /^Read /.test(document.getElementById('loyaltyUpdated').textContent) &&
+      !document.getElementById('queryProfileBtn').disabled);
+    assert.equal(stateReads.at(-1).profile_id, 'manual-member-fixture', 'A typed member identifier overrides the resolved one');
+    assert.equal(await page.locator('#loyaltyMember').inputValue(), 'manual-member-fixture');
     qatarStateFail = true;
     await page.locator('#loyaltyRefresh').click();
     await page.waitForFunction(() => document.getElementById('qatarReadinessError').textContent.includes('Offline Loyalty state unavailable'));
@@ -429,6 +464,7 @@ async function main() {
     assert.equal(await page.locator('#qatarProfileReadiness').textContent(), 'Not loaded');
     assert.equal(await page.locator('#qatarPurchaseReadiness').textContent(), 'No purchase sent');
     assert.equal(await page.locator('#qatarCardReadiness').textContent(), 'Not requested or no response captured');
+    assert.equal(await page.locator('#loyaltyMember').inputValue(), '', 'An identity change clears the member identifier');
     assert.equal(await page.locator('#qatarReadinessError').isHidden(), true);
     assert.equal(await page.evaluate(() => window.__qatarPurchases.length), 1, 'No purchase replay on error or identity change');
     await page.evaluate(() => {

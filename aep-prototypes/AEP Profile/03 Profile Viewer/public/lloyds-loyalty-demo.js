@@ -199,7 +199,7 @@
     const card = $('loyaltyFeaturedOffers').children[featuredPrimary];
     if (!source?.propositions || source.token !== version || document.visibilityState !== 'visible' ||
         !rendered || !card?.isConnected || !card.getClientRects().length || !featuredVisibility.get(card) ||
-        JSON.stringify(source.ctx) !== JSON.stringify(context())) return null;
+        !sameContext(source.ctx)) return null;
     const offer = pendingFeaturedOffers?.find(item => item.id === rendered.id);
     if (!offer) return null;
     const key = JSON.stringify([source.ctx.sandbox, source.ctx.namespace, source.ctx.identifier,
@@ -247,7 +247,7 @@
   async function readBackFeaturedDisplay(record, ctx) {
     for (const delay of [2000, 5000, 5000]) {
       await new Promise(resolve => setTimeout(resolve, delay));
-      if (record.token !== version || JSON.stringify(ctx) !== JSON.stringify(context())) return;
+      if (record.token !== version || !sameContext(ctx)) return;
       try {
         record.readbackAttempts++;
         const result = await json('/api/profile/events?' + new URLSearchParams({
@@ -267,7 +267,7 @@
           return;
         }
       } catch (error) {
-        if (record.token !== version || JSON.stringify(ctx) !== JSON.stringify(context())) return;
+        if (record.token !== version || !sameContext(ctx)) return;
         record.readbackError = error.message;
         console.warn('[Featured Offers display] Profile readback failed; notification will not be replayed.', error);
       }
@@ -334,15 +334,26 @@
   const context = () => ({
     sandbox: global.AepGlobalSandbox.getSandboxName(),
     namespace: $(prefix + 'Ns').value.toLowerCase(), identifier: $('customerEmail').value.trim(),
-    region: $('loyaltyRegion').value, member: $('loyaltyMember').value.trim(),
+    region: $('loyaltyRegion').value,
+    member: $('loyaltyMember').value.trim(),
     challenge: $('loyaltyChallenge').value.trim(), test: $('loyaltyTest').checked,
     participation: $('loyaltyParticipation').value, surface: $('loyaltySurface').value.trim(),
     tenant: $('loyaltyTenant').value.trim(), target: $('generatorTarget').value,
   });
+  // Auto-filling the resolved member makes it the override, but it is not a context change for in-flight work.
+  const contextKey = ctx => {
+    const resolved = $('loyaltyMember').dataset.resolved;
+    return JSON.stringify(resolved && ctx.member === resolved ? { ...ctx, member: '' } : ctx);
+  };
+  const clearResolvedMember = () => {
+    const field = $('loyaltyMember');
+    delete field.dataset.resolved; delete field.dataset.resolvedNamespace; field.removeAttribute('title');
+  };
+  const sameContext = ctx => contextKey(ctx) === contextKey(context());
   const profileKey = () => JSON.stringify([global.AepGlobalSandbox.getSandboxName(),
     $(prefix + 'Ns').value.toLowerCase(), $('customerEmail').value.trim()]);
   const same = (ctx, token) => {
-    if (token !== version || JSON.stringify(ctx) !== JSON.stringify(context())) throw new Error('Demo context changed; previous response discarded.');
+    if (token !== version || !sameContext(ctx)) throw new Error('Demo context changed; previous response discarded.');
     if (aborter?.signal.aborted) throw new Error('Request expired or was cancelled; previous response discarded.');
   };
   function message(text, error) {
@@ -415,7 +426,7 @@
     global.DecisioningProfileRuntime?.invalidateProfileLookupCache();
     if (clearProfile) {
       profileLookupFailed = false;
-      loaded = null; $('loyaltyMember').value = '';
+      loaded = null; $('loyaltyMember').value = ''; clearResolvedMember();
       featuredRequest = null; pendingFeaturedRequest = false;
       pendingFeaturedOffers = null; lastAjoSignature = null;
       if (featuredReady) waitForFeaturedOffers();
@@ -896,6 +907,11 @@
   async function readTasks(ctx, token, resolvedMember = false) {
     if (ctx.participation === 'complete' && ctx.test) throw new Error('Adobe\'s completed-challenges endpoint does not support State API test mode. Turn test mode off or select Active.');
     const config = await loyalty(ctx, { action: 'config' }); same(ctx, token);
+    const field = $('loyaltyMember');
+    if (ctx.member && ctx.member === field.dataset.resolved && field.dataset.resolvedNamespace !== config.namespace) {
+      // A filled member is only valid for the namespace it was resolved from; never send it as a guess.
+      ctx.member = ''; field.value = ''; clearResolvedMember();
+    }
     const member = memberId(resolvedMember ? { ...ctx, member: '' } : ctx, config);
     $('loyaltyNamespace').textContent = 'State member: ' + config.namespace + ' / ' + member;
     const region = ctx.region ? { region: ctx.region } : {};
@@ -905,6 +921,10 @@
     const state = await loyalty(ctx, input); same(ctx, token);
     if (!Array.isArray(state?.challengeList)) throw new Error('Malformed Loyalty state: challengeList is missing. This is not an empty member-state response.');
     reconcileSignupState(state, ctx, member);
+    if (!ctx.member) {
+      field.value = member; field.dataset.resolved = member; field.dataset.resolvedNamespace = config.namespace;
+      field.title = 'Resolved from ' + config.namespace + ' and used as the member override. Clear it to resolve again, or type a different value.';
+    }
     const metadata = await readChallengeMetadata(state, ctx, token);
     renderTasks(state, metadata, ctx, config.namespace.toLowerCase() === 'loyaltyid' && member === loaded.profileLoyaltyId);
     $('loyaltyUpdated').textContent = 'Read ' + new Date().toLocaleTimeString();
@@ -1330,7 +1350,7 @@
     const poll = { status, deadline: Date.now() + 32000, attempts: 0 };
     spendPoll = poll;
     const active = () => spendPoll === poll && token === version && loaded === profile &&
-      JSON.stringify(ctx) === JSON.stringify(context());
+      sameContext(ctx);
     const finish = text => {
       if (!active()) return;
       status.message = text; status.phase = 'idle';
@@ -1609,7 +1629,7 @@
       edgeSnapshot: JSON.stringify(captured?.edgeOptions || global.DemoLabEdgeConfig.edgeConfigOverrides()) };
     cardRefresh = refresh; cardRefreshEvidence = evidence;
     const active = () => cardRefresh === refresh && token === version && loaded === refresh.profile &&
-      JSON.stringify(context()) === JSON.stringify(ctx) &&
+      sameContext(ctx) &&
       JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides()) === refresh.edgeSnapshot;
     const finish = stopReason => {
       if (cardRefresh !== refresh) return;
@@ -2460,9 +2480,9 @@
     const captured = { alloy, identityMap, edgeOptions: global.DemoLabEdgeConfig.edgeConfigOverrides(),
       eventXdm: { [ctx.tenant]: { identification: { core: { ecid, email: loaded.profileEmail,
         ...(loaded.profileLoyaltyId && { loyaltyId: loaded.profileLoyaltyId }) } } } } };
-    const current = () => token === version && JSON.stringify(ctx) === JSON.stringify(context()) &&
+    const current = () => token === version && sameContext(ctx) &&
       JSON.stringify(captured.edgeOptions) === JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides());
-    const subscriptionKey = JSON.stringify([token, ctx, captured.edgeOptions, identityMap]);
+    const subscriptionKey = JSON.stringify([token, contextKey(ctx), captured.edgeOptions, identityMap]);
     if (!cardSubscription || cardSubscription.key !== subscriptionKey || cardSubscription.alloy !== alloy) {
       const subscription = { key: subscriptionKey, alloy, updates: 0 };
       cardSubscription = subscription;
@@ -2613,6 +2633,31 @@
     restore();
     return restore;
   }
+  function initRegionMemory() {
+    const select = $('loyaltyRegion');
+    let sandbox = '';
+    const key = () => 'aep-loyalty-state-region-v1:' + encodeURIComponent(sandbox);
+    const allowed = value => [...select.options].some(option => option.value === value);
+    function remember() {
+      if (!sandbox || !allowed(select.value)) return;
+      try {
+        if (select.value) localStorage.setItem(key(), select.value);
+        else localStorage.removeItem(key());
+      } catch (error) {
+        diagnose('warn', 'region-memory-unavailable', { operation: 'write', category: 'browser-storage' });
+      }
+    }
+    function restore() {
+      sandbox = global.AepGlobalSandbox.getSandboxName();
+      let value = '';
+      try { value = sandbox ? localStorage.getItem(key()) || '' : ''; }
+      catch (error) { diagnose('warn', 'region-memory-unavailable', { operation: 'read', category: 'browser-storage' }); }
+      select.value = allowed(value) ? value : '';
+    }
+    select.addEventListener('change', remember);
+    restore();
+    return restore;
+  }
   async function init() {
     initPhoneApp();
     initPreviewMode();
@@ -2620,6 +2665,7 @@
     const panel = $('aepLabEnvOverlayPanel');
     panel.prepend($('aepDemoProfileSection'));
     const restoreEventTenant = initEventTenantHistory();
+    const restoreRegion = initRegionMemory();
     selectedProfileKey = profileKey();
     const email = $('customerEmail'), getTarget = () => targets.find(target => target.id === $('generatorTarget').value) || null;
     $('loyaltySurface').value = defaultCardSurface();
@@ -2686,7 +2732,7 @@
     global.addEventListener('aep-global-sandbox-change', () => {
       if (selectedProfileKey === profileKey()) return;
       selectedProfileKey = profileKey();
-      $('loyaltyRegion').value = ''; restoreEventTenant(); $('loyaltyChallenge').value = '';
+      restoreRegion(); restoreEventTenant(); $('loyaltyChallenge').value = '';
       $('loyaltySurface').value = defaultCardSurface();
       $('loyaltyParticipation').value = 'active'; $('loyaltyTest').checked = false;
       invalidate(true);
@@ -2699,7 +2745,10 @@
     global.addEventListener('aep-demo-visitor-reset-start', () => invalidate(true));
     global.addEventListener('aep-demo-visitor-invalidated', () => invalidate(true));
     for (const id of ['loyaltyRegion', 'loyaltyMember', 'loyaltyChallenge', 'loyaltyTenant', 'loyaltySurface', 'loyaltyParticipation', 'loyaltyTest', 'generatorTarget']) {
-      $(id).addEventListener(id === 'loyaltyRegion' || id === 'loyaltyParticipation' || id === 'loyaltyTest' || id === 'generatorTarget' ? 'change' : 'input', () => invalidate(false));
+      $(id).addEventListener(id === 'loyaltyRegion' || id === 'loyaltyParticipation' || id === 'loyaltyTest' || id === 'generatorTarget' ? 'change' : 'input', () => {
+        if (id === 'loyaltyMember') clearResolvedMember();
+        invalidate(false);
+      });
     }
     $('loyaltyRefresh').addEventListener('click', () => void work(async (ctx, token) => {
       closeConfiguration();
