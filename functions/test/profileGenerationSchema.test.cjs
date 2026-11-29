@@ -122,3 +122,32 @@ test('test-profile compatibility aliases and legal consent values retain their m
   assert.equal(result.persistenceAttributes.testProfile, true);
   assert.equal(result.persistenceAttributes['consents.marketing.any.val'], 'LI');
 });
+
+test('digit-only flight booking references stay strings for string schema leaves', () => {
+  const travelSchema = structuredClone(schema);
+  const string = { type: 'string' };
+  travelSchema.properties._demoemea.properties.travelReservations = {
+    type: 'object',
+    properties: { flightReservations: { type: 'object', properties: { confirmationNumber: string } } },
+  };
+  travelSchema.properties._demoemea.properties.individualCharacteristics = {
+    type: 'object',
+    properties: { travel: { type: 'object', properties: {
+      lastTravelCode: string,
+      flightBookings: { type: 'object', properties: { lastBookedBookingRef: string, nextBookedBookingRef: string } },
+    } } },
+  };
+  const attributes = {
+    'travelReservations.flightReservations.confirmationNumber': '526732',
+    'individualCharacteristics.travel.lastTravelCode': '526732',
+    'individualCharacteristics.travel.flightBookings.lastBookedBookingRef': '334455',
+    'individualCharacteristics.travel.flightBookings.nextBookedBookingRef': '526732',
+  };
+  const result = align(attributes, travelSchema);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const travel = result.entity._demoemea.individualCharacteristics.travel;
+  assert.equal(result.entity._demoemea.travelReservations.flightReservations.confirmationNumber, '526732');
+  assert.equal(travel.lastTravelCode, '526732');
+  assert.equal(travel.flightBookings.lastBookedBookingRef, '334455');
+  assert.equal(travel.flightBookings.nextBookedBookingRef, '526732');
+});
