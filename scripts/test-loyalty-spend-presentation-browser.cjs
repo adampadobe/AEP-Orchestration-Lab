@@ -20,7 +20,7 @@ async function main() {
         tasks: [{ ...task, taskClass: 'purchase', accumulators: { spend: 40 } }] };
       const available = { ...spendChallenge, challenge_id: 'available-fixture', optedIn: false,
         tasks: [{ ...task, accumulators: { spend: 30 } }] };
-      let state = [spendChallenge, nonSpend, available], definition = task;
+      let state = [spendChallenge, nonSpend, available], definition = task, challengeSingleTrans = false;
       let events = [], schemaSupported = true, registeredDatastream = 'fixture-stream';
       let lifecycleChallenge = null;
       await context.addInitScript(() => localStorage.setItem('aepDemoNavOwnerHandle', 'kirkham'));
@@ -47,7 +47,7 @@ async function main() {
         else if (url.pathname === '/api/ajo-loyalty') {
           const action = url.searchParams.get('action');
           data = { ok: true, data: action === 'config' ? { namespace: 'loyaltyId' } : action === 'challenge_get'
-            ? { _id: url.searchParams.get('challenge_id'), name: 'Definition', tasks: [definition] } : { challengeList: state } };
+            ? { _id: url.searchParams.get('challenge_id'), name: 'Definition', singleTrans: challengeSingleTrans, tasks: [definition] } : { challengeList: state } };
         } else if (url.pathname === '/api/env-bar-config') data = { config: null };
         else if (url.pathname === '/api/profile/consent') data = { found: true, channels: {} };
         else if (url.pathname === '/api/profile/events') data = { events };
@@ -166,6 +166,17 @@ async function main() {
       assert.equal(await page.evaluate(() => window.__interactions[1].xdm._experience.ajo.loyalty.challenge.metadata.interactId), 'item-0');
       assert.equal(await page.evaluate(() => window.__tracking.filter(event => event.type === 'interact').length), 0,
         'An enriched explicit interaction does not also call native collection');
+      challengeSingleTrans = true;
+      await refresh();
+      assert.equal(await page.locator('#loyaltyTasks [data-spend-purchase]').count(), 0,
+        'Challenge definition singleTrans hides a purchase below the target');
+      challengeSingleTrans = false;
+      spendChallenge.singleTrans = true;
+      await refresh();
+      assert.equal(await page.locator('#loyaltyTasks [data-spend-purchase]').count(), 0,
+        'Challenge state singleTrans hides a purchase below the target');
+      spendChallenge.singleTrans = false;
+      await refresh();
       const purchaseControl = page.locator('#loyaltyTasks [data-spend-purchase]').first();
       await purchaseControl.click();
       await page.waitForFunction(() => typeof window.__releasePurchase === 'function');

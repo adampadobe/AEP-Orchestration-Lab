@@ -875,7 +875,12 @@ active page as proof they never completed a challenge.
 
 The Spend task's raw definition/state can instead report
 `taskClass:"spend"`, `taskType:"purchase"`, `variables.spendMin` (the target)
-and `variables.singleTrans`. The left-hand Spend display now reads this native
+and `variables.singleTrans`. The challenge metadata can also report a top-level
+`singleTrans`; the purchase control applies the limit when either the task or
+the challenge sets it to `true`, so a smaller demo purchase is hidden when it
+could not reach the goal in one transaction. A task-level `false` does not
+override a challenge-level `true`. The challenge's API details show the value.
+The left-hand Spend display now reads this native
 goal and an actual numeric `accumulators.spend`; it also accepts the existing
 normalized Spend goal/type. A purchase activity alone is not Spend, and an
 explicit non-Spend class takes precedence over a misleading monetary variable.
