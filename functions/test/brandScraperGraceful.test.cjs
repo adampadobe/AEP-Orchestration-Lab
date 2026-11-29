@@ -394,6 +394,15 @@ describe('brandScraperProfileViewerDemo', () => {
     assert.match(html, /iframeIds: \['acmeMobileFrame'\]/);
     assert.match(html, /brand-scraper-site-clone-lab-core\.js/);
   });
+
+  it('uses the current profile drawer assets in both generated shells', () => {
+    const version = require('../../web/profile-viewer/shared/env-bar-versions.json').pageAssets['aep-profile-drawer'];
+    const options = { fileSlug: 'acme', record: { customerName: 'Acme Corp' } };
+    for (const html of [pvDemo.buildShellHtml(options), pvDemo.buildMobileShellHtml(options)]) {
+      assert.ok(html.includes('aep-profile-drawer.css?v=' + version));
+      assert.ok(html.includes('aep-profile-drawer.js?v=' + version));
+    }
+  });
 });
 
 describe('brandScraperSiteCloneLogin', () => {

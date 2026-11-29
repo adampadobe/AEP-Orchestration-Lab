@@ -151,7 +151,7 @@ function buildShellHtml({ fileSlug, record, snapshotRelPath }) {
   <link rel="stylesheet" href="mod-demo.css?v=20260526-bc-env-grid">
   <link rel="stylesheet" href="site-clone-bc.css?v=20260614-modal-dock-parity">
   <link rel="stylesheet" href="brand-concierge-controls.css?v=20260520-bc-controls">
-  <link rel="stylesheet" href="aep-profile-drawer.css?v=20260521-refresh-btn-lightfix">
+  <link rel="stylesheet" href="aep-profile-drawer.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css?v=20260601-modal-central">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260416c">
@@ -294,7 +294,7 @@ function buildMobileShellHtml({ fileSlug, record, snapshotRelPath }) {
   <link rel="stylesheet" href="shared/mobile-demo-shell.css?v=20260622-mobile-env-fs">
   <link rel="stylesheet" href="site-clone-bc.css?v=20260614-modal-dock-parity">
   <link rel="stylesheet" href="brand-concierge-controls.css?v=20260520-bc-controls">
-  <link rel="stylesheet" href="aep-profile-drawer.css?v=20260521-refresh-btn-lightfix">
+  <link rel="stylesheet" href="aep-profile-drawer.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css?v=20260601-modal-central">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260416c">

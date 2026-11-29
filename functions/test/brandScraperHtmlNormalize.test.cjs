@@ -84,6 +84,20 @@ describe('brandScraperHtmlNormalize', () => {
     assert.match(result.assetSummary.message, /^1\/1 local, \d+ fetched live, \d+ skipped$/);
   });
 
+  it('versions profile drawer assets in standalone uploaded demos', async () => {
+    const result = await demoFromUpload.buildDemoFromUpload({
+      entries: [{ name: 'index.html', isHtml: true, content: Buffer.from('<html><head></head><body><main>Example</main></body></html>') }],
+      baseUrl: 'https://example.com/',
+      record: { brandName: 'Example', assets: {} },
+      slug: 'example',
+      prefix: 'example',
+    });
+    const html = result.files.find((file) => file.name === 'index.html').content.toString('utf8');
+    const version = require('../../web/profile-viewer/shared/env-bar-versions.json').pageAssets['aep-profile-drawer'];
+    assert.ok(html.includes('aep-profile-drawer.css?v=' + version));
+    assert.ok(html.includes('aep-profile-drawer.js?v=' + version));
+  });
+
   it('applies the same normalization to the generated live-scrape fallback', async () => {
     const result = await demoWebsite.buildInnerSnapshotFiles({
       brandName: 'Example',
