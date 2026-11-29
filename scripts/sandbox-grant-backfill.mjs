@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 /**
- * Backfill per-user sandbox access grants (sandboxAccessGrants) for existing
- * approved lab users. Dry run by default; see docs/SANDBOX_ACCESS_GRANTS.md.
+ * Read-only sandbox access grant backfill report for existing approved lab
+ * users; see docs/SANDBOX_ACCESS_GRANTS.md.
  *
  *   npm run grants:backfill -- --project aep-orchestration-lab \
- *     [--active-sandboxes-file sandboxes.json | --skip-sandbox-validation] \
- *     [--admin-emails a@adobe.com,b@adobe.com] [--show-identities] [--json] \
- *     [--apply --confirm <grant-count>]
+ *     [--active-sandboxes-file sandboxes.json] \
+ *     [--admin-emails a@adobe.com,b@adobe.com] [--show-identities] [--json]
  *
- * Uses Application Default Credentials. Never prints raw UIDs or emails unless
- * --show-identities is set.
+ * Automatic grant creation is disabled: workspace slugs, MCP key sandboxes and
+ * env-bar selections are self-asserted or self-issued, not Adobe sandbox
+ * entitlement. Candidates must be granted through the request/approval flow.
+ *
+ * Uses Application Default Credentials and only reads Firestore. Never prints
+ * raw UIDs or emails unless --show-identities is set.
  */
 
 import crypto from 'node:crypto';
@@ -33,7 +36,7 @@ export const ENV_BAR_COLLECTION = 'labUserEnvBarPreferences';
 export { GRANTS_COLLECTION };
 
 export const CLASSIFICATIONS = Object.freeze([
-  'grant',
+  'unverified_candidate',
   'already_granted',
   'conflict',
   'no_evidence',
@@ -41,6 +44,10 @@ export const CLASSIFICATIONS = Object.freeze([
   'pending_request',
   'previously_revoked',
 ]);
+
+export const AUTOMATIC_GRANT_DISABLED_MESSAGE = 'Automatic grant creation is disabled: no authoritative '
+  + 'Adobe sandbox entitlement evidence source exists. Grant access through the sandbox access '
+  + 'request and administrator approval flow (docs/SANDBOX_ACCESS_GRANTS.md).';
 
 /** Must match sandboxAccessService grantDocumentId (verified in tests). */
 export function grantDocumentId(uid) {
@@ -97,10 +104,11 @@ function keySandboxes(key) {
 }
 
 /**
- * Pure classification. Evidence tiers:
- *   strong = approval/profile workspaceSlug + non-revoked MCP key sandboxes
- *   weak   = env-bar selectedSandbox (used only when strong evidence is empty)
- * More than one distinct strong sandbox is a conflict for operator review.
+ * Pure, read-only classification. All available evidence is self-asserted
+ * (workspaceSlug, env-bar selectedSandbox) or self-issued (MCP key sandboxes),
+ * so a single indicated sandbox is only an `unverified_candidate` for manual
+ * follow-up and never a grant. More than one distinct sandbox in workspace/MCP
+ * key evidence is a conflict; env-bar is consulted only when both are empty.
  *
  * @param {object} input
  * @param {{uid:string, adobeEmail?:string, workspaceSlug?:string}[]} input.approvals approved users only
@@ -199,18 +207,13 @@ export function classifyUsers({
       row.reason = 'multiple distinct sandboxes in workspace/MCP key evidence';
       continue;
     }
-    if (workspace.length === 1) {
-      row.classification = 'grant';
-      row.sandbox = workspace[0];
-      row.source = 'workspace_slug';
-    } else if (mcp.length === 1) {
-      row.classification = 'grant';
-      row.sandbox = mcp[0];
-      row.source = 'mcp_key';
-    } else if (envBar) {
-      row.classification = 'grant';
-      row.sandbox = envBar;
-      row.source = 'env_bar_preference';
+    const candidate = workspace.length === 1 ? [workspace[0], 'workspace_slug']
+      : mcp.length === 1 ? [mcp[0], 'mcp_key']
+        : envBar ? [envBar, 'env_bar_preference'] : null;
+    if (candidate) {
+      row.classification = 'unverified_candidate';
+      [row.sandbox, row.source] = candidate;
+      row.reason = 'self-asserted/self-issued evidence only; user must request access for approval';
     } else {
       row.classification = 'no_evidence';
       row.reason = row.ignored.length ? 'only inactive/unvalidated sandbox evidence' : 'no sandbox evidence';
@@ -220,64 +223,6 @@ export function classifyUsers({
   const summary = Object.fromEntries(CLASSIFICATIONS.map((name) => [name, 0]));
   for (const row of rows) summary[row.classification] += 1;
   return { rows, summary };
-}
-
-export function assertApplyGuard({ apply, confirm, grantCount, activeSandboxesValidated, skipSandboxValidation }) {
-  if (!apply) return;
-  if (!activeSandboxesValidated && !skipSandboxValidation) {
-    throw new Error('--apply requires --active-sandboxes-file (or an explicit --skip-sandbox-validation).');
-  }
-  if (confirm === undefined || confirm === null || confirm === '') {
-    throw new Error(`--apply requires --confirm <count>; the dry run found ${grantCount} grant row(s).`);
-  }
-  const value = Number(confirm);
-  if (!Number.isInteger(value) || value < 0) throw new Error('--confirm must be a non-negative integer.');
-  if (value !== grantCount) {
-    throw new Error(`--confirm ${value} does not match the ${grantCount} grant row(s) found now. Re-run the dry run and review.`);
-  }
-  if (grantCount === 0) throw new Error('Nothing to apply: there are no grant rows.');
-}
-
-export function buildGrantDocument(row, fieldValue) {
-  return {
-    uid: row.uid,
-    email: row.email,
-    sandbox: row.sandbox,
-    status: 'active',
-    grantedAt: fieldValue.serverTimestamp(),
-    approvedAt: fieldValue.serverTimestamp(),
-    approvedBy: 'backfill',
-    grantSource: 'backfill',
-    backfillEvidence: row.source,
-  };
-}
-
-/** Creates grants only where no grant document exists, one transaction per user. */
-export async function applyBackfill({ firestore, fieldValue, rows }) {
-  const results = { created: 0, skippedExisting: 0, failed: 0, failures: [] };
-  for (const row of rows.filter((r) => r.classification === 'grant')) {
-    const sandbox = normalizeSandboxName(row.sandbox);
-    if (!row.uid || !sandbox) {
-      results.failed += 1;
-      results.failures.push({ uidHash: row.uidHash, error: 'invalid row' });
-      continue;
-    }
-    const ref = firestore.collection(GRANTS_COLLECTION).doc(grantDocumentId(row.uid));
-    try {
-      const outcome = await firestore.runTransaction(async (tx) => {
-        const snapshot = await tx.get(ref);
-        if (snapshot.exists) return 'exists';
-        tx.create(ref, buildGrantDocument({ ...row, sandbox }, fieldValue));
-        return 'created';
-      });
-      if (outcome === 'created') results.created += 1;
-      else results.skippedExisting += 1;
-    } catch (error) {
-      results.failed += 1;
-      results.failures.push({ uidHash: row.uidHash, error: String(error && error.message || error) });
-    }
-  }
-  return results;
 }
 
 export function formatRows(rows, { showIdentities = false } = {}) {
@@ -296,24 +241,24 @@ export function formatRows(rows, { showIdentities = false } = {}) {
 }
 
 export function parseArgs(argv) {
-  const opts = { apply: false, showIdentities: false, json: false, skipSandboxValidation: false };
+  const opts = { showIdentities: false, json: false };
   const valueFlags = new Map([
     ['--project', 'project'],
-    ['--confirm', 'confirm'],
     ['--active-sandboxes-file', 'activeSandboxesFile'],
     ['--admin-emails', 'adminEmails'],
   ]);
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const [flag, inline] = arg.includes('=') ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)] : [arg, undefined];
+    if (['--apply', '--confirm', '--skip-sandbox-validation'].includes(flag)) {
+      throw new Error(`${flag} is not supported. ${AUTOMATIC_GRANT_DISABLED_MESSAGE}`);
+    }
     if (valueFlags.has(flag)) {
       const value = inline !== undefined ? inline : argv[++i];
       if (value === undefined || value.startsWith('--')) throw new Error(`${flag} requires a value.`);
       opts[valueFlags.get(flag)] = value;
-    } else if (flag === '--apply') opts.apply = true;
-    else if (flag === '--show-identities') opts.showIdentities = true;
+    } else if (flag === '--show-identities') opts.showIdentities = true;
     else if (flag === '--json') opts.json = true;
-    else if (flag === '--skip-sandbox-validation') opts.skipSandboxValidation = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!opts.project) throw new Error('--project <firebase-project-id> is required.');
@@ -368,12 +313,6 @@ async function main() {
   } else {
     console.warn('WARNING: no --active-sandboxes-file; sandbox names are NOT validated against the active Adobe inventory.');
   }
-  if (opts.apply) {
-    if (!activeSandboxes && !opts.skipSandboxValidation) {
-      throw new Error('--apply requires --active-sandboxes-file (or an explicit --skip-sandbox-validation).');
-    }
-    if (opts.confirm === undefined) throw new Error('--apply requires --confirm <count> from a reviewed dry run.');
-  }
   const adminEmails = parseAdminEmails(process.env.LAB_SANDBOX_GRANT_ADMIN_EMAILS, opts.adminEmails);
 
   const admin = functionsRequire('firebase-admin');
@@ -385,27 +324,13 @@ async function main() {
   const printable = formatRows(rows, { showIdentities: opts.showIdentities });
 
   if (opts.json) {
-    console.log(JSON.stringify({ project: opts.project, mode: opts.apply ? 'apply' : 'dry-run', summary, rows: printable }, null, 2));
+    console.log(JSON.stringify({ project: opts.project, mode: 'report', summary, rows: printable }, null, 2));
   } else {
-    console.log(`Sandbox grant backfill — project ${opts.project} — ${opts.apply ? 'APPLY' : 'DRY RUN'}`);
+    console.log(`Sandbox grant backfill — project ${opts.project} — READ-ONLY REPORT`);
     console.table(printable);
     console.log('Summary:', summary);
+    console.log(AUTOMATIC_GRANT_DISABLED_MESSAGE);
   }
-
-  assertApplyGuard({
-    apply: opts.apply,
-    confirm: opts.confirm,
-    grantCount: summary.grant,
-    activeSandboxesValidated: !!activeSandboxes,
-    skipSandboxValidation: opts.skipSandboxValidation,
-  });
-  if (!opts.apply) {
-    console.log(`Dry run only. To write, re-run with --apply --confirm ${summary.grant}.`);
-    return;
-  }
-  const results = await applyBackfill({ firestore, fieldValue: admin.firestore.FieldValue, rows });
-  console.log('Apply results:', results);
-  if (results.failed > 0) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
