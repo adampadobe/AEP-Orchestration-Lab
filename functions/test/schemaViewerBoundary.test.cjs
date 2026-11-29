@@ -330,7 +330,7 @@ test('Schema Viewer routes surface boundary failures instead of returning or cac
     fetchComposedSchemasListForSandbox: async () => { composedCalls++; },
   };
   const context = {
-    exports: {}, onRequest: (_options, handler) => handler, grantedOnRequest: () => (_options, handler) => handler,
+    exports: {}, onRequest: (_options, handler) => handler, schemaViewerGrantedOnRequest: () => (_options, handler) => handler,
     resolveSchemaViewerSandbox() {}, isSchemaViewerPublicSubpath() {},
     schemaViewerFnOpts: {}, setCors() {},
     RESOLVED_ADOBE_SANDBOX: 'sandbox', schemaViewerService: mockedService,
