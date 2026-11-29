@@ -8,6 +8,7 @@ const { registerProfileRoutes } = require('../profileRoutes');
 const fsiStore = require('../fsiProfileConnectionStore');
 const core = require('../profileStreamingCore');
 const schemaViewerService = require('../schemaViewerService');
+const profileTableHelpers = require('../profileTableHelpers');
 const generationSchema = require('./fixtures/profileGenerationSchema.cjs');
 const CORRELATION = '12345678-1234-4234-8234-123456789abc';
 const EMAIL = 'private@example.com';
@@ -54,6 +55,70 @@ function mockPayloadSerialization(t, route, toJSON) {
   });
   t.mock.method(schemaViewerService, 'fetchSchemaById', async () => generationSchema);
 }
+
+test('profile generation logs phase durations without recording profile data', async (t) => {
+  const logs = [];
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(console, 'log', (line) => logs.push(JSON.parse(line)));
+  t.mock.method(fsiStore, 'get', async () => {
+    now += 20;
+    return { streaming: { url: 'https://dcs.adobedc.net/collection/offline', flowId: 'flow',
+      datasetId: 'dataset', schemaId: 'schema' } };
+  });
+  t.mock.method(profileTableHelpers, 'resolveExistingEcidForProfileMerge', async () => {
+    now += 30;
+    return { ecid: ECID, diagnostics: {} };
+  });
+  t.mock.method(schemaViewerService, 'fetchSchemaById', async () => { now += 40; return generationSchema; });
+  t.mock.method(globalThis, 'fetch', async () => {
+    now += 50;
+    return { ok: true, status: 200, text: async () => { now += 5; return '{}'; } };
+  });
+  const res = response();
+  await handleProfileGenerate({
+    method: 'POST', headers: { 'x-aep-lab-correlation-id': CORRELATION },
+    body: { email: EMAIL, industry: 'fsi', attributes: {}, appendIfExisting: true },
+  }, res, {
+    setCors() {}, resolveSandboxForProfileBody: () => 'sandbox',
+    getAdobeAccessToken: async () => { now += 10; return SECRET; },
+    clientId: 'client', orgId: 'org',
+    geoMirror: { recordProfilePlace: async () => { now += 60; } },
+  });
+  assert.equal(res.statusCode, 200);
+  const completed = logs.find(event => event.message === 'profile.generate.completed');
+  assert.deepEqual(completed.phaseDurationsMs, {
+    adobeAuth: 10, connectionLookup: 20, identityLookup: 30,
+    schemaValidation: 40, streamRequest: 55, geoMirror: 60,
+  });
+  assert.equal(completed.durationMs, 215);
+  assert.doesNotMatch(JSON.stringify(logs), /private@example\.com|NEVER_LOG_PRIVATE_TOKEN|12345678901234567890123456789012345678/);
+});
+
+test('profile generation logs time spent in a failed schema phase before returning', async (t) => {
+  const logs = [];
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(console, 'log', (line) => logs.push(JSON.parse(line)));
+  t.mock.method(fsiStore, 'get', async () => ({ streaming: {
+    url: 'https://dcs.adobedc.net/collection/offline', flowId: 'flow',
+    datasetId: 'dataset', schemaId: 'schema',
+  } }));
+  t.mock.method(schemaViewerService, 'fetchSchemaById', async () => { now += 42; throw new Error(SECRET); });
+  t.mock.method(globalThis, 'fetch', async () => assert.fail('must not stream'));
+  const res = response();
+  await handleProfileGenerate({
+    method: 'POST', headers: { 'x-aep-lab-correlation-id': CORRELATION },
+    body: { email: EMAIL, industry: 'fsi', attributes: {} },
+  }, res, {
+    setCors() {}, resolveSandboxForProfileBody: () => 'sandbox',
+    getAdobeAccessToken: async () => SECRET, clientId: 'client', orgId: 'org',
+  });
+  assert.equal(res.statusCode, 503);
+  const failed = logs.find(event => event.message === 'profile.generate.schema_validation_unavailable');
+  assert.equal(failed.phaseDurationsMs.schemaValidation, 42);
+  assert.doesNotMatch(JSON.stringify(logs), /private@example\.com|NEVER_LOG_PRIVATE_TOKEN/);
+});
 
 for (const route of ['generate', 'update']) {
   for (const envelope of [true, false]) {

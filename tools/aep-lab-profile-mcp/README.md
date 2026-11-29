@@ -8,6 +8,10 @@ bearer session (legacy Coworker v1). The latter can use Adobe's authenticated
 `POST /ims/profile/v1` endpoint when the IMS `email` scope is missing; forwarded
 identity headers remain consistency checks only.
 
+The shared Lab API client does not follow redirects or allow request paths to
+escape the configured origin. If a mutation receives a redirect, its outcome is
+unknown: inspect the existing operation before any separately approved retry.
+
 **Set up Coworker:** follow the [v2 onboarding guide](../../docs/COWORKER_MARKETPLACE_V2.md).
 Add `adampadobe/AEP-Orchestration-Lab-v2` with **no subdirectory**, save your
 personal Portal key once as `aep_lab_mcp_key`, and install `aep-lab-v2`.
@@ -1011,6 +1015,10 @@ Clear MCP error with `retryAfterSec`. Not global across Cloud Run instances.
 Structured JSON to **stdout** (Cloud Logging) **and** Firestore collection **`mcpProfileAuditLog`**:
 
 `timestamp`, `keyId`, `tool`, `sandbox`, `industry`, `email`/`identifier`, `result` (`ok`/`error`), `durationMs`, optional `jobId`.
+
+After access checks, failed `lab_snowflake_query_status` and `lab_snowflake_query_results` calls record an allowlisted workspace `errorCode` or `TRANSPORT_ERROR`, `REDIRECT_BLOCKED`, `INVALID_RESPONSE`, `LOCAL_REQUEST_ERROR`, or `UNCLASSIFIED`; HTTP status is included when available (0 means no response). These diagnostics omit SQL, bindings, job IDs and provider messages. Requests rejected by access checks are not covered. Older records lack this classification and cannot establish historical failure causes.
+
+Audit records are logged to stdout; Firestore persistence is asynchronous and best-effort, not proof of durable storage. A failed Firestore write emits a separate sanitized `aep-lab-profile-mcp-audit-persistence` warning. This is distinct from workspace error code `AUDIT_UNAVAILABLE`, which reports a backend job-outcome persistence failure.
 
 Disable Firestore locally: `AEP_LAB_MCP_FIRESTORE=off`.
 

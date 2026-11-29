@@ -314,6 +314,7 @@ async function fetchSchemaById(schemaId, sandboxOverride) {
   const url = `${SCHEMA_REGISTRY_BASE}/tenant/schemas/${encodedId}`;
   const res = await fetch(url, {
     method: 'GET',
+    redirect: 'manual',
     headers: {
       Accept: 'application/vnd.adobe.xed-full+json;version=1',
       Authorization: `Bearer ${token}`,
@@ -322,6 +323,9 @@ async function fetchSchemaById(schemaId, sandboxOverride) {
       'x-sandbox-name': sandboxName,
     },
   });
+  if ([301, 302, 303, 307, 308].includes(res.status)) {
+    throw new Error('Schema Registry returned an unexpected redirect; the request did not follow it.');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = data.message || data.title || data.detail || data.error_description || res.statusText;

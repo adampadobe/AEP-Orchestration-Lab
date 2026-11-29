@@ -4,6 +4,10 @@ Local stdio MCP for the AEP Orchestration Lab. It uses one Adobe IMS OAuth
 server-to-server credential for Experience Platform calls and for the attached
 Adobe Commerce as a Cloud Service API.
 
+The generic `aep_platform_request` tool runs with the local server's shared
+credential and accepts Platform read and write requests. It does not follow
+upstream redirects. Use typed, governed tools where available.
+
 ## Commerce configuration
 
 Copy `.env.mcp.example` to the gitignored `.env.mcp`. Set the REST and GraphQL

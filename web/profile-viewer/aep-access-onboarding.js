@@ -50,6 +50,8 @@
   /** Shown when lab access is pending (login, auth listener, or reopening setup while still signed in). */
   var PENDING_LAB_ACCESS_MSG =
     'Your lab access is pending administrator approval. Wait for an administrator to approve your account, then sign in with Log in below to continue lab setup.';
+  var LAB_ACCESS_CHECK_ERROR_MSG =
+    'Could not verify lab access status. Sign in again or try later.';
   /** After successful Create account + server signup approval request (user is signed out). */
   var POST_SIGNUP_PENDING_MSG =
     'Your registration was submitted. An administrator must approve your account before you can sign in. Wait for approval, then use Log in below to continue lab setup.';
@@ -69,7 +71,7 @@
   var SS_SIGNUP_PENDING_HOLD_KIND = 'aepLabSignupPendingHoldKind';
   var HOLD_KIND_POST_SIGNUP = 'postSignup';
   var HOLD_KIND_LAB_STATUS = 'labStatus';
-  /** Log once when sandbox Hosting bypasses blocked lab-access Cloud Function IAM. */
+  /** Log once when sandbox Hosting uses the workspace provisioning fallback. */
   var sandboxLabAccessBypassWarned = false;
   var step1LoginMode = false;
   var step1SessionExpiredShell = false;
@@ -661,6 +663,7 @@
 
   function signOutAndShowPendingApproval(auth, message) {
     var authInst = auth || ensureFirebaseAuth();
+    clearLabGateStorageForPendingLockout();
     try {
       var u = authInst && authInst.currentUser;
       if (u && u.email) {
@@ -695,11 +698,11 @@
     if (sandboxLabAccessBypassWarned) return;
     sandboxLabAccessBypassWarned = true;
     try {
-      console.warn('[sandbox] lab-access API unreachable; allowing Firebase-authenticated access');
+      console.warn('[sandbox] workspace provisioning API unreachable; using the administrator fallback');
     } catch (_w) {}
   }
 
-  /** Sandbox admins: skip pending-approval UI when lab-access API is blocked by org IAM. */
+  /** Sandbox workspace provisioning fallback for the configured lab administrator. */
   function sandboxAutoApproveAdobeEmail(email) {
     var e = String(email || '').trim().toLowerCase();
     return e === 'apalmer@adobe.com';
@@ -724,19 +727,7 @@
     return { ok: true, workspaceName: workspaceName, workspaceSlug: workspaceSlug };
   }
 
-  function applySandboxLabAccessFallback(status, user, httpStatus) {
-    if (!isSandboxLabHosting()) return status;
-    if (!user || !isAdobeLabFirebaseUser(user)) return status;
-    if (status === 'approved' || status === 'pending') return status;
-    var unreachable =
-      status === 'error' || httpStatus === 401 || httpStatus === 403 || httpStatus === 0;
-    if (!unreachable) return status;
-    warnSandboxLabAccessBypassOnce();
-    if (sandboxAutoApproveAdobeEmail(user.email)) return 'approved';
-    return 'missing';
-  }
-
-  function fetchLabAccessStatusWithIdToken(idToken, user) {
+  function fetchLabAccessStatusWithIdToken(idToken) {
     var httpStatus = 0;
     return fetch('/api/lab/lab-access/status', {
       headers: { Authorization: 'Bearer ' + String(idToken || '') },
@@ -755,39 +746,40 @@
       .then(function (pack) {
         httpStatus = pack.httpStatus;
         var body = pack.body;
-        if (!body || body.ok !== true) {
-          return applySandboxLabAccessFallback('error', user, httpStatus);
-        }
-        var status = String(body.status || 'error');
-        if (status === 'error') {
-          return applySandboxLabAccessFallback('error', user, httpStatus);
-        }
-        return status;
+        if (httpStatus < 200 || httpStatus >= 300 || !body || body.ok !== true) return 'error';
+        return String(body.status || 'error');
       })
       .catch(function () {
-        return applySandboxLabAccessFallback('error', user, httpStatus);
+        return 'error';
       });
   }
 
+  function isCurrentFirebaseAuthUser(auth, user) {
+    var current = auth && auth.currentUser;
+    return user ? !!current && current.uid === user.uid : !current;
+  }
+
   function verifyAdobeUserApprovedOrLockout(auth, user) {
+    if (!isCurrentFirebaseAuthUser(auth, user)) return Promise.resolve('stale');
     if (!auth || !user || !isAdobeLabFirebaseUser(user)) {
-      return Promise.resolve(false);
+      return Promise.resolve('skipped');
     }
     return user
       .getIdToken(false)
       .then(function (idToken) {
-        return fetchLabAccessStatusWithIdToken(idToken, user);
+        return fetchLabAccessStatusWithIdToken(idToken);
       })
       .then(function (status) {
+        if (!isCurrentFirebaseAuthUser(auth, user)) return 'stale';
         if (status === 'pending') {
           return signOutAndShowPendingApproval(auth, PENDING_LAB_ACCESS_MSG).then(function () {
-            return true;
+            return 'pending';
           });
         }
-        return false;
+        return status === 'approved' || status === 'missing' ? 'verified' : 'error';
       })
       .catch(function () {
-        return false;
+        return isCurrentFirebaseAuthUser(auth, user) ? 'error' : 'stale';
       });
   }
 
@@ -924,7 +916,11 @@
     return expireLabEmailGateAndSignOut(auth);
   }
 
-  function maybeOpenOnboardingAfterAuthCheck(labSessionJustExpired) {
+  function maybeOpenOnboardingAfterAuthCheck(labSessionJustExpired, accessCheckFailed) {
+    if (accessCheckFailed) {
+      show({ accessCheckFailed: true });
+      return;
+    }
     var reauthPending = isLabEmailReauthPending();
     var explicitMode = global.AepAccessScope && global.AepAccessScope.hasExplicitMode();
     var needsFirebase = !hasAdobeLabFirebaseSession();
@@ -1038,7 +1034,7 @@
     });
   }
 
-  function show() {
+  function show(options) {
     migrateLegacyLabLocalStorage();
     var overlay = ensureAccessGateDom();
     var gate = gateLayerElRef || document.getElementById(GATE_LAYER_ID);
@@ -1066,6 +1062,14 @@
       if (emailEl) emailEl.focus();
     }
 
+    if (options && options.accessCheckFailed) {
+      setStep1AuthMode(true, { clearSessionExpired: true });
+      setUiStep(1);
+      setMsg(LAB_ACCESS_CHECK_ERROR_MSG, 'err');
+      focusEmailField();
+      return;
+    }
+
     if (hasAdobeLabFirebaseSession()) {
       var auth0 = ensureFirebaseAuth();
       var user0 = auth0 && auth0.currentUser;
@@ -1078,23 +1082,20 @@
       }
       promiseWithTimeout(
         user0.getIdToken(false).then(function (idToken) {
-          return fetchLabAccessStatusWithIdToken(idToken, user0);
+          return fetchLabAccessStatusWithIdToken(idToken);
         }),
         LAB_ACCESS_TIMEOUT_MS,
         'timeout',
       ).then(function (status) {
+          if (!isCurrentFirebaseAuthUser(auth0, user0)) return;
           if (status === 'timeout') {
-            if (isSandboxLabHosting() && isAdobeLabFirebaseUser(user0)) {
-              status = applySandboxLabAccessFallback('error', user0, 0);
-            } else {
-              if (!isLabEmailReauthPending()) {
-                setMsg('Lab access check timed out. Sign in again or try later.', 'err');
-              }
-              setUiStep(1);
-              syncStep1AuthUi();
-              focusEmailField();
-              return;
+            if (!isLabEmailReauthPending()) {
+              setMsg('Lab access check timed out. Sign in again or try later.', 'err');
             }
+            setUiStep(1);
+            syncStep1AuthUi();
+            focusEmailField();
+            return;
           }
           if (status === 'pending') {
             return signOutAndShowPendingApproval(auth0, PENDING_LAB_ACCESS_MSG);
@@ -1106,13 +1107,14 @@
             if (focusEl) focusEl.focus();
             return;
           }
-          if (!isLabEmailReauthPending()) setMsg('', '');
+          if (!isLabEmailReauthPending()) setMsg(LAB_ACCESS_CHECK_ERROR_MSG, 'err');
           setUiStep(1);
           syncStep1AuthUi();
           focusEmailField();
         })
         .catch(function () {
-          if (!isLabEmailReauthPending()) setMsg('', '');
+          if (!isCurrentFirebaseAuthUser(auth0, user0)) return;
+          if (!isLabEmailReauthPending()) setMsg(LAB_ACCESS_CHECK_ERROR_MSG, 'err');
           setUiStep(1);
           syncStep1AuthUi();
           focusEmailField();
@@ -1629,18 +1631,15 @@
     function proceedAfterLogin(user) {
       return promiseWithTimeout(
         user.getIdToken(true).then(function (idToken) {
-          return fetchLabAccessStatusWithIdToken(idToken, user);
+          return fetchLabAccessStatusWithIdToken(idToken);
         }),
         LAB_ACCESS_TIMEOUT_MS,
         'timeout',
       ).then(function (status) {
+          if (!isCurrentFirebaseAuthUser(ensureFirebaseAuth(), user)) return;
           if (status === 'timeout') {
-            if (isSandboxLabHosting() && user && isAdobeLabFirebaseUser(user)) {
-              status = applySandboxLabAccessFallback('error', user, 0);
-            } else {
-              setMsg('Lab access check timed out. Try again in a moment.', 'err');
-              return;
-            }
+            setMsg('Lab access check timed out. Try again in a moment.', 'err');
+            return;
           }
           if (status === 'pending') {
             return signOutAndShowPendingApproval(ensureFirebaseAuth(), PENDING_LAB_ACCESS_MSG);
@@ -1658,14 +1657,7 @@
           setMsg('Could not verify lab access status. Try again in a moment.', 'err');
         })
         .catch(function () {
-          if (isSandboxLabHosting() && user && isAdobeLabFirebaseUser(user)) {
-            var fallback = applySandboxLabAccessFallback('error', user, 0);
-            if (fallback === 'approved' || fallback === 'missing') {
-              clearPendingApprovalSessionHold();
-              afterStep1AuthSuccess({ ok: true, user: user });
-              return;
-            }
-          }
+          if (!isCurrentFirebaseAuthUser(ensureFirebaseAuth(), user)) return;
           setMsg('Could not verify lab access status. Try again in a moment.', 'err');
         });
     }
@@ -1804,7 +1796,6 @@
                 return;
               }
               if (reg.pendingApproval) {
-                clearLabGateStorageForPendingLockout();
                 var authInst = ensureFirebaseAuth();
                 return signOutAndShowPendingApproval(authInst, PENDING_LAB_ACCESS_MSG).finally(function () {
                   saveBtn.disabled = false;
@@ -1841,7 +1832,6 @@
           if (!authResult || !authResult.ok) {
             setMsg((authResult && authResult.error) || 'Could not complete workspace signup.', 'err');
             if (authResult && authResult.pending) {
-              clearLabGateStorageForPendingLockout();
               var authInstW = ensureFirebaseAuth();
               return signOutAndShowPendingApproval(authInstW, PENDING_LAB_ACCESS_MSG).finally(function () {
                 saveBtn.disabled = false;
@@ -1923,32 +1913,39 @@
     }
 
     var authGateSettled = false;
-    function finishAuthGate(labSessionJustExpired) {
+    function finishAuthGate(labSessionJustExpired, accessCheckFailed) {
       if (authGateSettled) return;
       authGateSettled = true;
-      maybeOpenOnboardingAfterAuthCheck(!!labSessionJustExpired);
+      maybeOpenOnboardingAfterAuthCheck(!!labSessionJustExpired, !!accessCheckFailed);
     }
 
     var authInitTimer = global.setTimeout(function () {
-      finishAuthGate(false);
+      finishAuthGate(false, isAdobeLabFirebaseUser(auth.currentUser));
     }, AUTH_INIT_TIMEOUT_MS);
 
     auth.onAuthStateChanged(function (user) {
       verifyAdobeUserApprovedOrLockout(auth, user)
-        .then(function (lockedOut) {
-          if (lockedOut) {
+        .then(function (result) {
+          if (result === 'stale') return;
+          if (result === 'pending') {
             global.clearTimeout(authInitTimer);
             authGateSettled = true;
             return;
           }
+          if (result === 'error') {
+            global.clearTimeout(authInitTimer);
+            finishAuthGate(false, true);
+            return;
+          }
           return enforceLabEmailSessionMaxAgeAsync(auth, user).then(function (expired) {
+            if (!expired && !isCurrentFirebaseAuthUser(auth, user)) return;
             global.clearTimeout(authInitTimer);
             finishAuthGate(expired);
           });
         })
         .catch(function () {
           global.clearTimeout(authInitTimer);
-          finishAuthGate(false);
+          finishAuthGate(false, isAdobeLabFirebaseUser(user));
         });
     });
   }
