@@ -25,8 +25,8 @@ The machine-readable registry is `functions/adobeApiCapabilityRegistry.js`. It o
 The focused MCP endpoint is `/mcp/adobe-capabilities`:
 
 - `adobe_api_catalog` — returns all 35 services, scopes, risks, phases, and use cases.
-- `ajo_suppression_addresses` — bounded read of the client suppression list or allowed list; address and domain values are redacted server-side.
-- `genstudio_experience_list` — bounded summaries of approved GenStudio Experiences; signed rendition URLs are not retrieved.
+- `ajo_suppression_addresses` — bounded read of the client suppression list or allowed list; address and domain values are redacted server-side. The request uses Adobe's `orderby=-creationdate` whenever paging with a limit.
+- `genstudio_experience_list` — bounded summaries of approved GenStudio Experiences; signed rendition URLs are not retrieved. Requests send the documented `x-ims-org-id` header and experimental API opt-in; the language filter maps to `languages`, and `page.cursor` contains Adobe's continuation cursor when present.
 
 The Firebase bridge is `GET /api/adobe-capabilities?action=...`. It requires a valid user-generated, single-sandbox MCP key. The route exposes no generic Adobe proxy and accepts no caller-supplied host or path.
 
@@ -75,8 +75,10 @@ Lightroom is not duplicated as a standalone adapter because Photoshop API v2 is 
 ## Official references
 
 - [GenStudio Experience API](https://developer.adobe.com/genstudio-api/)
+- [GenStudio API reference](https://developer.adobe.com/genstudio-api/api/)
 - [GenStudio Experience events](https://developer.adobe.com/genstudio-api/guides/experience-events/)
 - [Journey Optimizer suppression list](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/monitor/deliverability/suppression-list)
+- [Journey Optimizer Suppression API reference](https://developer.adobe.com/journey-optimizer-apis/references/suppression)
 - [Journey Optimizer allowed list](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/configuration/monitor-reputation/allow-list)
 - [Adobe I/O Events](https://developer.adobe.com/events/docs/guides/)
 - [Adobe Firefly API usage notes](https://developer.adobe.com/firefly-services/docs/firefly-api/getting-started/usage-notes/)

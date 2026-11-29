@@ -52,6 +52,9 @@ jobs:
       - name: Verify server-side campaign name lookups (offline)
         run: node --test functions/test/joLookups.test.cjs
 
+      - name: Verify Adobe capability API contracts (offline)
+        run: node --test functions/test/adobeApiCapabilityService.test.cjs functions/test/adobeApiCapabilityRoutes.test.cjs
+
       - name: Verify production deployment policy
         run: node --test scripts/predeploy-policy.test.mjs
 
