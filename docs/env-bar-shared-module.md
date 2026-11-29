@@ -193,6 +193,9 @@ existing web/mobile loader references, the brand-scraper shell templates and the
 loader's offline defaults from the same source. The greenfield scaffold reads
 the manifest directly. Run `npm run sync-profile-viewer-ui` afterward.
 
+`pageAssets.aep-profile-drawer` versions the directly loaded profile drawer
+independently of the visitor-reset assets; when omitted, it uses `visitorReset`.
+
 `npm run verify:env-bar-versions` verifies both offline defaults and every loader
 consumer. CI runs it alongside `npm run verify:demo-env-strip`; no demo-specific
 forks or captured copies of environment-bar styles should be introduced.
