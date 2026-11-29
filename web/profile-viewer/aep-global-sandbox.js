@@ -2,6 +2,13 @@
  * Global AEP sandbox: list sandboxes via POST /api/aep (Firebase aepProxy) or fallback GET /api/sandboxes (local Express).
  * Persists selected technical name in localStorage for all Profile Viewer pages.
  */
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function (global) {
   var LS_SANDBOX = 'aepGlobalSandboxName';
   var LS_RECENT = 'aepRecentSandboxes';
@@ -127,7 +134,7 @@
     var seenPages = new Set();
     for (;;) {
       if (seenPages.size >= 1000) throw new Error('Sandbox listing did not complete within 1000 pages.');
-      var r = await fetch('/api/aep', {
+      var r = await aepLabAuthFetch('/api/aep', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -173,7 +180,7 @@
   }
 
   async function fetchSandboxesViaExpress() {
-    var res = await fetch('/api/sandboxes');
+    var res = await aepLabAuthFetch('/api/sandboxes');
     var data = await res.json().catch(function () {
       throw new Error('Sandbox listing returned invalid JSON.');
     });

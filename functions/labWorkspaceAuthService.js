@@ -147,6 +147,41 @@ async function sendMailgunEmail({ apiKey, domain, region, fromEmail, subject, te
   return { sent: true };
 }
 
+async function sendSandboxGrantNotification({
+  uid,
+  email,
+  sandbox,
+  approvalLink,
+  notifyEmail,
+  mailgunKey,
+  mailgunDomain,
+  mailFrom,
+  mailgunRegion,
+}) {
+  const recipients = parseApprovalNotifyEmails(notifyEmail);
+  if (!recipients.length) return { skipped: true, reason: 'no_recipients' };
+  return sendMailgunEmail({
+    apiKey: mailgunKey,
+    domain: mailgunDomain,
+    region: mailgunRegion,
+    fromEmail: mailFrom,
+    recipients,
+    subject: `Adobe sandbox access approval needed: ${sandbox}`,
+    text: [
+      'An approved AEP Orchestration Lab user requested access to one Adobe sandbox.',
+      '',
+      `Adobe email: ${sanitizeEmail(email)}`,
+      `Firebase UID: ${String(uid || '').trim().slice(0, 128)}`,
+      `Sandbox: ${String(sandbox || '').trim().slice(0, 48)}`,
+      '',
+      'Review and approve this exact sandbox grant:',
+      approvalLink,
+      '',
+      'If this request is unexpected, ignore this email.',
+    ].join('\n'),
+  });
+}
+
 function badRequest(message) {
   const err = new Error(message);
   err.status = 400;
@@ -924,6 +959,8 @@ module.exports = {
   requestLabAccessApprovalOnSignupRequest,
   getLabAccessStatusFromIdTokenRequest,
   approveWorkspaceAuthRequest,
+  sendSandboxGrantNotification,
+  resolveBaseUrl,
   buildWorkspaceSlug,
   ldapSlugFromEmail,
 };

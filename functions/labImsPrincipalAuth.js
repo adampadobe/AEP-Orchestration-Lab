@@ -21,6 +21,34 @@ function identityFromProfile(raw) {
   return { email: '', verified: false };
 }
 
+/**
+ * Optional sandbox-grant check shared by sandbox-scoped principal resolvers.
+ * A missing deps.sandboxGrantGuard skips the check so legacy wiring keeps working.
+ * Resolves null when allowed, or a failure object ({ ok:false, status, body }).
+ */
+async function checkSandboxGrant(deps, principal, sandbox, { fn, mutating, authSource } = {}) {
+  const guard = deps && deps.sandboxGrantGuard;
+  if (!guard || typeof guard.checkPrincipalGrant !== 'function') return null;
+  const target = String(sandbox || '').trim().toLowerCase();
+  if (principal && principal.grantCheckedSandbox && principal.grantCheckedSandbox === target) return null;
+  let result;
+  try {
+    result = await guard.checkPrincipalGrant({
+      uid: String((principal && (principal.uid || principal.principalUid || principal.ownerUid)) || ''),
+      email: String((principal && (principal.principalEmail || principal.email)) || ''),
+      authSource: authSource || (principal && principal.authSource) || 'mcp_key',
+    }, target, { fn: fn || 'unknown', mutating: !!mutating });
+  } catch {
+    return failure(503, 'SANDBOX_GRANT_UNAVAILABLE', 'Sandbox grant verification is temporarily unavailable.');
+  }
+  if (result && result.ok) return null;
+  return failure(
+    Number(result && result.status) || 403,
+    (result && result.code) || 'SANDBOX_GRANT_REQUIRED',
+    (result && result.message) || `No active sandbox grant for "${target}".`,
+  );
+}
+
 /** Independently validate Coworker's bearer; headers and caller-supplied UIDs are not identity proof. */
 async function resolveLabImsPrincipal(req, deps = {}) {
   const authorization = String(req.headers.authorization || '').trim();
@@ -79,6 +107,7 @@ async function resolveLabImsPrincipal(req, deps = {}) {
     return failure(403, 'IMS_IDENTITY_MISMATCH', 'Forwarded IMS identity does not match the validated bearer token.');
   }
 
+  let principal;
   try {
     let db = deps.db;
     if (!db) {
@@ -99,7 +128,7 @@ async function resolveLabImsPrincipal(req, deps = {}) {
     if (uids.size !== 1 || enrolled.some((entry) => !String(entry.principalUid || '').trim())) {
       return failure(403, 'IMS_ENROLLMENT_AMBIGUOUS', 'Portal enrollment has conflicting Firebase user mappings. Resolve the enrollment before retrying.');
     }
-    return {
+    principal = {
       ok: true,
       uid: [...uids][0],
       authSource: 'ims',
@@ -110,6 +139,13 @@ async function resolveLabImsPrincipal(req, deps = {}) {
   } catch {
     return failure(503, 'IMS_ENROLLMENT_UNAVAILABLE', 'IMS enrollment lookup is temporarily unavailable.');
   }
+  const denied = await checkSandboxGrant(deps, principal, sandbox, {
+    fn: deps.grantFn || 'labImsPrincipal',
+    mutating: req.method !== 'GET',
+  });
+  if (denied) return denied;
+  if (deps.sandboxGrantGuard) principal.grantCheckedSandbox = sandbox;
+  return principal;
 }
 
-module.exports = { resolveLabImsPrincipal };
+module.exports = { checkSandboxGrant, resolveLabImsPrincipal };

@@ -1,6 +1,13 @@
 /**
  * Data Collection — Tags (Reactor): companies, properties, and property drill-down via /api/tags/reactor.
  */
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function () {
   'use strict';
 
@@ -651,7 +658,7 @@
     el('tagsExplorerBody').innerHTML = '';
 
     try {
-      var res = await fetch(tagsApiUrl(secDef.resource, '', propertyId));
+      var res = await aepLabAuthFetch(tagsApiUrl(secDef.resource, '', propertyId));
       var data = await res.json().catch(function () {
         return {};
       });
@@ -705,7 +712,7 @@
       msg.className = 'consent-message consent-message--below-btn';
     }
     try {
-      var res = await fetch(tagsApiUrl('ruleComponents', '', '', ruleId));
+      var res = await aepLabAuthFetch(tagsApiUrl('ruleComponents', '', '', ruleId));
       var data = await res.json().catch(function () {
         return {};
       });
@@ -964,7 +971,7 @@
     if (refreshBtn) refreshBtn.disabled = true;
     if (loadAllBtn) loadAllBtn.disabled = true;
     try {
-      var res = await fetch(tagsApiUrl('companies'));
+      var res = await aepLabAuthFetch(tagsApiUrl('companies'));
       var data = await res.json().catch(function () {
         return {};
       });
@@ -1032,7 +1039,7 @@
     resetPropertyFilterUi();
     el('tagsLoadPropertiesBtn').disabled = true;
     try {
-      var res = await fetch(tagsApiUrl('properties', cid));
+      var res = await aepLabAuthFetch(tagsApiUrl('properties', cid));
       var data = await res.json().catch(function () {
         return {};
       });
@@ -1071,7 +1078,7 @@
     resetPropertyFilterUi();
     el('tagsLoadAllBtn').disabled = true;
     try {
-      var res = await fetch(tagsApiUrl('allProperties'));
+      var res = await aepLabAuthFetch(tagsApiUrl('allProperties'));
       var data = await res.json().catch(function () {
         return {};
       });

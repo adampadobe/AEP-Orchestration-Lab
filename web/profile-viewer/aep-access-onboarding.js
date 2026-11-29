@@ -220,6 +220,7 @@
       '.aep-access-onb-names[hidden]{display:none;}' +
       '.aep-access-onb-grid label{display:block;font-weight:600;margin-bottom:4px;}' +
       '.aep-access-onb-grid input{width:100%;padding:10px 12px;border:1px solid var(--dash-input-border);border-radius:10px;background:var(--dash-input-bg);color:var(--dash-text);}' +
+      '.aep-access-onb-grid select{width:100%;padding:10px 12px;border:1px solid var(--dash-input-border);border-radius:10px;background:var(--dash-input-bg);color:var(--dash-text);}' +
       '.aep-access-onb-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap;}' +
       '.aep-access-onb-msg{min-height:20px;color:var(--dash-text-secondary);font-size:13px;flex:1 1 220px;}' +
       '.aep-access-onb-msg.err{color:var(--dash-danger);}' +
@@ -526,12 +527,17 @@
         '<div id="aepAccessOnbStepMode" class="aep-access-onb-step" hidden>' +
         '<p class="aep-access-onb-kicker">Step 2 of 2</p>' +
         '<h2 id="aepAccessOnbTitleMode" class="aep-access-onb-title">Choose your lab access mode</h2>' +
-        '<p class="aep-access-onb-copy">After you sign in, choose <strong>Adobe sandbox</strong> (full AEP APIs and sandbox selector) or <strong>no Adobe sandbox</strong> (workspace profile for Brand Scraper and related tools). This step is available once your account is approved.</p>' +
+        '<p class="aep-access-onb-copy">After you sign in, choose <strong>Adobe sandbox</strong> (AEP tools) or <strong>no Adobe sandbox</strong> (workspace profile for Brand Scraper and related tools). Sandbox access is granted separately for one Adobe sandbox after administrator approval.</p>' +
         '<div class="aep-access-onb-choices">' +
         '<label class="aep-access-onb-choice"><input type="radio" name="aepAccessOnbMode" id="aepAccessOnbSandbox" value="sandbox" checked>' +
         '<span><strong>Adobe sandbox</strong><br><small>Use the standard sandbox selector and AEP APIs.</small></span></label>' +
         '<label class="aep-access-onb-choice"><input type="radio" name="aepAccessOnbMode" id="aepAccessOnbWorkspace" value="workspace">' +
         '<span><strong>No Adobe sandbox</strong><br><small>Use non-AEP tools with your own workspace profile.</small></span></label>' +
+        '</div>' +
+        '<div id="aepAccessOnbSandboxGrantPanel" class="aep-access-onb-grid full" style="display:none">' +
+        '<div><label for="aepAccessOnbSandboxGrantSelect">Adobe sandbox access</label><select id="aepAccessOnbSandboxGrantSelect"><option value="">Loading active sandboxes…</option></select></div>' +
+        '<div><label>&nbsp;</label><button type="button" class="dashboard-btn-outline" id="aepAccessOnbSandboxGrantBtn">Request sandbox access</button></div>' +
+        '<p id="aepAccessOnbSandboxGrantStatus" class="full aep-access-onb-copy" role="status" aria-live="polite" style="margin:0"></p>' +
         '</div>' +
         '<div id="aepAccessOnbWorkspaceForm" class="aep-access-onb-grid" style="display:none">' +
         '<div><label for="aepAccessOnbFirstName">First name</label><input id="aepAccessOnbFirstName" type="text" maxlength="80" autocomplete="given-name"></div>' +
@@ -842,6 +848,7 @@
     if (wrap) {
       wrap.setAttribute('aria-labelledby', isOne ? 'aepAccessOnbTitleSignIn' : 'aepAccessOnbTitleMode');
     }
+    if (!isOne) loadSandboxAccess();
   }
 
   function syncRadiosFromScope() {
@@ -971,6 +978,125 @@
   function selectedMode() {
     var workspace = document.getElementById('aepAccessOnbWorkspace');
     return workspace && workspace.checked ? 'workspace' : 'sandbox';
+  }
+
+  var sandboxAccessLoadPromise = null;
+  var sandboxAccessSnapshot = null;
+
+  function sandboxAccessRequest(idToken, method, payload) {
+    var options = {
+      method: method,
+      headers: { Authorization: 'Bearer ' + String(idToken || '') },
+    };
+    if (method === 'POST') {
+      options.headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(payload || {});
+    }
+    return fetch('/api/lab/sandbox-access', options).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        if (!res.ok || !body || body.ok !== true) {
+          throw new Error(String((body && body.error) || 'Sandbox access request failed.'));
+        }
+        return body;
+      });
+    });
+  }
+
+  function setSandboxGrantStatus(text, isError) {
+    var status = document.getElementById('aepAccessOnbSandboxGrantStatus');
+    if (!status) return;
+    status.textContent = String(text || '');
+    status.style.color = isError ? 'var(--dash-danger)' : '';
+  }
+
+  function renderSandboxAccessStatus(data) {
+    var select = document.getElementById('aepAccessOnbSandboxGrantSelect');
+    var button = document.getElementById('aepAccessOnbSandboxGrantBtn');
+    if (!select || !button) return;
+    sandboxAccessSnapshot = data;
+    var current = String(select.value || '');
+    var sandboxes = Array.isArray(data.activeSandboxNames) ? data.activeSandboxNames : [];
+    var grants = Array.isArray(data.grantedSandboxes) ? data.grantedSandboxes : [];
+    var requests = Array.isArray(data.requests) ? data.requests : [];
+    while (select.firstChild) select.removeChild(select.firstChild);
+    sandboxes.forEach(function (name) {
+      var option = document.createElement('option');
+      option.value = String(name || '');
+      option.textContent = String(name || '');
+      select.appendChild(option);
+    });
+    if (!sandboxes.length) {
+      var empty = document.createElement('option');
+      empty.value = '';
+      empty.textContent = 'No active Adobe sandboxes available';
+      select.appendChild(empty);
+    } else if (sandboxes.indexOf(current) !== -1) {
+      select.value = current;
+    }
+
+    var sandbox = String(select.value || '');
+    var request = requests.find(function (item) { return item && item.sandbox === sandbox; });
+    var pendingRequest = requests.find(function (item) { return item && item.status === 'pending'; });
+    if (grants.indexOf(sandbox) !== -1) {
+      button.disabled = true;
+      button.textContent = 'Access already granted';
+      setSandboxGrantStatus('This account has an active server-approved grant for this sandbox.', false);
+    } else if (grants.length) {
+      button.disabled = true;
+      button.textContent = 'Another sandbox is granted';
+      setSandboxGrantStatus(
+        'Your account already has an active grant for "' + grants[0] + '". Ask a lab administrator to revoke it before requesting another sandbox.',
+        false,
+      );
+    } else if (pendingRequest && pendingRequest.sandbox !== sandbox) {
+      button.disabled = true;
+      button.textContent = 'Another request is pending';
+      setSandboxGrantStatus(
+        'You already have a pending request for "' + pendingRequest.sandbox + '". Wait for that decision before requesting another sandbox.',
+        false,
+      );
+    } else if (request && request.status === 'pending') {
+      button.disabled = true;
+      button.textContent = 'Request pending';
+      setSandboxGrantStatus('Your request is pending administrator approval for this sandbox.', false);
+    } else {
+      button.disabled = !sandbox;
+      button.textContent = 'Request sandbox access';
+      setSandboxGrantStatus(
+        request && request.status === 'expired'
+          ? 'The previous request expired. You can submit a new request.'
+          : request && request.status === 'notification_failed'
+            ? 'The previous notification failed. You can safely retry.'
+            : 'Request approval for this specific sandbox. Selecting sandbox mode alone does not grant access.',
+        false,
+      );
+    }
+  }
+
+  function loadSandboxAccess() {
+    var select = document.getElementById('aepAccessOnbSandboxGrantSelect');
+    if (!select || sandboxAccessLoadPromise) return sandboxAccessLoadPromise;
+    var session = ensureAdobeLabFirebaseSession();
+    sandboxAccessLoadPromise = Promise.resolve(session).then(function (result) {
+      if (!result || !result.ok || !result.user) {
+        setSandboxGrantStatus((result && result.error) || 'Sign in with your approved Adobe account to request sandbox access.', true);
+        return null;
+      }
+      setSandboxGrantStatus('Loading active Adobe sandboxes…', false);
+      return result.user.getIdToken(true).then(function (idToken) {
+        return sandboxAccessRequest(idToken, 'GET').then(function (data) {
+          renderSandboxAccessStatus(data);
+          return data;
+        });
+      });
+    }).catch(function (error) {
+      setSandboxGrantStatus(String((error && error.message) || error || 'Could not load sandbox access.'), true);
+      return null;
+    }).then(function (value) {
+      sandboxAccessLoadPromise = null;
+      return value;
+    });
+    return sandboxAccessLoadPromise;
   }
 
   function selectWorkspaceMode() {
@@ -1547,11 +1673,13 @@
 
   function refreshModeChoiceUi() {
     var workspaceMode = selectedMode() === 'workspace';
+    var grantPanel = document.getElementById('aepAccessOnbSandboxGrantPanel');
     setWorkspaceFormVisible(workspaceMode);
+    if (grantPanel) grantPanel.style.display = workspaceMode ? 'none' : 'grid';
     setMsg(
       workspaceMode
         ? 'No-sandbox mode uses your Adobe lab account; enter your name below for your workspace profile.'
-        : 'Adobe sandbox uses your .env-backed sandbox selector and AEP APIs. You can enable it here once your @adobe.com account is approved.',
+        : 'Adobe sandbox mode is a preference. Request a server-approved grant for one active Adobe sandbox below.',
       '',
     );
   }
@@ -1573,6 +1701,8 @@
     var primaryAuthBtn = document.getElementById('aepAccessOnbPrimaryAuthBtn');
     var secondaryAuthBtn = document.getElementById('aepAccessOnbSecondaryAuthBtn');
     var holdLoginBtn = document.getElementById('aepAccessOnbHoldLoginBtn');
+    var sandboxGrantSelect = document.getElementById('aepAccessOnbSandboxGrantSelect');
+    var sandboxGrantBtn = document.getElementById('aepAccessOnbSandboxGrantBtn');
     if (!sandboxRadio || !workspaceRadio || !saveBtn || !primaryAuthBtn || !secondaryAuthBtn) return;
     syncStep1AuthUi();
 
@@ -1594,6 +1724,42 @@
     }
     sandboxRadio.addEventListener('change', onModeChange);
     workspaceRadio.addEventListener('change', onModeChange);
+    if (sandboxGrantSelect) {
+      sandboxGrantSelect.addEventListener('change', function () {
+        if (sandboxAccessSnapshot) renderSandboxAccessStatus(sandboxAccessSnapshot);
+      });
+    }
+    if (sandboxGrantBtn) {
+      sandboxGrantBtn.addEventListener('click', function () {
+        var sandbox = String((sandboxGrantSelect && sandboxGrantSelect.value) || '').trim();
+        if (!sandbox) return;
+        sandboxGrantBtn.disabled = true;
+        setSandboxGrantStatus('Submitting your request…', false);
+        ensureAdobeLabFirebaseSession().then(function (session) {
+          if (!session || !session.ok || !session.user) {
+            throw new Error((session && session.error) || 'Sign in with your approved Adobe account first.');
+          }
+          return session.user.getIdToken(true).then(function (idToken) {
+            return sandboxAccessRequest(idToken, 'POST', { sandbox: sandbox });
+          });
+        }).then(function (result) {
+          setSandboxGrantStatus(
+            result.status === 'granted'
+              ? 'Access is already granted for this sandbox.'
+              : result.status === 'pending'
+                ? 'Your request was sent to the lab administrators.'
+                : 'Sandbox access request submitted.',
+            false,
+          );
+          return loadSandboxAccess().then(function (data) {
+            if (!data && sandboxGrantBtn) sandboxGrantBtn.disabled = false;
+          });
+        }).catch(function (error) {
+          setSandboxGrantStatus(String((error && error.message) || error || 'Sandbox access request failed.'), true);
+          if (sandboxGrantBtn) sandboxGrantBtn.disabled = false;
+        });
+      });
+    }
 
     function readStep1Fields() {
       var emailEl = document.getElementById('aepAccessOnbEmail');

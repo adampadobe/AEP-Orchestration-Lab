@@ -9,11 +9,11 @@ const vm = require('node:vm');
 
 function createProxy(fetch) {
   const source = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
-  const start = source.indexOf('exports.sandboxesProxy = onRequest(');
+  const start = source.indexOf('exports.sandboxesProxy = ');
   const end = source.indexOf('\n});', start);
   assert.ok(start >= 0 && end > start);
   const context = {
-    exports: {}, onRequest: (_options, handler) => handler, profileFnOpts: {}, setCors() {}, fetch,
+    exports: {}, onRequest: (_options, handler) => handler, grantedOnRequest: () => (_options, handler) => handler, profileFnOpts: {}, setCors() {}, fetch,
     process: { env: { SANDBOX_LIST_UPSTREAM_URL: 'https://trusted.example/list', SANDBOX_LIST_UPSTREAM_KEY: 'test-key' } },
   };
   vm.runInNewContext(source.slice(start, end + 4), context);

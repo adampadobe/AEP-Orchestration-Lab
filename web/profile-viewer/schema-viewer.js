@@ -1,6 +1,13 @@
 /**
  * Schema / JSON shape viewer – horizontal tree (D3) with zoom and instance or JSON Schema sources.
  */
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function () {
   'use strict';
 
@@ -428,7 +435,7 @@
 
   function loadOperationalSample() {
     setStatus('Loading operational sample…');
-    fetch('/api/schema-viewer/operational-sample')
+    aepLabAuthFetch('/api/schema-viewer/operational-sample')
       .then((r) => {
         if (!r.ok) throw new Error(r.statusText);
         return r.json();
@@ -501,7 +508,7 @@
     overviewStatOther.textContent = '…';
     overviewStatDatasets.textContent = '…';
     try {
-      const r = await fetch(`/api/schema-viewer/overview-stats${q}`);
+      const r = await aepLabAuthFetch(`/api/schema-viewer/overview-stats${q}`);
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.error || 'Overview request failed');
       overviewStatSchemas.textContent = String(body.schemaCount ?? 0);
@@ -877,7 +884,7 @@
       const sandbox = getSandboxQuery();
       if (sandbox) params.set('sandbox', sandbox);
       if (forceRefresh) params.set('refresh', 'true');
-      const r = await fetch(`/api/schema-viewer/dataset-batches?${params.toString()}`);
+      const r = await aepLabAuthFetch(`/api/schema-viewer/dataset-batches?${params.toString()}`);
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.error || 'Failed to load dataset batches');
       datasetBatchRowsById.set(id, Array.isArray(body.rows) ? body.rows : []);
@@ -910,7 +917,7 @@
     if (dataViewerSearch) dataViewerSearch.disabled = true;
     if (datasetBrowseCount) datasetBrowseCount.textContent = 'Loading datasets…';
     try {
-      const r = await fetch(`/api/schema-viewer/datasets${q}`);
+      const r = await aepLabAuthFetch(`/api/schema-viewer/datasets${q}`);
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.error || 'Failed to list datasets');
       datasetRows = body.datasets || [];
@@ -1082,7 +1089,7 @@
     const q = new URLSearchParams({ audienceId: id });
     if (sandbox) q.set('sandbox', sandbox);
     try {
-      const r = await fetch(`/api/schema-viewer/audience-members?${q}`);
+      const r = await aepLabAuthFetch(`/api/schema-viewer/audience-members?${q}`);
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.error || 'Request failed');
       const n = body.memberCount != null ? body.memberCount : (body.members && body.members.length) || 0;
@@ -1265,7 +1272,7 @@
     if (dataViewerSearch) dataViewerSearch.disabled = true;
     if (audienceBrowseCount) audienceBrowseCount.textContent = 'Loading audiences…';
     try {
-      const r = await fetch(`/api/schema-viewer/audiences${q}`);
+      const r = await aepLabAuthFetch(`/api/schema-viewer/audiences${q}`);
       const body = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(body.error || 'Failed to list audiences');
       audienceRows = body.audiences || [];
@@ -1397,7 +1404,7 @@
     }
     sandboxSelect.innerHTML = '<option value="">Loading sandboxes…</option>';
     try {
-      const res = await fetch('/api/sandboxes');
+      const res = await aepLabAuthFetch('/api/sandboxes');
       const data = await res.json().catch(() => ({}));
       sandboxSelect.innerHTML = '';
       const sandboxes = data.sandboxes || [];
@@ -1685,7 +1692,7 @@
     const sandbox = getSandboxQuery();
     const q = new URLSearchParams({ schemaId });
     if (sandbox) q.set('sandbox', sandbox);
-    fetch(`/api/schema-viewer/registry?${q}`)
+    aepLabAuthFetch(`/api/schema-viewer/registry?${q}`)
       .then((r) => r.json().then((body) => ({ ok: r.ok, body })))
       .then(({ ok, body }) => {
         if (!ok || selectedBrowseId !== schemaId) return;
@@ -1732,7 +1739,7 @@
         sandbox ? `Loading schemas for sandbox “${sandbox}”…` : 'Loading schemas for default sandbox…'
       );
     }
-    return fetch(`/api/schema-viewer/tenant-schemas${q}`)
+    return aepLabAuthFetch(`/api/schema-viewer/tenant-schemas${q}`)
       .then((r) => r.json().then((body) => ({ ok: r.ok, body, res: r })))
       .then(({ ok, body, res }) => {
         if (!ok) throw new Error(body.error || 'Failed to list schemas');
@@ -1773,7 +1780,7 @@
     const q = new URLSearchParams({ schemaId: id });
     if (sandbox) q.set('sandbox', sandbox);
     setStatus('Loading schema from Schema Registry…');
-    fetch(`/api/schema-viewer/registry?${q}`)
+    aepLabAuthFetch(`/api/schema-viewer/registry?${q}`)
       .then((r) => r.json().then((body) => ({ ok: r.ok, body })))
       .then(({ ok, body }) => {
         if (!ok) throw new Error(body.error || 'Request failed');
@@ -1924,7 +1931,7 @@
     const sandbox = getSandboxQuery();
     const q = new URLSearchParams({ schemaId: id });
     if (sandbox) q.set('sandbox', sandbox);
-    fetch(`/api/schema-viewer/registry?${q}`)
+    aepLabAuthFetch(`/api/schema-viewer/registry?${q}`)
       .then((r) => r.json().then((body) => ({ ok: r.ok, body })))
       .then(async ({ ok, body }) => {
         if (!ok) throw new Error(body.error || 'Request failed');

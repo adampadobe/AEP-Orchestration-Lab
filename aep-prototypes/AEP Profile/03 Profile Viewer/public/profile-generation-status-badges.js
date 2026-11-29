@@ -56,6 +56,13 @@
  *   the manual escape hatch for architects who want to force a re-check
  *   sooner.
  */
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function () {
   'use strict';
 
@@ -148,7 +155,7 @@
     const promise = (async () => {
       try {
         const url = `/api/profile-infra/status-all?sandbox=${encodeURIComponent(sandbox)}${force ? '&refresh=1' : ''}`;
-        const res = await fetch(url, { headers: { Accept: 'application/json' } });
+        const res = await aepLabAuthFetch(url, { headers: { Accept: 'application/json' } });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.ok === false) {
           return { ok: false, sandbox, error: data.error || `HTTP ${res.status}`, industries: data.industries || {} };
@@ -284,7 +291,7 @@
       setBadgeContent(b, 'pending');
     });
     try {
-      const res = await fetch(`/api/consent-infra/status?sandbox=${encodeURIComponent(sandbox)}`, {
+      const res = await aepLabAuthFetch(`/api/consent-infra/status?sandbox=${encodeURIComponent(sandbox)}`, {
         headers: { Accept: 'application/json' },
       });
       const data = await res.json().catch(() => ({}));
@@ -335,7 +342,7 @@
     const url = `/api/${industry}-profile-infra/status?sandbox=${encodeURIComponent(sandbox)}${force ? '&refresh=1' : ''}`;
     const badges = document.querySelectorAll(`[data-industry-status="${industry}"]`);
     try {
-      const res = await fetch(url, { headers: { Accept: 'application/json' } });
+      const res = await aepLabAuthFetch(url, { headers: { Accept: 'application/json' } });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         badges.forEach((b) => setBadgeContent(b, 'unknown'));

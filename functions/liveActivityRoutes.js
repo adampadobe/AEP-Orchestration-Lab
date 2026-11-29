@@ -1,5 +1,7 @@
 'use strict';
 
+const { checkSandboxGrant } = require('./labImsPrincipalAuth');
+
 /**
  * Authenticated Portal + MCP Live Activity routes.
  */
@@ -43,7 +45,7 @@ function registerLiveActivityRoutes(deps) {
     ).trim().toLowerCase();
   }
 
-  function enforceSandbox(principal, sandbox, res) {
+  async function enforceSandbox(principal, sandbox, res, req) {
     if (!sandbox) {
       res.status(400).json({ ok: false, error: 'sandbox is required' });
       return false;
@@ -58,6 +60,15 @@ function registerLiveActivityRoutes(deps) {
       });
       return false;
     }
+    const denied = await checkSandboxGrant(deps, principal, sandbox, {
+      fn: 'liveActivity',
+      mutating: req.method !== 'GET',
+      authSource: principal.authSource === 'firebase' ? 'id_token' : principal.authSource,
+    });
+    if (denied) {
+      res.status(denied.status).json(denied.body);
+      return false;
+    }
     return true;
   }
 
@@ -67,7 +78,7 @@ function registerLiveActivityRoutes(deps) {
     const principal = await resolvePrincipal(req, res);
     if (!principal) return;
     const sandbox = sandboxFor(req, principal);
-    if (!enforceSandbox(principal, sandbox, res)) return;
+    if (!(await enforceSandbox(principal, sandbox, res, req))) return;
     try {
       if (req.method === 'GET') {
         const templates = await liveActivityTemplateStore.listTemplates(principal.uid, sandbox);
@@ -120,7 +131,7 @@ function registerLiveActivityRoutes(deps) {
     const principal = await resolvePrincipal(req, res);
     if (!principal) return;
     const sandbox = sandboxFor(req, principal);
-    if (!enforceSandbox(principal, sandbox, res)) return;
+    if (!(await enforceSandbox(principal, sandbox, res, req))) return;
     try {
       if (req.method === 'GET') {
         const executionFields = await labUserSandboxStore.getLiveActivityExecutionFields(
@@ -170,7 +181,7 @@ function registerLiveActivityRoutes(deps) {
     const principal = await resolvePrincipal(req, res);
     if (!principal) return;
     const sandbox = sandboxFor(req, principal);
-    if (!enforceSandbox(principal, sandbox, res)) return;
+    if (!(await enforceSandbox(principal, sandbox, res, req))) return;
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     try {
       const template = body.draftTemplate && principal.authSource === 'firebase'
@@ -240,7 +251,7 @@ function registerLiveActivityRoutes(deps) {
     const principal = await resolvePrincipal(req, res);
     if (!principal) return;
     const sandbox = sandboxFor(req, principal);
-    if (!enforceSandbox(principal, sandbox, res)) return;
+    if (!(await enforceSandbox(principal, sandbox, res, req))) return;
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     if (body.payload) {
       res.status(400).json({
@@ -280,7 +291,7 @@ function registerLiveActivityRoutes(deps) {
     const principal = await resolvePrincipal(req, res);
     if (!principal) return;
     const sandbox = sandboxFor(req, principal);
-    if (!enforceSandbox(principal, sandbox, res)) return;
+    if (!(await enforceSandbox(principal, sandbox, res, req))) return;
     try {
       const runs = await liveActivityService.listRuns(principal.uid, sandbox, req.query?.limit);
       res.status(200).json({ ok: true, sandbox, runs });

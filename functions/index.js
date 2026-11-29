@@ -52,6 +52,11 @@ const { setCors } = require('./httpCors');
 const { serializeFirestoreRecord } = require('./firestoreSerialize');
 const { DEFAULT_PLATFORM_BASE_URL, resolvePlatformBaseUrl } = require('./adobePlatform');
 const { createAdobeAuth } = require('./adobeAuth');
+const {
+  createSandboxGrantGuard,
+  createGrantedOnRequest,
+  respondSandboxGrantDenied,
+} = require('./sandboxGrantGuard');
 /** Lazy require: defer loading heavy modules until first handler use (keeps deploy analysis under timeout). */
 function lazyRequireMod(p) {
   let cache;
@@ -156,6 +161,7 @@ const labGenerationPrefsAuth = lazyRequireMod('./labGenerationPrefsAuth');
 const snowflakePrincipalAuth = lazyRequireMod('./snowflakePrincipalAuth');
 const { createLabMcpFirstRunService } = require('./labMcpFirstRunService');
 const labWorkspaceAuthService = lazyRequireMod('./labWorkspaceAuthService');
+const sandboxAccessService = lazyRequireMod('./sandboxAccessService');
 const labRtdbProvisionService = lazyRequireMod('./labRtdbProvisionService');
 const labDemoConfigService = lazyRequireMod('./labDemoConfigService');
 const labDemoAssetService = lazyRequireMod('./labDemoAssetService');
@@ -213,6 +219,62 @@ const { createAjoOcDatasetService } = require('./ajoOcDatasetService');
 const ajoOcDatasetStore = lazyRequireMod('./ajoOcDatasetStore');
 const WEBHOOK_LISTENER_ALLOWED_HOST = 'webhooklistener-pscg5c4cja-uc.a.run.app';
 const DEFAULT_WEBHOOK_LISTENER_URL = 'https://webhooklistener-pscg5c4cja-uc.a.run.app/';
+
+const sandboxGrantGuard = createSandboxGrantGuard({
+  sandboxAccessService,
+  verifyIdTokenFromRequest: async (req) => {
+    const token = bearerFromRequest(req);
+    if (!token) return null;
+    try {
+      const admin = require('firebase-admin');
+      if (!admin.apps.length) admin.initializeApp();
+      return await admin.auth().verifyIdToken(token);
+    } catch {
+      return null;
+    }
+  },
+  isLabApproved: async (uid) => {
+    const admin = require('firebase-admin');
+    if (!admin.apps.length) admin.initializeApp();
+    const snap = await admin.firestore()
+      .collection('labWorkspaceAccessApprovals')
+      .doc(String(uid || '').trim().slice(0, 128))
+      .get();
+    return snap.exists && String((snap.data() || {}).status || '') === 'approved';
+  },
+  resolveMcpPrincipal: async (req) => {
+    const key = String((req.headers && req.headers['x-aep-lab-mcp-key']) || '').trim();
+    if (key) {
+      const auth = await mcpApiKeyStore.validateUserApiKey(key);
+      if (!auth || !auth.ok || !auth.principalUid) return null;
+      return {
+        uid: auth.principalUid,
+        email: auth.principalEmail || null,
+        keySandbox: auth.sandbox || null,
+        authSource: 'mcp_key',
+      };
+    }
+    if (!req.headers || !req.headers['x-gw-ims-org-id'] || !bearerFromRequest(req)) return null;
+    const ims = await require('./labImsPrincipalAuth').resolveLabImsPrincipal(req);
+    if (!ims || !ims.ok) return null;
+    return { uid: ims.uid, email: ims.principalEmail || null, keySandbox: ims.keySandbox || null, authSource: 'ims' };
+  },
+});
+
+/** `grantedOnRequest(fnName, grantOpts)(fnOpts, handler)` — onRequest with the sandbox grant guard applied. */
+const grantedOnRequest = createGrantedOnRequest(onRequest, sandboxGrantGuard, {
+  resolveSandbox: resolveSandboxFromQuery,
+});
+
+/** Inline guard for handlers whose sandbox is only known mid-handler. Returns false after responding on deny. */
+async function enforceSandboxGrantInline(req, res, opts) {
+  const result = await sandboxGrantGuard.authorizeRequest(req, opts);
+  if (!result.ok) {
+    respondSandboxGrantDenied(res, result, setCors);
+    return false;
+  }
+  return true;
+}
 
 function readFirebaseConfigProjectId() {
   const raw = String(process.env.FIREBASE_CONFIG || '').trim();
@@ -343,6 +405,7 @@ const CONSENT_STORE_FN_OPTS = {
 const LAB_USAGE_TELEMETRY_ENABLED = true;
 
 Object.assign(exports, registerLabUsageRoutes({
+  sandboxGrantGuard,
   onRequest,
   CONSENT_STORE_FN_OPTS,
   setCors,
@@ -358,7 +421,7 @@ exports.labUsageRollup = onSchedule(
   },
 );
 
-Object.assign(exports, require('./labWhatsNew').registerWhatsNewRoutes({ onRequest, fnOpts: CONSENT_STORE_FN_OPTS, setCors }));
+Object.assign(exports, require('./labWhatsNew').registerWhatsNewRoutes({ onRequest, fnOpts: CONSENT_STORE_FN_OPTS, setCors, sandboxGrantGuard }));
 
 /** Every 30 minutes: cache open pull requests for the home page "What's new → in progress" list. */
 exports.labWhatsNewRefresh = onSchedule(
@@ -422,6 +485,25 @@ function resolveSandboxForProfileBody(req) {
   return resolveSandboxFromQuery(req);
 }
 
+/** Sandbox from a JSON body (parsed or raw) with query/default fallback, for guard resolution before handlers parse. */
+function resolveSandboxFromBodyOrQuery(req) {
+  let body = req.body;
+  if (!body || typeof body !== 'object') {
+    try {
+      body = JSON.parse(req.rawBody || '{}');
+    } catch {
+      body = {};
+    }
+  }
+  const fromBody = String((body && body.sandbox) || '').trim();
+  return fromBody || resolveSandboxFromQuery(req);
+}
+
+function bearerFromRequest(req) {
+  const m = /^Bearer\s+(\S+)/i.exec(String((req.headers && req.headers.authorization) || ''));
+  return m ? m[1] : '';
+}
+
 const { getAdobeAccessToken, aepHeaders } = createAdobeAuth({
   getClientId: () => ADOBE_CLIENT_ID.value(),
   getClientSecret: () => ADOBE_CLIENT_SECRET.value(),
@@ -459,6 +541,7 @@ const measurementQualityService = createMeasurementQualityService({
 });
 
 const ajoLoyaltyHandler = createAjoLoyaltyHandler({
+  sandboxGrantGuard,
   setCors,
   getAdobeAccessToken,
   aepHeaders,
@@ -528,6 +611,13 @@ exports.aepProxy = onRequest(
         delete platformHeaders[sandboxKeys[0]];
       }
     }
+
+    const grantAllowed = await enforceSandboxGrantInline(req, res, {
+      fn: 'aepProxy',
+      sandbox: phSandbox || String(process.env.ADOBE_SANDBOX_NAME || DEFAULT_ADOBE_SANDBOX).trim(),
+      mutating: method !== 'GET',
+    });
+    if (!grantAllowed) return;
 
     let accessToken;
     try {
@@ -763,6 +853,7 @@ exports.pdfPersonalisation = onRequest(
     concurrency: 10,
   },
   pdfPersonalisationService.createHandler({
+    sandboxGrantGuard,
     setCors,
     verifyIdTokenClaimsFromRequest: labUserSandboxStore.verifyIdTokenClaimsFromRequest,
     // PDF Services is enabled on the enterprise Adobe Developer Console project,
@@ -888,6 +979,7 @@ const profileFnOpts = {
 };
 
 Object.assign(exports, registerMyDataFlowsRoutes({
+  sandboxGrantGuard,
   onRequest,
   fnOpts: { ...profileFnOpts, ...SNOWFLAKE_VPC_OPTS, maxInstances: 20 },
   setCors,
@@ -932,6 +1024,7 @@ Object.assign(exports, registerMyDataFlowsRoutes({
 }));
 
 Object.assign(exports, registerMyDataFlowsTraceRoutes({
+  sandboxGrantGuard,
   onRequest, fnOpts: { ...profileFnOpts, ...SNOWFLAKE_VPC_OPTS, maxInstances: 20 }, setCors,
   getServices: () => {
     const { getAdminFirestore } = require('./adminFirestore');
@@ -1018,6 +1111,7 @@ const commerceOptimizerFnOpts = {
 Object.assign(
   exports,
   registerSchemaRegistryRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     setCors,
@@ -1031,7 +1125,7 @@ Object.assign(
 
 
 /** GET /api/consent-infra/status?sandbox= */
-exports.consentInfraStatus = onRequest(profileFnOpts, async (req, res) => {
+exports.consentInfraStatus = grantedOnRequest('consentInfraStatus', { resolveSandbox: resolveSandboxFromQuery })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1080,7 +1174,7 @@ exports.consentInfraStatus = onRequest(profileFnOpts, async (req, res) => {
 });
 
 /** POST /api/consent-infra/step — one wizard step. Body: { step: "createSchema"|"attachFieldGroups"|"createDataset"|"httpFlow" } */
-exports.consentInfraStep = onRequest(profileFnOpts, async (req, res) => {
+exports.consentInfraStep = grantedOnRequest('consentInfraStep', { resolveSandbox: resolveSandboxFromQuery, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1118,7 +1212,7 @@ exports.consentInfraStep = onRequest(profileFnOpts, async (req, res) => {
  * above the button repeats that warning; this endpoint is only reached
  * after the architect deliberately clicks Enable.
  */
-exports.consentInfraEnableProfile = onRequest(profileFnOpts, async (req, res) => {
+exports.consentInfraEnableProfile = grantedOnRequest('consentInfraEnableProfile', { resolveSandbox: resolveSandboxFromQuery, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1151,7 +1245,7 @@ exports.consentInfraEnableProfile = onRequest(profileFnOpts, async (req, res) =>
 });
 
 /** POST /api/consent-infra/ensure — create schema, identity, dataset when missing (HTTP flow manual). Body: { dryRun?: boolean } */
-exports.consentInfraEnsure = onRequest(profileFnOpts, async (req, res) => {
+exports.consentInfraEnsure = grantedOnRequest('consentInfraEnsure', { resolveSandbox: resolveSandboxFromQuery, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1206,7 +1300,7 @@ exports.consentInfraEnsure = onRequest(profileFnOpts, async (req, res) => {
  * GET /api/consent-infra/flow-lookup?sandbox=&flowId=&flowName=
  * Resolves DCS collection URL + flow UUID from Flow Service. Prefer flowId when set; else match dataflow by exact flowName (defaults to lab name if flowName omitted).
  */
-exports.consentInfraFlowLookup = onRequest(profileFnOpts, async (req, res) => {
+exports.consentInfraFlowLookup = grantedOnRequest('consentInfraFlowLookup', { resolveSandbox: resolveSandboxFromQuery })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1284,6 +1378,7 @@ exports.consentConnectionStore = onRequest(CONSENT_STORE_FN_OPTS, async (req, re
 Object.assign(
   exports,
   registerProfileRoutes({
+    sandboxGrantGuard,
     onRequest,
     REGION,
     PROFILE_FN_SECRETS,
@@ -1331,6 +1426,7 @@ Object.assign(
 Object.assign(
   exports,
   registerAudienceManagementRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     setCors,
@@ -1345,6 +1441,7 @@ Object.assign(
 Object.assign(
   exports,
   registerPlatformCleanupRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     setCors,
@@ -1360,6 +1457,7 @@ Object.assign(
 Object.assign(
   exports,
   registerAjoOcDatasetRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     setCors,
@@ -1397,6 +1495,7 @@ function profileSeedSkipRecovery(operation, { principal, auth, input }) {
 Object.assign(
   exports,
   registerAepIngestionDiagnosticsRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     setCors,
@@ -1418,6 +1517,7 @@ Object.assign(
 Object.assign(
   exports,
   registerDemoAssetsRoutes({
+    sandboxGrantGuard,
     onRequest,
     fnOpts: { region: REGION, invoker: 'public', timeoutSeconds: 300, memory: '1GiB' },
     setCors,
@@ -1433,6 +1533,7 @@ Object.assign(
 Object.assign(
   exports,
   registerAjoCleanupRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     setCors,
@@ -1447,6 +1548,7 @@ Object.assign(
 Object.assign(
   exports,
   registerCommerceRoutes({
+    sandboxGrantGuard,
     onRequest,
     commerceFnOpts,
     setCors,
@@ -1459,6 +1561,7 @@ Object.assign(
 Object.assign(
   exports,
   registerCommerceOptimizerRoutes({
+    sandboxGrantGuard,
     onRequest,
     optimizerFnOpts: commerceOptimizerFnOpts,
     setCors,
@@ -1471,6 +1574,7 @@ Object.assign(
 Object.assign(
   exports,
   registerAdobeApiCapabilityRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     setCors,
@@ -1482,6 +1586,7 @@ Object.assign(
 Object.assign(
   exports,
   registerMeasurementQualityRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     setCors,
@@ -1491,7 +1596,7 @@ Object.assign(
 );
 
 /** GET /api/sandboxes */
-exports.sandboxesProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.sandboxesProxy = grantedOnRequest('sandboxesProxy', { principalOnly: true, allowAnonymous: true /* sandbox-less route: no grant check, principal logged only */ })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1556,7 +1661,7 @@ exports.sandboxesProxy = onRequest(profileFnOpts, async (req, res) => {
 });
 
 /** GET /api/decisioning/treatment-name?id= */
-exports.decisioningTreatmentNameProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningTreatmentNameProxy = grantedOnRequest('decisioningTreatmentNameProxy', { resolveSandbox: resolveSandboxFromQuery, allowAnonymous: true /* TODO(constrained-demo-routes): public brand demos call this; replace with constrained demo route */ })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1594,7 +1699,7 @@ exports.decisioningTreatmentNameProxy = onRequest(profileFnOpts, async (req, res
 });
 
 /** POST /api/decisioning/edge-evaluate — Edge interact with personalization (surfaces / decisionScopes) */
-exports.decisioningEdgeEvaluateProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningEdgeEvaluateProxy = grantedOnRequest('decisioningEdgeEvaluateProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1644,7 +1749,7 @@ exports.decisioningEdgeEvaluateProxy = onRequest(profileFnOpts, async (req, res)
 });
 
 /** POST /api/decisioning/explain — summarize propositions + resolve treatment names */
-exports.decisioningExplainProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningExplainProxy = grantedOnRequest('decisioningExplainProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1697,7 +1802,7 @@ exports.decisioningExplainProxy = onRequest(profileFnOpts, async (req, res) => {
 });
 
 /** POST /api/decisioning/catalog/list — allowlisted DPS list + normalized rows */
-exports.decisioningCatalogListProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningCatalogListProxy = grantedOnRequest('decisioningCatalogListProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1749,7 +1854,7 @@ exports.decisioningCatalogListProxy = onRequest(profileFnOpts, async (req, res) 
 });
 
 /** POST /api/decisioning/catalog/get — allowlisted DPS get by id */
-exports.decisioningCatalogGetProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningCatalogGetProxy = grantedOnRequest('decisioningCatalogGetProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery, allowAnonymous: true /* TODO(constrained-demo-routes): public brand demos call this; replace with constrained demo route */ })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, GET, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1816,7 +1921,7 @@ exports.decisioningCatalogGetProxy = onRequest(profileFnOpts, async (req, res) =
 });
 
 /** GET /api/decisioning/catalog/schema — Firestore schema + optional auto-detect */
-exports.decisioningCatalogSchemaProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningCatalogSchemaProxy = grantedOnRequest('decisioningCatalogSchemaProxy', { resolveSandbox: resolveSandboxFromQuery })(profileFnOpts, async (req, res) => {
   setCors(res, 'GET, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1864,7 +1969,7 @@ exports.decisioningCatalogSchemaProxy = onRequest(profileFnOpts, async (req, res
 });
 
 /** POST /api/decisioning/catalog/assess — catalog health report + suggestions */
-exports.decisioningCatalogAssessProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningCatalogAssessProxy = grantedOnRequest('decisioningCatalogAssessProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1914,7 +2019,7 @@ function decisioningWriteErrorStatus(e) {
 }
 
 /** POST /api/decisioning/catalog/change-preview — local hash-bound preview, no Adobe call */
-exports.decisioningCatalogChangePreviewProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningCatalogChangePreviewProxy = grantedOnRequest('decisioningCatalogChangePreviewProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1948,7 +2053,7 @@ exports.decisioningCatalogChangePreviewProxy = onRequest(profileFnOpts, async (r
 });
 
 /** POST /api/decisioning/catalog/change-apply — one non-retried DPS create/update */
-exports.decisioningCatalogChangeApplyProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningCatalogChangeApplyProxy = grantedOnRequest('decisioningCatalogChangeApplyProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2001,7 +2106,7 @@ exports.decisioningCatalogChangeApplyProxy = onRequest(profileFnOpts, async (req
 });
 
 /** POST /api/decisioning/catalog/delete-audit — current state + dependency scan for one id */
-exports.decisioningCatalogDeleteAuditProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningCatalogDeleteAuditProxy = grantedOnRequest('decisioningCatalogDeleteAuditProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2049,7 +2154,7 @@ exports.decisioningCatalogDeleteAuditProxy = onRequest(profileFnOpts, async (req
 });
 
 /** POST /api/decisioning/catalog/delete-apply — re-reads and fails closed, then one DELETE */
-exports.decisioningCatalogDeleteApplyProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningCatalogDeleteApplyProxy = grantedOnRequest('decisioningCatalogDeleteApplyProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2100,7 +2205,7 @@ exports.decisioningCatalogDeleteApplyProxy = onRequest(profileFnOpts, async (req
 });
 
 /** POST /api/decisioning/schema/extend-preview — add-only tenant field-group diff, no Adobe write */
-exports.decisioningSchemaExtendPreviewProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningSchemaExtendPreviewProxy = grantedOnRequest('decisioningSchemaExtendPreviewProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2147,7 +2252,7 @@ exports.decisioningSchemaExtendPreviewProxy = onRequest(profileFnOpts, async (re
 });
 
 /** POST /api/decisioning/schema/extend-apply — one non-retried Schema Registry PATCH, add-only */
-exports.decisioningSchemaExtendApplyProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningSchemaExtendApplyProxy = grantedOnRequest('decisioningSchemaExtendApplyProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2196,7 +2301,7 @@ exports.decisioningSchemaExtendApplyProxy = onRequest(profileFnOpts, async (req,
 });
 
 /** POST /api/decisioning/tags/bulk-preview — resolves tags + offer_selector, no Adobe write */
-exports.decisioningTagBulkPreviewProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningTagBulkPreviewProxy = grantedOnRequest('decisioningTagBulkPreviewProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2296,6 +2401,14 @@ exports.decisioningTagBulkApplyProxy = onRequest(profileFnOpts, async (req, res)
     return;
   }
 
+  // Sandbox is only known after loading the cached preview, so the grant check runs inline.
+  const grantAllowed = await enforceSandboxGrantInline(req, res, {
+    fn: 'decisioningTagBulkApplyProxy',
+    sandbox: cached.sandbox,
+    mutating: true,
+  });
+  if (!grantAllowed) return;
+
   let accessToken;
   try {
     accessToken = await getAdobeAccessToken();
@@ -2342,7 +2455,7 @@ exports.decisioningTagBulkApplyProxy = onRequest(profileFnOpts, async (req, res)
 });
 
 /** POST /api/decisioning/tags/apply-one — single offer-item itemTags PATCH, re-reads current tags first */
-exports.decisioningTagApplyOneProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.decisioningTagApplyOneProxy = grantedOnRequest('decisioningTagApplyOneProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res, 'POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2391,7 +2504,7 @@ exports.decisioningTagApplyOneProxy = onRequest(profileFnOpts, async (req, res) 
 });
 
 /** GET /api/campaign-name?id= */
-exports.campaignNameProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.campaignNameProxy = grantedOnRequest('campaignNameProxy', { resolveSandbox: resolveSandboxFromQuery, allowAnonymous: true /* TODO(constrained-demo-routes): public brand demos call this; replace with constrained demo route */ })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2430,7 +2543,7 @@ exports.campaignNameProxy = onRequest(profileFnOpts, async (req, res) => {
 });
 
 /** GET /api/journey-name?id= */
-exports.journeyNameProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.journeyNameProxy = grantedOnRequest('journeyNameProxy', { resolveSandbox: resolveSandboxFromQuery, allowAnonymous: true /* TODO(constrained-demo-routes): public brand demos call this; replace with constrained demo route */ })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2608,7 +2721,35 @@ const schemaViewerFnOpts = {
   memory: '512MiB',
 };
 
-exports.schemaViewerProxy = onRequest(schemaViewerFnOpts, async (req, res) => {
+function schemaViewerSubPath(req) {
+  let subPath = (req.path || req.url || '')
+    .replace(/^\/api\/schema-viewer\/?/, '')
+    .split('?')[0]
+    .replace(/\/$/, '')
+    .replace(/^\/+/, '');
+  if (!subPath) {
+    subPath = String((req.query && (req.query.subPath || req.query.path)) || '').trim().replace(/^\/+/, '').replace(/\/$/, '');
+  }
+  return subPath;
+}
+
+function resolveSchemaViewerSandbox(req) {
+  return String((req.query && req.query.sandbox) || '').trim() || RESOLVED_ADOBE_SANDBOX;
+}
+
+/**
+ * Sub-paths that stay soft-allowed even in enforce mode:
+ * - `registry` is called anonymously by public brand demos.
+ * - The CDN-cacheable sub-paths are served with `s-maxage`, so a per-user check cannot protect
+ *   them, and schemaViewerCacheWarm populates that CDN cache with anonymous requests.
+ * TODO(constrained-demo-routes): switch these to no-store or a signed warm request, then enforce.
+ */
+const SCHEMA_VIEWER_SOFT_ALLOW_SUBPATHS = new Set(['registry', 'overview-stats', 'tenant-schemas', 'datasets', 'audiences']);
+function isSchemaViewerPublicSubpath(req) {
+  return SCHEMA_VIEWER_SOFT_ALLOW_SUBPATHS.has(schemaViewerSubPath(req));
+}
+
+exports.schemaViewerProxy = grantedOnRequest('schemaViewerProxy', { resolveSandbox: resolveSchemaViewerSandbox, allowAnonymous: isSchemaViewerPublicSubpath })(schemaViewerFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   if (req.method !== 'GET') { res.status(405).json({ error: 'Method not allowed' }); return; }
@@ -2762,7 +2903,7 @@ exports.schemaViewerProxy = onRequest(schemaViewerFnOpts, async (req, res) => {
 // Audit Events — paginated fetch with Firestore cache
 // ---------------------------------------------------------------------------
 
-exports.auditEventsProxy = onRequest(
+exports.auditEventsProxy = grantedOnRequest('auditEventsProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery })(
   {
     region: REGION,
     secrets: PROFILE_FN_SECRETS,
@@ -2784,8 +2925,8 @@ exports.auditEventsProxy = onRequest(
       return;
     }
 
-    const sandbox = String(body.sandbox || '').trim() ||
-      String(process.env.ADOBE_SANDBOX_NAME || DEFAULT_ADOBE_SANDBOX).trim();
+    // Must match the guard's resolveSandboxFromBodyOrQuery so the checked sandbox is the one read.
+    const sandbox = String(body.sandbox || '').trim() || resolveSandboxFromQuery(req);
     const startISO = body.startDate || '';
     const endISO = body.endDate || '';
     const action = body.action || '';
@@ -2845,7 +2986,7 @@ function serializeDecisionLabRecord(doc) {
 }
 
 /** POST /api/events/edge — build XDM, send to Edge Network */
-exports.eventEdgeProxy = onRequest(
+exports.eventEdgeProxy = grantedOnRequest('eventEdgeProxy', { principalOnly: true, allowAnonymous: true /* sandbox-less route: no grant check, principal logged only */ })(
   {
     region: REGION,
     secrets: PROFILE_FN_SECRETS,
@@ -2909,7 +3050,7 @@ exports.eventEdgeProxy = onRequest(
 );
 
 /** GET /api/events/generator-targets — static presets + per-sandbox Firestore (Event tool / Decision lab). */
-exports.eventGeneratorTargetsProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.eventGeneratorTargetsProxy = grantedOnRequest('eventGeneratorTargetsProxy', { resolveSandbox: resolveSandboxFromQuery, allowAnonymous: true /* TODO(constrained-demo-routes): public brand demos call this; replace with constrained demo route */ })(profileFnOpts, async (req, res) => {
   setCors(res, 'GET, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -2952,7 +3093,7 @@ exports.eventGeneratorTargetsProxy = onRequest(profileFnOpts, async (req, res) =
 });
 
 /** POST /api/events/generator — Event Generator (same contract as aep-event-sender-bundle). */
-exports.eventGeneratorProxy = onRequest(profileFnOpts, async (req, res) => {
+exports.eventGeneratorProxy = grantedOnRequest('eventGeneratorProxy', { resolveSandbox: resolveSandboxFromBodyOrQuery, mutating: true, allowAnonymous: true /* TODO(constrained-demo-routes): public brand demos call this; replace with constrained demo route */ })(profileFnOpts, async (req, res) => {
   setCors(res, 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -3372,9 +3513,11 @@ exports.decisionLabConfigStore = onRequest(CONSENT_STORE_FN_OPTS, async (req, re
 Object.assign(
   exports,
   registerLabRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     CONSENT_STORE_FN_OPTS,
+    PROFILE_FN_SECRETS,
     setCors,
     resolveSandboxFromQuery,
     labHostingOriginForFunctionConfig,
@@ -3385,6 +3528,11 @@ Object.assign(
     envBarPreferencesStore,
     labRtdbProvisionService,
     labWorkspaceAuthService,
+    sandboxAccessService,
+    getAdobeAccessToken,
+    ADOBE_CLIENT_ID,
+    ADOBE_IMS_ORG,
+    sandboxesList,
     labProfileGenerationPrefsStore,
     labProfileRecentGeneratedStore,
     labGenerationPrefsAuth,
@@ -3404,6 +3552,8 @@ Object.assign(
 Object.assign(
   exports,
   registerMcpKeyRoutes({
+    sandboxGrantGuard,
+    sandboxAccessService,
     onRequest,
     CONSENT_STORE_FN_OPTS,
     setCors,
@@ -3420,6 +3570,7 @@ Object.assign(
 Object.assign(
   exports,
   registerLiveActivityRoutes({
+    sandboxGrantGuard,
     onRequest,
     profileFnOpts,
     setCors,
@@ -3435,7 +3586,7 @@ Object.assign(
 );
 
 /** GET /api/tags/reactor — Reactor JSON:API: companies, properties, allProperties, property-scoped lists, ruleComponents&ruleId= */
-exports.tagsReactorProxy = onRequest(
+exports.tagsReactorProxy = grantedOnRequest('tagsReactorProxy', { resolveSandbox: resolveSandboxFromQuery, allowAnonymous: true /* TODO(constrained-demo-routes): public brand demos call this; replace with constrained demo route */ })(
   {
     region: REGION,
     secrets: PROFILE_FN_SECRETS,
@@ -3578,7 +3729,7 @@ exports.tagsReactorProxy = onRequest(
  * the proposed merge of surfaces / decisionScopes based on placements +
  * target page URL, and returns a diff. No writes to Reactor.
  */
-exports.edgeLaunchRulePreview = onRequest(
+exports.edgeLaunchRulePreview = grantedOnRequest('edgeLaunchRulePreview', { principalOnly: true, allowAnonymous: true /* sandbox-less route: no grant check, principal logged only */ })(
   {
     region: REGION,
     secrets: PROFILE_FN_SECRETS,
@@ -3623,7 +3774,7 @@ exports.edgeLaunchRulePreview = onRequest(
  * decisionScopes. Returns before/after. Does NOT build/publish — a Launch
  * library + build + publish still needs to run before the change is live.
  */
-exports.edgeLaunchRuleApply = onRequest(
+exports.edgeLaunchRuleApply = grantedOnRequest('edgeLaunchRuleApply', { principalOnly: true, mutating: true, allowAnonymous: true /* sandbox-less route: no grant check, principal logged only */ })(
   {
     region: REGION,
     secrets: PROFILE_FN_SECRETS,
@@ -3669,7 +3820,7 @@ exports.edgeLaunchRuleApply = onRequest(
  * → trigger a build → poll until terminal. On success the edit is live on
  * the page without leaving this tool.
  */
-exports.edgeLaunchRulePublish = onRequest(
+exports.edgeLaunchRulePublish = grantedOnRequest('edgeLaunchRulePublish', { principalOnly: true, mutating: true, allowAnonymous: true /* sandbox-less route: no grant check, principal logged only */ })(
   {
     region: REGION,
     secrets: PROFILE_FN_SECRETS,
@@ -3713,7 +3864,7 @@ exports.edgeLaunchRulePublish = onRequest(
  * Remove unbound libraries named 'AEP Lab ...' that got created by
  * failed publish attempts. Dry-run supported via body.dryRun = true.
  */
-exports.edgeLaunchRuleCleanup = onRequest(
+exports.edgeLaunchRuleCleanup = grantedOnRequest('edgeLaunchRuleCleanup', { principalOnly: true, mutating: true, allowAnonymous: true /* sandbox-less route: no grant check, principal logged only */ })(
   {
     region: REGION,
     secrets: PROFILE_FN_SECRETS,
@@ -3750,7 +3901,7 @@ exports.edgeLaunchRuleCleanup = onRequest(
 );
 
 /** GET /api/events/datastreams — list datastreams from Edge API */
-exports.eventDatastreamsProxy = onRequest(
+exports.eventDatastreamsProxy = grantedOnRequest('eventDatastreamsProxy', { resolveSandbox: resolveSandboxFromQuery })(
   {
     region: REGION,
     secrets: PROFILE_FN_SECRETS,
@@ -3810,7 +3961,7 @@ exports.eventDatastreamsProxy = onRequest(
 // ---------------------------------------------------------------------------
 
 /** GET /api/events/infra/status?sandbox=&schemaTitle=&datasetName= */
-exports.eventInfraStatus = onRequest(profileFnOpts, async (req, res) => {
+exports.eventInfraStatus = grantedOnRequest('eventInfraStatus', { resolveSandbox: resolveSandboxFromQuery })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   if (req.method !== 'GET') { res.status(405).json({ error: 'GET only' }); return; }
@@ -3830,7 +3981,7 @@ exports.eventInfraStatus = onRequest(profileFnOpts, async (req, res) => {
 });
 
 /** POST /api/events/infra/step — body.step: setupEventInfra | createSchema | attachRecommendedFieldGroups | ensureBookerStayerFieldGroup | createDataset | createDatastream | probeTagsApi (+ schemaTitle?, schemaId?, …) */
-exports.eventInfraStep = onRequest(profileFnOpts, async (req, res) => {
+exports.eventInfraStep = grantedOnRequest('eventInfraStep', { resolveSandbox: resolveSandboxFromQuery, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   if (req.method !== 'POST') { res.status(405).json({ error: 'POST only' }); return; }
@@ -3856,7 +4007,7 @@ exports.eventInfraStep = onRequest(profileFnOpts, async (req, res) => {
 });
 
 /** GET /api/events/infra/event-types?sandbox=&schemaTitle=|schemaId= — extract eventType enum from schema */
-exports.eventInfraEventTypes = onRequest(profileFnOpts, async (req, res) => {
+exports.eventInfraEventTypes = grantedOnRequest('eventInfraEventTypes', { resolveSandbox: resolveSandboxFromQuery })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   if (req.method !== 'GET') { res.status(405).json({ error: 'GET only' }); return; }
@@ -3882,7 +4033,7 @@ exports.eventInfraEventTypes = onRequest(profileFnOpts, async (req, res) => {
 // Journey browse — list AJO journeys for the browse table
 // ---------------------------------------------------------------------------
 
-exports.journeysBrowse = onRequest(profileFnOpts, async (req, res) => {
+exports.journeysBrowse = grantedOnRequest('journeysBrowse', { resolveSandbox: resolveSandboxFromQuery })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   if (req.method !== 'GET') { res.status(405).json({ error: 'Method not allowed' }); return; }
@@ -4108,6 +4259,8 @@ exports.journeyBrowseCacheRefresh = onSchedule(
 
 const WARM_ENDPOINTS = ['overview-stats', 'tenant-schemas', 'datasets', 'audiences'];
 
+// Sandbox grant guard: these anonymous warm requests keep working in enforce mode because
+// schemaViewerProxy soft-allows the CDN-cacheable sub-paths (see isSchemaViewerPublicSubpath).
 exports.schemaViewerCacheWarm = onSchedule(
   {
     schedule: 'every 10 minutes',
@@ -4849,7 +5002,7 @@ exports.imageHostingLibrary = onRequest(
         requireImageHostingWorkspace(await imageHostingWorkspace(readClaims.uid), sandbox);
       }
       if (req.method === 'POST' || req.method === 'DELETE') {
-        const principal = await labGenerationPrefsAuth.resolveGenerationPrefsPrincipal(req, { labWorkspaceAuthService });
+        const principal = await labGenerationPrefsAuth.resolveGenerationPrefsPrincipal(req, { labWorkspaceAuthService, sandboxGrantGuard, grantFn: 'imageHostingLibrary' });
         if (!principal.ok) { res.status(principal.status).json(principal.body); return; }
         if (principal.keySandbox && principal.keySandbox !== sandbox) {
           res.status(403).json({ error: 'MCP sandbox scope does not match.' }); return;
@@ -5345,6 +5498,7 @@ exports.claudeSkillsAsset = onRequest(
 Object.assign(
   exports,
   registerSnowflakeRoutes({
+    sandboxGrantGuard,
     onRequest,
     SNOWFLAKE_FN_OPTS,
     SNOWFLAKE_AGENTIC_FN_OPTS,

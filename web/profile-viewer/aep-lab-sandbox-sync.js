@@ -473,7 +473,9 @@
     });
   }
 
-  global.__aepLabSyncReady = bootAuth().then(function () {
+  var authReady = Promise.resolve(bootAuth());
+
+  global.__aepLabSyncReady = authReady.then(function () {
     var scope = getScope();
     var scopeId = scope && scope.scopeType ? (scope.scopeType + ':' + scope.scopeId) : '';
     lastKnownScopeId = scopeId || null;
@@ -486,9 +488,180 @@
     return null;
   });
 
+  var GRANT_DENIED_EVENT = 'aep-sandbox-grant-denied';
+  var GRANT_DENIED_CODES = {
+    SANDBOX_GRANT_REQUIRED: true,
+    SANDBOX_SCOPE_MISMATCH: true,
+    LAB_APPROVAL_REQUIRED: true,
+  };
+  var AUTH_FETCH_READY_TIMEOUT_MS = 8000;
+
+  function waitForAuthReady() {
+    return new Promise(function (resolve) {
+      var settled = false;
+      function finish() {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      }
+      var timer = setTimeout(finish, AUTH_FETCH_READY_TIMEOUT_MS);
+      authReady.then(finish, finish);
+    });
+  }
+
+  function requestUrlString(input) {
+    if (typeof input === 'string') return input;
+    if (input && typeof input.url === 'string') return input.url;
+    return String(input || '');
+  }
+
+  /** Only attach the Firebase ID token to same-origin requests (never leak it to third parties). */
+  function isSameOriginUrl(url) {
+    try {
+      var base = global.location && global.location.href ? global.location.href : undefined;
+      var resolved = new URL(url, base);
+      return !!(global.location && resolved.origin === global.location.origin);
+    } catch (_e) {
+      return url.charAt(0) === '/' && url.charAt(1) !== '/';
+    }
+  }
+
+  function headersToObject(headers) {
+    var out = {};
+    if (!headers) return out;
+    if (typeof Headers !== 'undefined' && headers instanceof Headers) {
+      headers.forEach(function (value, key) { out[key] = value; });
+      return out;
+    }
+    if (Array.isArray(headers)) {
+      headers.forEach(function (pair) { if (pair && pair.length >= 2) out[pair[0]] = pair[1]; });
+      return out;
+    }
+    return Object.assign(out, headers);
+  }
+
+  function hasAuthorizationHeader(headers) {
+    return Object.keys(headers).some(function (k) {
+      return String(k).toLowerCase() === 'authorization';
+    });
+  }
+
+  function dispatchGrantDenied(code, url, status) {
+    try {
+      global.dispatchEvent(new CustomEvent(GRANT_DENIED_EVENT, {
+        detail: { code: code, url: url, status: status },
+      }));
+    } catch (_e) {}
+  }
+
+  function inspectDeniedResponse(res, url) {
+    if (!res || !(res.status === 401 || res.status === 403) || typeof res.clone !== 'function') {
+      return Promise.resolve(res);
+    }
+    var copy;
+    try {
+      copy = res.clone();
+    } catch (_cloneError) {
+      return Promise.resolve(res);
+    }
+    return copy.json()
+      .then(function (payload) {
+        var code = extractApiErrorCode(payload);
+        if (GRANT_DENIED_CODES[code]) dispatchGrantDenied(code, url, res.status);
+      }, function () {})
+      .then(function () { return res; });
+  }
+
+  /**
+   * fetch() that attaches the lab Firebase ID token for same-origin calls. A caller-provided
+   * Authorization header always wins. Sandbox-grant denials raise `aep-sandbox-grant-denied`
+   * (never a forced logout); the response is returned unchanged.
+   */
+  function authFetch(input, options) {
+    var opts = Object.assign({}, options || {});
+    var url = requestUrlString(input);
+    var explicit = headersToObject(opts.headers);
+    var needsToken = !hasAuthorizationHeader(explicit) && isSameOriginUrl(url);
+    var headersPromise = needsToken
+      ? waitForAuthReady().then(function () {
+        var api = global.AepLabSandboxSync;
+        var getter = api && typeof api.getAuthHeaders === 'function' ? api.getAuthHeaders : authHeadersPromise;
+        return getter();
+      }).catch(function () { return {}; })
+      : Promise.resolve({});
+    return headersPromise.then(function (authHeaders) {
+      var merged = Object.assign({}, authHeaders || {}, explicit);
+      if (Object.keys(merged).length || opts.headers) opts.headers = merged;
+      return global.fetch(input, opts);
+    }).then(function (res) {
+      return inspectDeniedResponse(res, url);
+    });
+  }
+
+  var grantNoticeEl = null;
+
+  function grantDeniedMessage(code) {
+    if (code === 'LAB_APPROVAL_REQUIRED') {
+      return 'Your lab account is awaiting approval, so this sandbox request was blocked.';
+    }
+    if (code === 'SANDBOX_SCOPE_MISMATCH') {
+      return 'This request targeted a sandbox outside your approved access.';
+    }
+    return 'You do not have an approved grant for this sandbox yet.';
+  }
+
+  function showGrantDeniedNotice(detail) {
+    var doc = global.document;
+    if (!doc || !doc.body) return;
+    var code = String((detail && detail.code) || '');
+    if (!grantNoticeEl || !grantNoticeEl.isConnected) {
+      grantNoticeEl = doc.createElement('div');
+      grantNoticeEl.className = 'aep-sandbox-grant-notice';
+      grantNoticeEl.setAttribute('role', 'status');
+      grantNoticeEl.setAttribute('aria-live', 'polite');
+      grantNoticeEl.style.cssText = [
+        'position:fixed', 'right:16px', 'bottom:16px', 'z-index:10000', 'max-width:380px',
+        'display:flex', 'gap:10px', 'align-items:flex-start', 'padding:12px 14px',
+        'background:var(--dash-warning-bg)', 'border:1px solid var(--dash-warning-border)',
+        'color:var(--dash-warning-text)', 'border-radius:var(--dash-radius-sm)',
+        'box-shadow:var(--dash-shadow)', 'font-size:13px', 'line-height:1.4',
+      ].join(';');
+      var text = doc.createElement('div');
+      text.className = 'aep-sandbox-grant-notice__text';
+      var msg = doc.createElement('span');
+      msg.className = 'aep-sandbox-grant-notice__msg';
+      var link = doc.createElement('a');
+      link.href = 'home.html?accessSetup=1';
+      link.textContent = 'Request sandbox access on Home';
+      link.style.cssText = 'display:inline-block;margin-top:4px;color:inherit;font-weight:600;text-decoration:underline';
+      text.appendChild(msg);
+      text.appendChild(doc.createElement('br'));
+      text.appendChild(link);
+      var close = doc.createElement('button');
+      close.type = 'button';
+      close.setAttribute('aria-label', 'Dismiss');
+      close.textContent = '\u00d7';
+      close.style.cssText = 'background:none;border:0;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:0 2px';
+      close.addEventListener('click', function () {
+        if (grantNoticeEl && grantNoticeEl.parentNode) grantNoticeEl.parentNode.removeChild(grantNoticeEl);
+      });
+      grantNoticeEl.appendChild(text);
+      grantNoticeEl.appendChild(close);
+      doc.body.appendChild(grantNoticeEl);
+    }
+    var msgEl = grantNoticeEl.querySelector('.aep-sandbox-grant-notice__msg');
+    if (msgEl) msgEl.textContent = grantDeniedMessage(code);
+  }
+
+  global.addEventListener(GRANT_DENIED_EVENT, function (e) {
+    showGrantDeniedNotice(e && e.detail);
+  });
+
   global.AepLabSandboxSync = {
     notifyDirty: schedulePush,
     getAuthHeaders: authHeadersPromise,
+    authFetch: authFetch,
     getSandbox: function () {
       var scope = getScope();
       return scope && scope.scopeType === 'sandbox' ? scope.scopeId : '';

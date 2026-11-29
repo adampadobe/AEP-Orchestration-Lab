@@ -33,7 +33,7 @@ function sandboxReaders(fetch) {
   const start = sandboxSource.indexOf('  function parseAepProxyBody(');
   const end = sandboxSource.indexOf('\n  function makeOption(', start);
   assert.ok(start >= 0 && end > start);
-  const context = { fetch };
+  const context = { fetch, aepLabAuthFetch: (url, init) => fetch(url, init) };
   vm.runInNewContext(sandboxSource.slice(start, end) +
     '\nthis.proxy = fetchSandboxesViaAepProxy; this.fallback = fetchSandboxesViaExpress;', context);
   return context;

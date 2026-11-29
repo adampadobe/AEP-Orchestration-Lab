@@ -4,6 +4,7 @@
 
 const STATIC_EGRESS_IP = '34.58.81.28';
 const { requestCorrelationId, logFunctionEvent } = require('./functionRequestLog');
+const { checkSandboxGrant } = require('./labImsPrincipalAuth');
 
 function labUserResponseMeta(principal) {
   const uidStr = String((principal && principal.uid) || '');
@@ -68,6 +69,17 @@ function registerSnowflakeRoutes(deps) {
     if (principal.keySandbox && sandbox !== String(principal.keySandbox).toLowerCase()) {
       res.status(403).json({ ok: false, error: `The authenticated principal is scoped to sandbox "${principal.keySandbox}", not "${sandbox}".` });
       return null;
+    }
+    if (sandbox) {
+      const denied = await checkSandboxGrant(deps, principal, sandbox, {
+        fn: 'snowflake',
+        mutating: req.method !== 'GET',
+        authSource: principal.authSource === 'firebase' ? 'id_token' : principal.authSource,
+      });
+      if (denied) {
+        res.status(denied.status).json(denied.body);
+        return null;
+      }
     }
     return principal;
   }

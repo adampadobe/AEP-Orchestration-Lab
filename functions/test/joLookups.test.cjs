@@ -121,6 +121,7 @@ test('hosted campaign endpoint preserves its contract and surfaces validation an
   const warnings = [];
   const context = {
     exports: {}, onRequest: (_options, handler) => handler, profileFnOpts: {}, setCors() {},
+    grantedOnRequest: () => (_options, handler) => handler,
     resolveSandboxFromQuery: req => req.query.sandbox,
     getAdobeAccessToken: async () => 'fixture-token',
     ADOBE_CLIENT_ID: { value: () => 'fixture-client' },

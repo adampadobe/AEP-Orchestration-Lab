@@ -1,3 +1,10 @@
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 const searchInput = document.getElementById('searchInput');
 const searchBtn = document.getElementById('searchBtn');
 
@@ -81,7 +88,7 @@ async function doSearch() {
   showError('');
 
   try {
-    const res = await fetch(`/api/profile/search?q=${encodeURIComponent(q)}${getSandboxParam()}`);
+    const res = await aepLabAuthFetch(`/api/profile/search?q=${encodeURIComponent(q)}${getSandboxParam()}`);
     const text = await res.text();
     let data;
     try {

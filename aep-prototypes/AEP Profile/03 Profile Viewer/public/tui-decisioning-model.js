@@ -1,11 +1,10 @@
 (function (root) {
   'use strict';
   const tenant = '_demoemea';
-  const flight = tenant + '.travelReservations.flightReservations.';
   const airline = tenant + '.airlineCustomer.';
   const fields = [
     { key: 'booking', label: 'Holiday stage', path: airline + 'journeyStage', type: 'string', group: 'Holiday', values: ['Dreaming', 'Booked', 'In-Trip', 'Post-Trip'] },
-    { key: 'days', label: 'Days until departure', path: flight + 'daysUntilDeparture', type: 'number', group: 'Holiday', min: 0, max: 365 },
+    { key: 'days', label: 'Days until departure', path: airline + 'daysToDeparture', type: 'number', group: 'Holiday', min: 0, max: 365 },
     { key: 'documents', label: 'Travel documents', path: airline + 'documentsStatus', type: 'string', group: 'Holiday', values: ['Complete', 'Incomplete', 'Missing', 'Expiring'] },
     { key: 'disruption', label: 'Journey disruption', path: airline + 'flightDisruption.disruptionType', type: 'string', group: 'Support', values: ['none', 'delay', 'cancelled', 'baggage'] },
     { key: 'case', label: 'Service case', path: airline + 'caseStatus', type: 'string', group: 'Support', values: ['None', 'Open', 'Pending', 'Escalated'] },

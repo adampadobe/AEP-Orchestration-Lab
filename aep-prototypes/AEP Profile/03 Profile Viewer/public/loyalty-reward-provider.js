@@ -1,3 +1,10 @@
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function () {
   'use strict';
 
@@ -175,7 +182,7 @@
   async function checkHealth() {
     setHealthStatus('Checking…', 'warn');
     try {
-      var res = await fetch(healthApiUrl(), { headers: { Accept: 'application/json' } });
+      var res = await aepLabAuthFetch(healthApiUrl(), { headers: { Accept: 'application/json' } });
       var data = await res.json().catch(function () {
         return {};
       });
@@ -258,7 +265,7 @@
     if (ledgerMetaEl) ledgerMetaEl.textContent = 'Loading…';
     if (ledgerMetaCompactEl) ledgerMetaCompactEl.textContent = 'Loading…';
     try {
-      var res = await fetch(ledgerApiUrl(), {
+      var res = await aepLabAuthFetch(ledgerApiUrl(), {
         headers: { Accept: 'application/json' },
       });
       var data = await res.json().catch(function () {

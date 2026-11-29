@@ -45,6 +45,7 @@ test('production trace wiring initializes the Admin app before requesting Auth o
   };
   vm.runInNewContext(source.slice(start, end), {
     exports: {}, onRequest() {}, profileFnOpts: {}, SNOWFLAKE_VPC_OPTS: {}, setCors() {},
+    sandboxGrantGuard: undefined,
     require(name) {
       assert.ok(Object.hasOwn(modules, name), `Unexpected service dependency: ${name}`);
       return modules[name];

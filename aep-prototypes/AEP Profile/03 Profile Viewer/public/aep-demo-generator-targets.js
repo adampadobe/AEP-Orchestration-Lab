@@ -62,16 +62,9 @@
   }
 
   function labAuthFetch(url, options) {
-    options = options || {};
-    var extra = {};
-    if (typeof global.AepLabSandboxSync !== 'undefined' && global.AepLabSandboxSync.getAuthHeaders) {
-      return global.AepLabSandboxSync.getAuthHeaders().then(function (h) {
-        var headers = Object.assign({}, h || {}, options.headers || {});
-        return global.fetch(url, Object.assign({}, options, { headers: headers }));
-      });
-    }
-    var headers = Object.assign({}, options.headers || {});
-    return Promise.resolve(global.fetch(url, Object.assign({}, options, { headers: headers })));
+    var sync = global.AepLabSandboxSync;
+    if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+    return Promise.resolve(global.fetch(url, options));
   }
 
   function attachSelectPersistence(selectEl) {

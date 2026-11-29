@@ -20,6 +20,7 @@ function registerLabRoutes(deps) {
     labHostingOriginForFunctionConfig,
     EASTER_EGG_MAILGUN_API_KEY,
     EASTER_EGG_MAILGUN_DOMAIN,
+    PROFILE_FN_SECRETS,
     envBarConfigStore,
     labUserSandboxStore,
     envBarPreferencesStore,
@@ -34,10 +35,78 @@ function registerLabRoutes(deps) {
     brandScrapeStore,
     imageHostingLibrary,
     mcpApiKeyStore,
+    sandboxAccessService,
+    getAdobeAccessToken,
+    ADOBE_CLIENT_ID,
+    ADOBE_IMS_ORG,
+    sandboxesList,
   } = deps;
 
   const routes = {};
   const LAB_APPROVAL_NOTIFY_EMAIL_DEFAULT = 'apalmer@adobe.com,kirkham@adobe.com';
+
+  function bearerToken(req) {
+    const authHeader = String(req.get('authorization') || req.get('Authorization') || '');
+    const bearer = authHeader.match(/^Bearer\s+(.+)$/i);
+    return bearer ? String(bearer[1] || '').trim() : '';
+  }
+
+  async function requireApprovedAdobeUser(req) {
+    const claims = await labUserSandboxStore.verifyIdTokenClaimsFromRequest(req);
+    if (!claims || !claims.uid) {
+      return { error: { status: 401, body: { ok: false, error: 'Firebase Auth required (lab sign-in).' } } };
+    }
+    if (!String(claims.email || '').trim().toLowerCase().endsWith('@adobe.com')) {
+      return { error: { status: 403, body: { ok: false, error: 'An approved @adobe.com lab account is required.' } } };
+    }
+    try {
+      const access = await labWorkspaceAuthService.getLabAccessStatusFromIdTokenRequest({
+        idToken: bearerToken(req),
+      });
+      if (String(access && access.status || '') !== 'approved') {
+        return {
+          error: {
+            status: 403,
+            body: {
+              ok: false,
+              error: 'Lab account approval is required before requesting sandbox access.',
+              labAccessStatus: String(access && access.status || 'unknown'),
+            },
+          },
+        };
+      }
+      return { uid: String(claims.uid).trim().slice(0, 128), email: String(claims.email).trim().toLowerCase() };
+    } catch (e) {
+      return {
+        error: {
+          status: Number(e && e.status) || 401,
+          body: { ok: false, error: String(e && e.message ? e.message : e) },
+        },
+      };
+    }
+  }
+
+  async function fetchActiveSandboxNames() {
+    const token = await getAdobeAccessToken();
+    const clientId = ADOBE_CLIENT_ID && typeof ADOBE_CLIENT_ID.value === 'function'
+      ? String(ADOBE_CLIENT_ID.value() || '').trim()
+      : '';
+    const orgId = ADOBE_IMS_ORG && typeof ADOBE_IMS_ORG.value === 'function'
+      ? String(ADOBE_IMS_ORG.value() || '').trim()
+      : '';
+    if (!token || !clientId || !orgId) {
+      throw Object.assign(new Error('Adobe sandbox inventory is not configured.'), { status: 503 });
+    }
+    const sandboxes = await sandboxesList.listActiveSandboxes(token, clientId, orgId);
+    if (!Array.isArray(sandboxes)) {
+      throw Object.assign(new Error('Adobe returned an invalid sandbox inventory.'), { status: 502 });
+    }
+    return sandboxes
+      .map((sandbox) => sandboxAccessService.normalizeSandboxName(sandbox && sandbox.name))
+      .filter(Boolean)
+      .filter((name, index, list) => list.indexOf(name) === index)
+      .sort();
+  }
 
   function requestTargetsAdobeStock(req) {
     const raw = String(req.originalUrl || req.url || req.path || '');
@@ -399,6 +468,7 @@ function registerLabRoutes(deps) {
 
     const principal = await labGenerationPrefsAuth.resolveGenerationPrefsPrincipal(req, {
       labWorkspaceAuthService,
+      sandboxGrantGuard: deps.sandboxGrantGuard,
     });
     if (!principal.ok) {
       res.status(principal.status).json(principal.body);
@@ -513,6 +583,7 @@ function registerLabRoutes(deps) {
 
     const principal = await labGenerationPrefsAuth.resolveGenerationPrefsPrincipal(req, {
       labWorkspaceAuthService,
+      sandboxGrantGuard: deps.sandboxGrantGuard,
     });
     if (!principal.ok) {
       res.status(principal.status).json(principal.body);
@@ -1093,6 +1164,7 @@ function registerLabRoutes(deps) {
 
     const principal = await labGenerationPrefsAuth.resolveGenerationPrefsPrincipal(req, {
       labWorkspaceAuthService,
+      sandboxGrantGuard: deps.sandboxGrantGuard,
     });
     if (!principal.ok) {
       res.status(principal.status).json(principal.body);
@@ -1152,6 +1224,7 @@ function registerLabRoutes(deps) {
 
     const principal = await labGenerationPrefsAuth.resolveGenerationPrefsPrincipal(req, {
       labWorkspaceAuthService,
+      sandboxGrantGuard: deps.sandboxGrantGuard,
     });
     if (!principal.ok) {
       res.status(principal.status).json(principal.body);
@@ -1189,6 +1262,7 @@ function registerLabRoutes(deps) {
 
     const principal = await labGenerationPrefsAuth.resolveGenerationPrefsPrincipal(req, {
       labWorkspaceAuthService,
+      sandboxGrantGuard: deps.sandboxGrantGuard,
     });
     if (!principal.ok) {
       logFunctionEvent('WARNING', 'lab.recent_profiles.auth_rejected', {
@@ -1309,6 +1383,7 @@ function registerLabRoutes(deps) {
 
     const principal = await labGenerationPrefsAuth.resolveGenerationPrefsPrincipal(req, {
       labWorkspaceAuthService,
+      sandboxGrantGuard: deps.sandboxGrantGuard,
     });
     if (!principal.ok) {
       res.status(principal.status).json(principal.body);
@@ -1399,6 +1474,224 @@ function registerLabRoutes(deps) {
   }
 },
 );
+
+  /** GET/POST /api/lab/sandbox-access — server-managed per-user sandbox grant requests. */
+  routes.labSandboxAccess = onRequest(
+    {
+      ...CONSENT_STORE_FN_OPTS,
+      timeoutSeconds: 60,
+      secrets: [...(PROFILE_FN_SECRETS || []), EASTER_EGG_MAILGUN_API_KEY, EASTER_EGG_MAILGUN_DOMAIN],
+      environmentVariables: {
+        ...((CONSENT_STORE_FN_OPTS && CONSENT_STORE_FN_OPTS.environmentVariables) || {}),
+        LAB_APPROVAL_NOTIFY_EMAIL: LAB_APPROVAL_NOTIFY_EMAIL_DEFAULT,
+        LAB_APPROVAL_MAILGUN_REGION: '',
+        LAB_APPROVAL_BASE_URL: labHostingOriginForFunctionConfig(),
+        LAB_APPROVAL_MAIL_FROM: '',
+      },
+    },
+    async (req, res) => {
+      setCors(res, 'GET, POST, OPTIONS');
+      if (req.method === 'OPTIONS') {
+        res.status(204).send('');
+        return;
+      }
+      if (req.method !== 'GET' && req.method !== 'POST') {
+        res.status(405).json({ ok: false, error: 'Method not allowed' });
+        return;
+      }
+
+      const requester = await requireApprovedAdobeUser(req);
+      if (requester.error) {
+        res.status(requester.error.status).json(requester.error.body);
+        return;
+      }
+
+      let activeSandboxNames;
+      try {
+        activeSandboxNames = await fetchActiveSandboxNames();
+      } catch (e) {
+        console.error('[labSandboxAccess] Adobe sandbox inventory failed', String(e && (e.code || e.status) || 'unknown'));
+        const status = Number(e && e.status) || 502;
+        res.status(status).json({
+          ok: false,
+          error: status === 503
+            ? 'Adobe sandbox inventory is not configured for this environment.'
+            : 'Adobe sandbox inventory is temporarily unavailable.',
+        });
+        return;
+      }
+
+      if (req.method === 'GET') {
+        try {
+          const [grantedSandboxes, requests] = await Promise.all([
+            sandboxAccessService.getGrantedSandboxes(requester.uid),
+            sandboxAccessService.listRequests(requester.uid),
+          ]);
+          res.status(200).json({
+            ok: true,
+            activeSandboxNames,
+            grantedSandboxes,
+            requests,
+          });
+        } catch (e) {
+          console.error('[labSandboxAccess] access records read failed', String(e && (e.code || e.status) || 'unknown'));
+          res.status(500).json({ ok: false, error: 'Could not load sandbox access records.' });
+        }
+        return;
+      }
+
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const sandbox = sandboxAccessService.normalizeSandboxName(body.sandbox);
+      if (!sandbox) {
+        res.status(400).json({ ok: false, error: 'A valid sandbox name is required.' });
+        return;
+      }
+      if (!activeSandboxNames.includes(sandbox)) {
+        res.status(403).json({ ok: false, error: 'Only an active Adobe sandbox can be requested.' });
+        return;
+      }
+
+      try {
+        const request = await sandboxAccessService.requestGrant({
+          uid: requester.uid,
+          email: requester.email,
+          sandbox,
+        });
+        if (request.status === 'other_grant_active') {
+          res.status(409).json({
+            ok: false,
+            error: `Your account already has an active grant for "${request.sandbox}". Ask a lab administrator to revoke it before requesting another sandbox.`,
+          });
+          return;
+        }
+        if (request.status === 'other_request_pending') {
+          res.status(409).json({
+            ok: false,
+            error: `You already have a pending request for "${request.sandbox}". Wait for that decision before requesting another sandbox.`,
+          });
+          return;
+        }
+        if (request.status !== 'created') {
+          res.status(200).json({ ok: true, status: request.status, sandbox: request.sandbox });
+          return;
+        }
+
+        const mailgunDomain = String(EASTER_EGG_MAILGUN_DOMAIN.value() || '').trim();
+        const fallbackFrom = mailgunDomain ? `postmaster@${mailgunDomain}` : '';
+        const baseUrl = labWorkspaceAuthService.resolveBaseUrl(
+          req.get('origin') || req.get('referer') || '',
+          String(process.env.LAB_APPROVAL_BASE_URL || labHostingOriginForFunctionConfig() || '').trim(),
+        );
+        const approvalUrl = new URL('/api/lab/sandbox-access/approve', baseUrl);
+        approvalUrl.searchParams.set('requestId', request.requestId);
+        approvalUrl.searchParams.set('token', request.token);
+
+        let notification;
+        try {
+          notification = await labWorkspaceAuthService.sendSandboxGrantNotification({
+            uid: requester.uid,
+            email: requester.email,
+            sandbox,
+            approvalLink: approvalUrl.toString(),
+            notifyEmail: String(process.env.LAB_APPROVAL_NOTIFY_EMAIL || LAB_APPROVAL_NOTIFY_EMAIL_DEFAULT).trim(),
+            mailgunKey: EASTER_EGG_MAILGUN_API_KEY.value(),
+            mailgunDomain,
+            mailFrom: String(process.env.LAB_APPROVAL_MAIL_FROM || fallbackFrom).trim(),
+            mailgunRegion: String(process.env.LAB_APPROVAL_MAILGUN_REGION || '').trim(),
+          });
+          if (!notification || notification.skipped || !notification.sent) {
+            await sandboxAccessService.markNotificationFailed(request.requestId, request.token);
+            res.status(503).json({ ok: false, error: 'Sandbox request could not be sent to the lab administrators.' });
+            return;
+          }
+        } catch (e) {
+          try {
+            await sandboxAccessService.markNotificationFailed(request.requestId, request.token);
+          } catch (markError) {
+            console.error('[labSandboxAccess] failed to persist notification failure state', String(markError && (markError.code || markError.status) || 'unknown'));
+          }
+          console.error('[labSandboxAccess] admin notification failed', String(e && (e.code || e.status) || 'unknown'));
+          res.status(502).json({ ok: false, error: 'Sandbox request notification failed. You can safely retry.' });
+          return;
+        }
+
+        try {
+          await sandboxAccessService.markNotificationSent(request.requestId, request.token);
+        } catch (e) {
+          console.error('[labSandboxAccess] notification status update failed', String(e && (e.code || e.status) || 'unknown'));
+          res.status(500).json({ ok: false, error: 'The request email was sent, but its status could not be recorded.' });
+          return;
+        }
+        res.status(202).json({ ok: true, status: 'pending', sandbox });
+      } catch (e) {
+        const status = Number(e && e.status) || 500;
+        res.status(status).json({
+          ok: false,
+          error: status < 500 ? String(e && e.message ? e.message : e) : 'Could not create the sandbox access request.',
+        });
+      }
+    },
+  );
+
+  /** GET shows a confirmation form; POST consumes the one-time request token and grants that sandbox. */
+  routes.labSandboxAccessApprove = onRequest(CONSENT_STORE_FN_OPTS, async (req, res) => {
+    setCors(res, 'GET, POST, OPTIONS');
+    res.set('Cache-Control', 'no-store');
+    res.set('Referrer-Policy', 'no-referrer');
+    res.set('Content-Security-Policy', "default-src 'none'; form-action 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+    if (req.method === 'OPTIONS') {
+      res.status(204).send('');
+      return;
+    }
+
+    function escapeHtml(value) {
+      return String(value || '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[char]);
+    }
+
+    function approvalPage(title, message, bodyHtml, ok) {
+      const tone = ok ? '#137333' : '#b3261e';
+      return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head><body style="font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f6fb;color:#121212;padding:24px;"><main style="max-width:680px;margin:24px auto;background:#fff;border:1px solid #e5e7ef;border-radius:14px;padding:24px;"><h1 style="margin:0 0 12px;color:${tone};font-size:24px;">${escapeHtml(title)}</h1><p style="line-height:1.55;">${escapeHtml(message)}</p>${bodyHtml}<p style="margin:22px 0 0;color:#61656f;font-size:13px;">AEP Orchestration Lab sandbox access</p></main></body></html>`;
+    }
+
+    if (req.method !== 'GET' && req.method !== 'POST') {
+      res.status(405).send('Method not allowed');
+      return;
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const requestId = String((req.method === 'POST' && body.requestId) || req.query.requestId || '').trim();
+    const token = String((req.method === 'POST' && body.token) || req.query.token || '').trim();
+    try {
+      if (req.method === 'GET') {
+        const request = await sandboxAccessService.getApprovalRequest({ requestId, token });
+        const form = `<form method="post"><input type="hidden" name="requestId" value="${escapeHtml(requestId)}"><input type="hidden" name="token" value="${escapeHtml(token)}"><button type="submit" style="border:0;border-radius:8px;background:#1473e6;color:#fff;padding:11px 16px;font-weight:600;cursor:pointer;">Approve access to ${escapeHtml(request.sandbox)}</button></form>`;
+        res.status(200).send(approvalPage(
+          'Review sandbox access request',
+          `Grant ${request.email || 'this user'} access to the Adobe sandbox “${request.sandbox}”? This approval is limited to that sandbox.`,
+          form,
+          true,
+        ));
+        return;
+      }
+
+      const result = await sandboxAccessService.approveRequest({ requestId, token });
+      res.status(200).send(approvalPage(
+        'Approval successful',
+        `Access to Adobe sandbox “${result.sandbox}” has been granted to the requesting user.`,
+        '',
+        true,
+      ));
+    } catch (e) {
+      const status = Number(e && e.status) || 400;
+      res.status(status).send(approvalPage('Approval failed', String(e && e.message ? e.message : e), '', false));
+    }
+  });
 
   return routes;
 }
