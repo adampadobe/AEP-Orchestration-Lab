@@ -20,7 +20,75 @@
       : 'exd';
   }
 
+  function schedulePlacementSave() {
+    if (placementSaveTimer) clearTimeout(placementSaveTimer);
+    var scheduledSandbox = sandboxName();
+    setMsg(el('cdLabPlacementSaveStatus'), 'Placement changes pending…', '');
+    placementSaveTimer = setTimeout(async function () {
+      placementSaveTimer = null;
+      if (!scheduledSandbox) {
+        setMsg(el('cdLabPlacementSaveStatus'), 'Select a sandbox to save placement changes.', 'err');
+        return;
+      }
+      if (sandboxName() !== scheduledSandbox) {
+        setMsg(el('cdLabPlacementSaveStatus'), 'Sandbox changed before saving; the previous sandbox was not updated.', 'err');
+        return;
+      }
+      var validation = validatePlacementKeysForSave();
+      if (!validation.ok) {
+        setMsg(el('cdLabPlacementSaveStatus'), validation.msg, 'err');
+        return;
+      }
+      try {
+        setMsg(el('cdLabPlacementSaveStatus'), 'Saving placements…', '');
+        var data = await saveConfigPatch({
+          sandbox: scheduledSandbox,
+          placements: getPlacementsFromForm(),
+        });
+        if (!data.ok) {
+          setMsg(el('cdLabPlacementSaveStatus'), data.error || 'Placement save failed.', 'err');
+          return;
+        }
+        if (sandboxName() === scheduledSandbox && !placementSaveTimer) {
+          setMsg(el('cdLabPlacementSaveStatus'), 'Placements saved to Firebase for this sandbox.', 'ok');
+        }
+      } catch (e) {
+        setMsg(el('cdLabPlacementSaveStatus'), String(e && e.message || e), 'err');
+      }
+    }, 700);
+  }
+
+  function renderLastLaunchPublish(record) {
+    var status = el('cdLabPublishStatus');
+    if (!status) return;
+    var info = record && record.lastLaunchPublish;
+    if (!info || typeof info !== 'object') {
+      setMsg(status, '', '');
+      return;
+    }
+    var when = info.publishedAt ? new Date(info.publishedAt).toLocaleString() : 'unknown time';
+    setMsg(
+      status,
+      'Last successful publish: ' + (info.environmentName || 'Development') +
+        ' · build ' + (info.buildStatus || 'succeeded') +
+        (info.buildId ? ' (' + info.buildId + ')' : '') + ' · ' + when + '.',
+      'ok'
+    );
+  }
+
   var placementRowSeq = 0;
+  var configWriteQueue = Promise.resolve();
+  var placementSaveTimer = null;
+
+  function saveConfigPatch(patch) {
+    var requestPatch = Object.assign({ sandbox: sandboxName() }, patch || {});
+    var save = function () {
+      return CdLabConfigApi.saveDecisionLabConfig(requestPatch);
+    };
+    var result = configWriteQueue.then(save, save);
+    configWriteQueue = result.catch(function () {});
+    return result;
+  }
 
   function el(id) {
     return document.getElementById(id);
@@ -59,7 +127,7 @@
 
   /** Ensure unique sanitized keys (server + DOM id safety). */
   function dedupePlacementKeys(rows) {
-    var seen = {};
+    var seen = Object.create(null);
     return rows.map(function (r) {
       var base = sanitizeKey(r.key) || 'slot';
       var k = base;
@@ -76,6 +144,7 @@
         label: String(r.label || r.key || '')
           .trim()
           .slice(0, 128),
+        type: PLACEMENT_TYPES.indexOf(r.type) !== -1 ? r.type : inferPlacementTypeFromFragment(r.fragment),
       };
     });
   }
@@ -136,10 +205,13 @@
 
   function validatePlacementKeysForSave() {
     var raw = readRowsFromDom();
+    if (raw.some(function (r) { return !String(r.fragment || '').trim(); })) {
+      return { ok: false, msg: 'Every placement needs a fragment. Remove a row instead of leaving its fragment blank.' };
+    }
     var keys = raw.map(function (r) {
       return sanitizeKey(r.key) || 'slot';
     });
-    var seen = {};
+    var seen = Object.create(null);
     for (var i = 0; i < keys.length; i++) {
       if (seen[keys[i]]) {
         return { ok: false, msg: 'Duplicate placement key after sanitizing: ' + keys[i] + '. Edit keys so each is unique.' };
@@ -312,11 +384,13 @@
     row.remove();
     updateRemoveButtonsEnabled();
     applyPlacementsToMountsModule();
+    schedulePlacementSave();
   }
 
   function onPlacementsListInput() {
     setMsg(el('cdLabPlacementKeyMsg'), '', '');
     applyPlacementsToMountsModule();
+    schedulePlacementSave();
   }
 
   function wirePlacementList() {
@@ -343,6 +417,7 @@
     );
     updateRemoveButtonsEnabled();
     applyPlacementsToMountsModule();
+    schedulePlacementSave();
     // Jump the Style dropdown to the surface we just created so the
     // user can start designing it immediately. This happens after
     // applyPlacementsToMountsModule so the option exists in the <select>.
@@ -484,6 +559,7 @@
     populateStyleSurfaceDropdown();
     loadStyleEditorForSelectedSurface();
     applySurfaceStylesToMounts();
+    renderLastLaunchPublish(rec);
     updateConfigBadge();
   }
 
@@ -1017,7 +1093,7 @@
     _styleSaveTimer = setTimeout(async function () {
       _styleSaveTimer = null;
       try {
-        var data = await CdLabConfigApi.saveDecisionLabConfig({ surfaceStyles: currentSurfaceStyles });
+        var data = await saveConfigPatch({ surfaceStyles: currentSurfaceStyles });
         if (data.ok) setMsg(el('cdLabStyleMsg'), 'Saved to Firebase.', 'ok');
         else setMsg(el('cdLabStyleMsg'), data.error || 'Save failed.', 'err');
       } catch (e) {
@@ -1051,7 +1127,7 @@
     var mount = findMountForFragment(frag);
     if (mount) applyStyleToMount(mount, STYLE_DEFAULTS);
     try {
-      var data = await CdLabConfigApi.saveDecisionLabConfig({ surfaceStyles: currentSurfaceStyles });
+      var data = await saveConfigPatch({ surfaceStyles: currentSurfaceStyles });
       if (data.ok) setMsg(el('cdLabStyleMsg'), 'Reset for #' + frag + '.', 'ok');
       else setMsg(el('cdLabStyleMsg'), data.error || 'Save failed.', 'err');
     } catch (e) {
@@ -1070,7 +1146,7 @@
   async function persistDecisionLabFields(patch) {
     if (typeof CdLabConfigApi === 'undefined' || !CdLabConfigApi.saveDecisionLabConfig) return;
     try {
-      var data = await CdLabConfigApi.saveDecisionLabConfig(patch);
+      var data = await saveConfigPatch(patch);
       if (data.ok) {
         setMsg(el('cdLabSaveStatus'), 'Saved to your lab config for this sandbox.', 'ok');
       } else if (data.error && /Sign in|401/i.test(String(data.error))) {
@@ -1086,6 +1162,10 @@
   }
 
   async function fetchConfigFromFirebase() {
+    if (placementSaveTimer) {
+      clearTimeout(placementSaveTimer);
+      placementSaveTimer = null;
+    }
     setMsg(el('cdLabSaveStatus'), 'Loading configuration…', '');
     var data = await CdLabConfigApi.fetchDecisionLabConfig();
     if (!data.ok) {
@@ -1094,6 +1174,13 @@
     }
     loadRecordIntoForm(data.record || {});
     restoreEdgeConfigIdFromLocalStorageIfEmpty();
+    setMsg(
+      el('cdLabPlacementSaveStatus'),
+      data.record && Array.isArray(data.record.placements)
+        ? 'Loaded the saved placement draft for this sandbox.'
+        : 'Default placements shown; edits will save to Firebase for this sandbox.',
+      ''
+    );
     setMsg(
       el('cdLabSaveStatus'),
       data.record ? 'Loaded saved configuration (' + (data.storage || 'user') + ').' : 'No saved config yet — fill and save.',
@@ -1117,8 +1204,8 @@
         '</ul>';
     };
 
-    if (!data || data.ok === false) {
-      var err = (data && data.error) || 'Preview failed.';
+    if (!data || data.ok !== true) {
+      var err = (data && data.error) || 'Tags returned an invalid preview response.';
       var extra = '';
       if (data && Array.isArray(data.availableRules) && data.availableRules.length) {
         extra += '<p class="hint">Available rules on property: ' +
@@ -1159,8 +1246,9 @@
       '<details><summary>Surfaces to remove (' + (d.surfacesRemoved || []).length + ')</summary>' + listHtml(d.surfacesRemoved, 'rm') + '</details>' +
       '<details><summary>Scopes to add (' + (d.scopesAdded || []).length + ')</summary>' + listHtml(d.scopesAdded, 'add') + '</details>' +
       '<details><summary>Scopes to remove (' + (d.scopesRemoved || []).length + ')</summary>' + listHtml(d.scopesRemoved, 'rm') + '</details>' +
+      '<details><summary>Current Tags surfaces (' + (data.currentSurfaces || []).length + ')</summary>' + listHtml(data.currentSurfaces, '') + '</details>' +
       '<details><summary>After merge: proposed surfaces (' + (data.proposedSurfaces || []).length + ')</summary>' + listHtml(data.proposedSurfaces, '') + '</details>' +
-      '<p class="hint"><em>Read-only. No Reactor writes happened. The write pipeline ships in a follow-up.</em></p>';
+      '<p class="hint"><em>Read-only refresh. Use “Import target surfaces from Tags” to merge this page’s current fragments into the Firebase draft; other target pages are left out.</em></p>';
     box.hidden = false;
   }
 
@@ -1172,7 +1260,7 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
     };
-    if (!data || data.ok === false) {
+    if (!data || data.ok !== true) {
       box.innerHTML = '<div class="status err">Apply failed: ' + esc((data && data.error) || 'unknown error') + '</div>';
       box.hidden = false;
       return;
@@ -1225,11 +1313,14 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
     };
-    if (!data || data.ok === false) {
+    if (!data || data.ok !== true || !data.publish || data.publish.ok !== true) {
       var step = data && data.step ? ' (' + esc(data.step) + ')' : '';
       var extra = '';
       if (data && data.publish && data.publish.step) {
         extra = '<p class="hint">Publish step that failed: <code>' + esc(data.publish.step) + '</code></p>';
+      }
+      if (data && data.ok === true) {
+        extra += '<p class="hint">The rule was applied, but the Development build did not complete successfully.</p>';
       }
       box.innerHTML = '<div class="status err">Apply &amp; publish failed' + step + ': ' + esc((data && data.error) || (data && data.publish && data.publish.error) || 'unknown error') + '</div>' + extra;
       box.hidden = false;
@@ -1254,26 +1345,50 @@
     box.hidden = false;
   }
 
+  function launchDraftMatches(snapshot, operationSandbox) {
+    return sandboxName() === operationSandbox &&
+      (el('cdLabTagsProperty') && el('cdLabTagsProperty').value.trim()) === snapshot.propertyRef &&
+      (el('cdLabTargetPageUrl') && el('cdLabTargetPageUrl').value.trim()) === snapshot.targetPageUrl &&
+      (el('cdLabEdgeMode') && el('cdLabEdgeMode').value) === snapshot.edgePersonalizationMode &&
+      JSON.stringify(getPlacementsFromForm()) === JSON.stringify(snapshot.placements);
+  }
+
   async function applyAndPublishLaunchRule() {
+    var operationSandbox = sandboxName();
     var propertyRef = el('cdLabTagsProperty') && el('cdLabTagsProperty').value.trim();
     var targetPageUrl = el('cdLabTargetPageUrl') && el('cdLabTargetPageUrl').value.trim();
+    var placements = getPlacementsFromForm();
+    var edgePersonalizationMode = el('cdLabEdgeMode') && el('cdLabEdgeMode').value;
     if (!propertyRef) { renderLaunchPreview({ ok: false, error: 'Enter a Tags property name or PR… ID first.' }); return; }
     if (!targetPageUrl) { renderLaunchPreview({ ok: false, error: 'Enter a target page URL first.' }); return; }
-    var plCount = getPlacementsFromForm().length;
+    var plCount = placements.length;
     var msg = 'Apply the current ' + plCount + ' placement' + (plCount === 1 ? '' : 's') +
-      ' to the Page View rule AND publish to the Development environment? This creates a new Launch library, builds it, and auto-deploys. Takes up to 2 minutes.';
+      ' to the Page View rule and build/publish to the Development environment? This can take up to 2 minutes.';
     if (!global.confirm(msg)) return;
 
     var btn = el('cdLabPublishLaunchBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'Publishing…'; }
+    var saved = await saveConfigToFirebase({ preserveForm: true, skipPreview: true });
+    if (!saved.ok) {
+      renderPublishResult({ ok: false, error: 'Could not save the current draft to Firebase: ' + saved.error });
+      if (btn) { btn.disabled = false; btn.textContent = 'Apply & publish to Dev'; }
+      return;
+    }
+    if (!launchDraftMatches({ propertyRef: propertyRef, targetPageUrl: targetPageUrl,
+      placements: placements, edgePersonalizationMode: edgePersonalizationMode }, operationSandbox)) {
+      renderPublishResult({ ok: false, error: 'The sandbox or draft changed while saving. Review it and try again.' });
+      if (btn) { btn.disabled = false; btn.textContent = 'Apply & publish to Dev'; }
+      return;
+    }
     var box = el('cdLabLaunchPreview');
     if (box) { box.hidden = false; box.innerHTML = '<div class="status">Starting apply + publish \u2014 this can take 30-120s while Launch builds the library.</div>'; }
+    setMsg(el('cdLabPublishStatus'), 'Applying and publishing…', '');
 
     var body = {
       propertyRef: propertyRef,
       targetPageUrl: targetPageUrl,
-      placements: getPlacementsFromForm(),
-      edgePersonalizationMode: el('cdLabEdgeMode') && el('cdLabEdgeMode').value,
+      placements: placements,
+      edgePersonalizationMode: edgePersonalizationMode,
     };
 
     try {
@@ -1282,33 +1397,96 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      var data = await res.json().catch(function () { return {}; });
+      var data = await readEdgeLabResponse(res, 'Apply and publish');
       renderPublishResult(data);
+      if (data && data.ok && data.publish && data.publish.ok && data.publish.build &&
+          String(data.publish.build.status || '').toLowerCase() === 'succeeded') {
+        var pub = data.publish;
+        var metadata = {
+          propertyRef: propertyRef,
+          propertyId: data.propertyId || '',
+          targetPageUrl: targetPageUrl,
+          environmentName: pub.environment && pub.environment.name || 'Development',
+          libraryName: pub.library && pub.library.name || '',
+          libraryId: pub.library && pub.library.libraryId || '',
+          buildId: pub.build.buildId || '',
+          buildStatus: pub.build.status,
+          publishedAt: new Date().toISOString(),
+          surfacesCount: (data.afterSurfaces || []).length,
+          scopesCount: (data.afterScopes || []).length,
+        };
+        try {
+          var savedPublish = await saveConfigPatch({
+            sandbox: operationSandbox,
+            lastLaunchPublish: metadata,
+          });
+          if (savedPublish.ok) {
+            if (sandboxName() === operationSandbox) {
+              renderLastLaunchPublish(savedPublish.record || { lastLaunchPublish: metadata });
+            }
+            setMsg(
+              el('cdLabPublishStatus'),
+              'Build succeeded and publish details were saved to Firebase for sandbox ' + operationSandbox + '.',
+              'ok'
+            );
+          } else {
+            setMsg(
+              el('cdLabPublishStatus'),
+              'Build succeeded, but Firebase could not save publish details: ' + (savedPublish.error || 'unknown error'),
+              'err'
+            );
+          }
+        } catch (saveError) {
+          setMsg(
+            el('cdLabPublishStatus'),
+            'Build succeeded, but Firebase could not save publish details: ' + String(saveError && saveError.message || saveError),
+            'err'
+          );
+        }
+      } else {
+        setMsg(el('cdLabPublishStatus'), '', '');
+      }
     } catch (e) {
       renderPublishResult({ ok: false, error: String(e && e.message || e) });
+      setMsg(el('cdLabPublishStatus'), '', '');
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = 'Apply & publish to Dev'; }
     }
   }
 
   async function applyLaunchRuleChange() {
+    var operationSandbox = sandboxName();
     var propertyRef = el('cdLabTagsProperty') && el('cdLabTagsProperty').value.trim();
     var targetPageUrl = el('cdLabTargetPageUrl') && el('cdLabTargetPageUrl').value.trim();
+    var placements = getPlacementsFromForm();
+    var edgePersonalizationMode = el('cdLabEdgeMode') && el('cdLabEdgeMode').value;
     if (!propertyRef) { renderLaunchPreview({ ok: false, error: 'Enter a Tags property name or PR… ID first.' }); return; }
     if (!targetPageUrl) { renderLaunchPreview({ ok: false, error: 'Enter a target page URL first.' }); return; }
-    var plCount = getPlacementsFromForm().length;
+    var plCount = placements.length;
     var msg = 'Write the current ' + plCount + ' placement' + (plCount === 1 ? '' : 's') +
-      ' to the Page View rule on "' + propertyRef + '"? Only surfaces matching the target host+path are rewritten; other surfaces stay untouched.';
+      ' to the Page View rule on "' + propertyRef + '"? Only surfaces matching the target host and path will change.';
     if (!global.confirm(msg)) return;
 
     var btn = el('cdLabApplyLaunchBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'Writing to Reactor…'; }
+    var saved = await saveConfigToFirebase({ preserveForm: true, skipPreview: true });
+    if (!saved.ok) {
+      renderLaunchApplyResult({ ok: false, error: 'Could not save the current draft to Firebase: ' + saved.error });
+      if (btn) { btn.disabled = false; btn.textContent = 'Apply to Launch'; }
+      return;
+    }
+    if (!launchDraftMatches({ propertyRef: propertyRef, targetPageUrl: targetPageUrl,
+      placements: placements, edgePersonalizationMode: edgePersonalizationMode }, operationSandbox)) {
+      renderLaunchApplyResult({ ok: false, error: 'The sandbox or draft changed while saving. Review it and try again.' });
+      if (btn) { btn.disabled = false; btn.textContent = 'Apply to Launch'; }
+      return;
+    }
 
     var body = {
       propertyRef: propertyRef,
       targetPageUrl: targetPageUrl,
-      placements: getPlacementsFromForm(),
-      edgePersonalizationMode: el('cdLabEdgeMode') && el('cdLabEdgeMode').value,
+      placements: placements,
+      edgePersonalizationMode: edgePersonalizationMode,
     };
 
     try {
@@ -1317,7 +1495,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      var data = await res.json().catch(function () { return {}; });
+      var data = await readEdgeLabResponse(res, 'Apply to Launch');
       renderLaunchApplyResult(data);
     } catch (e) {
       renderLaunchApplyResult({ ok: false, error: String(e && e.message || e) });
@@ -1343,12 +1521,7 @@
     };
 
     try {
-      var res = await labFetch('/api/edge-decisioning/preview-launch-rule', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      var data = await res.json().catch(function () { return {}; });
+      var data = await readLaunchRulePreview(body);
       renderLaunchPreview(data);
     } catch (e) {
       renderLaunchPreview({ ok: false, error: String(e && e.message || e) });
@@ -1357,8 +1530,132 @@
     }
   }
 
+  async function readLaunchRulePreview(body) {
+    var res = await labFetch('/api/edge-decisioning/preview-launch-rule', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return readEdgeLabResponse(res, 'Tags preview');
+  }
+
+  async function readEdgeLabResponse(res, operation) {
+    var data;
+    try {
+      data = await res.json();
+    } catch (e) {
+      return { ok: false, error: operation + ' returned an unreadable response (HTTP ' + res.status + ').' };
+    }
+    if (!data || (data.ok !== true && data.ok !== false)) {
+      return { ok: false, error: operation + ' returned an invalid response (HTTP ' + res.status + ').' };
+    }
+    if (!res.ok && data.ok) {
+      return { ok: false, error: data.error || operation + ' failed (HTTP ' + res.status + ').' };
+    }
+    return data;
+  }
+
+  function placementKeyForFragment(fragment, usedKeys) {
+    var base = sanitizeKey(fragment).slice(0, 64) || 'slot';
+    var key = base;
+    var suffix = 1;
+    while (usedKeys[key]) {
+      var ending = '_' + suffix++;
+      key = base.slice(0, 64 - ending.length) + ending;
+    }
+    usedKeys[key] = true;
+    return key;
+  }
+
+  async function importTargetSurfacesFromTags() {
+    var propertyRef = el('cdLabTagsProperty') && el('cdLabTagsProperty').value.trim();
+    var targetPageUrl = el('cdLabTargetPageUrl') && el('cdLabTargetPageUrl').value.trim();
+    if (!propertyRef) { renderLaunchPreview({ ok: false, error: 'Enter a Tags property name or PR… ID first.' }); return; }
+    if (!targetPageUrl) { renderLaunchPreview({ ok: false, error: 'Enter a target page URL first.' }); return; }
+
+    var btn = el('cdLabImportTagsBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Reading Tags…'; }
+    try {
+      var data = await readLaunchRulePreview({
+        propertyRef: propertyRef,
+        targetPageUrl: targetPageUrl,
+        placements: getPlacementsFromForm(),
+        edgePersonalizationMode: el('cdLabEdgeMode') && el('cdLabEdgeMode').value,
+      });
+      renderLaunchPreview(data);
+      if (!data || data.ok === false) return;
+      var draftValidation = validatePlacementKeysForSave();
+      if (!draftValidation.ok) {
+        setMsg(el('cdLabPlacementSaveStatus'), draftValidation.msg, 'err');
+        return;
+      }
+
+      var target = data.target || {};
+      var base = target.host && target.path ? 'web://' + target.host + target.path + '#' : '';
+      var fragments = Array.from(new Set((data.currentSurfaces || [])
+        .filter(function (surface) { return base && String(surface).startsWith(base); })
+        .map(function (surface) { return String(surface).slice(base.length).trim(); })
+        .filter(Boolean)));
+      var current = currentPlacementList();
+      var knownFragments = Object.create(null);
+      var usedKeys = Object.create(null);
+      current.forEach(function (placement) {
+        knownFragments[placement.fragment] = true;
+        usedKeys[sanitizeKey(placement.key)] = true;
+      });
+      var additions = fragments.filter(function (fragment) { return !knownFragments[fragment]; });
+      if (additions.some(function (fragment) { return fragment.length > 128; })) {
+        setMsg(
+          el('cdLabPlacementSaveStatus'),
+          'Import stopped: a Tags fragment exceeds the 128-character limit. Nothing was changed.',
+          'err'
+        );
+        return;
+      }
+      if (!additions.length) {
+        setMsg(el('cdLabPlacementSaveStatus'), 'Tags is up to date; no new target-page surfaces to import.', 'ok');
+        return;
+      }
+      if (current.length + additions.length > MAX_PLACEMENTS) {
+        setMsg(
+          el('cdLabPlacementSaveStatus'),
+          'Import stopped: ' + additions.length + ' new Tags surfaces exceed the ' + MAX_PLACEMENTS +
+            '-placement limit. Remove draft rows first; nothing was changed.',
+          'err'
+        );
+        return;
+      }
+      if (!global.confirm(
+        'Import ' + additions.length + ' new target-page surface' + (additions.length === 1 ? '' : 's') +
+          ' from the current Tags rule? Existing draft placements will be kept.'
+      )) return;
+
+      var merged = current.concat(additions.map(function (fragment) {
+        return {
+          key: placementKeyForFragment(fragment, usedKeys),
+          fragment: fragment,
+          label: fragment,
+          type: inferPlacementTypeFromFragment(fragment),
+        };
+      }));
+      renderPlacementRows(merged);
+      applyPlacementsToMountsModule();
+      schedulePlacementSave();
+      await previewLaunchRuleChange();
+    } catch (e) {
+      renderLaunchPreview({ ok: false, error: String(e && e.message || e) });
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Import target surfaces from Tags'; }
+    }
+  }
+
   /** @returns {Promise<{ ok: boolean, error?: string }>} */
-  async function saveConfigToFirebase() {
+  async function saveConfigToFirebase(options) {
+    options = options || {};
+    if (placementSaveTimer) {
+      clearTimeout(placementSaveTimer);
+      placementSaveTimer = null;
+    }
     var sb = sandboxName();
     if (!sb) {
       setMsg(el('cdLabSaveStatus'), 'Select a sandbox first.', 'err');
@@ -1388,20 +1685,32 @@
       placements: getPlacementsFromForm(),
       surfaceStyles: currentSurfaceStyles,
     };
-    var data = await CdLabConfigApi.saveDecisionLabConfig(body);
+    var data;
+    try {
+      data = await saveConfigPatch(body);
+    } catch (e) {
+      var error = String(e && e.message || e);
+      setMsg(el('cdLabSaveStatus'), error, 'err');
+      return { ok: false, error: error };
+    }
     if (!data.ok) {
       setMsg(el('cdLabSaveStatus'), data.error || 'Save failed.', 'err');
       return { ok: false, error: data.error || 'Save failed.' };
     }
-    loadRecordIntoForm(data.record || {});
-    restoreEdgeConfigIdFromLocalStorageIfEmpty();
+    if (!options.preserveForm) {
+      loadRecordIntoForm(data.record || {});
+      restoreEdgeConfigIdFromLocalStorageIfEmpty();
+    }
     setMsg(el('cdLabSaveStatus'), 'Saved for sandbox ' + sb + '.', 'ok');
+    if (!options.preserveForm) {
+      setMsg(el('cdLabPlacementSaveStatus'), 'Placements saved to Firebase for this sandbox.', 'ok');
+    }
     // If the sandbox has a Tags property + target URL configured, show the
     // diff against the Launch rule so the user sees what a subsequent write
     // would do. Silent no-op if either field is empty.
     var hasTags = el('cdLabTagsProperty') && el('cdLabTagsProperty').value.trim();
     var hasTarget = el('cdLabTargetPageUrl') && el('cdLabTargetPageUrl').value.trim();
-    if (hasTags && hasTarget) {
+    if (!options.skipPreview && hasTags && hasTarget) {
       previewLaunchRuleChange().catch(function () { /* already surfaced via renderLaunchPreview */ });
     }
     return { ok: true };
@@ -1482,6 +1791,7 @@
       if (el('cdLabProbeTagsBtn')) el('cdLabProbeTagsBtn').addEventListener('click', probeTagsApiStep);
       if (el('cdLabSaveConfigBtn')) el('cdLabSaveConfigBtn').addEventListener('click', saveConfigToFirebase);
       if (el('cdLabLoadConfigBtn')) el('cdLabLoadConfigBtn').addEventListener('click', fetchConfigFromFirebase);
+      if (el('cdLabImportTagsBtn')) el('cdLabImportTagsBtn').addEventListener('click', importTargetSurfacesFromTags);
 
       // Per-surface styling editor wiring.
       if (el('cdLabStyleSurface')) {
