@@ -64,6 +64,61 @@ async function main() {
       const titleBounds = await scrapeTitle.boundingBox();
       const urlBounds = await scrapeUrl.boundingBox();
       assert.ok(urlBounds.y >= titleBounds.y + titleBounds.height, 'scrape details stack below the brand name');
+      if (changePct === 0.75) {
+        const paths = page.locator('.home-paths');
+        const visibleSandboxPaths = paths.locator('[data-home-sandbox-path]:visible');
+        assert.equal(await visibleSandboxPaths.count(), 0, 'sandbox paths require an explicit mode');
+        assert.ok(await paths.getByText('Customer demo').isVisible());
+        await page.evaluate(() => {
+          window.AepAccessScope.setWorkspaceSlug('test-workspace');
+          window.AepAccessScope.setAccessMode('sandbox');
+        });
+        assert.equal(await visibleSandboxPaths.count(), 3);
+        assert.equal(await page.locator('#homePathsSandboxHint').isVisible(), false);
+        for (const href of await paths.locator('a[href$=".html"]').evaluateAll(links => links.map(link => link.getAttribute('href')))) {
+          await fs.access(path.join(root, 'profile-viewer', href));
+        }
+        const firstLink = paths.getByRole('link', { name: 'Generate profile' });
+        await firstLink.focus();
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Send event');
+        assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none');
+
+        page.on('dialog', dialog => dialog.accept());
+        await page.locator('#aepAccessToggleWorkspace').click();
+        assert.equal(await visibleSandboxPaths.count(), 0);
+        assert.ok(await page.locator('#homePathsSandboxHint').isVisible());
+        await page.locator('#aepAccessToggleSandbox').click();
+        assert.equal(await visibleSandboxPaths.count(), 3);
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate(theme => {
+            if (theme === 'dark') document.documentElement.setAttribute('data-aep-theme', 'dark');
+            else document.documentElement.removeAttribute('data-aep-theme');
+          }, theme);
+          const contrast = await firstLink.evaluate(link => {
+            const rgb = value => value.match(/\d+/g).slice(0, 3).map(Number);
+            const luminance = value => rgb(value).map(channel => {
+              const v = channel / 255;
+              return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+            }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+            const foreground = luminance(getComputedStyle(link).color);
+            const background = luminance(getComputedStyle(link.closest('.home-paths__card')).backgroundColor);
+            return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+          });
+          assert.ok(contrast >= 4.5, `workflow links meet text contrast in ${theme}: ${contrast}`);
+          for (const width of [1280, 375]) {
+            await page.setViewportSize({ width, height: 900 });
+            const boxes = await paths.locator('.home-paths__card').evaluateAll(cards => cards.map(card => {
+              const rect = card.getBoundingClientRect();
+              return { left: rect.left, right: rect.right, scroll: card.scrollWidth, width: card.clientWidth };
+            }));
+            assert.ok(boxes.every(box => box.left >= 0 && box.right <= width && box.scroll <= box.width),
+              `workflow cards fit ${theme} at ${width}px`);
+          }
+        }
+        await page.evaluate(() => window.AepAccessScope.clearLabGateMode());
+        assert.equal(await visibleSandboxPaths.count(), 0, 'clearing mode hides sandbox paths');
+      }
       await page.close();
     }
     for (const theme of ['light', 'dark']) {

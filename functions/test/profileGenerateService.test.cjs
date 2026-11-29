@@ -120,6 +120,24 @@ describe('POST /api/profile/generate resolved schema', () => {
     assert.equal(res.statusCode, 503);
     assert.equal(res.body.code, 'GENERATION_SCHEMA_UNAVAILABLE');
   });
+
+  it('distinguishes a connection-store outage from missing configuration without streaming', async (t) => {
+    t.mock.method(genericProfileConnectionStore, 'get', async () => { throw new Error('store unavailable'); });
+    t.mock.method(globalThis, 'fetch', async () => assert.fail('must not stream'));
+    const res = await generate({ email: 'offline@example.com', industry: 'generic', attributes: {} });
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.body.code, 'CONNECTION_LOOKUP_FAILED');
+    assert.match(res.body.error, /could not be loaded/);
+    assert.ok(res.body.correlationId);
+  });
+
+  it('still identifies a genuinely unconfigured connection', async (t) => {
+    t.mock.method(genericProfileConnectionStore, 'get', async () => null);
+    t.mock.method(globalThis, 'fetch', async () => assert.fail('must not stream'));
+    const res = await generate({ email: 'offline@example.com', industry: 'generic', attributes: {} });
+    assert.equal(res.statusCode, 400);
+    assert.match(res.body.error, /not configured/);
+  });
 });
 
 describe('POST /api/profile/generate place context', () => {

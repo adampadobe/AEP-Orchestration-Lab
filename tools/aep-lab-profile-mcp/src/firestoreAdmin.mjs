@@ -25,8 +25,8 @@ export async function getFirestoreDb() {
     }
     firestore = getFirestore();
     console.log(JSON.stringify({ type: 'aep-lab-profile-mcp-firestore', ok: true }));
-  } catch (err) {
-    console.warn('[aep-lab-profile-mcp] Firestore unavailable:', err?.message || err);
+  } catch {
+    console.warn('[aep-lab-profile-mcp] Firestore unavailable: initialization failed.');
     firestore = null;
   }
   return firestore;

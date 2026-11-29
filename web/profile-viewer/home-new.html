@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="home.css?v=20260519a">
   <link rel="stylesheet" href="home-spectrum-dark-tokens.css?v=20260711a">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
-  <link rel="stylesheet" href="home-new.css?v=20261122-polish">
+  <link rel="stylesheet" href="home-new.css?v=20261122-paths">
   <link rel="stylesheet" href="marauders-map-egg.css?v=20260419">
   <link rel="stylesheet" href="aep-theme.css?v=20261122-sidebar">
   <noscript><style>.dashboard-shell { visibility: hidden; }</style></noscript>
@@ -51,6 +51,48 @@
               <span class="home-greeting-stat__label">Adobe Stock</span>
               <a class="home-greeting-stat__value home-greeting-stock-link" id="homeGreetingStock" href="https://www.google.com/finance/beta/quote/ADBE:NASDAQ" target="_blank" rel="noopener">ADBE — loading…</a>
             </div>
+          </div>
+        </section>
+
+        <section class="home-paths" aria-labelledby="homePathsHeading">
+          <div class="cc-section-header">
+            <h3 class="cc-section-title" id="homePathsHeading"><span class="cc-section-dot" aria-hidden="true"></span>Start a workflow</h3>
+          </div>
+          <p class="home-paths__hint">Check your access mode and selected sandbox before using sandbox-backed tools.</p>
+          <p class="home-paths__hint" id="homePathsSandboxHint">For profile, Snowflake and live Decisioning workflows, <a href="#aepAccessModePanel">configure Adobe sandbox mode</a>.</p>
+          <div class="home-paths__grid">
+            <article class="home-paths__card" data-home-sandbox-path hidden>
+              <h4>Profiles and events</h4>
+              <p>Generate a test profile, send an event, then inspect the profile.</p>
+              <nav aria-label="Profile workflow">
+                <a href="profile-generation.html">Generate profile</a>
+                <a href="event-tool.html">Send event</a>
+                <a href="index.html">Inspect profile</a>
+              </nav>
+            </article>
+            <article class="home-paths__card" data-home-sandbox-path hidden>
+              <h4>Snowflake profiles</h4>
+              <p>Check your connection and generate or inspect CRM data.</p>
+              <nav aria-label="Snowflake workflow">
+                <a href="profile-generation-snowflake.html">Open Snowflake profiles</a>
+              </nav>
+            </article>
+            <article class="home-paths__card" data-home-sandbox-path hidden>
+              <h4>Live Decisioning</h4>
+              <p>Review the catalog, then evaluate an Edge experience.</p>
+              <nav aria-label="Decisioning workflow">
+                <a href="decisioning-catalog.html">Review catalog</a>
+                <a href="content-decision-live-edge.html">Open Decisioning lab</a>
+              </nav>
+            </article>
+            <article class="home-paths__card">
+              <h4>Customer demo</h4>
+              <p>Prepare customer context and explore a decisioning scenario.</p>
+              <nav aria-label="Customer demo workflow">
+                <a href="brand-scraper.html">Open brand scraper</a>
+                <a href="decisioning-visualiser.html">Open visualiser</a>
+              </nav>
+            </article>
           </div>
         </section>
 
@@ -224,7 +266,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="aep-lab-sandbox-sync.js?v=20260520c"></script>
-  <script src="aep-access-onboarding.js?v=20260527b"></script>
+  <script src="aep-access-onboarding.js?v=20261129-access-gate"></script>
   <script>
     (function () {
       if (!window.AepAccessScope) return;
@@ -278,6 +320,12 @@
 
         function syncUi() {
           var scope = window.AepAccessScope.getScope();
+          var showSandboxPaths = window.AepAccessScope.hasExplicitMode() && scope.mode === 'sandbox';
+          document.querySelectorAll('[data-home-sandbox-path]').forEach(function (path) {
+            path.hidden = !showSandboxPaths;
+          });
+          var sandboxHint = document.getElementById('homePathsSandboxHint');
+          if (sandboxHint) sandboxHint.hidden = showSandboxPaths;
           summaryEl.textContent = scope.mode === 'workspace'
             ? ('No-sandbox workspace: ' + (scope.workspaceName || scope.scopeId || 'not configured'))
             : 'Adobe sandbox mode';

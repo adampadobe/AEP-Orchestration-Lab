@@ -70,17 +70,18 @@
   async function preflight(data, batch, ctx, token) {
     for (const group of batch.snapshots) {
       const config = data.industries[group.industry];
-      const read = async accept => {
-        const result = await json('/api/aep', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ method: 'GET', path: '/data/foundation/schemaregistry/tenant/schemas/' + encodeURIComponent(config.schemaId),
-            platform_headers: { Accept: accept, 'x-sandbox-name': ctx.sandbox } }) });
+      const read = async () => {
+        const auth = global.AepLabSandboxSync?.getAuthHeaders ? await global.AepLabSandboxSync.getAuthHeaders() : {};
         same(ctx, token);
-        if (result.status >= 400 || !result.platform_response) throw new Error('Cannot read ' + group.industry + ' write schema.');
-        return result.platform_response;
+        const query = new URLSearchParams({ sandbox: ctx.sandbox, schemaId: config.schemaId });
+        const result = await json('/api/schema-viewer/registry?' + query, { method: 'GET', headers: auth, cache: 'no-store' });
+        same(ctx, token);
+        if (!result.schema) throw new Error('Cannot read ' + group.industry + ' write schema.');
+        return result.schema;
       };
-      const meta = await read('application/vnd.adobe.xed+json; version=1');
+      const meta = await read();
       if (!/^\d+\.\d+$/.test(meta.version || '')) throw new Error('Missing current schema version.');
-      const schema = await read('application/vnd.adobe.xed-full+json; version=' + meta.version);
+      const schema = await read();
       if (schema.version !== meta.version || !schema.properties) throw new Error('Current resolved schema unavailable.');
       for (const update of group.updates.filter(update => Object.hasOwn(batch.expected, update.path) || group.schemaPaths.includes(update.path))) {
         const leaf = profile.schemaLeaf(schema, config, update.path);

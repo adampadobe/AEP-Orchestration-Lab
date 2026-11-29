@@ -25,8 +25,12 @@ export function keyIdFromApiKey(apiKey) {
  * @param {string} [entry.emailDomain]
  * @param {'ok'|'error'} [entry.result]
  * @param {number} [entry.durationMs]
+ * @param {string} [entry.errorCode]
+ * @param {number} [entry.httpStatus]
+ * @param {object} [options]
+ * @param {Function} [options.getDb]
  */
-export function writeAuditLog(entry) {
+export function writeAuditLog(entry, { getDb = getFirestoreDb } = {}) {
   const payload = {
     type: 'aep-lab-profile-mcp-audit',
     timestamp: new Date().toISOString(),
@@ -34,18 +38,17 @@ export function writeAuditLog(entry) {
   };
   console.log(JSON.stringify(payload));
 
-  persistAuditLog(payload).catch((err) => {
-    console.warn('[aep-lab-profile-mcp] audit Firestore write failed:', err?.message || err);
+  return persistAuditLog(payload, getDb).catch(() => {
+    console.warn(JSON.stringify({
+      type: 'aep-lab-profile-mcp-audit-persistence', result: 'error', reason: 'write_failed',
+    }));
   });
 }
 
 /**
  * @param {object} payload
  */
-async function persistAuditLog(payload) {
-  const db = await getFirestoreDb();
-  if (!db) return;
-
+export function auditDocument(payload) {
   const doc = {
     timestamp: payload.timestamp,
     keyId: payload.keyId || null,
@@ -60,6 +63,14 @@ async function persistAuditLog(payload) {
     count: payload.count ?? null,
     status: payload.status || null,
   };
+  if (payload.errorCode) doc.errorCode = payload.errorCode;
+  if (Number.isInteger(payload.httpStatus)) doc.httpStatus = payload.httpStatus;
+  return doc;
+}
 
-  await db.collection(COLLECTION).add(doc);
+async function persistAuditLog(payload, getDb) {
+  const db = await getDb();
+  if (!db) return;
+
+  await db.collection(COLLECTION).add(auditDocument(payload));
 }

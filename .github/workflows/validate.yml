@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - uses: actions/setup-node@v4
         with:
@@ -38,6 +40,14 @@ jobs:
       - name: Verify Profile Viewer decisioning routes (journey-arbitration redirects, v3, eds-quickstart)
         run: npm run verify:profile-viewer-routes
 
+      - name: Verify changed Profile Viewer files match their Express mirror
+        if: github.event_name == 'pull_request'
+        env:
+          PROFILE_VIEWER_MIRROR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          node --test scripts/verify-profile-viewer-mirror.test.mjs
+          npm run verify:profile-viewer-mirror
+
       - name: Verify travel flight-trip builder parity (web ↔ MCP copy)
         run: |
           npm run verify:travel-flight-trip
@@ -47,10 +57,13 @@ jobs:
         run: |
           npm run verify:env-bar-versions
           npm run verify:demo-env-strip
-          node --test scripts/test-tui-decisioning-runtime.cjs scripts/test-cp-decisioning.cjs scripts/test-cp-coworker-handoff.mjs
+          node --test scripts/test-tui-decisioning-runtime.cjs scripts/test-cp-decisioning.cjs scripts/test-cp-schema-preflight.cjs scripts/test-cp-coworker-handoff.mjs
 
       - name: Verify server-side campaign name lookups (offline)
         run: node --test functions/test/joLookups.test.cjs
+
+      - name: Verify Adobe proxy upstream boundary (offline)
+        run: node --test functions/test/adobePlatform.test.cjs functions/test/aepProxyBoundary.test.cjs functions/test/sandboxesList.test.cjs functions/test/sandboxesProxyBoundary.test.cjs functions/test/schemaViewerBoundary.test.cjs tools/aep-lab-adobe-mcp/test/platformBoundary.test.mjs scripts/test-aep-proxy-client.cjs
 
       - name: Verify Adobe capability API contracts (offline)
         run: node --test functions/test/adobeApiCapabilityService.test.cjs functions/test/adobeApiCapabilityRoutes.test.cjs
@@ -78,6 +91,12 @@ jobs:
       - name: Install MCP dependencies
         working-directory: tools/aep-lab-profile-mcp
         run: npm ci
+
+      - name: Verify MCP Lab API route and redirect boundaries (offline)
+        run: node --test tools/aep-lab-profile-mcp/test/labApiRoutes.test.mjs
+
+      - name: Verify MCP Firestore initialization diagnostics (offline)
+        run: node --experimental-test-module-mocks --test tools/aep-lab-profile-mcp/test/firestoreAdmin.test.mjs
 
       - name: Verify cloud customer packages and MCP attachment contracts (offline)
         run: AEP_LAB_MCP_FIRESTORE=off node --test functions/test/labDemo*.test.cjs functions/test/imageHosting*.test.cjs tools/aep-lab-profile-mcp/test/demoCustomerTools.test.mjs tools/aep-lab-profile-mcp/test/demoConfigTools.test.mjs
@@ -150,6 +169,12 @@ jobs:
         run: npm run test:demo-workspace-e2e
       - name: Exercise shared environment bar across customer demos (local fixtures)
         run: npm run test:demo-env-bar
+      - name: Exercise sandbox selector fallback (local fixtures)
+        run: node --test scripts/test-sandbox-selector-browser.cjs
+      - name: Exercise home workflows and theme layouts (local fixtures)
+        run: node scripts/test-home-new-polish.cjs
+      - name: Exercise home onboarding transitions (local fixtures)
+        run: node scripts/test-home-onboarding-workflows.cjs
       - name: Exercise private data-flow walkthroughs (local fixtures)
         run: node scripts/test-my-data-flows-browser.cjs
       - name: Exercise image hosting drive, backups and restore (local fixtures)

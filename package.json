@@ -90,6 +90,7 @@
     "verify:context7-coverage": "node scripts/verify-context7-coverage.mjs",
     "verify:decisioning-mount-zones": "node scripts/verify-decisioning-mount-zones.mjs",
     "verify:experimentation-accelerator": "node scripts/verify-experimentation-accelerator-snapshot.mjs",
+    "verify:profile-viewer-mirror": "node scripts/verify-profile-viewer-mirror.mjs",
     "verify:profile-viewer-routes": "node scripts/verify-profile-viewer-routes.mjs"
   },
   "devDependencies": {
