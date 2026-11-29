@@ -63,7 +63,7 @@ jobs:
         run: node --test functions/test/joLookups.test.cjs
 
       - name: Verify Adobe proxy upstream boundary (offline)
-        run: node --test functions/test/adobePlatform.test.cjs functions/test/aepProxyBoundary.test.cjs functions/test/sandboxesList.test.cjs functions/test/sandboxesProxyBoundary.test.cjs functions/test/schemaViewerBoundary.test.cjs tools/aep-lab-adobe-mcp/test/platformBoundary.test.mjs scripts/test-aep-proxy-client.cjs
+        run: node --test functions/test/adobePlatform.test.cjs functions/test/aepProxyBoundary.test.cjs functions/test/sandboxesList.test.cjs functions/test/sandboxesProxyBoundary.test.cjs functions/test/schemaViewerBoundary.test.cjs functions/test/schemaViewerDemo.test.cjs functions/test/sandboxApiGateway.test.cjs tools/aep-lab-adobe-mcp/test/platformBoundary.test.mjs scripts/test-aep-proxy-client.cjs
 
       - name: Verify Adobe capability API contracts (offline)
         run: node --test functions/test/adobeApiCapabilityService.test.cjs functions/test/adobeApiCapabilityRoutes.test.cjs

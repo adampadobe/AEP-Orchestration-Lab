@@ -2746,10 +2746,23 @@ function resolveSchemaViewerSandbox(req) {
  */
 const SCHEMA_VIEWER_SOFT_ALLOW_SUBPATHS = new Set(['registry', 'overview-stats', 'tenant-schemas', 'datasets', 'audiences']);
 function isSchemaViewerPublicSubpath(req) {
-  return SCHEMA_VIEWER_SOFT_ALLOW_SUBPATHS.has(schemaViewerSubPath(req));
+  const subPath = schemaViewerSubPath(req);
+  return SCHEMA_VIEWER_SOFT_ALLOW_SUBPATHS.has(subPath) ||
+    (req.method === 'GET' && subPath === 'demo/event-check');
 }
 
-exports.schemaViewerProxy = grantedOnRequest('schemaViewerProxy', { resolveSandbox: resolveSchemaViewerSandbox, allowAnonymous: isSchemaViewerPublicSubpath })(schemaViewerFnOpts, async (req, res) => {
+const schemaViewerGrantedOnRequest = createGrantedOnRequest(
+  (options, handler) => onRequest(options, (req, res) => {
+    // Set this outside the guard so authorization errors cannot be shared-cached either.
+    if (schemaViewerSubPath(req) === 'demo/event-check') {
+      res.set('Cache-Control', 'private, no-store, max-age=0');
+    }
+    return handler(req, res);
+  }),
+  sandboxGrantGuard,
+);
+
+exports.schemaViewerProxy = schemaViewerGrantedOnRequest('schemaViewerProxy', { resolveSandbox: resolveSchemaViewerSandbox, allowAnonymous: isSchemaViewerPublicSubpath })(schemaViewerFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') { res.status(204).send(''); return; }
   if (req.method !== 'GET') { res.status(405).json({ error: 'Method not allowed' }); return; }
@@ -2762,6 +2775,19 @@ exports.schemaViewerProxy = grantedOnRequest('schemaViewerProxy', { resolveSandb
   if (!subPath) {
     subPath = String(req.query.subPath || req.query.path || '').trim().replace(/^\/+/, '').replace(/\/$/, '');
   }
+  if (subPath === 'demo/event-check') {
+    await require('./schemaViewerDemo').handleEventCheck(req, res, {
+      getDemoBindings: () => process.env.SCHEMA_VIEWER_DEMO_BINDINGS,
+      verifyIdTokenFromRequest: (request) => labUserSandboxStore.verifyIdTokenFromRequest(request),
+      getEffectiveEventConfig: (name, uid) => eventConfigStore.getEffectiveEventConfig(name, uid),
+      getAdobeAccessToken,
+      fetchSchemaById: (...args) => schemaViewerService.fetchSchemaById(...args),
+      clientId: () => ADOBE_CLIENT_ID.value(),
+      orgId: () => ADOBE_IMS_ORG.value(),
+    });
+    return;
+  }
+
   const sandbox = (req.query.sandbox || '').trim() || RESOLVED_ADOBE_SANDBOX;
   const forceRefresh = req.query.refresh === 'true';
   const CDN_TTL = 600; // 10 minutes

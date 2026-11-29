@@ -6,10 +6,42 @@
  */
 const { GoogleAuth } = require('google-auth-library');
 const { setCors: setCorsBase } = require('./httpCors');
+const buildInfo = require('./buildInfo');
 
 const GATEWAY_CORS_METHODS = 'GET, POST, PUT, PATCH, DELETE, OPTIONS';
 function setCors(res) {
   setCorsBase(res, GATEWAY_CORS_METHODS);
+}
+
+const SCHEMA_VIEWER_DEMO_SUBPATH = 'demo/event-check';
+const SCHEMA_VIEWER_DEMO_CACHE_CONTROL = 'private, no-store, max-age=0';
+
+/**
+ * Mirrors schemaViewerSubPath() in index.js exactly: a non-empty path suffix wins,
+ * otherwise `subPath || path` (a non-empty subPath takes precedence; repeated keys
+ * stringify like the backend). Only requests the backend would dispatch to the demo
+ * check are classified, so other Schema Viewer routes keep the existing gateway behavior.
+ */
+function schemaViewerQuerySelector(req, raw) {
+  const query = req.query && typeof req.query === 'object' ? req.query : {};
+  const params = new URLSearchParams(raw.includes('?') ? raw.slice(raw.indexOf('?') + 1) : '');
+  const read = (key) => {
+    if (query[key] !== undefined) return query[key];
+    const values = params.getAll(key);
+    return values.length > 1 ? values : values[0];
+  };
+  return read('subPath') || read('path') || '';
+}
+
+function isSchemaViewerDemoRequest(req) {
+  const raw = String(req.url || req.path || '');
+  const pathPart = raw.split('?')[0];
+  if (!/^\/api\/schema-viewer(?:\/|$)/.test(pathPart)) return false;
+  let subPath = pathPart.replace(/^\/api\/schema-viewer\/?/, '').replace(/\/$/, '').replace(/^\/+/, '');
+  if (!subPath) {
+    subPath = String(schemaViewerQuerySelector(req, raw)).trim().replace(/^\/+/, '').replace(/\/$/, '');
+  }
+  return subPath === SCHEMA_VIEWER_DEMO_SUBPATH;
 }
 
 const HOP_BY_HOP = new Set([
@@ -110,7 +142,7 @@ function queryStringFromReq(req) {
   return s ? `?${s}` : '';
 }
 
-async function forwardToBackend(req, res) {
+async function forwardToBackend(req, res, { noStore = false } = {}) {
   const table = loadRouteTable();
   const pathOnly = requestPathFromReq(req);
   const route = resolveRoute(pathOnly);
@@ -169,6 +201,7 @@ async function forwardToBackend(req, res) {
     if (value == null) continue;
     res.set(key, Array.isArray(value) ? value.join(', ') : String(value));
   }
+  if (noStore) res.set('Cache-Control', SCHEMA_VIEWER_DEMO_CACHE_CONTROL);
   buildInfo.setBuildHeaders(res);
 
   const buf = Buffer.isBuffer(upstream.data)
@@ -182,14 +215,21 @@ async function forwardToBackend(req, res) {
 function createHandler() {
   return async (req, res) => {
     setCors(res);
+    const demoRequest = isSchemaViewerDemoRequest(req);
+    if (demoRequest) res.set('Cache-Control', SCHEMA_VIEWER_DEMO_CACHE_CONTROL);
     if (req.method === 'OPTIONS') {
       res.status(204).send('');
       return;
     }
     try {
-      await forwardToBackend(req, res);
+      await forwardToBackend(req, res, { noStore: demoRequest });
     } catch (err) {
       console.error('[sandboxApiGateway]', String(err && err.message ? err.message : err));
+      if (demoRequest) {
+        res.set('Cache-Control', SCHEMA_VIEWER_DEMO_CACHE_CONTROL);
+        res.status(502).json({ ok: false, error: 'Gateway upstream failed' });
+        return;
+      }
       res.status(502).json({
         ok: false,
         error: 'Gateway upstream failed',
@@ -204,4 +244,5 @@ module.exports = {
   resolveRoute,
   pathMatchesSource,
   backendBaseUrl,
+  isSchemaViewerDemoRequest,
 };
