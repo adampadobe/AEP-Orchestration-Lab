@@ -170,7 +170,7 @@ function patchJourneyChrome(filePath, mountInner) {
     if (!js.includes('aep-demo-web-push.js')) {
       js = js.replace(
         /PV \+ 'aep-profile-drawer\.js[^']*',/,
-        `PV + 'aep-profile-drawer.js?v=20260521-ns-autodetect',\n      PV + 'aep-demo-web-push.js?v=20260512-lab-push',`,
+        `PV + 'aep-profile-drawer.js?v=20261129-drawer-identifiers',\n      PV + 'aep-demo-web-push.js?v=20260512-lab-push',`,
       );
     }
   }
@@ -234,7 +234,7 @@ function patchJourneyChrome(filePath, mountInner) {
     if (!js.includes('aep-demo-web-push.js')) {
       js = js.replace(
         /PV \+ 'aep-profile-drawer\.js[^']*',/,
-        `PV + 'aep-profile-drawer.js?v=20260521-ns-autodetect',\n      PV + 'aep-demo-web-push.js?v=20260512-lab-push',`,
+        `PV + 'aep-profile-drawer.js?v=20261129-drawer-identifiers',\n      PV + 'aep-demo-web-push.js?v=20260512-lab-push',`,
       );
     }
   }

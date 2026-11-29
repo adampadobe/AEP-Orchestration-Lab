@@ -71,7 +71,8 @@ async function main() {
       else if (url.pathname === '/api/profile/audiences') data = { realized: [], exited: [] };
       else if (url.pathname === '/api/env-bar-config') data = { config: null };
       else if (url.pathname === '/api/events/generator-targets') data = { targets: [] };
-      else if (url.pathname === '/api/tags/reactor' || url.pathname === '/api/events/datastreams') data = { data: [] };
+      else if (url.pathname === '/api/tags/reactor') data = { ok: true, items: [] };
+      else if (url.pathname === '/api/events/datastreams') data = { data: [] };
       else if (url.pathname === '/api/image-hosting/library') data = { items: [] };
       else if (url.pathname === '/api/ajo-loyalty') {
         assert.equal(request.headers().authorization, ['kirkham', 'apalmer'].includes(url.searchParams.get('sandbox')) ? undefined : 'Bearer offline-fixture',
@@ -2622,6 +2623,11 @@ async function main() {
     await existingPushPage.close();
     const continuationPage = await context.newPage();
     continuationPage.on('pageerror', error => errors.push(error.message));
+    const waitForContinuationReady = () => continuationPage.waitForFunction(() => {
+      const status = document.getElementById('loyaltyStatus');
+      return document.getElementById('loyaltyRetryProfile') && status?.dataset.error === 'false' &&
+        (status.textContent.includes('SDK injection is only needed') || status.textContent.startsWith('Tags companies loaded'));
+    });
     await continuationPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html?source=ajo-web-push&experience=free-coffee&keep=fixture#rewards');
     await continuationPage.waitForFunction(() => !document.getElementById('loyaltyPushNotification').hidden);
     assert.equal(new URL(continuationPage.url()).searchParams.has('source'), false, 'Push markers are consumed');
@@ -2655,11 +2661,11 @@ async function main() {
     assert.equal(await continuationPage.locator('#loyaltyBenefitUsed').isVisible(), true);
     assert.match(await continuationPage.locator('#loyaltyBenefitUsed').textContent(), /Reward used\s*Enjoy your coffee/);
     await continuationPage.reload();
-    await continuationPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('SDK injection is only needed'));
+    await waitForContinuationReady();
     assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Reload does not replay the push continuation');
     assert.equal(await continuationPage.locator('#loyaltyFreeCoffee').isVisible(), false, 'Benefit state is not fabricated from persistent storage');
     await continuationPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html?source=other&experience=free-coffee');
-    await continuationPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('SDK injection is only needed'));
+    await waitForContinuationReady();
     assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Only the exact push routing contract activates continuation');
     await continuationPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html?source=ajo-web-push&experience=free-coffee&view=web');
     await continuationPage.waitForFunction(() => document.getElementById('loyaltyFreeCoffee').parentElement.id === 'loyaltyWebBenefits');
