@@ -386,6 +386,13 @@ async function main() {
     await page.locator('#loyaltyRetryProfile').click();
     await page.waitForFunction(() => document.getElementById('qatarProfileReadiness').textContent === 'Profile resolved' &&
       !document.getElementById('queryProfileBtn').disabled);
+    await page.waitForFunction(() => document.getElementById('tuiPhSignal-loyaltyId')?.textContent === 'jet2-member-fixture');
+    assert.deepEqual(await page.locator('#tuiPhPanel-0 dt').allTextContents(), ['Email', 'Phone', 'City']);
+    assert.equal(await page.locator('#tuiPhSignal-loyaltyId').evaluate(element => {
+      const panel = element.closest('[role="tabpanel"]');
+      return document.getElementById(panel.getAttribute('aria-labelledby')).textContent;
+    }), 'Loyalty');
+    assert.equal(await page.locator('#tuiPhSignalLoyaltyIdCopy').isDisabled(), false);
     assert.equal(await page.locator('#loyaltyRetryProfile').isHidden(), true);
     assert.equal(stateReads.length, beforeRetryStateReads, 'Lookup retry does not schedule other operations');
     assert.deepEqual(await page.evaluate(() => window.__qatarSdkEvents), [], 'Lookup retry never sends SDK events');
