@@ -155,6 +155,13 @@ test('configured QAR Spend preserves explicit currencies and purchase constraint
   assert.equal(model.spendPurchaseSku(model.spendTask({
     ...task, variables: { ...task.variables, singleTrans: true },
   }, undefined, 'QAR'), 'QAR', 10), null);
+  const definition = { singleTrans: true, tasks: [{ variables: { spendMin: 50, singleTrans: false } }] };
+  assert.equal(model.spendPurchaseSku(spend, 'QAR', 10, [{ optedIn: true }, definition]), null,
+    'A challenge-level single transaction blocks a smaller cumulative purchase');
+  assert.equal(model.spendPurchaseSku(spend, 'QAR', 50, [undefined, definition]), 'LOYALTY-SPEND-DEMO-10',
+    'A single purchase covering the goal still satisfies the challenge restriction');
+  assert.equal(model.spendPurchaseSku(spend, 'QAR', 10, [{ singleTrans: false }, { singleTrans: false }]),
+    'LOYALTY-SPEND-DEMO-10');
 });
 
 test('available summaries describe arbitrary task goals without inferring currency or accumulated progress', () => {

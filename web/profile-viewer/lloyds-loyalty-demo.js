@@ -8,7 +8,8 @@
     style: 'currency', currency, maximumFractionDigits: 2, minimumFractionDigits: 0,
   }).format(spendAmount);
   const spendTask = (task, definition) => model.spendTask(task, definition, currency);
-  const spendPurchaseSku = spend => model.spendPurchaseSku(spend, currency, spendAmount);
+  const spendPurchaseSku = (spend, challenge, definition) =>
+    model.spendPurchaseSku(spend, currency, spendAmount, [challenge, definition]);
   const partnerOffers = brand.usePartnerOffers === false ? [] : model.partnerOffers;
   // Match the reviewed Kirkham event schema used by TUI / Center Parcs.
   const defaultEventTenant = () => global.AepGlobalSandbox.getSandboxName() === 'kirkham' ? '_demoemea' : '';
@@ -1010,7 +1011,7 @@
           meter.setAttribute('aria-label', (task.taskName || task.taskId) + ' progress');
           card.append(meter);
         }
-        const sku = spendPurchaseSku(spend);
+        const sku = spendPurchaseSku(spend, challenge, definition);
         if (selectedMember && ctx.participation === 'active' && !ctx.test && sku &&
             !complete(task) && !completedState(challenge.state)) {
           card.append(spendControl(challenge, task, definitionTask, ctx));
@@ -1048,7 +1049,8 @@
     const details = node('details', undefined, 'loyalty-task-details');
     details.append(node('summary', 'Challenge API details'), node('small', 'Challenge ID: ' + challenge.challenge_id),
       node('small', 'Challenge name: ' + name), node('small', 'State: ' + repr(challenge.state)),
-      node('small', 'Opted in: ' + repr(challenge.optedIn)), node('small', 'Required tasks: ' + repr(challenge.tasksToComplete)));
+      node('small', 'Opted in: ' + repr(challenge.optedIn)), node('small', 'Required tasks: ' + repr(challenge.tasksToComplete)),
+      node('small', 'Challenge single transaction: ' + repr(challenge.singleTrans ?? definition?.singleTrans)));
     for (const key of Object.keys(challenge).filter(key => key.startsWith('accum'))) {
       details.append(node('small', key + ': ' + repr(challenge[key])));
     }
@@ -1459,7 +1461,8 @@
         same(renderContext, renderToken);
         const current = memberChallenges.find(item => item.challenge_id === challenge.challenge_id);
         const currentTask = current?.tasks.find(item => item.taskId === task.taskId);
-        const sku = currentTask && spendPurchaseSku(spendTask(currentTask, definitionTask));
+        const sku = currentTask && spendPurchaseSku(spendTask(currentTask, definitionTask), current,
+          memberChallengeMetadata.get(challenge.challenge_id)?.definition);
         if (profile !== loaded || current?.optedIn !== true || !sku || complete(currentTask) ||
             completedState(current.state) || ctx.participation !== 'active' || ctx.test) {
           throw new Error('Resolve this Loyalty member and retrieve an active opted-in Spend task before sending a purchase.');

@@ -23,12 +23,13 @@ function patchPathsForMotor(html, assetDir) {
   }
   const bodyScripts = ['aviva-journey-patch.js', 'aviva-target-journey-chrome.js'];
   for (const name of bodyScripts) {
-    const tag = `  <script src="${depthPrefix}${name}" defer></script>`;
+    const version = name === 'aviva-target-journey-chrome.js' ? '?v=20261129-drawer-identifiers' : '';
+    const tag = `  <script src="${depthPrefix}${name}${version}" defer></script>`;
     if (!html.includes(name)) {
       html = html.replace('</body>', `${tag}\n</body>`);
     } else {
-      const re = new RegExp(`src="(?:\\.\\./)*${name.replace('.', '\\.')}"`, 'g');
-      html = html.replace(re, `src="${depthPrefix}${name}"`);
+      const re = new RegExp(`src="(?:\\.\\./)*${name.replace('.', '\\.')}(\\?[^"]*)?"`, 'g');
+      html = html.replace(re, (_, query = '') => `src="${depthPrefix}${name}${version || query}"`);
     }
   }
   return html;

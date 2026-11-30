@@ -46,9 +46,12 @@
       variables,
     };
   }
-  function spendPurchaseSku(spend, currency = 'GBP', amount = 10) {
+  // A challenge-level singleTrans can restrict Spend even when the task variable is false.
+  function spendPurchaseSku(spend, currency = 'GBP', amount = 10, challenges = []) {
+    const singleTrans = spend?.variables.singleTrans === true ||
+      challenges.some(challenge => challenge?.singleTrans === true);
     if (!spend || spend.currency !== currency || !spend.goal ||
-        spend.variables.singleTrans === true && spend.goal > amount) return null;
+        singleTrans && spend.goal > amount) return null;
     const values = filter => (Array.isArray(filter?.valuesSet) ? filter.valuesSet :
       typeof filter?.values_csv === 'string' ? filter.values_csv.split(',') : [])
       .filter(value => typeof value === 'string').map(value => value.trim()).filter(Boolean);

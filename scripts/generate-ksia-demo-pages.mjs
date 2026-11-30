@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', 'web', 'profile-viewer', 'demos', 'ksia');
 const BUILD = '20260612';
+const JOURNEY_CHROME_BUILD = '20261129-drawer-identifiers';
 
 const PAGES = [
   { file: 'about.html', id: 'about', custom: true },
@@ -139,7 +140,7 @@ ${body}
   <script src="${pfx}ksia-mock-data.js?v=${BUILD}"></script>
   <script src="${pfx}ksia-events.js?v=${BUILD}"></script>
   <script src="${pfx}ksia-chrome.js?v=${BUILD}"></script>
-  <script src="${pfx}ksia-journey-chrome.js?v=${BUILD}" defer></script>${extraScripts || ''}
+  <script src="${pfx}ksia-journey-chrome.js?v=${JOURNEY_CHROME_BUILD}" defer></script>${extraScripts || ''}
 </body>
 </html>
 `;

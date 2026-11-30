@@ -8,9 +8,9 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css?v=20261119-loyalty-palette">
   <link rel="stylesheet" href="mod-demo.css">
-  <link rel="stylesheet" href="tui-decisioning-drawer.css?v=20261104-tui-events">
+  <link rel="stylesheet" href="tui-decisioning-drawer.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css">
-  <link rel="stylesheet" href="decisioning-profile-hero.css?v=20261016-compact">
+  <link rel="stylesheet" href="decisioning-profile-hero.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="tui-decisioning-demo.css?v=20261028-single-row-tabs">
   <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=20261123-customer-spend">
   <link rel="stylesheet" href="qatar-loyalty-demo.css?v=20261124-presenter">
@@ -46,7 +46,7 @@
       <div><h1>Qatar Airways Loyalty</h1>
       <p>Discover more rewarding journeys with live Loyalty challenges.</p></div>
     </section>
-    <details class="qatar-presenter" open>
+    <details id="qatarPresenterGuide" class="qatar-presenter" hidden>
       <summary>Presenter guide <span>Profile &rarr; join &rarr; purchase &rarr; progress</span></summary>
       <p>Use a resolved test profile. Join an available challenge, send a purchase only when appropriate, then check Adobe's task state. Nothing here publishes a challenge or awards points.</p>
       <ol class="qatar-presenter-steps">
@@ -268,13 +268,19 @@
   <script src="email-engagement-metrics.js"></script>
   <script src="shared/profile-viewer-modal.js"></script>
   <script src="tui-decisioning-attribution.js?v=20261123-featured-display"></script>
-  <script src="tui-decisioning-drawer.js?v=20261123-qatar-currency"></script>
+  <script src="tui-decisioning-drawer.js?v=20261129-drawer-identifiers"></script>
   <script src="aep-demo-generator-targets.js"></script>
-  <script src="lloyds-loyalty-model.js?v=20261123-qatar-currency"></script>
+  <script src="lloyds-loyalty-model.js?v=20261129-spend-guard"></script>
   <script src="schema-viewer-demo-check.js?v=20261130-demo-schema-check"></script>
   <script src="tui-decisioning-profile.js?v=20261109-hospitality"></script>
-  <script src="tui-profile-hero.js?v=20261117-loyalty-labels"></script>
+  <script src="tui-profile-hero.js?v=20261129-drawer-identifiers"></script>
   <script>
+    // Presenter guide is hidden for the customer story; add ?presenter=1 to the URL to show it.
+    if (new URLSearchParams(location.search).get('presenter') === '1') {
+      const guide = document.getElementById('qatarPresenterGuide');
+      guide.hidden = false;
+      guide.open = true;
+    }
     function updateQatarReadiness(state) {
       const set = (id, value) => { document.getElementById(id).textContent = value; };
       const stateRead = state.stateLabel.startsWith('Read ');

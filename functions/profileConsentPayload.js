@@ -455,6 +455,20 @@ function stringifyConsentScalar(v) {
   return null;
 }
 
+function getLoyaltyIdForConsent(entity, flatRows = flattenEntityToTableRows(entity)) {
+  for (const row of flatRows) {
+    if (/(?:^|\.)identification\.core\.loyaltyid$/i.test(row.path || '')) {
+      const value = stringifyConsentScalar(get(entity, row.path));
+      if (value) return value;
+    }
+  }
+  const values = new Set(flatRows
+    .filter(row => /(?:^|\.)identitymap\.(loyaltyid|loyalty)\.\d+\.(id|xid)$/i.test(row.path || ''))
+    .map(row => stringifyConsentScalar(get(entity, row.path)))
+    .filter(Boolean));
+  return values.size === 1 ? [...values][0] : null;
+}
+
 function collectProfileRootCandidates(response) {
   const roots = [];
   if (!response || typeof response !== 'object') return roots;
@@ -897,6 +911,7 @@ function buildConsentGetPayload(email, response) {
   ecid = ensureSingleEcid(ecid);
   const liveActivityPushToken = getLiveActivityPushTokenForConsent(entity, response, flatRows);
   const identities = collectIdentitiesForGraph(entity, flatRows);
+  const loyaltyId = getLoyaltyIdForConsent(entity, flatRows);
   const { propensityScore, churnPrediction } = getDemoemeaScoringForConsent(entity, response);
   const phone = getMobilePhoneForConsent(entity, response);
   const npsScore = getNpsScoreForConsent(entity, response);
@@ -931,6 +946,7 @@ function buildConsentGetPayload(email, response) {
     churnPrediction: churnPrediction ?? null,
     npsScore: npsScore ?? null,
     loyaltyStatus: loyaltyStatus ?? null,
+    loyaltyId,
     customerLifetimeValue: customerLifetimeValue ?? null,
     lastModifiedAt: lastModifiedAt ?? null,
     profileSource: 'Adobe Experience Platform',
@@ -948,4 +964,9 @@ function buildConsentGetPayload(email, response) {
   };
 }
 
-module.exports = { buildConsentGetPayload, getLiveActivityPushTokenForConsent };
+module.exports = {
+  buildConsentGetPayload,
+  getLiveActivityPushTokenForConsent,
+  getLoyaltyIdForConsent,
+  getMobilePhoneForConsent,
+};
