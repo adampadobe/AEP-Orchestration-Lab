@@ -269,7 +269,7 @@
     byId('ihNewFolder').disabled = byId('ihUpload').disabled;
     byId('ihPublishedTools').hidden = explorer.source !== 'published' || byId('ihFiles').hidden;
     byId('ihLocationHint').textContent = {
-      published: 'Drag an image onto a folder to move it and change its CDN URL. Rename only changes its display/download filename. Open an image for file actions.',
+      published: 'Click an image to select it and open its file actions. Rename changes its filename and CDN URL; existing links stop working. Drag onto a folder to move it.',
       drive: 'Private to your account; no published CDN URL. Drag an image onto a folder to move it. Upload up to 20 files, 8 MiB each. Folder operations are limited to 200 entries.',
       backups: 'Private snapshots kept until you delete them. Total storage: ' + (formatBytesShort(explorer.totalBytes) || '0 B') + '.',
       backup: 'Read-only snapshot. Restore your workspace files after reviewing a diff.'
@@ -330,9 +330,6 @@
       replace.append(input); pane.append(replace);
     }
     if (explorer.source === 'backup') pane.append(action('Restore this file…', function () { return previewRestore([fileKey(item)]); }));
-    else pane.append(action('Select for actions', function () {
-      explorer.selected.add(fileKey(item)); renderExplorerItems();
-    }));
   }
   function explorerViewMode() {
     return ['grid', 'waterfall', 'list'].includes(viewMode) ? viewMode : 'grid';
@@ -462,10 +459,21 @@
         row.classList.toggle('is-selected', checkbox.checked); showDetails(item); renderSelection();
       });
       label.append(checkbox);
-      var open = action(item.name, function () {
+      function openItem() {
         if (item.kind === 'folder') return navigateExplorer(explorer.source, item.path, explorer.sandbox, explorer.backupId);
-        showDetails(item);
-      }, 'ih-file-open');
+        explorer.selected.clear();
+        explorer.selected.add(fileKey(item));
+        host.querySelectorAll('.ih-item').forEach(function (other) {
+          var selected = other === row;
+          other.classList.toggle('is-selected', selected);
+          other.querySelector('.ih-file-select input').checked = selected;
+        });
+        showDetails(item); renderSelection();
+      }
+      var open = action(item.name, openItem, 'ih-file-open');
+      row.addEventListener('click', function (event) {
+        if (!event.target.closest('button, input, label, a')) runExplorer(openItem);
+      });
       var thumb = preview(item);
       thumb.draggable = false;
       row.append(label, thumb, open, node('span', item.kind === 'folder' ? 'Folder' : formatBytesShort(item.size) || 'Size unavailable', 'ih-file-size'),
@@ -692,7 +700,7 @@
       var suggested = items[0].name;
       if (operation === 'duplicate') suggested = suggested.replace(/(\.[^.]*)?$/, '-copy$1');
       target = prompt(operation === 'duplicate' ? 'Filename for the new copy (same folder; existing files will not be overwritten):' :
-        explorer.source === 'published' ? 'New display/download filename (CDN URL stays unchanged):' : 'New name:', suggested);
+        explorer.source === 'published' ? 'New filename (changes the CDN URL; existing links will stop working):' : 'New name:', suggested);
       if (target === null) return;
       validPath(target);
       if (target.includes('/')) throw new Error('A new name cannot contain a slash. Use Move to change folders.');
@@ -711,17 +719,24 @@
           if (item.kind === 'folder') throw new Error('Published folders are navigable; select their files to move, rename or delete them.');
           var url = '/api/image-hosting/library?sandbox=' + encodeURIComponent(explorer.sandbox);
           if (operation === 'delete') await imageApi(url + '&relPath=' + encodeURIComponent(item.path), 'DELETE');
-          else if (operation === 'rename' || operation === 'duplicate') {
-            var updated = await imageApi('/api/image-hosting/library/' + (operation === 'rename' ? 'display-name' : 'duplicate') +
+          else if (operation === 'duplicate') {
+            var updated = await imageApi('/api/image-hosting/library/duplicate' +
               '?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
               sandbox: explorer.sandbox, relPath: item.path, newName: target
             });
             resultPath = updated.relPath;
           } else {
-            resultPath = joinPath(target, libraryDirAndFilename(item.path).file);
-            await imageApi('/api/image-hosting/library/rename?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
-              sandbox: explorer.sandbox, relPath: item.path, newRelPath: resultPath, onConflict: 'error'
-            });
+            var original = libraryDirAndFilename(item.path);
+            resultPath = operation === 'rename' ? joinPath(original.dir, target) : joinPath(target, original.file);
+            if (operation === 'rename' && resultPath === item.path) {
+              await imageApi('/api/image-hosting/library/display-name?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
+                sandbox: explorer.sandbox, relPath: item.path, newName: target
+              });
+            } else {
+              await imageApi('/api/image-hosting/library/rename?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
+                sandbox: explorer.sandbox, relPath: item.path, newRelPath: resultPath, onConflict: 'error'
+              });
+            }
           }
         }
       }
@@ -735,7 +750,8 @@
     }
     setStatus(operation === 'move' ? (explorer.source === 'published' ? 'File moved. CDN path changed to /cdn/' + explorer.sandbox + '/' + resultPath :
       'File moved to ' + resultPath + '.') : operation === 'duplicate' ? 'Copy created. Original file unchanged.' :
-      operation === 'rename' && explorer.source === 'published' ? 'Filename updated. Existing CDN URL unchanged.' : 'Selected items updated.', 'ok');
+      operation === 'rename' && explorer.source === 'published' ? 'File renamed. CDN URL: /cdn/' + explorer.sandbox + '/' + resultPath :
+        'Selected items updated.', 'ok');
   }
   async function initExplorer() {
     await runExplorer(async function () {

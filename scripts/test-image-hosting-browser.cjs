@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '../web');
 const screenshotDir = process.env.IMAGE_HOSTING_SCREENSHOTS;
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII=', 'base64');
 
-async function fixture(browser, { theme = 'light', width = 1280, anonymous = false, signedOut = false, noWorkspace = false, nearExpiry = false, fileActions = false } = {}) {
+async function fixture(browser, { theme = 'light', width = 1280, anonymous = false, signedOut = false, noWorkspace = false, nearExpiry = false, fileActions = false, legacyDisplayName = '' } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 1000 } });
   const calls = [];
   let polls = 0;
@@ -15,9 +15,13 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
   let folderEntries = 0;
   let uploadConflict = false;
   let downloadFailure = false;
-  const displayNames = new Map();
+  const displayNames = new Map(legacyDisplayName ? [['hero.png', legacyDisplayName]] : []);
   const publishedCopies = [];
   const publishedMoves = new Map();
+  function publishedPaths() {
+    return ['hero.png', 'logo/logo.png', 'logo/old.png', ...publishedCopies.map(item => item.relPath)]
+      .map(path => publishedMoves.get(path) || path);
+  }
   let moveConflict = false;
   let logoChange = { changeType: 'updated', changedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
   const heroChange = { changeType: 'new', changedAt: new Date(Date.now() - (nearExpiry ? 86400000 - 20000 : 0)).toISOString(), updatedAt: new Date().toISOString() };
@@ -94,20 +98,22 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
       } else if (url.pathname.endsWith('/library/duplicate')) {
         const { relPath, newName } = request.postDataJSON();
         const target = relPath.slice(0, relPath.lastIndexOf('/') + 1) + newName;
-        if (publishedCopies.some(item => item.relPath === target) || target === relPath) {
+        if (publishedPaths().includes(target)) {
           return route.fulfill({ status: 409, json: { error: 'Destination already exists' } });
         }
         publishedCopies.push({ relPath: target, file: newName, contentType: 'image/png', size: image.length, cdnUrl: '/cdn/demo/' + target });
         Object.assign(result, { relPath: target, displayName: newName });
       } else if (url.pathname.endsWith('/library/rename') && fileActions) {
-        if (moveConflict) return route.fulfill({ status: 409, json: { error: 'Destination already exists' } });
         const { relPath, newRelPath } = request.postDataJSON();
+        if (moveConflict || (relPath !== newRelPath && publishedPaths().includes(newRelPath))) {
+          return route.fulfill({ status: 409, json: { error: 'Destination already exists' } });
+        }
         const original = [...publishedMoves.entries()].find(([, current]) => current === relPath)?.[0] || relPath;
         publishedMoves.set(original, newRelPath);
-        if (displayNames.has(relPath)) {
-          displayNames.set(newRelPath, displayNames.get(relPath));
-          displayNames.delete(relPath);
-        }
+        const displayName = displayNames.get(relPath);
+        displayNames.delete(relPath);
+        if (relPath.split('/').pop() !== newRelPath.split('/').pop()) displayNames.set(newRelPath, newRelPath.split('/').pop());
+        else if (displayName) displayNames.set(newRelPath, displayName);
         Object.assign(result, { relPath, newRelPath });
       } else if (url.pathname.endsWith('/library/replace')) {
         logoChange = { changeType: 'updated', changedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
@@ -171,9 +177,7 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
     if (url.pathname.startsWith('/cdn/')) {
       if (downloadFailure) return route.fulfill({ status: 503, body: 'Unavailable' });
       if (fileActions) {
-        const paths = ['hero.png', 'logo/logo.png', 'logo/old.png', ...publishedCopies.map(item => item.relPath)]
-          .map(path => publishedMoves.get(path) || path);
-        if (!paths.includes(decodeURIComponent(url.pathname.slice('/cdn/demo/'.length)))) return route.fulfill({ status: 404, body: 'Not found' });
+        if (!publishedPaths().includes(decodeURIComponent(url.pathname.slice('/cdn/demo/'.length)))) return route.fulfill({ status: 404, body: 'Not found' });
       }
       return route.fulfill({ contentType: 'image/png', body: image });
     }
@@ -212,19 +216,34 @@ async function assertDownload(page, button, filename) {
 }
 
 async function fileActionChecks(browser, theme) {
-  const { page, calls, errors, setDownloadFailure } = await fixture(browser, { theme, fileActions: true });
+  const { page, calls, errors, setDownloadFailure } = await fixture(browser, { theme, fileActions: true, legacyDisplayName: 'Customer hero.png' });
   const details = page.locator('#ihDetails');
+  const file = name => page.locator('#ihItems .ih-item').filter({ has: page.getByRole('button', { name, exact: true }) });
   await ready(page);
-  await page.getByRole('button', { name: 'hero.png', exact: true }).click();
-  assert.equal(await page.locator('#ihSelection').isVisible(), false, 'opening an image does not require checkbox selection');
+  await file('Customer hero.png').locator('.ih-thumbnail').click();
+  assert.equal(await page.locator('#ihSelection').isVisible(), true, 'clicking an image also selects it');
+  assert.equal(await page.getByRole('checkbox', { name: 'Select hero.png', exact: true }).isChecked(), true);
+  assert.equal(await file('Customer hero.png').evaluate(row => row.classList.contains('is-selected')), true);
+  await page.getByRole('checkbox', { name: 'Select hero.png', exact: true }).uncheck();
+  assert.equal(await page.locator('#ihSelection').isVisible(), false, 'unchecking is not undone by the row click handler');
+  await page.getByRole('button', { name: 'Customer hero.png', exact: true }).press('Enter');
+  await settled(page);
+  assert.equal(await page.getByRole('checkbox', { name: 'Select hero.png', exact: true }).isChecked(), true, 'keyboard opening selects the file too');
   for (const name of ['Rename', 'Download', 'Duplicate']) assert.ok(await details.getByRole('button', { name, exact: true }).isEnabled());
-  page.once('dialog', dialog => dialog.accept('Customer hero.png'));
+  page.once('dialog', dialog => {
+    assert.match(dialog.message(), /changes the CDN URL; existing links will stop working/);
+    return dialog.accept('Customer hero.png');
+  });
   await details.getByRole('button', { name: 'Rename', exact: true }).click();
   await settled(page);
   assert.equal(await details.locator('h3').innerText(), 'Customer hero.png');
-  assert.match(await details.innerText(), /\/cdn\/demo\/hero.png/);
-  assert.ok(calls.some(call => call.path.endsWith('/library/display-name') && call.body.relPath === 'hero.png'));
-  assert.ok(!calls.some(call => call.path.endsWith('/library/rename')), 'display rename never moves published bytes');
+  assert.match(await details.innerText(), /\/cdn\/demo\/Customer%20hero.png/);
+  assert.ok(calls.some(call => call.path.endsWith('/library/rename') && call.body.relPath === 'hero.png' &&
+    call.body.newRelPath === 'Customer hero.png' && call.body.onConflict === 'error'), 'rename changes the stored path even when it already matches the display name');
+  assert.ok(!calls.some(call => call.path.endsWith('/library/display-name')), 'renaming to a new stored filename is not a metadata-only update');
+  assert.deepEqual(await page.evaluate(async () => [
+    (await fetch('/cdn/demo/hero.png')).status, (await fetch('/cdn/demo/Customer%20hero.png')).status
+  ]), [404, 200], 'rename changes the actual CDN path');
   await assertDownload(page, details.getByRole('button', { name: 'Download', exact: true }), 'Customer hero.png');
   await page.reload();
   await ready(page);
@@ -239,28 +258,54 @@ async function fileActionChecks(browser, theme) {
   page.once('dialog', dialog => dialog.accept('Copy renamed.png'));
   await page.locator('#ihRename').click();
   await settled(page);
-  assert.equal(await details.locator('h3').innerText(), 'Copy renamed.png', 'toolbar uses the same display-name behavior');
+  assert.equal(await details.locator('h3').innerText(), 'Copy renamed.png', 'toolbar uses the same path-based rename');
+  assert.match(await details.innerText(), /\/cdn\/demo\/Copy%20renamed.png/);
   await page.getByRole('button', { name: 'Customer hero.png', exact: true }).click();
-  page.once('dialog', dialog => dialog.accept('Customer hero-copy.png'));
+  assert.equal(await page.getByRole('checkbox', { name: 'Select Copy renamed.png', exact: true }).isChecked(), false, 'opening another file replaces the selection');
+  await page.getByRole('checkbox', { name: 'Select Copy renamed.png', exact: true }).check();
+  assert.equal(await page.locator('#ihSelectionCount').innerText(), '2 selected', 'checkboxes still support multiselect');
+  assert.equal(await page.locator('#ihRename').isEnabled(), false);
+  await page.getByRole('checkbox', { name: 'Select Copy renamed.png', exact: true }).uncheck();
+  assert.equal(await page.locator('#ihSelectionCount').innerText(), '1 selected');
+  await file('Customer hero.png').locator('.ih-thumbnail').click();
+  page.once('dialog', dialog => dialog.accept('Copy renamed.png'));
+  await details.getByRole('button', { name: 'Rename', exact: true }).click();
+  await settled(page);
+  assert.match(await page.locator('#imageHostingStatus').innerText(), /already exists/);
+  assert.equal(await file('Customer hero.png').count(), 1, 'a rename conflict keeps the source file');
+  assert.match(await details.innerText(), /\/cdn\/demo\/Customer%20hero.png/);
+  page.once('dialog', dialog => dialog.accept('Copy renamed.png'));
   await details.getByRole('button', { name: 'Duplicate', exact: true }).click();
   await settled(page);
   assert.match(await page.locator('#imageHostingStatus').innerText(), /already exists/);
-  const beforeCancel = calls.filter(call => call.path.endsWith('/library/display-name')).length;
+  const beforeCancel = calls.filter(call => call.path.endsWith('/library/rename')).length;
   page.once('dialog', dialog => dialog.dismiss());
   await details.getByRole('button', { name: 'Rename', exact: true }).click();
   await settled(page);
-  assert.equal(calls.filter(call => call.path.endsWith('/library/display-name')).length, beforeCancel);
+  assert.equal(calls.filter(call => call.path.endsWith('/library/rename')).length, beforeCancel);
+  for (const mode of ['List', 'Waterfall', 'Grid']) {
+    await page.locator('#ih' + mode + 'View').click();
+    await page.getByRole('checkbox', { name: 'Select Customer hero.png', exact: true }).uncheck();
+    await file('Customer hero.png').locator('.ih-thumbnail').click();
+    assert.equal(await page.getByRole('checkbox', { name: 'Select Customer hero.png', exact: true }).isChecked(), true, `${mode} image clicks select the file`);
+    if (mode === 'List') {
+      await page.getByRole('checkbox', { name: 'Select Customer hero.png', exact: true }).uncheck();
+      await file('Customer hero.png').locator('.ih-file-date').click();
+      assert.equal(await page.getByRole('checkbox', { name: 'Select Customer hero.png', exact: true }).isChecked(), true, 'clicking the rest of the row selects the file');
+    }
+  }
   setDownloadFailure(true);
   await details.getByRole('button', { name: 'Download', exact: true }).click();
   await settled(page);
   assert.match(await page.locator('#imageHostingStatus').innerText(), /Download failed \(HTTP 503\)/);
   setDownloadFailure(false);
   await page.locator('#ihSearch').fill('Customer hero');
-  assert.equal(await page.locator('#ihItems .ih-item').count(), 2, 'search matches display names and original paths');
+  assert.equal(await page.locator('#ihItems .ih-item').count(), 1, 'search follows the renamed file');
   await page.locator('#ihTree').getByRole('button', { name: 'My drive', exact: true }).click();
   await settled(page);
   await page.getByRole('button', { name: 'logo.png', exact: true }).click();
-  assert.equal(await page.locator('#ihSelection').isVisible(), false);
+  assert.equal(await page.locator('#ihSelection').isVisible(), true);
+  assert.equal(await page.getByRole('checkbox', { name: 'Select logo.png', exact: true }).isChecked(), true, 'private files are selected when opened');
   page.once('dialog', dialog => dialog.accept('Private logo.png'));
   await details.getByRole('button', { name: 'Rename', exact: true }).click();
   await settled(page);
@@ -290,14 +335,10 @@ async function fileActionChecks(browser, theme) {
   await page.close();
 }
 async function folderDragChecks(browser, theme) {
-  const { page, calls, errors, setMoveConflict } = await fixture(browser, { theme, fileActions: true });
+  const { page, calls, errors, setMoveConflict } = await fixture(browser, { theme, fileActions: true, legacyDisplayName: 'Display hero.png' });
   const details = page.locator('#ihDetails');
   const file = name => page.locator('#ihItems .ih-item').filter({ has: page.getByRole('button', { name, exact: true }) });
   await ready(page);
-  await page.getByRole('button', { name: 'hero.png', exact: true }).click();
-  page.once('dialog', dialog => dialog.accept('Display hero.png'));
-  await details.getByRole('button', { name: 'Rename', exact: true }).click();
-  await settled(page);
   await file('Display hero.png').dragTo(file('logo'));
   await settled(page);
   assert.equal(await details.locator('h3').innerText(), 'Display hero.png');

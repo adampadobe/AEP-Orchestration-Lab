@@ -596,10 +596,13 @@ async function renameLibraryObject(sandbox, relPath, newRelPath, opts, deps = {}
     }
   }
 
+  const copyOptions = { preconditionOpts: { ifGenerationMatch: 0 } };
+  const newName = r2.split('/').pop();
+  if (newName !== r1.split('/').pop()) {
+    copyOptions.metadata = { ...sourceMetadata.metadata, displayName: newName };
+  }
   try {
-    await bucket.file(src, { generation: sourceMetadata.generation }).copy(bucket.file(dst), {
-      preconditionOpts: { ifGenerationMatch: 0 },
-    });
+    await bucket.file(src, { generation: sourceMetadata.generation }).copy(bucket.file(dst), copyOptions);
   } catch (e) {
     if (Number(e.code) === 412) throw drive.error(`Destination changed or already exists: ${r2}`, 409);
     throw e;
