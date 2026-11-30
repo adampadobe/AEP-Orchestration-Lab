@@ -89,14 +89,23 @@ function fakeBucket(name) {
         const contents = Buffer.from(bytes);
         objects.set(path, { contents, metadata: { generation: String(++generation), metageneration: '1', size: String(contents.length),
           contentType: opts.contentType || 'application/octet-stream',
+          cacheControl: opts.metadata?.cacheControl,
+          contentEncoding: opts.metadata?.contentEncoding,
+          contentDisposition: opts.metadata?.contentDisposition,
+          contentLanguage: opts.metadata?.contentLanguage,
           md5Hash: createHash('md5').update(contents).digest('base64'),
           metadata: opts.metadata?.metadata || opts.metadata || {} } });
       },
       async copy(destination, opts = {}) {
         const source = objects.get(path);
         if (!source || (options.generation && String(options.generation) !== source.metadata.generation)) throw new Error('Source missing');
-        await destination.save(source.contents, { contentType: opts.contentType || source.metadata.contentType,
-          metadata: opts.metadata || source.metadata.metadata, preconditionOpts: opts.preconditionOpts });
+        // GCS inherits editable metadata only when the rewrite body is empty.
+        const metadata = Object.keys(opts).some(key => key !== 'preconditionOpts') ? opts : source.metadata;
+        await destination.save(source.contents, { contentType: metadata.contentType,
+          metadata: { cacheControl: metadata.cacheControl, contentEncoding: metadata.contentEncoding,
+            contentDisposition: metadata.contentDisposition, contentLanguage: metadata.contentLanguage,
+            metadata: metadata.metadata || {} },
+          preconditionOpts: opts.preconditionOpts });
       },
       async exists() { return [objects.has(path)]; },
       async getMetadata() { if (!objects.has(path)) throw Object.assign(new Error('Missing object'), { code: 404 }); return [objects.get(path).metadata]; },
@@ -294,6 +303,28 @@ test('published folder moves change the CDN path and never overwrite a conflicti
   await assert.rejects(library.renameLibraryObject('retail', 'logo.png', 'campaign/logo.png', { onConflict: 'error' }, options), { code: 'TARGET_EXISTS' });
   assert.deepEqual(deps.active.objects.get('retail/library/logo.png').contents, Buffer.from('other source'));
   assert.deepEqual(deps.active.objects.get('retail/library/campaign/logo.png').contents, Buffer.from('source'));
+});
+
+test('published copies recover generic image types and preserve encoding and custom metadata', async () => {
+  const deps = harness();
+  const options = { bucket: deps.active };
+  await deps.active.file('retail/library/legacy.png').save('image bytes', {
+    metadata: { contentEncoding: 'gzip', contentDisposition: 'inline', contentLanguage: 'en',
+      metadata: { aiGenerated: 'true', displayName: 'Legacy.png' } },
+  });
+  await library.renameLibraryObject('retail', 'legacy.png', 'renamed.png', { onConflict: 'error' }, options);
+  await library.duplicateLibraryObject('retail', 'renamed.png', 'copy.png', options);
+  for (const path of ['renamed.png', 'copy.png']) {
+    const stored = deps.active.objects.get('retail/library/' + path);
+    assert.deepEqual(stored.contents, Buffer.from('image bytes'));
+    assert.equal(stored.metadata.contentType, 'image/png');
+    assert.equal(stored.metadata.contentEncoding, 'gzip');
+    assert.equal(stored.metadata.contentDisposition, 'inline');
+    assert.equal(stored.metadata.contentLanguage, 'en');
+    assert.equal(stored.metadata.cacheControl, 'public, max-age=0, must-revalidate');
+    assert.equal(stored.metadata.metadata.aiGenerated, 'true');
+    assert.equal(stored.metadata.metadata.displayName, path);
+  }
 });
 
 test('published folder move refuses a destination created after its existence check', async () => {

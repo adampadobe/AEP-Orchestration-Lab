@@ -5383,9 +5383,10 @@ exports.imageHostingAsset = onRequest(
       const { file } = imageHostingLibrary.resolveAsset(sandbox, relPath);
       const [exists] = await file.exists();
       if (!exists) { res.status(404).send('not found'); return; }
-      const [md] = await file.getMetadata().catch(() => [null]);
-      const ct = (md && md.contentType) || 'application/octet-stream';
+      const [md] = await file.getMetadata();
+      const ct = imageHostingLibrary.assetContentType(relPath, md.contentType);
       res.setHeader('Content-Type', ct);
+      if (/^image\//i.test(ct)) res.setHeader('Content-Disposition', 'inline');
       // Library URLs are stable across replace — never `immutable` or
       // clients keep old pixels until hard-refresh. ETag enables 304.
       res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');

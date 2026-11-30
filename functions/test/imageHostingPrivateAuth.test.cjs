@@ -2,6 +2,8 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { createServer } = require('node:http');
+const { Readable } = require('node:stream');
 const auth = require('../labUserSandboxStore');
 const drive = require('../imageHostingDrive');
 const backups = require('../imageHostingBackups');
@@ -9,16 +11,17 @@ const library = require('../imageHostingLibrary');
 const provision = require('../labRtdbProvisionService');
 const principalAuth = require('../labGenerationPrefsAuth');
 const customers = require('../labDemoCustomerService');
-const { imageHostingPrivate, imageHostingLibrary, brandScraperClassify } = require('../index');
+const { imageHostingPrivate, imageHostingLibrary, imageHostingAsset, brandScraperClassify } = require('../index');
 const hosting = require('../../firebase.json').hosting.find((site) => site.target === 'app');
 
 function response() {
   return {
-    statusCode: 200, body: null,
-    set() { return this; },
-    setHeader() { return this; },
+    statusCode: 200, body: null, headers: {},
+    set(name, value) { return this.setHeader(name, value); },
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; return this; },
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
+    send(body) { this.body = body; return this; },
     end() { return this; },
   };
 }
@@ -44,6 +47,77 @@ test('private APIs, library reads and classification reject missing and anonymou
       assert.equal(res.body.ok, false, path);
     }
   }
+});
+
+test('public CDN serves known images inline even when stored MIME metadata is generic or missing', async (t) => {
+  let contentType;
+  t.mock.method(library, 'resolveAsset', () => ({ file: {
+    exists: async () => [true],
+    getMetadata: async () => [{ contentType, size: '123', etag: 'image-etag' }],
+    createReadStream: () => { throw new Error('HEAD must not read image bytes'); },
+  } }));
+  for (const [path, stored, expected] of [
+    ['image.png', 'application/octet-stream', 'image/png'],
+    ['image.JPEG', undefined, 'image/jpeg'],
+    ['image.webp', 'Application/Octet-Stream; charset=binary', 'image/webp'],
+    ['image.gif', 'binary/octet-stream', 'image/gif'],
+    ['image.avif', '', 'image/avif'],
+    ['image.png', 'image/webp', 'image/webp'],
+    ['vector.svg', 'image/svg+xml', 'image/svg+xml'],
+    ['vector.svg', undefined, 'application/octet-stream'],
+    ['unknown.bin', undefined, 'application/octet-stream'],
+    ['document.png', 'application/pdf', 'application/pdf'],
+  ]) {
+    contentType = stored;
+    const res = response();
+    await imageHostingAsset({ method: 'HEAD', path: '/cdn/retail/' + path }, res);
+    assert.equal(res.statusCode, 200, path);
+    assert.equal(res.headers['content-type'], expected, path);
+    assert.equal(res.headers['content-disposition'], expected.startsWith('image/') ? 'inline' : undefined, path);
+    assert.equal(res.headers['content-length'], '123');
+    assert.equal(res.headers.etag, 'image-etag');
+    assert.equal(res.headers['cache-control'], 'public, max-age=0, must-revalidate');
+  }
+});
+
+test('public CDN GET streams original image bytes with inline HTTP headers', async (t) => {
+  const bytes = await require('sharp')({
+    create: { width: 2, height: 3, channels: 3, background: { r: 32, g: 96, b: 160 } },
+  }).png().toBuffer();
+  t.mock.method(library, 'resolveAsset', () => ({ file: {
+    exists: async () => [true],
+    getMetadata: async () => [{ contentType: 'application/octet-stream',
+      contentDisposition: 'attachment', size: String(bytes.length) }],
+    createReadStream: () => Readable.from([bytes]),
+  } }));
+  const server = createServer((req, res) => {
+    req.path = new URL(req.url, 'http://localhost').pathname;
+    res.set = (name, value) => res.setHeader(name, value);
+    res.status = code => { res.statusCode = code; return res; };
+    res.send = body => res.end(body);
+    imageHostingAsset(req, res);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const result = await fetch(`http://127.0.0.1:${server.address().port}/cdn/retail/loyalty-1.png`);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('content-type'), 'image/png');
+  assert.equal(result.headers.get('content-disposition'), 'inline');
+  assert.deepEqual(Buffer.from(await result.arrayBuffer()), bytes);
+});
+
+test('public CDN reports metadata read failures instead of serving a guessed response', async (t) => {
+  const log = t.mock.method(console, 'error', () => {});
+  t.mock.method(library, 'resolveAsset', () => ({ file: {
+    exists: async () => [true],
+    getMetadata: async () => { throw new Error('Storage unavailable'); },
+    createReadStream: () => { throw new Error('Must not stream after a metadata failure'); },
+  } }));
+  const res = response();
+  await imageHostingAsset({ method: 'HEAD', path: '/cdn/retail/image.png' }, res);
+  assert.equal(res.statusCode, 500);
+  assert.equal(res.body, 'internal error');
+  assert.equal(log.mock.calls.length, 1);
 });
 
 test('new file operations retain workspace ownership, verified users and shared write locks', async (t) => {
