@@ -101,6 +101,13 @@ before deciding whether recovery is necessary. This release requires Hosting,
 `imageHostingPrivate` (queued records) and `imageHostingBackupWorker` (progress
 updates); no live backup is retriggered by the UI.
 
+The Firestore trigger can initialize the Functions SDK's named Firebase app
+before invoking the worker. The worker must still initialize the **default**
+Admin app before opening Firestore or Storage. Checking only whether *any* app
+exists causes an `app/no-app` failure before claiming the backup, leaving it
+queued while event delivery retries. Fixing worker startup lets normal delivery
+retries proceed; it does not require creating or manually restarting a backup.
+
 ## Cloud customer packages
 
 Image Hosting's **Cloud customer packages** panel and `/mcp/demo-prep` use the same authenticated `/api/lab/demo-assets` coordinator. They preserve exact `/cdn/<sandbox>/<path>` URLs; no folder rename or local ZIP is required. On first use, inspect and explicitly classify every visible file as customer-specific or shared. A saved package covers all selected paths, not just the five legacy logo/hero/mobile slots. Empty-folder markers and hidden bookkeeping are retained in place, not customer assets.

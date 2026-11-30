@@ -410,6 +410,35 @@ test('backup captures selected public library files and restores safely with sna
   assert.equal(deps.private.objects.size, 0);
 });
 
+test('backup worker starts when the Functions SDK has initialized only a named Firebase app', async (t) => {
+  const admin = require('firebase-admin');
+  const namedApp = admin.initializeApp({ projectId: 'backup-test' }, '__FIREBASE_FUNCTIONS__');
+  t.after(async () => {
+    const defaultApp = admin.apps.find((app) => app.name === '[DEFAULT]');
+    if (defaultApp) await defaultApp.delete();
+    await namedApp.delete();
+  });
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('image', { contentType: 'image/png' });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  const firestore = Object.assign(() => {
+    admin.app();
+    return deps.db;
+  }, { FieldValue: admin.firestore.FieldValue });
+  t.mock.getter(admin, 'firestore', () => firestore);
+  t.mock.getter(admin, 'storage', () => () => {
+    admin.app();
+    return { bucket: (name) => name === library.BUCKET_NAME ? deps.active : deps.private };
+  });
+
+  await backups.process('alice', backupId);
+
+  const record = await backups.get('alice', backupId, deps);
+  assert.equal(record.status, 'complete');
+  assert.deepEqual(record.progress, { done: 1, total: 1 });
+  assert.ok(deps.private.objects.has(`users/alice/backups/${backupId}/manifest.json`));
+});
+
 test('backup reports scanning, verified-copy progress and finalization with worker timestamps', async () => {
   const deps = harness();
   for (let i = 0; i < 6; i++) {

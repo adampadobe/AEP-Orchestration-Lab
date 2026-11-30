@@ -10,7 +10,8 @@ const PAGE_SIZE = 100;
 const WORKER_LEASE_MS = 11 * 60 * 1000;
 
 function services(deps = {}) {
-  if (!deps.db && !admin.apps.length) admin.initializeApp();
+  // Firestore triggers can initialize the SDK's named app without a default app.
+  if (!deps.db && !admin.apps.some((app) => app.name === '[DEFAULT]')) admin.initializeApp();
   return {
     db: deps.db || admin.firestore(),
     active: deps.active || admin.storage().bucket(library.BUCKET_NAME),
