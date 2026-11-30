@@ -4,12 +4,25 @@
   const brand = global.LoyaltyDemoConfig || {};
   const prefix = brand.prefix || 'lloydsLoyalty', viewName = brand.viewName || 'Lloyds Loyalty';
   const currency = brand.currency || 'GBP', spendAmount = 10;
-  const spendAmountLabel = new Intl.NumberFormat('en-GB', {
+  const singleTransactionSpendAmount = brand.singleTransactionSpendAmount;
+  if (singleTransactionSpendAmount !== undefined &&
+      (typeof singleTransactionSpendAmount !== 'number' || !Number.isFinite(singleTransactionSpendAmount) ||
+        singleTransactionSpendAmount <= 0)) {
+    throw new Error('singleTransactionSpendAmount must be a positive number.');
+  }
+  const spendAmountFormatter = new Intl.NumberFormat('en-GB', {
     style: 'currency', currency, maximumFractionDigits: 2, minimumFractionDigits: 0,
-  }).format(spendAmount);
+  });
+  const spendAmountLabel = amount => spendAmountFormatter.format(amount);
   const spendTask = (task, definition) => model.spendTask(task, definition, currency);
-  const spendPurchaseSku = (spend, challenge, definition) =>
-    model.spendPurchaseSku(spend, currency, spendAmount, [challenge, definition]);
+  const spendPurchase = (spend, challenge, definition) => {
+    const singleTrans = spend?.variables?.singleTrans === true ||
+      [challenge, definition].some(item => item?.singleTrans === true);
+    const amount = singleTrans && spend?.goal > spendAmount && singleTransactionSpendAmount !== undefined
+      ? singleTransactionSpendAmount : spendAmount;
+    const sku = model.spendPurchaseSku(spend, currency, amount, [challenge, definition]);
+    return sku ? { amount, sku } : null;
+  };
   const partnerOffers = brand.usePartnerOffers === false ? [] : model.partnerOffers;
   // Match the reviewed Kirkham event schema used by TUI / Center Parcs.
   const defaultEventTenant = () => global.AepGlobalSandbox.getSandboxName() === 'kirkham' ? '_demoemea' : '';
@@ -1011,10 +1024,10 @@
           meter.setAttribute('aria-label', (task.taskName || task.taskId) + ' progress');
           card.append(meter);
         }
-        const sku = spendPurchaseSku(spend, challenge, definition);
-        if (selectedMember && ctx.participation === 'active' && !ctx.test && sku &&
+        const purchase = spendPurchase(spend, challenge, definition);
+        if (selectedMember && ctx.participation === 'active' && !ctx.test && purchase &&
             !complete(task) && !completedState(challenge.state)) {
-          card.append(spendControl(challenge, task, definitionTask, ctx));
+          card.append(spendControl(challenge, task, ctx, purchase.amount));
         }
         section.append(card);
         const row = node('div', undefined, 'loyalty-phone-task');
@@ -1321,23 +1334,25 @@
     document.querySelectorAll('#loyaltyTasks [data-spend-purchase]').forEach(button => {
       const status = spendMessages.get(button.dataset.spendPurchase);
       const sending = status?.phase === 'sending';
+      const label = spendAmountLabel(Number(button.dataset.spendAmount));
       button.disabled = busy || !loaded || sending;
-      button.textContent = sending ? 'Sending ' + spendAmountLabel + ' purchase...' : 'Simulate ' + spendAmountLabel + ' purchase';
+      button.textContent = sending ? 'Sending ' + label + ' purchase...' : 'Simulate ' + label + ' purchase';
       button.setAttribute('aria-busy', String(sending));
       const feedback = button.parentElement.querySelector('[data-spend-feedback]');
       feedback.textContent = status?.message || '';
       feedback.dataset.error = String(status?.phase === 'error');
     });
   }
-  function spendControl(challenge, task, definitionTask, ctx) {
+  function spendControl(challenge, task, ctx, amount) {
     const control = node('div', undefined, 'loyalty-spend-demo');
     control.append(node('b', 'Simulate qualifying purchase'),
-      node('small', 'Send a ' + spendAmountLabel + ' purchase event for this Loyalty member.'),
+      node('small', 'Send a ' + spendAmountLabel(amount) + ' purchase event for this Loyalty member.'),
       node('small', 'Demo control. Only Adobe Loyalty can confirm qualification.'));
     const button = node('button'); button.type = 'button';
     button.dataset.spendPurchase = spendKey(challenge, task);
+    button.dataset.spendAmount = String(amount);
     const profile = loaded, token = version;
-    button.addEventListener('click', () => void simulateSpendPurchase(challenge, task, definitionTask, ctx, token, profile));
+    button.addEventListener('click', () => void simulateSpendPurchase(challenge, task, ctx, token, profile, amount));
     const feedback = node('small'); feedback.dataset.spendFeedback = '';
     feedback.setAttribute('role', 'status'); feedback.setAttribute('aria-live', 'polite');
     control.append(button, feedback); return control;
@@ -1450,7 +1465,7 @@
     };
     schedule(2000);
   }
-  async function simulateSpendPurchase(challenge, task, definitionTask, renderContext, renderToken, profile) {
+  async function simulateSpendPurchase(challenge, task, renderContext, renderToken, profile, amount) {
     if (busy) return;
     stopSpendPolling('State refresh superseded by another purchase. Use Get task status if needed.');
     const status = { phase: 'sending', message: '' };
@@ -1459,34 +1474,44 @@
     await work(async (ctx, token) => {
       try {
         same(renderContext, renderToken);
-        const current = memberChallenges.find(item => item.challenge_id === challenge.challenge_id);
-        const currentTask = current?.tasks.find(item => item.taskId === task.taskId);
-        const sku = currentTask && spendPurchaseSku(spendTask(currentTask, definitionTask), current,
-          memberChallengeMetadata.get(challenge.challenge_id)?.definition);
-        if (profile !== loaded || current?.optedIn !== true || !sku || complete(currentTask) ||
-            completedState(current.state) || ctx.participation !== 'active' || ctx.test) {
-          throw new Error('Resolve this Loyalty member and retrieve an active opted-in Spend task before sending a purchase.');
-        }
+        const currentPurchase = () => {
+          const current = memberChallenges.find(item => item.challenge_id === challenge.challenge_id);
+          const currentTask = current?.tasks.find(item => item.taskId === task.taskId);
+          const definition = memberChallengeMetadata.get(challenge.challenge_id)?.definition;
+          const definitionTask = definition?.tasks?.find(item => (item.taskId || item._id) === task.taskId);
+          const purchase = currentTask && spendPurchase(spendTask(currentTask, definitionTask), current, definition);
+          if (profile !== loaded || current?.optedIn !== true || !purchase || purchase.amount !== amount || complete(currentTask) ||
+              completedState(current.state) || ctx.participation !== 'active' || ctx.test) {
+            throw new Error('Resolve this Loyalty member and retrieve an active opted-in Spend task before sending a purchase.');
+          }
+          return { task: currentTask, sku: purchase.sku };
+        };
+        const selected = currentPurchase();
         const captured = await prepareProfileEvent(ctx, token, 'commerce.purchases', true);
         const payload = await withLoyaltyEventContext(
-          purchasePayload(captured, sku, 'Loyalty Spend demo purchase', spendAmount),
+          purchasePayload(captured, selected.sku, 'Loyalty Spend demo purchase', amount),
           challengeEventContext(challenge.challenge_id, {
-            contextType: 'spendDemoPurchase', taskId: currentTask.taskId, taskName: currentTask.taskName,
+            contextType: 'spendDemoPurchase', taskId: selected.task.taskId, taskName: selected.task.taskName,
             qualification: 'notConfirmed',
           }), ctx, token);
+        same(ctx, token);
+        const latest = currentPurchase();
+        if (latest.task !== selected.task || latest.sku !== selected.sku) {
+          throw new Error('The Spend task changed while preparing the purchase. Refresh its status before trying again.');
+        }
         writeSpendEvidence({ sandbox: ctx.sandbox, member: loaded.profileLoyaltyId,
           challengeId: challenge.challenge_id, taskId: task.taskId, event: payload,
           sdkAccepted: false, qualification: 'Not confirmed', poll: { responses: [] } });
-        console.log('[Loyalty Spend demo] Sending ' + currency + ' ' + spendAmount + ' purchase', payload);
+        console.log('[Loyalty Spend demo] Sending ' + currency + ' ' + amount + ' purchase', payload);
         const result = await dispatchProfileEvent(captured, payload, ctx, token);
         same(ctx, token);
         writeSpendEvidence({ ...spendEvidence.snapshot, sdkAccepted: true, sdkResponse: result });
         console.log('[Loyalty Spend demo] SDK accepted; qualification is not confirmed', {
           purchaseID: payload.xdm.commerce.order.purchaseID, sdkResponse: result,
         });
-        status.phase = 'idle'; status.message = spendAmountLabel + ' purchase sent. Checking Adobe Loyalty state; qualification is not confirmed.';
-        accepted = true; sentContext = ctx; sentToken = token; sentTask = currentTask;
-        message(currency + ' ' + spendAmount + ' purchase accepted by Web SDK. Checking Adobe Loyalty; no progress was changed locally.');
+        status.phase = 'idle'; status.message = spendAmountLabel(amount) + ' purchase sent. Checking Adobe Loyalty state; qualification is not confirmed.';
+        accepted = true; sentContext = ctx; sentToken = token; sentTask = latest.task;
+        message(currency + ' ' + amount + ' purchase accepted by Web SDK. Checking Adobe Loyalty; no progress was changed locally.');
       } catch (error) {
         status.phase = 'error';
         status.message = error.message + (error.cause?.message ? ' ' + error.cause.message : '');

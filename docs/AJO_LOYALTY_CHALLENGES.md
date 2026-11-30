@@ -891,11 +891,12 @@ precedence, and a mismatch with the page's purchase currency hides the control.
 When Adobe does not report a currency, the page currency is only a demo
 assumption: currency handling and qualification must be verified in the sandbox.
 
-### Real GBP 10 Spend purchase demo
+### Real Spend purchase demo
 
-The Qatar page uses the same flow with QAR 10 in the order and product. QAR
-display or Web SDK acceptance does not establish how Loyalty processes the
-currency or whether a purchase qualifies.
+The Qatar page normally uses QAR 10 in the order and product. For a
+single-transaction Spend target above 10 and no greater than 50, it instead
+offers one QAR 50 purchase. QAR display or Web SDK acceptance does not establish
+how Loyalty processes the currency or whether a purchase qualifies.
 
 The Qatar page defaults to the shared `content-decision-live-edge.html` Loyalty
 Content Card surface. Its presenter guide reports the currently resolved profile,
@@ -907,7 +908,8 @@ can still be overridden in Loyalty API options for the current context.
 An active, opted-in Spend task for the **resolved Loyalty member** can show
 **Simulate qualifying purchase** beneath its left-hand task row. It is not
 mounted in the phone or customer website. It requires a positive reported goal
-and a usable SKU; single-transaction targets above GBP 10 are not appropriate.
+and a usable SKU. Single-transaction targets above the page's available purchase
+amount remain hidden; this is GBP 10 for Lloyds and Jet2 and QAR 50 for Qatar.
 The included/excluded SKU lists select an eligible product where reported.
 An unrestricted task uses `LOYALTY-SPEND-DEMO-10`, not a partner-offer SKU.
 Adobe still decides actual qualification; other eligibility conditions and
@@ -916,7 +918,8 @@ processing latency can prevent an accepted event from advancing the task.
 Each deliberate click calls existing `prepareProfileEvent`, `purchasePayload`
 and `dispatchProfileEvent`, not Featured Offers activation or its receipt/modal
 handler. The order and single product both contain `priceTotal:10`,
-`currencyCode:"GBP"`, and quantity/purchase count 1. Separate UUID event and
+`currencyCode:"GBP"`, and quantity/purchase count 1 for the GBP demo. Qatar uses
+the selected QAR 10 or QAR 50 amount in both prices. Separate UUID event and
 purchase IDs make repeated clicks independent transactions. Existing test-profile,
 active ECID, selected identity, resolved Email/Loyalty ID, tenant and datastream
 checks remain authoritative. No event is retried automatically.
