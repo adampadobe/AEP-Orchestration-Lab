@@ -20,6 +20,7 @@
 'use strict';
 
 const admin = require('firebase-admin');
+const drive = require('./imageHostingDrive');
 
 const BUCKET_NAME = process.env.BRAND_SCRAPER_BUCKET || 'aep-orchestration-lab-brand-scrapes';
 const LIBRARY_PREFIX = 'library';
@@ -314,6 +315,7 @@ async function putLibraryObject(sandbox, target, extraMetadata = {}) {
   const bucket = getBucket();
   const file = bucket.file(target.key);
   const [exists] = await file.exists();
+  const previous = exists ? (await file.getMetadata())[0] : null;
   const changeType = exists ? 'updated' : 'new';
   const changedAt = new Date().toISOString();
   await file.save(target.bytes, {
@@ -321,7 +323,8 @@ async function putLibraryObject(sandbox, target, extraMetadata = {}) {
     resumable: false,
     metadata: {
       cacheControl: LIBRARY_CACHE_CONTROL,
-      metadata: { ...extraMetadata, sandbox: sandboxPrefix(sandbox), changeType, changedAt },
+      metadata: { ...(previous?.metadata?.displayName ? { displayName: previous.metadata.displayName } : {}),
+        ...extraMetadata, sandbox: sandboxPrefix(sandbox), changeType, changedAt },
     },
   });
   try { await file.makePublic(); } catch (_e) { /* uniform access — still accessible via cdn proxy */ }
@@ -330,6 +333,7 @@ async function putLibraryObject(sandbox, target, extraMetadata = {}) {
     sandbox: sandboxPrefix(sandbox),
     folder: target.folder,
     file: target.file,
+    displayName: metadata?.metadata?.displayName || target.file,
     path: target.key,
     relPath: target.key.slice(libraryRoot(sandbox).length + 1),
     contentType: target.contentType,
@@ -343,12 +347,12 @@ async function putLibraryObject(sandbox, target, extraMetadata = {}) {
 }
 
 /** List every object under <sandbox>/library/ */
-async function listLibrary(sandbox, page) {
+async function listLibrary(sandbox, page, deps = {}) {
   const prefix = libraryRoot(sandbox) + '/';
   const options = page
     ? { prefix, autoPaginate: false, maxResults: page.limit, ...(page.cursor ? { pageToken: page.cursor } : {}) }
     : { prefix };
-  const [files, nextQuery] = await getBucket().getFiles(options);
+  const [files, nextQuery] = await (deps.bucket || getBucket()).getFiles(options);
   const items = files.map((f) => {
     const rel = f.name.slice(prefix.length);
     const parts = rel.split('/');
@@ -361,6 +365,7 @@ async function listLibrary(sandbox, page) {
       sandbox: sandboxPrefix(sandbox),
       folder,
       file,
+      displayName: custom.displayName || file,
       path: f.name,
       relPath: rel,
       contentType: md.contentType,
@@ -428,10 +433,10 @@ async function createLibraryFolder(sandbox, folderPathRaw) {
  * format doesn't match the target extension, sharp converts it so the
  * object on disk always matches its extension + Content-Type.
  */
-async function replaceLibraryObject(sandbox, relPath, bytes, sourceContentType) {
+async function replaceLibraryObject(sandbox, relPath, bytes, sourceContentType, deps = {}) {
   if (!relPath || relPath.indexOf('..') !== -1) throw new Error('bad path');
   const key = libraryRoot(sandbox) + '/' + relPath.replace(/^\/+/, '');
-  const bucket = getBucket();
+  const bucket = deps.bucket || getBucket();
   const targetExt = (relPath.split('.').pop() || '').toLowerCase();
   const targetCt = contentTypeFromExt(targetExt);
   const sourceExt = (extensionFromContentType(sourceContentType) || '').toLowerCase();
@@ -458,6 +463,7 @@ async function replaceLibraryObject(sandbox, relPath, bytes, sourceContentType) 
 
   const file = bucket.file(key);
   const [exists] = await file.exists();
+  const previous = exists ? (await file.getMetadata())[0] : null;
   const changeType = exists ? 'updated' : 'new';
   const changedAt = new Date().toISOString();
   await file.save(body, {
@@ -465,7 +471,8 @@ async function replaceLibraryObject(sandbox, relPath, bytes, sourceContentType) 
     resumable: false,
     metadata: {
       cacheControl: LIBRARY_CACHE_CONTROL,
-      metadata: { sandbox: sandboxPrefix(sandbox), changeType, changedAt },
+      metadata: { ...(previous?.metadata?.displayName ? { displayName: previous.metadata.displayName } : {}),
+        sandbox: sandboxPrefix(sandbox), changeType, changedAt },
     },
   });
   try { await file.makePublic(); } catch (_e) {}
@@ -474,6 +481,7 @@ async function replaceLibraryObject(sandbox, relPath, bytes, sourceContentType) 
     sandbox: sandboxPrefix(sandbox),
     path: key,
     relPath,
+    displayName: md?.metadata?.displayName || relPath.split('/').pop(),
     contentType: targetCt,
     size: (md && Number(md.size)) || body.length,
     cdnUrl: publicCdnUrl(sandbox, relPath),
@@ -537,21 +545,25 @@ function suggestVersionedRelPath(desiredRelPath, existingRelPathSet) {
  *               `newRelPath` chosen (which may differ from what the
  *               caller requested).
  */
-async function renameLibraryObject(sandbox, relPath, newRelPath, opts) {
+async function renameLibraryObject(sandbox, relPath, newRelPath, opts, deps = {}) {
   const prefix = libraryRoot(sandbox) + '/';
   const r1 = String(relPath || '').trim().replace(/^\/+/, '');
   let   r2 = String(newRelPath || '').trim().replace(/^\/+/, '');
   if (!r1 || !r2 || r1.indexOf('..') !== -1 || r2.indexOf('..') !== -1) {
     throw new Error('bad path');
   }
+  drive.pathOf(r1);
+  drive.pathOf(r2);
   if (r1 === r2) {
     return { src: prefix + r1, dst: prefix + r2, relPath: r1, newRelPath: r2, noop: true };
   }
   const onConflict = (opts && opts.onConflict) || 'error';
-  const bucket = getBucket();
+  const bucket = deps.bucket || getBucket();
   const src = prefix + r1;
   const [srcExists] = await bucket.file(src).exists();
-  if (!srcExists) throw new Error('source not found');
+  if (!srcExists) throw drive.error('source not found', 404);
+  const [sourceMetadata] = await bucket.file(src).getMetadata();
+  if (!sourceMetadata.generation) throw new Error('Missing source object generation.');
 
   let conflictResolved;
   let dst = prefix + r2;
@@ -584,12 +596,75 @@ async function renameLibraryObject(sandbox, relPath, newRelPath, opts) {
     }
   }
 
-  await bucket.file(src).copy(bucket.file(dst));
+  try {
+    await bucket.file(src, { generation: sourceMetadata.generation }).copy(bucket.file(dst), {
+      preconditionOpts: { ifGenerationMatch: 0 },
+    });
+  } catch (e) {
+    if (Number(e.code) === 412) throw drive.error(`Destination changed or already exists: ${r2}`, 409);
+    throw e;
+  }
   try { await bucket.file(dst).makePublic(); } catch (_e) {}
-  await bucket.file(src).delete({ ignoreNotFound: true });
+  try {
+    await bucket.file(src).delete({ ifGenerationMatch: sourceMetadata.generation });
+  } catch (e) {
+    throw new Error(`Copy exists at ${r2}, but source deletion could not be confirmed. Inspect both paths before retrying: ${e.message}`);
+  }
   const result = { src, dst, relPath: r1, newRelPath: r2 };
   if (conflictResolved) result.conflictResolved = conflictResolved;
   return result;
+}
+
+async function librarySource(sandbox, rawPath, deps) {
+  const path = drive.pathOf(rawPath);
+  if (path !== rawPath || path.split('/').pop() === LIBRARY_FOLDER_MARKER) {
+    throw drive.error('Select a library file using its exact relative path.');
+  }
+  const bucket = deps.bucket || getBucket();
+  const key = `${libraryRoot(sandbox)}/${path}`;
+  let metadata;
+  try {
+    [metadata] = await bucket.file(key).getMetadata();
+  } catch (e) {
+    if (Number(e.code) === 404) throw drive.error('File not found.', 404);
+    throw e;
+  }
+  if (!metadata.generation || !metadata.metageneration) throw new Error('Missing source object version.');
+  return { path, key, bucket, metadata };
+}
+
+async function renameLibraryDisplayName(sandbox, relPath, newName, deps = {}) {
+  const name = drive.fileName(newName, relPath);
+  const { path, key, bucket, metadata } = await librarySource(sandbox, relPath, deps);
+  try {
+    await bucket.file(key).setMetadata({ metadata: { ...metadata.metadata, displayName: name } }, {
+      ifGenerationMatch: metadata.generation, ifMetagenerationMatch: metadata.metageneration,
+    });
+  } catch (e) {
+    if (Number(e.code) === 412) throw drive.error('File changed. Refresh before renaming.', 409);
+    throw e;
+  }
+  return { relPath: path, displayName: name, cdnUrl: publicCdnUrl(sandbox, path) };
+}
+
+async function duplicateLibraryObject(sandbox, relPath, newName, deps = {}) {
+  const name = drive.fileName(newName, relPath);
+  const { path, key, bucket, metadata } = await librarySource(sandbox, relPath, deps);
+  const parts = path.split('/');
+  parts.pop();
+  const target = drive.pathOf([...parts, name].join('/'));
+  const changedAt = new Date().toISOString();
+  try {
+    await bucket.file(key, { generation: metadata.generation }).copy(bucket.file(`${libraryRoot(sandbox)}/${target}`), {
+      preconditionOpts: { ifGenerationMatch: 0 },
+      metadata: { ...metadata.metadata, displayName: name, changeType: 'new', changedAt },
+      cacheControl: LIBRARY_CACHE_CONTROL,
+    });
+  } catch (e) {
+    if (Number(e.code) === 412) throw drive.error(`Destination changed or already exists: ${target}`, 409);
+    throw e;
+  }
+  return { relPath: target, displayName: name, cdnUrl: publicCdnUrl(sandbox, target) };
 }
 
 /**
@@ -1170,6 +1245,8 @@ module.exports = {
   publishScrapeImage,
   deleteLibraryObject,
   renameLibraryObject,
+  renameLibraryDisplayName,
+  duplicateLibraryObject,
   suggestVersionedRelPath,
   resolveAsset,
   libraryRoot,

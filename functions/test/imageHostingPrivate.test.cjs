@@ -5,6 +5,7 @@ const { test } = require('node:test');
 const { createHash } = require('node:crypto');
 const drive = require('../imageHostingDrive');
 const backups = require('../imageHostingBackups');
+const library = require('../imageHostingLibrary');
 
 function fakeFirestore() {
   const data = new Map();
@@ -16,7 +17,11 @@ function fakeFirestore() {
       path, id: path.split('/').pop(),
       collection: (name) => collection(`${path}/${name}`),
       get: async () => snapshot(path),
-      create: async (value) => { if (data.has(path)) throw new Error('Already exists'); data.set(path, value); },
+      create: async (value) => {
+        if (db.failCreate) throw new Error('injected entry failure');
+        if (data.has(path)) throw new Error('Already exists');
+        data.set(path, value);
+      },
       set: async (value, options) => data.set(path, options?.merge ? { ...data.get(path), ...value } : value),
       update: async (value) => { if (!data.has(path)) throw new Error('Missing document'); data.set(path, { ...data.get(path), ...value }); },
       delete: async () => data.delete(path),
@@ -48,6 +53,7 @@ function fakeFirestore() {
   }
   const db = {
     data,
+    failCreate: false,
     collection,
     async runTransaction(work) {
       const tx = {
@@ -79,12 +85,12 @@ function fakeBucket(name) {
       async save(bytes, opts = {}) {
         const previous = objects.get(path);
         const expected = opts.preconditionOpts?.ifGenerationMatch;
-        if (expected !== undefined && String(expected) !== String(previous?.metadata.generation || 0)) throw new Error('Generation conflict');
+        if (expected !== undefined && String(expected) !== String(previous?.metadata.generation || 0)) throw Object.assign(new Error('Generation conflict'), { code: 412 });
         const contents = Buffer.from(bytes);
-        objects.set(path, { contents, metadata: { generation: String(++generation), size: String(contents.length),
+        objects.set(path, { contents, metadata: { generation: String(++generation), metageneration: '1', size: String(contents.length),
           contentType: opts.contentType || 'application/octet-stream',
           md5Hash: createHash('md5').update(contents).digest('base64'),
-          metadata: opts.metadata || {} } });
+          metadata: opts.metadata?.metadata || opts.metadata || {} } });
       },
       async copy(destination, opts = {}) {
         const source = objects.get(path);
@@ -93,10 +99,22 @@ function fakeBucket(name) {
           metadata: opts.metadata || source.metadata.metadata, preconditionOpts: opts.preconditionOpts });
       },
       async exists() { return [objects.has(path)]; },
-      async getMetadata() { if (!objects.has(path)) throw new Error('Missing object'); return [objects.get(path).metadata]; },
+      async getMetadata() { if (!objects.has(path)) throw Object.assign(new Error('Missing object'), { code: 404 }); return [objects.get(path).metadata]; },
       async download() { if (!objects.has(path)) throw new Error('Missing object'); return [objects.get(path).contents]; },
-      async setMetadata(changes) { Object.assign(objects.get(path).metadata, changes); },
-      async delete() { objects.delete(path); },
+      async setMetadata(changes, opts = {}) {
+        const metadata = objects.get(path).metadata;
+        if ((opts.ifGenerationMatch !== undefined && opts.ifGenerationMatch !== metadata.generation)
+          || (opts.ifMetagenerationMatch !== undefined && opts.ifMetagenerationMatch !== metadata.metageneration)) {
+          throw Object.assign(new Error('Metadata conflict'), { code: 412 });
+        }
+        Object.assign(metadata, changes, { metageneration: String(Number(metadata.metageneration) + 1) });
+      },
+      async delete(opts = {}) {
+        if (opts.ifGenerationMatch !== undefined && opts.ifGenerationMatch !== objects.get(path)?.metadata.generation) {
+          throw Object.assign(new Error('Generation conflict'), { code: 412 });
+        }
+        objects.delete(path);
+      },
       async getSignedUrl() { return [`https://private.example/${path}`]; },
     };
   }
@@ -162,9 +180,144 @@ test('drive converts images to PNG only when requested', async () => {
   assert.equal((await require('sharp')(bytes).metadata()).format, 'png');
 });
 
+test('drive duplicates a file in its own folder without overwriting or crossing users', async () => {
+  const deps = harness();
+  const bytes = Buffer.from('GIF89a-animation-bytes');
+  await drive.folder('alice', 'Photos', deps);
+  await drive.upload('alice', 'Photos', [{ name: 'animated.gif', contentType: 'image/gif', base64: bytes.toString('base64') }], {}, deps);
+  const copy = await drive.duplicate('alice', 'Photos/animated.gif', 'Holiday copy.gif', deps);
+  assert.equal(copy.path, 'Photos/Holiday copy.gif');
+  assert.equal((await drive.list('alice', 'Photos', null, deps)).items.length, 2);
+  const original = deps.private.objects.get('users/alice/drive/Photos/animated.gif');
+  assert.deepEqual(deps.private.objects.get('users/alice/drive/Photos/Holiday copy.gif').contents, bytes);
+  assert.deepEqual(original.contents, bytes);
+  await assert.rejects(drive.duplicate('alice', 'Photos/animated.gif', 'Holiday copy.gif', deps), { status: 409 });
+  await assert.rejects(drive.duplicate('bob', 'Photos/animated.gif', 'copy.gif', deps), { status: 404 });
+  await assert.rejects(drive.duplicate('alice', 'Photos', 'copy', deps), /Only files/);
+  await assert.rejects(drive.duplicate('alice', 'Photos/missing.gif', 'copy.gif', deps), { status: 404 });
+  await assert.rejects(drive.duplicate('alice', 'Photos/animated.gif', '../escape.gif', deps), { status: 400 });
+  await assert.rejects(drive.duplicate('alice', 'Photos/animated.gif', 'copy.png', deps), /extension/);
+});
+
+test('published display names preserve paths and survive relisting and in-place replacement', async () => {
+  const deps = harness();
+  const options = { bucket: deps.active };
+  await deps.active.file('retail/library/nested/logo.png').save('original', { contentType: 'image/png', metadata: { aiGenerated: 'true' } });
+  await deps.active.file('retail/library/legacy.png').save('legacy', { contentType: 'image/png' });
+  const before = deps.active.objects.get('retail/library/nested/logo.png');
+  const generation = before.metadata.generation;
+  assert.deepEqual(await library.renameLibraryDisplayName('retail', 'nested/logo.png', 'Customer logo.png', options),
+    { relPath: 'nested/logo.png', displayName: 'Customer logo.png', cdnUrl: '/cdn/retail/nested/logo.png' });
+  assert.equal(before.metadata.generation, generation);
+  assert.deepEqual(before.contents, Buffer.from('original'));
+  let items = await library.listLibrary('retail', null, options);
+  assert.equal(items.find(item => item.relPath === 'nested/logo.png').displayName, 'Customer logo.png');
+  assert.equal(items.find(item => item.relPath === 'legacy.png').displayName, 'legacy.png');
+  assert.equal(before.metadata.metadata.aiGenerated, 'true');
+  await library.replaceLibraryObject('retail', 'nested/logo.png', Buffer.from('replacement'), 'image/png', options);
+  items = await library.listLibrary('retail', null, options);
+  assert.equal(items.find(item => item.relPath === 'nested/logo.png').displayName, 'Customer logo.png');
+  assert.equal(items.find(item => item.relPath === 'nested/logo.png').cdnUrl, '/cdn/retail/nested/logo.png');
+  for (const name of ['../escape.png', 'bad\\name.png', 'bad\nname.png', '.aep-library-folder', 'wrong.gif', '']) {
+    await assert.rejects(library.renameLibraryDisplayName('retail', 'nested/logo.png', name, options), { status: 400 });
+  }
+  await assert.rejects(library.renameLibraryDisplayName('retail', 'missing.png', 'name.png', options), { status: 404 });
+  await assert.rejects(library.renameLibraryDisplayName('retail', '.aep-library-folder', 'folder', options), { status: 400 });
+});
+
+test('published duplicates are independent byte-preserving copies with distinct URLs and conflict protection', async () => {
+  const deps = harness();
+  const options = { bucket: deps.active };
+  const bytes = Buffer.from('GIF89a-animation-bytes');
+  await deps.active.file('retail/library/nested/original.gif').save(bytes, { contentType: 'image/gif', metadata: { displayName: 'Display.gif' } });
+  const result = await library.duplicateLibraryObject('retail', 'nested/original.gif', 'copy.gif', options);
+  assert.equal(result.cdnUrl, '/cdn/retail/nested/copy.gif');
+  assert.deepEqual(deps.active.objects.get('retail/library/nested/copy.gif').contents, bytes);
+  assert.equal(deps.active.objects.get('retail/library/nested/copy.gif').metadata.contentType, 'image/gif');
+  assert.equal(deps.active.objects.get('retail/library/nested/copy.gif').metadata.metadata.changeType, 'new');
+  await deps.active.file('retail/library/nested/original.gif').save('new source', { contentType: 'image/gif' });
+  await assert.rejects(library.duplicateLibraryObject('retail', 'nested/original.gif', 'copy.gif', options), { status: 409 });
+  assert.deepEqual(deps.active.objects.get('retail/library/nested/copy.gif').contents, bytes);
+  await assert.rejects(library.duplicateLibraryObject('retail', '../other/file.gif', 'copy.gif', options), { status: 400 });
+  await assert.rejects(library.duplicateLibraryObject('retail', 'nested/missing.gif', 'copy.gif', options), { status: 404 });
+  assert.equal([...deps.active.objects.keys()].length, 2);
+});
+
+test('metadata races and incomplete private copies fail explicitly without deleting the source', async () => {
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('source', { contentType: 'image/png' });
+  const file = deps.active.file;
+  deps.active.file = (path, opts) => {
+    const ref = file(path, opts);
+    ref.setMetadata = async () => { throw Object.assign(new Error('stale version'), { code: 412 }); };
+    return ref;
+  };
+  await assert.rejects(library.renameLibraryDisplayName('retail', 'logo.png', 'name.png', { bucket: deps.active }), { status: 409 });
+  await drive.upload('alice', '', [{ name: 'logo.png', contentType: 'image/png', base64: Buffer.from('source').toString('base64') }], {}, deps);
+  deps.db.failCreate = true;
+  await assert.rejects(drive.duplicate('alice', 'logo.png', 'copy.png', deps), /could not be confirmed.*Inspect before retrying/);
+  assert.deepEqual(deps.private.objects.get('users/alice/drive/logo.png').contents, Buffer.from('source'));
+});
+
+test('published folder moves change the CDN path and never overwrite a conflicting destination', async () => {
+  const deps = harness();
+  const options = { bucket: deps.active };
+  await deps.active.file('retail/library/logo.png').save('source', { contentType: 'image/png', metadata: { displayName: 'Customer logo.png' } });
+  const moved = await library.renameLibraryObject('retail', 'logo.png', 'campaign/logo.png', { onConflict: 'error' }, options);
+  assert.equal(moved.newRelPath, 'campaign/logo.png');
+  assert.equal(deps.active.objects.has('retail/library/logo.png'), false);
+  const items = await library.listLibrary('retail', null, options);
+  assert.equal(items[0].cdnUrl, '/cdn/retail/campaign/logo.png');
+  assert.equal(items[0].displayName, 'Customer logo.png');
+  assert.deepEqual(deps.active.objects.get('retail/library/campaign/logo.png').contents, Buffer.from('source'));
+  await deps.active.file('retail/library/logo.png').save('other source', { contentType: 'image/png' });
+  await assert.rejects(library.renameLibraryObject('retail', 'logo.png', 'campaign/logo.png', { onConflict: 'error' }, options), { code: 'TARGET_EXISTS' });
+  assert.deepEqual(deps.active.objects.get('retail/library/logo.png').contents, Buffer.from('other source'));
+  assert.deepEqual(deps.active.objects.get('retail/library/campaign/logo.png').contents, Buffer.from('source'));
+});
+
+test('published folder move refuses a destination created after its existence check', async () => {
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('source', { contentType: 'image/png' });
+  const file = deps.active.file;
+  deps.active.file = (path, opts) => {
+    const ref = file(path, opts);
+    if (path === 'retail/library/campaign/logo.png') {
+      ref.exists = async () => {
+        await file(path).save('concurrent writer', { contentType: 'image/png' });
+        return [false];
+      };
+    }
+    return ref;
+  };
+  await assert.rejects(library.renameLibraryObject('retail', 'logo.png', 'campaign/logo.png', {}, { bucket: deps.active }), { status: 409 });
+  assert.deepEqual(deps.active.objects.get('retail/library/logo.png').contents, Buffer.from('source'));
+  assert.deepEqual(deps.active.objects.get('retail/library/campaign/logo.png').contents, Buffer.from('concurrent writer'));
+});
+
+test('published move never deletes a source changed after copying', async () => {
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png' });
+  const file = deps.active.file;
+  deps.active.file = (path, opts) => {
+    const ref = file(path, opts);
+    if (path === 'retail/library/logo.png' && opts?.generation) {
+      const copy = ref.copy;
+      ref.copy = async (...args) => {
+        await copy(...args);
+        await file(path).save('concurrent writer', { contentType: 'image/png' });
+      };
+    }
+    return ref;
+  };
+  await assert.rejects(library.renameLibraryObject('retail', 'logo.png', 'campaign/logo.png', {}, { bucket: deps.active }), /source deletion could not be confirmed.*Inspect both paths/);
+  assert.deepEqual(deps.active.objects.get('retail/library/logo.png').contents, Buffer.from('concurrent writer'));
+  assert.deepEqual(deps.active.objects.get('retail/library/campaign/logo.png').contents, Buffer.from('original'));
+});
+
 test('backup captures selected public library files and restores safely with snapshots', async () => {
   const deps = harness();
-  await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png', metadata: { aiGenerated: 'true' } });
+  await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png', metadata: { aiGenerated: 'true', displayName: 'Customer logo.png' } });
   await deps.active.file('other/library/banner.jpg').save('banner', { contentType: 'image/jpeg' });
   await deps.active.file('retail/library/.aep-library-folder').save('{}');
   await deps.active.file('scrape-cache-images/retail/scrape/image.png').save('excluded');
@@ -191,6 +344,7 @@ test('backup captures selected public library files and restores safely with sna
   assert.equal(locks, 0);
   assert.equal((await deps.active.file('retail/library/logo.png').download())[0].toString(), 'original');
   assert.equal((await deps.active.file('retail/library/logo.png').getMetadata())[0].metadata.aiGenerated, 'true');
+  assert.equal((await deps.active.file('retail/library/logo.png').getMetadata())[0].metadata.displayName, 'Customer logo.png');
   assert.equal((await deps.active.file('retail/library/logo.png').getMetadata())[0].metadata.changeType, 'updated');
   assert.equal((await deps.active.file('retail/library/unrelated.png').download())[0].toString(), 'untouched');
   assert.ok([...deps.active.objects.keys()].some((key) => key.startsWith('retail/library_backups/restore-')));

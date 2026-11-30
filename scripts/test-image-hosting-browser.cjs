@@ -7,13 +7,18 @@ const root = path.resolve(__dirname, '../web');
 const screenshotDir = process.env.IMAGE_HOSTING_SCREENSHOTS;
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII=', 'base64');
 
-async function fixture(browser, { theme = 'light', width = 1280, anonymous = false, signedOut = false, noWorkspace = false, nearExpiry = false } = {}) {
+async function fixture(browser, { theme = 'light', width = 1280, anonymous = false, signedOut = false, noWorkspace = false, nearExpiry = false, fileActions = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 1000 } });
   const calls = [];
   let polls = 0;
   let failure = false;
   let folderEntries = 0;
   let uploadConflict = false;
+  let downloadFailure = false;
+  const displayNames = new Map();
+  const publishedCopies = [];
+  const publishedMoves = new Map();
+  let moveConflict = false;
   let logoChange = { changeType: 'updated', changedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
   const heroChange = { changeType: 'new', changedAt: new Date(Date.now() - (nearExpiry ? 86400000 - 20000 : 0)).toISOString(), updatedAt: new Date().toISOString() };
   const drive = [
@@ -34,6 +39,7 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
     const url = new URL(request.url());
     if (url.hostname === 'images.test') {
       assert.equal(request.headers().authorization, undefined, 'signed previews/downloads must not receive lab tokens');
+      if (downloadFailure) return route.fulfill({ status: 503, body: 'Unavailable' });
       return route.fulfill({ contentType: url.pathname.endsWith('.zip') ? 'application/zip' : 'image/png', body: image });
     }
     if (url.pathname.endsWith('/aep-global-sandbox.js')) {
@@ -73,17 +79,68 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
             { relPath: 'logo/old.png', file: 'old.png', folder: 'logo', changeType: 'new', changedAt: new Date(Date.now() - 86401000).toISOString() }
           ];
         if (!url.searchParams.has('cursor')) result.nextCursor = 'page-two';
+        else result.items.push(...publishedCopies.map(item => ({ ...item })));
+        result.items.forEach(item => {
+          item.relPath = publishedMoves.get(item.relPath) || item.relPath;
+          item.file = item.relPath.split('/').pop();
+          item.folder = item.relPath.slice(0, item.relPath.lastIndexOf('/') + 1).replace(/\/$/, '');
+          item.cdnUrl = '/cdn/demo/' + item.relPath;
+          item.displayName = displayNames.get(item.relPath);
+        });
+      } else if (url.pathname.endsWith('/library/display-name')) {
+        const { relPath, newName } = request.postDataJSON();
+        displayNames.set(relPath, newName);
+        Object.assign(result, { relPath, displayName: newName });
+      } else if (url.pathname.endsWith('/library/duplicate')) {
+        const { relPath, newName } = request.postDataJSON();
+        const target = relPath.slice(0, relPath.lastIndexOf('/') + 1) + newName;
+        if (publishedCopies.some(item => item.relPath === target) || target === relPath) {
+          return route.fulfill({ status: 409, json: { error: 'Destination already exists' } });
+        }
+        publishedCopies.push({ relPath: target, file: newName, contentType: 'image/png', size: image.length, cdnUrl: '/cdn/demo/' + target });
+        Object.assign(result, { relPath: target, displayName: newName });
+      } else if (url.pathname.endsWith('/library/rename') && fileActions) {
+        if (moveConflict) return route.fulfill({ status: 409, json: { error: 'Destination already exists' } });
+        const { relPath, newRelPath } = request.postDataJSON();
+        const original = [...publishedMoves.entries()].find(([, current]) => current === relPath)?.[0] || relPath;
+        publishedMoves.set(original, newRelPath);
+        if (displayNames.has(relPath)) {
+          displayNames.set(newRelPath, displayNames.get(relPath));
+          displayNames.delete(relPath);
+        }
+        Object.assign(result, { relPath, newRelPath });
       } else if (url.pathname.endsWith('/library/replace')) {
         logoChange = { changeType: 'updated', changedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
         result.published = { path: 'demo/library/logo/logo.png', relPath: 'logo/logo.png', cdnUrl: '/cdn/demo/logo/logo.png', ...logoChange };
       } else if (url.pathname.endsWith('/library/upload')) result.uploaded = [{ relPath: 'upload.png', file: 'upload.png' }];
       else if (url.pathname.endsWith('/drive') && request.method() === 'GET') {
-        result.items = url.searchParams.get('path') ? Array.from({ length: folderEntries }, (_, index) => ({
+        result.items = fileActions ? drive.filter(item => item.path.slice(0, item.path.lastIndexOf('/') + 1).replace(/\/$/, '') === (url.searchParams.get('path') || '')) :
+          url.searchParams.get('path') ? Array.from({ length: folderEntries }, (_, index) => ({
           name: index + '.png', path: url.searchParams.get('path') + '/' + index + '.png', kind: 'file'
         })) : drive;
       } else if (url.pathname.endsWith('/drive/upload')) {
         result.uploaded = uploadConflict ? [] : [{ name: 'upload.png', path: 'upload.png', kind: 'file' }];
         if (uploadConflict) result.errors = [{ name: 'upload.png', status: 409, error: 'Already exists' }];
+      }
+      else if (url.pathname.endsWith('/drive/rename') && fileActions) {
+        const body = request.postDataJSON();
+        const item = drive.find(item => item.path === body.path);
+        item.path = body.newName; item.name = body.newName;
+        Object.assign(result, { path: item.path, name: item.name });
+      }
+      else if (url.pathname.endsWith('/drive/duplicate') && fileActions) {
+        const body = request.postDataJSON();
+        if (drive.some(item => item.path === body.newName)) return route.fulfill({ status: 409, json: { error: 'Destination already exists' } });
+        const item = { ...drive.find(item => item.path === body.path), path: body.newName, name: body.newName };
+        drive.push(item);
+        Object.assign(result, { path: item.path, name: item.name });
+      }
+      else if (url.pathname.endsWith('/drive/move') && fileActions) {
+        const body = request.postDataJSON();
+        if (drive.some(item => item.path === body.to)) return route.fulfill({ status: 409, json: { error: 'Destination already exists' } });
+        const item = drive.find(item => item.path === body.from);
+        item.path = body.to; item.name = body.to.split('/').pop();
+        Object.assign(result, { from: body.from, to: body.to });
       }
       else if (url.pathname.endsWith('/drive/folder')) drive.push({ name: request.postDataJSON().path, path: request.postDataJSON().path, kind: 'folder' });
       else if (url.pathname.endsWith('/backups') && request.method() === 'GET') Object.assign(result, { backups: [backup], totalBytes: 34000 });
@@ -111,7 +168,15 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
       if (url.pathname.includes('/image-hosting/library')) delete result.ok;
       return route.fulfill({ json: result });
     }
-    if (url.pathname.startsWith('/cdn/')) return route.fulfill({ contentType: 'image/png', body: image });
+    if (url.pathname.startsWith('/cdn/')) {
+      if (downloadFailure) return route.fulfill({ status: 503, body: 'Unavailable' });
+      if (fileActions) {
+        const paths = ['hero.png', 'logo/logo.png', 'logo/old.png', ...publishedCopies.map(item => item.relPath)]
+          .map(path => publishedMoves.get(path) || path);
+        if (!paths.includes(decodeURIComponent(url.pathname.slice('/cdn/demo/'.length)))) return route.fulfill({ status: 404, body: 'Not found' });
+      }
+      return route.fulfill({ contentType: 'image/png', body: image });
+    }
     const file = path.resolve(root, '.' + url.pathname);
     if (!file.startsWith(root + path.sep)) return route.abort();
     try {
@@ -125,6 +190,8 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
   await page.goto('http://aep.test/profile-viewer/image-hosting.html');
   return {
     page, calls, errors, setFailure: value => { failure = value; }, setFolderEntries: value => { folderEntries = value; },
+    setDownloadFailure: value => { downloadFailure = value; },
+    setMoveConflict: value => { moveConflict = value; },
     setUploadConflict: value => { uploadConflict = value; }
   };
 }
@@ -135,9 +202,154 @@ async function ready(page) {
 async function settled(page) {
   await page.waitForFunction(() => document.getElementById('ihFiles').getAttribute('aria-busy') !== 'true');
 }
+async function assertDownload(page, button, filename) {
+  const pending = page.waitForEvent('download');
+  await button.click();
+  const download = await pending;
+  assert.equal(download.suggestedFilename(), filename);
+  assert.deepEqual(await fs.readFile(await download.path()), image);
+  await settled(page);
+}
+
+async function fileActionChecks(browser, theme) {
+  const { page, calls, errors, setDownloadFailure } = await fixture(browser, { theme, fileActions: true });
+  const details = page.locator('#ihDetails');
+  await ready(page);
+  await page.getByRole('button', { name: 'hero.png', exact: true }).click();
+  assert.equal(await page.locator('#ihSelection').isVisible(), false, 'opening an image does not require checkbox selection');
+  for (const name of ['Rename', 'Download', 'Duplicate']) assert.ok(await details.getByRole('button', { name, exact: true }).isEnabled());
+  page.once('dialog', dialog => dialog.accept('Customer hero.png'));
+  await details.getByRole('button', { name: 'Rename', exact: true }).click();
+  await settled(page);
+  assert.equal(await details.locator('h3').innerText(), 'Customer hero.png');
+  assert.match(await details.innerText(), /\/cdn\/demo\/hero.png/);
+  assert.ok(calls.some(call => call.path.endsWith('/library/display-name') && call.body.relPath === 'hero.png'));
+  assert.ok(!calls.some(call => call.path.endsWith('/library/rename')), 'display rename never moves published bytes');
+  await assertDownload(page, details.getByRole('button', { name: 'Download', exact: true }), 'Customer hero.png');
+  await page.reload();
+  await ready(page);
+  await page.getByRole('button', { name: 'Customer hero.png', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept('Customer hero-copy.png'));
+  await details.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await settled(page);
+  assert.equal(await details.locator('h3').innerText(), 'Customer hero-copy.png');
+  assert.match(await details.innerText(), /\/cdn\/demo\/Customer%20hero-copy.png/);
+  assert.equal(await page.getByRole('button', { name: 'Customer hero.png', exact: true }).count(), 1, 'source remains visible');
+  await assertDownload(page, page.locator('#ihDownload'), 'Customer hero-copy.png');
+  page.once('dialog', dialog => dialog.accept('Copy renamed.png'));
+  await page.locator('#ihRename').click();
+  await settled(page);
+  assert.equal(await details.locator('h3').innerText(), 'Copy renamed.png', 'toolbar uses the same display-name behavior');
+  await page.getByRole('button', { name: 'Customer hero.png', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept('Customer hero-copy.png'));
+  await details.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await settled(page);
+  assert.match(await page.locator('#imageHostingStatus').innerText(), /already exists/);
+  const beforeCancel = calls.filter(call => call.path.endsWith('/library/display-name')).length;
+  page.once('dialog', dialog => dialog.dismiss());
+  await details.getByRole('button', { name: 'Rename', exact: true }).click();
+  await settled(page);
+  assert.equal(calls.filter(call => call.path.endsWith('/library/display-name')).length, beforeCancel);
+  setDownloadFailure(true);
+  await details.getByRole('button', { name: 'Download', exact: true }).click();
+  await settled(page);
+  assert.match(await page.locator('#imageHostingStatus').innerText(), /Download failed \(HTTP 503\)/);
+  setDownloadFailure(false);
+  await page.locator('#ihSearch').fill('Customer hero');
+  assert.equal(await page.locator('#ihItems .ih-item').count(), 2, 'search matches display names and original paths');
+  await page.locator('#ihTree').getByRole('button', { name: 'My drive', exact: true }).click();
+  await settled(page);
+  await page.getByRole('button', { name: 'logo.png', exact: true }).click();
+  assert.equal(await page.locator('#ihSelection').isVisible(), false);
+  page.once('dialog', dialog => dialog.accept('Private logo.png'));
+  await details.getByRole('button', { name: 'Rename', exact: true }).click();
+  await settled(page);
+  assert.equal(await details.locator('h3').innerText(), 'Private logo.png');
+  await assertDownload(page, details.getByRole('button', { name: 'Download', exact: true }), 'Private logo.png');
+  page.once('dialog', dialog => dialog.accept('Private logo-copy.png'));
+  await page.locator('#ihDuplicate').click();
+  await settled(page);
+  assert.equal(await details.locator('h3').innerText(), 'Private logo-copy.png');
+  assert.ok(calls.some(call => call.path.endsWith('/drive/duplicate') && call.body.path === 'Private logo.png'));
+  await assertDownload(page, details.getByRole('button', { name: 'Download', exact: true }), 'Private logo-copy.png');
+  await page.reload();
+  await ready(page);
+  await page.locator('#ihTree').getByRole('button', { name: 'My drive', exact: true }).click();
+  await settled(page);
+  assert.equal(await page.getByRole('button', { name: 'Private logo-copy.png', exact: true }).count(), 1);
+  await page.getByRole('checkbox', { name: 'Select Campaigns', exact: true }).check();
+  assert.equal(await page.locator('#ihDuplicate').isEnabled(), false, 'folders cannot be duplicated');
+  await page.locator('#ihTree').getByRole('button', { name: 'Backups', exact: true }).click();
+  await settled(page);
+  await page.locator('.ih-backup-title').click();
+  await settled(page);
+  await page.locator('#ihItems .ih-file-open').first().click();
+  assert.equal(await details.getByRole('button', { name: 'Rename', exact: true }).count(), 0);
+  assert.equal(await details.getByRole('button', { name: 'Duplicate', exact: true }).count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+async function folderDragChecks(browser, theme) {
+  const { page, calls, errors, setMoveConflict } = await fixture(browser, { theme, fileActions: true });
+  const details = page.locator('#ihDetails');
+  const file = name => page.locator('#ihItems .ih-item').filter({ has: page.getByRole('button', { name, exact: true }) });
+  await ready(page);
+  await page.getByRole('button', { name: 'hero.png', exact: true }).click();
+  page.once('dialog', dialog => dialog.accept('Display hero.png'));
+  await details.getByRole('button', { name: 'Rename', exact: true }).click();
+  await settled(page);
+  await file('Display hero.png').dragTo(file('logo'));
+  await settled(page);
+  assert.equal(await details.locator('h3').innerText(), 'Display hero.png');
+  assert.match(await details.innerText(), /\/cdn\/demo\/logo\/hero.png/);
+  assert.ok(calls.some(call => call.path.endsWith('/library/rename') && call.body.relPath === 'hero.png' &&
+    call.body.newRelPath === 'logo/hero.png' && call.body.onConflict === 'error'), 'folder tile move keeps the stored filename, not the display name');
+  assert.deepEqual(await page.evaluate(async () => [
+    (await fetch('/cdn/demo/hero.png')).status, (await fetch('/cdn/demo/logo/hero.png')).status
+  ]), [404, 200], 'moving changes the actual CDN path');
+  const replacementCalls = calls.filter(call => call.path.endsWith('/library/replace')).length;
+  await file('Display hero.png').dragTo(page.locator('#ihTree').getByRole('button', { name: 'My drive', exact: true }));
+  await settled(page);
+  assert.equal(calls.filter(call => call.path.endsWith('/drive/move')).length, 0, 'cross-library dragging cannot move public files into private storage');
+  assert.equal(calls.filter(call => call.path.endsWith('/library/replace')).length, replacementCalls, 'internal drags never replace image bytes');
+  await file('Display hero.png').dragTo(page.locator('#ihBreadcrumb').getByRole('button', { name: 'Published library', exact: true }));
+  await settled(page);
+  assert.match(await details.innerText(), /\/cdn\/demo\/hero.png/);
+  assert.match(await page.locator('#imageHostingStatus').innerText(), /CDN path changed/);
+  setMoveConflict(true);
+  await file('Display hero.png').dragTo(page.locator('#ihTree').getByRole('button', { name: 'logo', exact: true }));
+  await settled(page);
+  assert.match(await page.locator('#imageHostingStatus').innerText(), /already exists/);
+  assert.equal(await file('Display hero.png').count(), 1, 'failed move leaves the image in its original folder');
+  setMoveConflict(false);
+  await file('Display hero.png').dragTo(page.locator('#ihTree').getByRole('button', { name: 'logo', exact: true }));
+  await settled(page);
+  assert.match(await details.innerText(), /\/cdn\/demo\/logo\/hero.png/);
+  const count = calls.filter(call => call.path.endsWith('/library/rename')).length;
+  await file('Display hero.png').dragTo(page.locator('#ihTree').getByRole('button', { name: 'logo', exact: true }));
+  await settled(page);
+  assert.equal(calls.filter(call => call.path.endsWith('/library/rename')).length, count, 'dropping into the same folder is a no-op');
+  await page.locator('#ihTree').getByRole('button', { name: 'My drive', exact: true }).click();
+  await settled(page);
+  await file('logo.png').dragTo(file('Campaigns'));
+  await settled(page);
+  assert.ok(calls.some(call => call.path.endsWith('/drive/move') && call.body.from === 'logo.png' && call.body.to === 'Campaigns/logo.png'));
+  assert.equal(await details.locator('h3').innerText(), 'logo.png');
+  assert.ok(!(await details.innerText()).includes('CDN URL'));
+  assert.equal(await page.locator('#ihTree').getByRole('button', { name: 'Campaigns', exact: true }).count(), 1, 'destination stays available in the private folder tree');
+  await file('logo.png').dragTo(page.locator('#ihTree').getByRole('button', { name: 'My drive', exact: true }));
+  await settled(page);
+  assert.ok(calls.some(call => call.path.endsWith('/drive/move') && call.body.from === 'Campaigns/logo.png' && call.body.to === 'logo.png'));
+  assert.deepEqual(errors, []);
+  await page.close();
+}
 async function main() {
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE_PATH ? { executablePath: process.env.CHROME_EXECUTABLE_PATH } : {}) });
   try {
+    for (const theme of ['light', 'dark']) {
+      await fileActionChecks(browser, theme);
+      await folderDragChecks(browser, theme);
+    }
     const { page, calls, errors, setFailure, setFolderEntries, setUploadConflict } = await fixture(browser);
     await ready(page);
     assert.ok(calls.some(call => call.query.get('cursor') === 'page-two'), 'published library fetches every page');

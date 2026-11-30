@@ -4892,6 +4892,8 @@ exports.demoUseCasePptx = onRequest(
  *   POST   /api/image-hosting/library/publish         { sandbox, scrapeId, imageIndex, overrideFolder?, overrideFile?, replaceRelPath?, confirmed? }
  *   DELETE /api/image-hosting/library?sandbox=X&relPath=...
  *   POST   /api/image-hosting/library/rename          { sandbox, relPath, newRelPath }
+ *   POST   /api/image-hosting/library/display-name    { sandbox, relPath, newName } — keeps CDN path
+ *   POST   /api/image-hosting/library/duplicate       { sandbox, relPath, newName } — independent copy
  *   POST   /api/image-hosting/library/folder          { sandbox, folder } — empty folder marker
  */
 async function imageHostingWorkspace(uid) {
@@ -4933,6 +4935,8 @@ exports.imageHostingPrivate = onRequest(
         result = await imageHostingDrive.upload(uid, body.path, body.files, body);
       } else if (path === '/api/image-hosting/drive/move' && req.method === 'POST') {
         result = await imageHostingDrive.move(uid, body.from, body.to);
+      } else if (path === '/api/image-hosting/drive/duplicate' && req.method === 'POST') {
+        result = await imageHostingDrive.duplicate(uid, body.path, body.newName);
       } else if (path === '/api/image-hosting/drive/rename' && req.method === 'POST') {
         const from = imageHostingDrive.pathOf(body.path);
         const newName = imageHostingDrive.pathOf(body.newName);
@@ -5264,6 +5268,15 @@ exports.imageHostingLibrary = onRequest(
         }
         console.log('[imageHostingLibrary.restore] success', { sandbox, restored: out.length, replace });
         res.status(200).json({ sandbox, restored: out.length, items: out, replace });
+        return;
+      }
+
+      if (req.method === 'POST' && /\/(display-name|duplicate)$/.test(path)) {
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const operation = path.endsWith('/duplicate')
+          ? imageHostingLibrary.duplicateLibraryObject : imageHostingLibrary.renameLibraryDisplayName;
+        const out = await operation(sandbox, body.relPath, body.newName);
+        res.status(200).json({ sandbox, ...out });
         return;
       }
 
