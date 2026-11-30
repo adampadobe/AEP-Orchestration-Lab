@@ -93,6 +93,8 @@ function labHarness() {
     return elements.get(id);
   }
   let sandbox = 'test', fail = '', blocked = false, changeAfter = false, schema = schemaFixture(), adapter, badLookup = false;
+  // Production has no demo bindings, so the narrow check defaults to the explicit unbound answer.
+  let eventCheck = { status: 403, body: { ok: false, code: 'DEMO_BINDING_NOT_ENABLED', error: 'not enabled' } };
   const target = ctx.target;
   const window = {
     HmEvents: events, sessionStorage: storage(), localStorage: storage(), crypto: { randomUUID: () => 'request-1' },
@@ -126,6 +128,9 @@ function labHarness() {
           return { ok: !fail, status: fail === 'reject' ? 400 : fail ? 503 : 200,
             json: async () => fail === 'malformed' ? null : ({ ok: !fail, error: fail || undefined }) };
         }
+        if (url.startsWith('/api/schema-viewer/demo/event-check?')) {
+          return { ok: eventCheck.status === 200, status: eventCheck.status, json: async () => eventCheck.body };
+        }
         const data = url.includes('/generator-targets') ? { sandbox, targets: [target] } :
           url.includes('/events/config') ? { record: { schemaId: 'schema-1', datastreamId: 'test-stream' } } :
           url.includes('/profile/consent') ? { found: true, email: element('customerEmail').value } : { schema };
@@ -134,16 +139,21 @@ function labHarness() {
     },
     alloy: async (...args) => { sdkCalls.push(args); },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../web/profile-viewer/hm-demo.js'), 'utf8'), {
+  const sandboxGlobals = vm.createContext({
     window, document: { getElementById: element, createElement: () => ({ textContent: '' }) },
     CustomEvent: class { constructor(type, detail) { this.type = type; Object.assign(this, detail); } },
     Event: class { constructor(type) { this.type = type; } }, URLSearchParams, console,
   });
+  for (const file of ['schema-viewer-demo-check.js', 'hm-demo.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../web/profile-viewer', file), 'utf8'), sandboxGlobals);
+  }
   return {
     window, requests, sdkCalls, element,
     setFailure: (value) => { fail = value; }, setBadLookup: (value) => { badLookup = value; },
     setBlocked: () => { blocked = true; }, changeAfter: () => { changeAfter = true; },
     badSchema: () => { schema = {}; }, adapter: () => adapter,
+    setEventCheck: (status, body) => { eventCheck = { status, body }; },
+    reads: (prefix) => requests.filter((request) => request.url.startsWith(prefix)),
     async enable() {
       await window.HmLab.ready;
       window.resolveEcid(ctx.ecid);
@@ -185,6 +195,51 @@ test('an incompatible schema blocks recording without provisioning', async () =>
   assert.equal(h.window.HmLab.connected(), false);
   assert.match(h.element('hmPresenterStatus').textContent, /missing H&M measurement/);
   assert.equal(h.posts().length, 0);
+});
+test('a bound demo check decides support without the generic registry read', async () => {
+  for (const [supported, connected] of [[true, true], [false, false]]) {
+    const h = labHarness();
+    h.badSchema(); // The registry fixture would fail, proving it is not consulted.
+    h.setEventCheck(200, { ok: true, supported });
+    await h.enable();
+    assert.equal(h.window.HmLab.connected(), connected);
+    assert.equal(h.reads('/api/schema-viewer/registry').length, 0);
+    const [check] = h.reads('/api/schema-viewer/demo/event-check');
+    assert.deepEqual(Object.fromEntries(new URL(check.url, 'https://lab.test').searchParams),
+      { sandbox: 'test', use: 'hm', datastreamId: 'test-stream', schemaId: 'schema-1' });
+    assert.equal(check.options.cache, 'no-store');
+    if (!supported) {
+      assert.match(h.element('hmPresenterStatus').textContent, /missing H&M measurement fields.*No schema was changed/);
+      assert.equal(h.posts().length, 0);
+    }
+  }
+});
+test('only the explicit unbound code falls back to the registry', async () => {
+  const h = labHarness();
+  h.setEventCheck(403, { ok: false, code: 'DEMO_BINDING_NOT_ENABLED', error: 'not enabled' });
+  await h.enable();
+  assert.equal(h.window.HmLab.connected(), true);
+  assert.equal(h.reads('/api/schema-viewer/registry').length, 1);
+});
+test('denied, ambiguous, mismatched or failed demo checks fail closed without the registry', async () => {
+  for (const [status, body] of [
+    [403, { ok: false, code: 'SANDBOX_GRANT_REQUIRED', error: 'Sandbox access required.' }],
+    [403, { ok: false, error: 'Demo schema check is not enabled for this target.' }],
+    [403, { error: 'Forbidden' }],
+    [404, null],
+    [404, { ok: false, error: 'Not Found' }],
+    [409, { ok: false, error: 'Event configuration does not match this demo target.' }],
+    [401, { ok: false, error: 'Sign in required.' }],
+    [503, { ok: false, error: 'Demo schema bindings are not available.' }],
+    [200, { ok: true }],
+  ]) {
+    const h = labHarness();
+    h.setEventCheck(status, body);
+    await h.enable();
+    assert.equal(h.window.HmLab.connected(), false, 'HTTP ' + status);
+    assert.equal(h.reads('/api/schema-viewer/registry').length, 0);
+    assert.equal(h.posts().length, 0);
+  }
 });
 test('4xx permits a deliberate retry but network/5xx/malformed delivery blocks replay', async () => {
   for (const fail of ['reject', 'network', 'server', 'malformed']) {

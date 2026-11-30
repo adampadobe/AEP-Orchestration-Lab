@@ -85,11 +85,18 @@
     if (!config.record?.schemaId || config.record.datastreamId !== ctx.target.dataStreamId) {
       throw new Error('Save the matching datastream and schema in Event tool before recording H&M events.');
     }
+    const unsupported = 'The selected event schema is missing H&M measurement fields or their required types';
+    const narrow = await global.SchemaViewerDemoCheck.run(
+      (url) => global.AepDemoGeneratorTargets.labAuthFetch(url, { cache: 'no-store' }),
+      { sandbox: ctx.sandbox, use: 'hm', datastreamId: ctx.target.dataStreamId, schemaId: config.record.schemaId });
+    if (narrow === 'supported') return;
+    if (narrow === 'unsupported') throw new Error(unsupported + '. No schema was changed. Use preview until the schema is reviewed.');
+    // Legacy generic read only while this exact target has no server-side demo binding.
     const query = new URLSearchParams({ sandbox: ctx.sandbox, schemaId: config.record.schemaId });
     const data = await getJson('/api/schema-viewer/registry?' + query);
     const missing = events.missingSchemaPaths(data.schema);
     if (missing.length) {
-      throw new Error('The selected event schema is missing H&M measurement fields or their required types: ' + missing.join(', ') +
+      throw new Error(unsupported + ': ' + missing.join(', ') +
         '. No schema was changed. Use preview until the schema is reviewed.');
     }
   }

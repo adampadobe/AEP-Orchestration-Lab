@@ -106,9 +106,36 @@ transport step fails; other gateway routes keep their existing behavior.
 Dispatch is verified with offline HTTP fixtures and the checked-in
 Hosting/gateway rewrites; no live deployment or runtime dispatch is claimed.
 
-Existing demos have **not** yet switched to this endpoint. CP/TUI and Vuse
-still need safe preflights for dynamic profile snapshots before general
-registry access can be restricted without breaking anonymous demos. The
+An unbound target (no binding, or no exact match) returns 403 with
+`code: "DEMO_BINDING_NOT_ENABLED"`.
+
+The H&M demo (`hm-demo.js`, use `hm`) and the shared Lloyds/Jet2/Qatar Loyalty
+demo (`lloyds-loyalty-demo.js`, uses `loyalty-challenge` and
+`loyalty-display`) call this check first through
+`web/profile-viewer/schema-viewer-demo-check.js`. A `supported` or
+`unsupported` answer is final and the page does not read `/registry`. Only the
+explicit `DEMO_BINDING_NOT_ENABLED` answer falls back to the previous
+`/registry` read and client-side field check. Every other outcome fails closed
+without the fallback, including ambiguous ones that may be authorization,
+gateway, or deployment failures: 400, 401, any other or code-less 403, 404,
+409 configuration drift, 5xx, malformed 200, and network errors: H&M stays in preview and
+Loyalty sends the original event without challenge context or skips the
+display event. Until reviewed bindings are provisioned, production behavior is
+therefore unchanged; once a target is bound, those demos stop reading the
+generic schema for it.
+
+Rollout order: deploy Functions (the coded unbound 403) **before** Hosting
+(the pages that call the check). A page served against an older backend
+receives a 404 or code-less 403 and fails closed, so H&M stays in preview and
+Loyalty skips schema-dependent enrichment until Functions is current. Release
+Functions first, confirm an unbound target returns the coded 403, then release
+Hosting.
+
+CP/TUI, Vuse, the Schema Viewer page itself, and the CP catalog developer
+scripts still read `/registry` for dynamic full-profile schema snapshots. No
+authoritative server-bound source of that entitlement exists yet, so they
+need a separate safe preflight before general registry access can be
+restricted without breaking anonymous demos. The
 existing `registry`, `overview-stats`, `tenant-schemas`, `datasets`, and
 `audiences` Schema Viewer subpaths therefore remain soft-allowed even in
 `enforce`; four of them also use shared CDN caching and an anonymous warmer.

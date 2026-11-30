@@ -20,6 +20,7 @@ async function main() {
       localStorage.setItem('aepDemoNavOwnerHandle', 'kirkham');
       localStorage.setItem('lloydsLoyaltyNs', 'ecid');
     });
+    const demoSchemaChecks = [];
     await context.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
       if (url.origin !== origin) return route.fulfill({ contentType: 'text/javascript', body: '' });
@@ -69,6 +70,11 @@ async function main() {
       else if (url.pathname === '/api/events/generator-targets') data = { targets: [] };
       else if (url.pathname === '/api/profile/events') data = { events: [] };
       else if (url.pathname === '/api/events/config') data = { record: { datastreamId: 'jet2-offline-stream', schemaId: 'fixture-schema' } };
+      else if (url.pathname === '/api/schema-viewer/demo/event-check') {
+        demoSchemaChecks.push(url.searchParams.get('use'));
+        // Production has no demo bindings: the narrow route answers unbound and the page uses the legacy registry read.
+        return route.fulfill({ status: 403, json: { ok: false, code: 'DEMO_BINDING_NOT_ENABLED', error: 'Demo schema check is not enabled for this target.' } });
+      }
       else if (url.pathname === '/api/schema-viewer/registry') data = { schema: { properties: {
         _experience: { properties: { ajo: { properties: { loyalty: { properties: { challenge: { properties: {
           id: { type: 'string' }, name: { type: 'string' },
@@ -248,6 +254,7 @@ async function main() {
     assert.equal(await page.locator('#loyaltyFeaturedOffers').innerHTML(), featured, 'Cards and Spend never replace Featured Offers');
     assert.deepEqual(writes, [], 'No automatic signup, provider write or production request');
     assert.deepEqual(errors, []);
+    assert.ok(demoSchemaChecks.includes('loyalty-challenge'), 'Loyalty event context prefers the narrow demo schema check');
     console.log('Jet2 Loyalty: isolated settings, real-state fixtures, ranked cards/attribution, mobile/themes, one-card layout and real purchase contract passed.');
 
     await page.goto(origin + '/profile-viewer/qatar-loyalty-demo.html');

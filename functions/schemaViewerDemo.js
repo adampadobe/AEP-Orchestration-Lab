@@ -100,7 +100,9 @@ async function handleEventCheck(req, res, deps) {
     return res.status(503).json({ ok: false, error: 'Demo schema configuration is temporarily unavailable.' });
   }
   if (!bindings.some((entry) => [...QUERY_KEYS].every((key) => entry[key] === query[key]))) {
-    return res.status(403).json({ ok: false, error: 'Demo schema check is not enabled for this target.' });
+    return res.status(403).json({
+      ok: false, code: 'DEMO_BINDING_NOT_ENABLED', error: 'Demo schema check is not enabled for this target.',
+    });
   }
 
   let config;
