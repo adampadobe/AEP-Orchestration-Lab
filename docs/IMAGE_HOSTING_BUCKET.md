@@ -14,6 +14,61 @@ Published library APIs and customer-package operations require an owned workspac
 
 This restriction applies to authenticated management APIs, not public CDN or bucket URLs: published assets remain publicly readable.
 
+Public `/cdn/` image URLs display inline in a browser; only the **Download**
+action intentionally saves a file. CDN GET and HEAD responses use the image MIME
+type and `Content-Disposition: inline`. For existing raster images with missing
+or generic binary MIME metadata, the CDN infers the type from the stored extension
+without changing the object or URL. Unknown formats remain binary; SVG requires
+an explicit stored image MIME type. Rename, Move and Duplicate explicitly preserve
+the image type, encoding, language and custom metadata during Storage copies,
+with revalidation caching retained.
+
+## Individual file actions
+
+Click an image, its filename or its row in **Files** to select it and use
+**Rename**, **Download** or **Duplicate** directly in its details panel or the
+selection toolbar. A normal click selects that file only; checkboxes still allow
+multiple selections and deselection. Rename and
+Duplicate require a single file, and folders cannot be duplicated. Backups remain
+read-only, with download and restore actions only.
+
+For **Published library**, Rename changes the stored filename in the same folder,
+updates its display/download name, and changes the `/cdn/` URL. The prompt warns
+that existing links will stop working; update any consumers to the new URL.
+Existing destinations are never overwritten. Files previously given display-only
+names keep their stored path until explicitly renamed, even if the requested name
+already matches the display name. Search matches both the display name and storage
+path. In-place replacement and private backup/restore preserve display names.
+ZIP exports and customer packages continue using exact storage paths.
+
+**My drive** retains its existing private path-based rename behavior. Downloads
+use the current filename in either location. Download starts a browser download;
+the browser controls where it is saved.
+
+Duplicate asks for an editable filename (with the original extension) and makes an
+independent, byte-preserving server-side copy in the same folder. It never replaces
+an existing destination or deletes the source. Published copies get a new CDN URL;
+drive copies remain private. A conflict requires another name, not an automatic
+overwrite. Moving a published file remains a separate path-changing operation.
+
+Drag a file onto a folder tile or a folder in the left-hand tree to move it.
+Drop onto a parent breadcrumb or the library/drive root to move it back out.
+Published moves keep the stored filename and display name, but change the folder
+in the CDN path; the old URL no longer serves that object, so update any consumers.
+The details panel reveals the moved file and new URL. Private drive moves remain
+private. Dropping an external image file onto an existing published image still
+replaces that image in place; it is not a folder move. Cross-library/sandbox drags
+are not supported, and destination collisions are reported without replacement.
+
+The authenticated management endpoints are `POST /api/image-hosting/library/display-name`
+and `/library/duplicate` (`sandbox`, `relPath`, `newName`), and
+`POST /api/image-hosting/drive/duplicate` (`path`, `newName`). They retain the
+existing workspace ownership and user-scoped write locks. The legacy
+`/library/rename` endpoint changes paths for Rename, Move and upload placement;
+filename changes also synchronize `displayName`. The display-name endpoint remains
+available for metadata-only clients and resetting an old display name when the
+stored filename already matches the requested name.
+
 ## Cloud customer packages
 
 Image Hosting's **Cloud customer packages** panel and `/mcp/demo-prep` use the same authenticated `/api/lab/demo-assets` coordinator. They preserve exact `/cdn/<sandbox>/<path>` URLs; no folder rename or local ZIP is required. On first use, inspect and explicitly classify every visible file as customer-specific or shared. A saved package covers all selected paths, not just the five legacy logo/hero/mobile slots. Empty-folder markers and hidden bookkeeping are retained in place, not customer assets.

@@ -65,7 +65,8 @@
 .ih-items--waterfall .ih-item { break-inside: avoid; margin-bottom: .75rem; }
 .ih-items--waterfall .ih-thumbnail { height: auto; object-fit: cover; }
 .ih-items--waterfall .ih-file-placeholder { min-height: 90px; }
-.ih-item.is-drop-target { outline: 2px dashed var(--dash-blue); outline-offset: 2px; background: var(--dash-hover); }
+.ih-item.is-drop-target, .ih-folder-drop.is-drop-target { outline: 2px dashed var(--dash-blue); outline-offset: 2px; background: var(--dash-hover); }
+.ih-item[draggable="true"] { cursor: grab; }
 .ih-item.is-busy { opacity: .6; pointer-events: none; }
 .ih-selection { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; padding: .6rem; margin-bottom: .85rem; background: var(--dash-hover); border-radius: var(--dash-radius-sm); font-size: .8rem; }
 .ih-selection button { padding: .4rem; font-size: .8rem; }

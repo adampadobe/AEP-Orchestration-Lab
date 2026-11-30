@@ -4892,6 +4892,8 @@ exports.demoUseCasePptx = onRequest(
  *   POST   /api/image-hosting/library/publish         { sandbox, scrapeId, imageIndex, overrideFolder?, overrideFile?, replaceRelPath?, confirmed? }
  *   DELETE /api/image-hosting/library?sandbox=X&relPath=...
  *   POST   /api/image-hosting/library/rename          { sandbox, relPath, newRelPath }
+ *   POST   /api/image-hosting/library/display-name    { sandbox, relPath, newName } — keeps CDN path
+ *   POST   /api/image-hosting/library/duplicate       { sandbox, relPath, newName } — independent copy
  *   POST   /api/image-hosting/library/folder          { sandbox, folder } — empty folder marker
  */
 async function imageHostingWorkspace(uid) {
@@ -4933,6 +4935,8 @@ exports.imageHostingPrivate = onRequest(
         result = await imageHostingDrive.upload(uid, body.path, body.files, body);
       } else if (path === '/api/image-hosting/drive/move' && req.method === 'POST') {
         result = await imageHostingDrive.move(uid, body.from, body.to);
+      } else if (path === '/api/image-hosting/drive/duplicate' && req.method === 'POST') {
+        result = await imageHostingDrive.duplicate(uid, body.path, body.newName);
       } else if (path === '/api/image-hosting/drive/rename' && req.method === 'POST') {
         const from = imageHostingDrive.pathOf(body.path);
         const newName = imageHostingDrive.pathOf(body.newName);
@@ -5267,6 +5271,15 @@ exports.imageHostingLibrary = onRequest(
         return;
       }
 
+      if (req.method === 'POST' && /\/(display-name|duplicate)$/.test(path)) {
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const operation = path.endsWith('/duplicate')
+          ? imageHostingLibrary.duplicateLibraryObject : imageHostingLibrary.renameLibraryDisplayName;
+        const out = await operation(sandbox, body.relPath, body.newName);
+        res.status(200).json({ sandbox, ...out });
+        return;
+      }
+
       if (req.method === 'POST' && /\/rename$/.test(path)) {
         const body = (req.body && typeof req.body === 'object') ? req.body : {};
         if (!body.relPath || !body.newRelPath) {
@@ -5370,9 +5383,10 @@ exports.imageHostingAsset = onRequest(
       const { file } = imageHostingLibrary.resolveAsset(sandbox, relPath);
       const [exists] = await file.exists();
       if (!exists) { res.status(404).send('not found'); return; }
-      const [md] = await file.getMetadata().catch(() => [null]);
-      const ct = (md && md.contentType) || 'application/octet-stream';
+      const [md] = await file.getMetadata();
+      const ct = imageHostingLibrary.assetContentType(relPath, md.contentType);
       res.setHeader('Content-Type', ct);
+      if (/^image\//i.test(ct)) res.setHeader('Content-Disposition', 'inline');
       // Library URLs are stable across replace — never `immutable` or
       // clients keep old pixels until hard-refresh. ETag enables 304.
       res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');

@@ -42,6 +42,8 @@
     generation: 0, busy: false, restore: null, pollTimer: null, signedIn: false, uid: ''
   };
   var changeTimer;
+  var explorerDrag = null;
+  var EXPLORER_DRAG_TYPE = 'application/x-aep-explorer-file';
   var CHANGE_HIGHLIGHT_MS = 24 * 60 * 60 * 1000;
   var byId = function (id) { return document.getElementById(id); };
   function node(tag, text, cls) {
@@ -57,6 +59,7 @@
     return button;
   }
   function showSignIn() {
+    explorerDrag = null;
     explorer.signedIn = false;
     explorer.generation++;
     clearTimeout(explorer.pollTimer);
@@ -216,6 +219,7 @@
       var button = action(label, function () { return navigateExplorer(source, path, sandbox, backupId); }, nested ? 'ih-tree-child' : 'ih-tree-root');
       if (explorer.source === source && explorer.path === (path || '') &&
         (!sandbox || explorer.sandbox === sandbox) && (!backupId || explorer.backupId === backupId)) button.setAttribute('aria-current', 'location');
+      wireExplorerFolderDrop(button, source, path || '', sandbox);
       tree.append(button);
     }
     entry('Published library', 'published', '', explorer.sandbox || explorer.sandboxes[0]);
@@ -241,9 +245,11 @@
   }
   function renderBreadcrumb() {
     var host = byId('ihBreadcrumb');
-    host.replaceChildren(action(locationName(), function () {
+    var root = action(locationName(), function () {
       return navigateExplorer(explorer.source === 'backup' ? 'backups' : explorer.source, '', explorer.sandbox);
-    }));
+    });
+    wireExplorerFolderDrop(root, explorer.source, '', explorer.sandbox);
+    host.replaceChildren(root);
     if (explorer.source === 'published') host.append(node('span', ' / ' + (explorer.sandbox || 'No workspace')));
     if (explorer.source === 'backup') {
       var backup = explorer.backups.find(function (item) { return item.id === explorer.backupId; });
@@ -251,17 +257,20 @@
     }
     var parts = explorer.path.split('/').filter(Boolean);
     parts.forEach(function (part, index) {
-      host.append(node('span', ' / '), action(part, function () {
-        return navigateExplorer(explorer.source, parts.slice(0, index + 1).join('/'), explorer.sandbox, explorer.backupId);
-      }));
+      var path = parts.slice(0, index + 1).join('/');
+      var button = action(part, function () {
+        return navigateExplorer(explorer.source, path, explorer.sandbox, explorer.backupId);
+      });
+      wireExplorerFolderDrop(button, explorer.source, path, explorer.sandbox);
+      host.append(node('span', ' / '), button);
     });
     var writable = ['published', 'drive'].includes(explorer.source);
     byId('ihUpload').disabled = !writable || (explorer.source === 'published' && !explorer.sandbox);
     byId('ihNewFolder').disabled = byId('ihUpload').disabled;
     byId('ihPublishedTools').hidden = explorer.source !== 'published' || byId('ihFiles').hidden;
     byId('ihLocationHint').textContent = {
-      published: 'Your workspace sandbox assets. Moving or renaming a published file changes its CDN path.',
-      drive: 'Private to your account; no published CDN URL. Upload up to 20 files, 8 MiB each. Folder operations are limited to 200 entries.',
+      published: 'Click an image to select it and open its file actions. Rename changes its filename and CDN URL; existing links stop working. Drag onto a folder to move it.',
+      drive: 'Private to your account; no published CDN URL. Drag an image onto a folder to move it. Upload up to 20 files, 8 MiB each. Folder operations are limited to 200 entries.',
       backups: 'Private snapshots kept until you delete them. Total storage: ' + (formatBytesShort(explorer.totalBytes) || '0 B') + '.',
       backup: 'Read-only snapshot. Restore your workspace files after reviewing a diff.'
     }[explorer.source];
@@ -285,6 +294,8 @@
     });
     byId('ihCopy').disabled = selectedItems().some(function (item) { return item.kind === 'folder'; });
     byId('ihDownload').disabled = selectedItems().some(function (item) { return item.kind === 'folder' || !previewUrl(item); });
+    byId('ihDuplicate').hidden = !['published', 'drive'].includes(explorer.source);
+    byId('ihDuplicate').disabled = count !== 1 || selectedItems().some(function (item) { return item.kind === 'folder'; });
   }
   function showDetails(item) {
     var pane = byId('ihDetails');
@@ -296,6 +307,17 @@
       dl.append(node('dt', pair[0]), node('dd', pair[1]));
     });
     pane.append(dl);
+    if (item.kind === 'file') {
+      var actions = node('div', null, 'ih-dialog-actions');
+      var download = action('Download', function () { return downloadItems([item]); });
+      download.disabled = !previewUrl(item);
+      actions.append(download);
+      if (['published', 'drive'].includes(explorer.source)) {
+        actions.append(action('Rename', function () { return mutateSelection('rename', [item]); }),
+          action('Duplicate', function () { return mutateSelection('duplicate', [item]); }));
+      }
+      pane.append(actions);
+    }
     if (explorer.source === 'published' && item.kind !== 'folder') {
       pane.append(node('dt', 'CDN URL'), node('p', previewUrl(item), 'ih-cdn'));
       pane.append(action('Copy CDN URL', function () { return copyToClipboard(previewUrl(item)); }));
@@ -308,12 +330,53 @@
       replace.append(input); pane.append(replace);
     }
     if (explorer.source === 'backup') pane.append(action('Restore this file…', function () { return previewRestore([fileKey(item)]); }));
-    else pane.append(action('Select for actions', function () {
-      explorer.selected.add(fileKey(item)); renderExplorerItems();
-    }));
   }
   function explorerViewMode() {
     return ['grid', 'waterfall', 'list'].includes(viewMode) ? viewMode : 'grid';
+  }
+  function wireExplorerDrag(row, item) {
+    if (!['published', 'drive'].includes(explorer.source) || item.kind !== 'file') return;
+    row.draggable = true;
+    row.addEventListener('dragstart', function (event) {
+      if (explorer.busy) { event.preventDefault(); return; }
+      explorerDrag = { item: item, source: explorer.source, sandbox: explorer.sandbox, generation: explorer.generation };
+      event.dataTransfer.setData(EXPLORER_DRAG_TYPE, item.path);
+      event.dataTransfer.effectAllowed = 'move';
+    });
+    row.addEventListener('dragend', function () {
+      explorerDrag = null;
+      document.querySelectorAll('.ih-folder-drop.is-drop-target').forEach(function (target) { target.classList.remove('is-drop-target'); });
+    });
+  }
+  function wireExplorerFolderDrop(element, source, path, sandbox) {
+    if (!['published', 'drive'].includes(source)) return;
+    element.classList.add('ih-folder-drop');
+    element.title = source === 'published' ? 'Drop an image to move it here and change its CDN URL' : 'Drop an image to move it here';
+    function accepts(event) {
+      return explorerDrag && !explorer.busy && explorerDrag.source === source && explorer.source === source &&
+        explorerDrag.generation === explorer.generation && (source !== 'published' || explorerDrag.sandbox === sandbox) &&
+        Array.from(event.dataTransfer?.types || []).includes(EXPLORER_DRAG_TYPE);
+    }
+    ['dragenter', 'dragover'].forEach(function (type) {
+      element.addEventListener(type, function (event) {
+        if (!accepts(event)) return;
+        event.preventDefault(); event.stopPropagation();
+        event.dataTransfer.dropEffect = 'move';
+        element.classList.add('is-drop-target');
+      });
+    });
+    element.addEventListener('dragleave', function (event) {
+      if (!element.contains(event.relatedTarget)) element.classList.remove('is-drop-target');
+    });
+    element.addEventListener('drop', function (event) {
+      element.classList.remove('is-drop-target');
+      if (!accepts(event)) return;
+      event.preventDefault(); event.stopPropagation();
+      var dragged = explorerDrag;
+      explorerDrag = null;
+      if (event.dataTransfer.getData(EXPLORER_DRAG_TYPE) !== dragged.item.path) return;
+      runExplorer(function () { return mutateSelection('move', [dragged.item], path); });
+    });
   }
   // Dropping an image on a published file replaces it in place: same relPath, same CDN URL.
   function wireExplorerReplace(row, item) {
@@ -396,14 +459,28 @@
         row.classList.toggle('is-selected', checkbox.checked); showDetails(item); renderSelection();
       });
       label.append(checkbox);
-      var open = action(item.name, function () {
+      function openItem() {
         if (item.kind === 'folder') return navigateExplorer(explorer.source, item.path, explorer.sandbox, explorer.backupId);
-        showDetails(item);
-      }, 'ih-file-open');
+        explorer.selected.clear();
+        explorer.selected.add(fileKey(item));
+        host.querySelectorAll('.ih-item').forEach(function (other) {
+          var selected = other === row;
+          other.classList.toggle('is-selected', selected);
+          other.querySelector('.ih-file-select input').checked = selected;
+        });
+        showDetails(item); renderSelection();
+      }
+      var open = action(item.name, openItem, 'ih-file-open');
+      row.addEventListener('click', function (event) {
+        if (!event.target.closest('button, input, label, a')) runExplorer(openItem);
+      });
       var thumb = preview(item);
+      thumb.draggable = false;
       row.append(label, thumb, open, node('span', item.kind === 'folder' ? 'Folder' : formatBytesShort(item.size) || 'Size unavailable', 'ih-file-size'),
         node('span', displayDate(item.updatedAt), 'ih-file-date'));
       applyChangeIndicator(row, item);
+      wireExplorerDrag(row, item);
+      if (item.kind === 'folder') wireExplorerFolderDrop(row, explorer.source, item.path, explorer.sandbox);
       if (explorer.source === 'published' && item.kind !== 'folder') wireExplorerReplace(row, item);
       host.append(row);
     });
@@ -423,7 +500,7 @@
     explorer.items = folderItems.concat(assetLibraryItems().filter(function (item) {
       return libraryDirAndFilename(item.relPath).dir === path;
     }).map(function (item) {
-      return Object.assign({}, item, { path: item.relPath, name: item.file || libraryDirAndFilename(item.relPath).file, kind: 'file' });
+      return Object.assign({}, item, { path: item.relPath, name: item.displayName || item.file || libraryDirAndFilename(item.relPath).file, kind: 'file' });
     }));
     renderTree(); renderExplorerItems();
   }
@@ -435,6 +512,7 @@
     explorer.backups = result.backups; explorer.totalBytes = result.totalBytes;
   }
   async function navigateExplorer(source, path, sandbox, backupId) {
+    explorerDrag = null;
     var generation = ++explorer.generation;
     explorer.source = source; explorer.path = path || '';
     explorer.sandbox = sandbox || explorer.sandbox; explorer.backupId = backupId || '';
@@ -506,6 +584,14 @@
     var anchor = node('a'); anchor.href = objectUrl; anchor.download = filename;
     document.body.append(anchor); anchor.click(); anchor.remove();
     setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 60000);
+  }
+  async function downloadItems(items) {
+    for (var item of items) {
+      var url = previewUrl(item);
+      if (!url || item.kind !== 'file') throw new Error('Select a file with an available download.');
+      await downloadUrl(url, item.name, false);
+    }
+    setStatus('Download started. Check your browser downloads.', 'ok');
   }
   async function downloadBackup(id, name) {
     var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id) + '/download');
@@ -590,9 +676,12 @@
       !explorer.restore.items.some(function (item) { return item.action !== 'unchanged'; }) ||
       (!all && !byId('ihRestoreDiff').querySelector('input:checked:not(:disabled)'));
   }
-  async function mutateSelection(operation) {
-    var items = selectedItems();
+  async function mutateSelection(operation, explicitItems, destination) {
+    var items = explicitItems || selectedItems();
     if (!items.length) return;
+    if (!['published', 'drive'].includes(explorer.source)) throw new Error('This location is read-only.');
+    if (['rename', 'duplicate'].includes(operation) && items.length !== 1) throw new Error('Select one file for this action.');
+    if (operation === 'duplicate' && items[0].kind !== 'file') throw new Error('Only files can be duplicated.');
     if (explorer.source === 'drive') await checkDriveOperationLimit(items);
     if (explorer.source === 'published' && items.some(function (item) { return item.kind === 'folder'; })) {
       throw new Error('Open published folders and select their files to modify them.');
@@ -600,37 +689,69 @@
     if (operation === 'delete' && !confirm('Delete ' + items.length + ' selected item(s)? Folder contents will also be deleted.')) return;
     var target = null;
     if (operation === 'move') {
-      target = prompt('Destination folder path (blank for root):', explorer.path);
+      target = destination === undefined ? prompt('Destination folder path (blank for root):', explorer.path) : destination;
       if (target === null) return;
       if (target) validPath(target);
+      if (items.every(function (item) { return libraryDirAndFilename(item.path).dir === target; })) {
+        setStatus('Already in that folder.', 'ok'); return;
+      }
     }
-    if (operation === 'rename') {
-      target = prompt('New name:', items[0].name);
+    if (operation === 'rename' || operation === 'duplicate') {
+      var suggested = items[0].name;
+      if (operation === 'duplicate') suggested = suggested.replace(/(\.[^.]*)?$/, '-copy$1');
+      target = prompt(operation === 'duplicate' ? 'Filename for the new copy (same folder; existing files will not be overwritten):' :
+        explorer.source === 'published' ? 'New filename (changes the CDN URL; existing links will stop working):' : 'New name:', suggested);
       if (target === null) return;
       validPath(target);
       if (target.includes('/')) throw new Error('A new name cannot contain a slash. Use Move to change folders.');
     }
+    var resultPath = items[0].path;
     if (explorer.source === 'drive' && operation === 'delete') {
       await imageApi('/api/image-hosting/drive', 'DELETE', { paths: items.map(function (item) { return item.path; }) });
     } else {
       for (var item of items) {
         if (explorer.source === 'drive') {
-          await imageApi('/api/image-hosting/drive/' + operation, 'POST', operation === 'rename' ?
+          var result = await imageApi('/api/image-hosting/drive/' + operation, 'POST', ['rename', 'duplicate'].includes(operation) ?
             { path: item.path, newName: target } : { from: item.path, to: joinPath(target, item.name) });
+          resultPath = result.path || (operation === 'rename' ? joinPath(libraryDirAndFilename(item.path).dir, target) :
+            operation === 'move' ? joinPath(target, item.name) : item.path);
         } else {
           if (item.kind === 'folder') throw new Error('Published folders are navigable; select their files to move, rename or delete them.');
           var url = '/api/image-hosting/library?sandbox=' + encodeURIComponent(explorer.sandbox);
           if (operation === 'delete') await imageApi(url + '&relPath=' + encodeURIComponent(item.path), 'DELETE');
-          else await imageApi('/api/image-hosting/library/rename?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
-            sandbox: explorer.sandbox, relPath: item.path, newRelPath: operation === 'rename' ?
-              joinPath(libraryDirAndFilename(item.path).dir, target) : joinPath(target, item.name), onConflict: 'error'
-          });
+          else if (operation === 'duplicate') {
+            var updated = await imageApi('/api/image-hosting/library/duplicate' +
+              '?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
+              sandbox: explorer.sandbox, relPath: item.path, newName: target
+            });
+            resultPath = updated.relPath;
+          } else {
+            var original = libraryDirAndFilename(item.path);
+            resultPath = operation === 'rename' ? joinPath(original.dir, target) : joinPath(target, original.file);
+            if (operation === 'rename' && resultPath === item.path) {
+              await imageApi('/api/image-hosting/library/display-name?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
+                sandbox: explorer.sandbox, relPath: item.path, newName: target
+              });
+            } else {
+              await imageApi('/api/image-hosting/library/rename?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
+                sandbox: explorer.sandbox, relPath: item.path, newRelPath: resultPath, onConflict: 'error'
+              });
+            }
+          }
         }
       }
     }
-    explorer.driveFolders = new Set(['']);
-    setStatus('Selected items updated.', 'ok');
-    await navigateExplorer(explorer.source, explorer.path, explorer.sandbox, explorer.backupId);
+    if (items.some(function (item) { return item.kind === 'folder'; })) explorer.driveFolders = new Set(['']);
+    if (explorer.source === 'drive' && operation === 'move' && target) explorer.driveFolders.add(target);
+    await navigateExplorer(explorer.source, operation === 'move' && destination !== undefined ? target : explorer.path, explorer.sandbox, explorer.backupId);
+    var changed = explorer.items.find(function (item) { return item.path === resultPath; });
+    if (changed && ['rename', 'duplicate', 'move'].includes(operation)) {
+      explorer.selected.add(fileKey(changed)); renderExplorerItems(); showDetails(changed);
+    }
+    setStatus(operation === 'move' ? (explorer.source === 'published' ? 'File moved. CDN path changed to /cdn/' + explorer.sandbox + '/' + resultPath :
+      'File moved to ' + resultPath + '.') : operation === 'duplicate' ? 'Copy created. Original file unchanged.' :
+      operation === 'rename' && explorer.source === 'published' ? 'File renamed. CDN URL: /cdn/' + explorer.sandbox + '/' + resultPath :
+        'Selected items updated.', 'ok');
   }
   async function initExplorer() {
     await runExplorer(async function () {
@@ -774,15 +895,14 @@
   byId('ihSelectAll').addEventListener('click', function () {
     visibleItems().forEach(function (item) { explorer.selected.add(fileKey(item)); }); renderExplorerItems();
   });
-  ['Move', 'Rename', 'Delete'].forEach(function (operation) {
+  ['Move', 'Rename', 'Duplicate', 'Delete'].forEach(function (operation) {
     byId('ih' + operation).addEventListener('click', function () { runExplorer(function () { return mutateSelection(operation.toLowerCase()); }); });
   });
   byId('ihCopy').addEventListener('click', function () { runExplorer(async function () {
     await copyToClipboard(selectedItems().map(previewUrl).join('\n')); setStatus('CDN URLs copied.', 'ok');
   }); });
   byId('ihDownload').addEventListener('click', function () { runExplorer(async function () {
-    for (var item of selectedItems()) await downloadUrl(previewUrl(item), item.name, false);
-    setStatus('Selected files downloaded.', 'ok');
+    await downloadItems(selectedItems());
   }); });
   byId('ihRestore').addEventListener('click', function () {
     runExplorer(function () { return previewRestore(Array.from(explorer.selected)); });
