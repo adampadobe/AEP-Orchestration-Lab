@@ -9,6 +9,7 @@ const library = require('../imageHostingLibrary');
 
 function fakeFirestore() {
   const data = new Map();
+  const updates = [];
   function snapshot(path) {
     return { id: path.split('/').pop(), exists: data.has(path), data: () => data.get(path) };
   }
@@ -23,7 +24,11 @@ function fakeFirestore() {
         data.set(path, value);
       },
       set: async (value, options) => data.set(path, options?.merge ? { ...data.get(path), ...value } : value),
-      update: async (value) => { if (!data.has(path)) throw new Error('Missing document'); data.set(path, { ...data.get(path), ...value }); },
+      update: async (value) => {
+        if (!data.has(path)) throw new Error('Missing document');
+        data.set(path, { ...data.get(path), ...value });
+        updates.push({ path, ...value });
+      },
       delete: async () => data.delete(path),
     };
   }
@@ -53,6 +58,7 @@ function fakeFirestore() {
   }
   const db = {
     data,
+    updates,
     failCreate: false,
     collection,
     async runTransaction(work) {
@@ -404,6 +410,50 @@ test('backup captures selected public library files and restores safely with sna
   assert.equal(deps.private.objects.size, 0);
 });
 
+test('backup reports scanning, verified-copy progress and finalization with worker timestamps', async () => {
+  const deps = harness();
+  for (let i = 0; i < 6; i++) {
+    await deps.active.file(`retail/library/${i}.png`).save('image', { contentType: 'image/png' });
+  }
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  const queued = await backups.get('alice', backupId, deps);
+  assert.equal(queued.phase, 'queued');
+  assert.equal(queued.updatedAt, queued.createdAt);
+  assert.equal(queued.startedAt, null);
+  await backups.process('alice', backupId, deps);
+  const updates = deps.db.updates.filter(update => update.path.endsWith('/' + backupId));
+  assert.ok(updates.some(update => update.phase === 'inventory' && update.startedAt && update.updatedAt));
+  assert.ok(updates.some(update => update.currentSandbox === 'retail'));
+  assert.ok(updates.some(update => update.progress?.total === 6 && update.progress.done === 0 && update.totalBytes === 30));
+  assert.ok(updates.some(update => update.phase === 'copying' && update.copyStartedAt));
+  const partial = updates.find(update => update.progress?.done === 4);
+  assert.deepEqual(partial.progress, { done: 4, total: 6 });
+  assert.equal(partial.bytes, 20);
+  assert.ok(Date.parse(partial.updatedAt) > 0);
+  assert.ok(partial.leaseUntil > Date.parse(partial.updatedAt));
+  assert.ok(updates.findIndex(update => update.phase === 'finalizing') > updates.findIndex(update => update.progress?.done === 6));
+  const complete = await backups.get('alice', backupId, deps);
+  assert.equal(complete.phase, 'complete');
+  assert.equal(complete.scannedSandboxes, 1);
+  assert.equal(complete.bytes, complete.totalBytes);
+  assert.equal(complete.updatedAt, complete.completedAt);
+  assert.ok(deps.private.objects.has(`users/alice/backups/${backupId}/manifest.json`));
+});
+
+test('empty libraries finalize a valid empty backup rather than staying at zero progress', async () => {
+  const deps = harness();
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  const record = await backups.get('alice', backupId, deps);
+  assert.equal(record.status, 'complete');
+  assert.equal(record.phase, 'complete');
+  assert.deepEqual(record.progress, { done: 0, total: 0 });
+  assert.equal(record.totalBytes, 0);
+  assert.equal(record.scannedSandboxes, 1);
+  const manifest = JSON.parse((await deps.private.file(`users/alice/backups/${backupId}/manifest.json`).download())[0]);
+  assert.deepEqual(manifest.files, []);
+});
+
 test('rejects unsafe paths, unsupported restore formats, and unowned backups', async () => {
   for (const path of ['../secret', 'a/../secret', 'a\\secret']) assert.throws(() => drive.pathOf(path), /Invalid path/);
   assert.throws(() => drive.imageType('payload.html', 'text/html'), /Unsupported/);
@@ -427,6 +477,8 @@ test('backup copy failure is recorded and never reported as complete', async () 
   await backups.process('alice', backupId, deps);
   const record = await backups.get('alice', backupId, deps);
   assert.equal(record.status, 'failed');
+  assert.equal(record.phase, 'failed');
+  assert.equal(record.updatedAt, record.completedAt);
   assert.match(record.error, /injected copy failure/);
   assert.equal(deps.active.objects.has('retail/library/a.png'), true);
   await assert.rejects(backups.preview('alice', backupId, {}, deps), { status: 409 });
