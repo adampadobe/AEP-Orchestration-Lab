@@ -173,8 +173,10 @@ test('uploads classify new and replaced files and list their shared change metad
   const first = await batchUpload('test', [input('logo.gif', 'GIF89a', 'image/gif')], { keepFilename: true, convertToPng: true });
   assert.equal(first.uploaded[0].changeType, 'new');
   assert.equal(activeBucket.objects.get('test/library/logo.gif').toString(), 'GIF89a');
+  activeBucket.metadata.get('test/library/logo.gif').metadata.displayName = 'Customer logo.gif';
   const second = await batchUpload('test', [input('logo.gif', 'GIF89b', 'image/gif')], { keepFilename: true, onConflict: 'replace' });
   assert.equal(second.uploaded[0].changeType, 'updated');
+  assert.equal(second.uploaded[0].displayName, 'Customer logo.gif');
   const item = (await listLibrary('test')).find((entry) => entry.relPath === 'logo.gif');
   assert.equal(item.changeType, 'updated');
   assert.ok(Number.isFinite(Date.parse(item.changedAt)));

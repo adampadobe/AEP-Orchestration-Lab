@@ -29,6 +29,7 @@ test('private APIs, library reads and classification reject missing and anonymou
   const cases = [
     [imageHostingPrivate, 'GET', '/api/image-hosting/drive', {}],
     [imageHostingPrivate, 'POST', '/api/image-hosting/backups', {}],
+    [imageHostingPrivate, 'POST', '/api/image-hosting/drive/duplicate', {}],
     [imageHostingLibrary, 'GET', '/api/image-hosting/library', { sandbox: 'retail' }],
     [imageHostingLibrary, 'GET', '/api/image-hosting/library/download', { sandbox: 'retail' }],
     [brandScraperClassify, 'POST', '/api/brand-scraper/scrapes/classify', {}],
@@ -43,6 +44,47 @@ test('private APIs, library reads and classification reject missing and anonymou
       assert.equal(res.body.ok, false, path);
     }
   }
+});
+
+test('new file operations retain workspace ownership, verified users and shared write locks', async (t) => {
+  t.mock.method(auth, 'verifyIdTokenClaimsFromRequest', async () => ({ uid: 'real-user', isAnonymous: false }));
+  t.mock.method(auth, 'getWorkspaceProfile', async () => ({ workspaceSlug: 'retail' }));
+  t.mock.method(provision, 'userOwnsWorkspace', async () => true);
+  t.mock.method(principalAuth, 'resolveGenerationPrefsPrincipal', async () => ({ ok: true, uid: 'real-user' }));
+  let locked = false;
+  t.mock.method(customers, 'acquireLegacyWrite', async context => {
+    assert.equal(context.uid, 'real-user');
+    assert.equal(context.sandbox, 'retail');
+    locked = true;
+    return async () => { locked = false; };
+  });
+  for (const [suffix, method] of [['display-name', 'renameLibraryDisplayName'], ['duplicate', 'duplicateLibraryObject']]) {
+    let called = false;
+    t.mock.method(library, method, async (...args) => {
+      assert.equal(locked, true);
+      assert.deepEqual(args, ['retail', 'folder/logo.png', 'Customer logo.png']);
+      called = true;
+      return { relPath: 'folder/logo.png' };
+    });
+    const body = { sandbox: 'retail', relPath: 'folder/logo.png', newName: 'Customer logo.png', uid: 'other-user' };
+    const res = response();
+    await imageHostingLibrary({ method: 'POST', path: '/api/image-hosting/library/' + suffix, body, query: {} }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(called, true);
+    assert.equal(locked, false);
+    const denied = response();
+    await imageHostingLibrary({ method: 'POST', path: '/api/image-hosting/library/' + suffix, body: { ...body, sandbox: 'other' }, query: {} }, denied);
+    assert.equal(denied.statusCode, 403);
+  }
+  t.mock.method(drive, 'duplicate', async (...args) => {
+    assert.deepEqual(args, ['real-user', 'logo.png', 'copy.png']);
+    return { path: 'copy.png' };
+  });
+  const res = response();
+  await imageHostingPrivate({ method: 'POST', path: '/api/image-hosting/drive/duplicate',
+    body: { path: 'logo.png', newName: 'copy.png', uid: 'other-user' }, query: {} }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.path, 'copy.png');
 });
 
 test('private routes use the verified uid and preserve the agreed response shapes', async (t) => {
