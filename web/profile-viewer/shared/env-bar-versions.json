@@ -2,6 +2,7 @@
   "manifestVersion": "20261029-customer-evolution",
   "moduleVersion": "1.1.0",
   "pageAssets": {
+    "hm-demo": "20261130-demo-schema-check",
     "vuse-italia-demo": "20261030-recovery"
   },
   "assets": {

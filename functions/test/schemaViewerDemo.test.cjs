@@ -116,11 +116,15 @@ test('unbound sandbox, schema, datastream or use never reaches mutable config or
     { ...binding, use: 'loyalty-challenge' },
   ]) {
     const deps = dependencies({ config: query });
-    assert.equal((await check(query, deps)).statusCode, 403);
+    const denied = await check(query, deps);
+    assert.equal(denied.statusCode, 403);
+    assert.equal(denied.body.code, 'DEMO_BINDING_NOT_ENABLED');
     assert.deepEqual(deps.calls, { config: 0, token: 0, schema: 0 });
   }
   const deps = dependencies({ raw: '' });
-  assert.equal((await check(binding, deps)).statusCode, 403);
+  const unprovisioned = await check(binding, deps);
+  assert.equal(unprovisioned.statusCode, 403);
+  assert.equal(unprovisioned.body.code, 'DEMO_BINDING_NOT_ENABLED');
   assert.deepEqual(deps.calls, { config: 0, token: 0, schema: 0 });
 });
 
@@ -218,6 +222,7 @@ test('the bound event check works through the enforce guard without opening a pr
   res = response();
   await route({ method: 'GET', path: '/api/schema-viewer/demo/event-check', query: { ...binding, sandbox: 'other' }, headers: {} }, res);
   assert.equal(res.statusCode, 403);
+  assert.equal(res.body.code, 'DEMO_BINDING_NOT_ENABLED');
   assert.equal(res.headers['cache-control'], 'private, no-store, max-age=0');
 
   res = response();
