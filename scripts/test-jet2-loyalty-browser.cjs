@@ -13,6 +13,7 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 1500, height: 1100 }, reducedMotion: 'reduce' });
     const errors = [], stateReads = [], writes = [], profileReads = [];
     let spend, qatarStateFail = false, qatarProfileFail = false;
+    let qatarDefinitionSingleTrans = false, qatarChallengeSingleTrans = false;
     const task = { taskId: 'jet2-spend-task-fixture', taskName: 'Generic Spend fixture',
       taskType: 'purchase', taskClass: 'spend', taskState: 'incomplete',
       variables: { spendMin: 50, singleTrans: false, include: { valuesSet: ['*'] } } };
@@ -56,13 +57,14 @@ async function main() {
         }
         if (action === 'config') data = { ok: true, data: { namespace: 'loyaltyId' } };
         else if (action === 'challenge_get') data = { ok: true, data: {
-          _id: url.searchParams.get('challenge_id'), name: 'Adobe metadata fixture',
+          _id: url.searchParams.get('challenge_id'), name: 'Adobe metadata fixture', singleTrans: qatarDefinitionSingleTrans,
         } };
         else {
           stateReads.push(Object.fromEntries(url.searchParams));
           data = { ok: true, data: { challengeList: [
             { challenge_id: 'jet2-spend-fixture', challengeName: 'Adobe Spend challenge fixture', optedIn: true,
-              state: 'active', tasks: [{ ...task, ...(spend === undefined ? {} : { accumulators: { spend } }) }] },
+              state: 'active', singleTrans: qatarChallengeSingleTrans,
+              tasks: [{ ...task, ...(spend === undefined ? {} : { accumulators: { spend } }) }] },
             { challenge_id: 'jet2-available-fixture', challengeName: 'Available challenge fixture', optedIn: false, tasks: [] },
           ] } };
         }
@@ -442,6 +444,87 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('qatarPurchaseReadiness').textContent.includes('Accepted by Web SDK'));
     assert.match(await page.locator('#qatarPurchaseReadiness').textContent(), /qualification not confirmed/);
     assert.equal(await page.locator('#loyaltyPartnerOffers').isVisible(), false);
+    spend = 30;
+    await page.waitForFunction(() => window.LoyaltyDemoSpendDebug.getLatest()?.poll?.stopReason
+      ?.startsWith('Adobe returned updated Spend: 30.'));
+    const refreshQatarState = async () => {
+      const before = stateReads.length;
+      await page.locator('#loyaltyRefresh').click();
+      await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed from Adobe.') &&
+        !document.getElementById('queryProfileBtn').disabled);
+      assert.ok(stateReads.length > before);
+    };
+    const qatarSpendControl = page.locator('#loyaltyTasks [data-spend-purchase]');
+    qatarDefinitionSingleTrans = true;
+    await refreshQatarState();
+    assert.match(await qatarSpendControl.textContent(), /QAR\s*50/, 'A challenge-level single transaction exposes QAR 50');
+    assert.equal(await page.locator('.loyalty-phone [data-spend-purchase]').count(), 0);
+    const staleQatarSpendControl = await qatarSpendControl.elementHandle();
+    qatarDefinitionSingleTrans = false;
+    await refreshQatarState();
+    assert.match(await qatarSpendControl.textContent(), /QAR\s*10/, 'Cumulative Spend retains the QAR 10 control');
+    await staleQatarSpendControl.evaluate(button => { button.disabled = false; button.click(); });
+    await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes(
+      'Resolve this Loyalty member and retrieve an active opted-in Spend task') &&
+      !document.getElementById('queryProfileBtn').disabled);
+    assert.equal(await page.evaluate(() => window.__qatarPurchases.length), 1,
+      'A stale QAR 50 control cannot send after the task changes to cumulative');
+    await staleQatarSpendControl.dispose();
+    qatarDefinitionSingleTrans = true;
+    task.variables.spendMin = 60;
+    await refreshQatarState();
+    assert.equal(await qatarSpendControl.count(), 0, 'QAR 50 cannot satisfy a higher single-transaction target');
+    task.variables.spendMin = 50;
+    task.variables.currencyCode = 'GBP';
+    await refreshQatarState();
+    assert.equal(await qatarSpendControl.count(), 0, 'An explicit currency mismatch still blocks the purchase');
+    delete task.variables.currencyCode;
+    task.variables.exclude = { valuesSet: ['*'] };
+    await refreshQatarState();
+    assert.equal(await qatarSpendControl.count(), 0, 'An excluded SKU still blocks the purchase');
+    delete task.variables.exclude;
+    qatarDefinitionSingleTrans = false;
+    qatarChallengeSingleTrans = true;
+    await refreshQatarState();
+    assert.match(await qatarSpendControl.textContent(), /QAR\s*50/, 'The challenge state also enforces the single transaction');
+    qatarChallengeSingleTrans = false;
+    task.variables.singleTrans = true;
+    await refreshQatarState();
+    assert.match(await qatarSpendControl.textContent(), /QAR\s*50/, 'A task-level single transaction also exposes QAR 50');
+    task.variables.singleTrans = false;
+    qatarDefinitionSingleTrans = true;
+    await refreshQatarState();
+    assert.equal(await page.evaluate(() => window.__qatarPurchases.length), 1, 'State reads never send a purchase');
+    await qatarSpendControl.click();
+    await page.waitForFunction(() => window.__qatarPurchases.length === 2 &&
+      window.LoyaltyDemoSpendDebug.getLatest()?.sdkAccepted === true);
+    const qatarSinglePurchase = await page.evaluate(() => window.__qatarPurchases[1]);
+    assert.equal(qatarSinglePurchase.xdm.eventType, 'commerce.purchases');
+    assert.equal(qatarSinglePurchase.xdm.commerce.purchases.value, 1);
+    assert.equal(qatarSinglePurchase.xdm.commerce.order.priceTotal, 50);
+    assert.equal(qatarSinglePurchase.xdm.commerce.order.currencyCode, 'QAR');
+    assert.equal(qatarSinglePurchase.xdm.productListItems.length, 1);
+    assert.equal(qatarSinglePurchase.xdm.productListItems[0].priceTotal, 50);
+    assert.equal(qatarSinglePurchase.xdm.productListItems[0].currencyCode, 'QAR');
+    assert.equal(qatarSinglePurchase.xdm.productListItems[0].quantity, 1);
+    assert.equal(qatarSinglePurchase.xdm.identityMap.ECID[0].id, '12345678901234567890123456789012345678');
+    assert.equal(qatarSinglePurchase.xdm.identityMap.Email[0].id, 'qatar-fixture@example.invalid');
+    assert.equal(qatarSinglePurchase.xdm.identityMap.loyaltyId[0].id, 'jet2-member-fixture');
+    assert.equal(qatarSinglePurchase.xdm._demoemea.identification.core.loyaltyId, 'jet2-member-fixture');
+    assert.equal(qatarSinglePurchase.xdm._experience.ajo.loyalty.challenge.id, 'jet2-spend-fixture');
+    assert.equal(qatarSinglePurchase.xdm._experience.ajo.loyalty.challenge.metadata.taskId, 'jet2-spend-task-fixture');
+    assert.equal(qatarSinglePurchase.xdm._experience.ajo.loyalty.challenge.metadata.qualification, 'notConfirmed');
+    assert.notEqual(qatarSinglePurchase.xdm._id, qatarPurchase.xdm._id);
+    assert.notEqual(qatarSinglePurchase.xdm.commerce.order.purchaseID, qatarPurchase.xdm.commerce.order.purchaseID);
+    assert.match(await page.locator('#loyaltyTasks').textContent(), /QAR\s*30 spent/,
+      'SDK acceptance does not change the reported Spend');
+    spend = 50;
+    await page.waitForFunction(() => window.LoyaltyDemoSpendDebug.getLatest()?.poll?.stopReason
+      ?.startsWith('Adobe returned updated Spend: 50.'));
+    assert.match(await page.locator('#loyaltyTasks').textContent(), /QAR\s*50 spent/,
+      'Progress only changes after the Adobe state read');
+    assert.match(await page.locator('#loyaltyTasks').textContent(), /0\s*\/\s*1/,
+      'Reaching the goal does not fabricate task completion');
     await page.evaluate(() => {
       const input = document.getElementById('loyaltyMember');
       input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -480,7 +563,7 @@ async function main() {
     assert.equal(await page.locator('#qatarCardReadiness').textContent(), 'Not requested or no response captured');
     assert.equal(await page.locator('#loyaltyMember').inputValue(), '', 'An identity change clears the member identifier');
     assert.equal(await page.locator('#qatarReadinessError').isHidden(), true);
-    assert.equal(await page.evaluate(() => window.__qatarPurchases.length), 1, 'No purchase replay on error or identity change');
+    assert.equal(await page.evaluate(() => window.__qatarPurchases.length), 2, 'No purchase replay on error or identity change');
     await page.evaluate(() => {
       const surface = document.getElementById('loyaltySurface');
       surface.value = 'web://example.invalid/other#ContentCardContainerLoyalty';
