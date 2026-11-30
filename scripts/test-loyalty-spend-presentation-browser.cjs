@@ -23,11 +23,23 @@ async function main() {
       let state = [spendChallenge, nonSpend, available], definition = task;
       let events = [], schemaSupported = true, registeredDatastream = 'fixture-stream';
       let lifecycleChallenge = null;
+      // Lloyds exercises a server-bound narrow schema check; Jet2 keeps the unbound legacy registry fallback.
+      const boundDemoCheck = customer === 'lloyds', demoChecks = [], registryReads = [];
       await context.addInitScript(() => localStorage.setItem('aepDemoNavOwnerHandle', 'kirkham'));
       await context.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url());
         if (url.origin !== origin) return route.fulfill({ contentType: 'text/javascript', body: '' });
         if (!url.pathname.startsWith('/api/')) return route.continue();
+        if (url.pathname === '/api/schema-viewer/demo/event-check') {
+          demoChecks.push(Object.fromEntries(url.searchParams));
+          if (!boundDemoCheck) return route.fulfill({ status: 403, json: {
+            ok: false, code: 'DEMO_BINDING_NOT_ENABLED', error: 'Demo schema check is not enabled for this target.' } });
+          return route.fulfill({ json: { ok: true, supported: schemaSupported } });
+        }
+        if (url.pathname === '/api/schema-viewer/registry') {
+          registryReads.push(Object.fromEntries(url.searchParams));
+          if (boundDemoCheck) return route.fulfill({ status: 500, json: { error: 'Bound targets must not read the registry' } });
+        }
         let data = { ok: true };
         if (url.pathname === '/api/aep') data = { status: 200, platform_response: { sandboxes: [
           { name: 'kirkham', title: 'Fixture', type: 'development', state: 'active' },
@@ -557,6 +569,16 @@ async function main() {
       await page.waitForTimeout(2500);
       assert.equal(await page.evaluate(() => __cardRequests.length), readsBeforeCancel, 'Context changes cancel delayed card retrieval');
       assert.deepEqual(errors, []);
+      assert.deepEqual([...new Set(demoChecks.map(check => check.use))].sort(), ['loyalty-challenge', 'loyalty-display'],
+        'Both Loyalty schema checks prefer the narrow demo route');
+      for (const check of demoChecks) {
+        assert.deepEqual(Object.keys(check).sort(), ['datastreamId', 'sandbox', 'schemaId', 'use']);
+        assert.equal(check.sandbox, 'kirkham'); assert.equal(check.schemaId, 'fixture-schema');
+      }
+      assert.equal(demoChecks.some(check => check.datastreamId === 'mismatch-stream'), false,
+        'A mismatched datastream is rejected before any schema check');
+      if (boundDemoCheck) assert.deepEqual(registryReads, [], 'Bound targets never read the generic registry');
+      else assert.ok(registryReads.length > 0, 'Unbound targets keep the legacy registry fallback');
       await context.close();
       console.log(customer + ': shared real Spend, exact card mapping, completion, no carousel retracking, width controls and collapsed offers passed.');
     }

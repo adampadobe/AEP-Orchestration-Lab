@@ -227,12 +227,16 @@
         if (config.record?.datastreamId !== datastreamId || !config.record?.schemaId) {
           throw new Error('The Featured Offers datastream does not match the registered Event Tool schema.');
         }
+        const unsupported = 'The event schema does not support original item IDs and displayed-offer string characteristics.';
+        const narrow = await demoSchemaCheck('loyalty-display', entry.ctx.sandbox, datastreamId, config.record.schemaId, headers);
+        if (narrow === 'unsupported') throw new Error(unsupported);
+        if (narrow === 'supported') return config.record.schemaId;
         const registry = await json('/api/schema-viewer/registry?' +
           new URLSearchParams({ sandbox: entry.ctx.sandbox, schemaId: config.record.schemaId }), { headers });
         const fields = registry.schema?.properties?._experience?.properties?.decisioning?.properties?.propositions?.items?.properties?.items?.items?.properties;
         if (fields?.id?.type !== 'string' || fields?.name?.type !== 'string' ||
             fields?.characteristics?.type !== 'object' || fields.characteristics.additionalProperties?.type !== 'string') {
-          throw new Error('The event schema does not support original item IDs and displayed-offer string characteristics.');
+          throw new Error(unsupported);
         }
         return config.record.schemaId;
       })();
@@ -649,6 +653,12 @@
     renderSavedOffers(); updateCarousel();
   }
   const repr = value => value === undefined || value === null ? 'Not reported' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  // Prefer the narrow server-bound check; 'unbound' means the caller may use the legacy registry read.
+  function demoSchemaCheck(use, sandbox, datastreamId, schemaId, headers) {
+    const signal = aborter?.signal;
+    return global.SchemaViewerDemoCheck.run(url => fetch(url, { headers, cache: 'no-store', signal }),
+      { sandbox, use, datastreamId, schemaId });
+  }
   async function json(url, options) {
     const loyaltyRead = url.startsWith('/api/ajo-loyalty?');
     const parsedUrl = new URL(url, location.origin), started = Date.now();
@@ -2120,11 +2130,15 @@
           throw new Error('The active datastream does not match the registered Event Tool schema.');
         }
         const schemaId = config.record.schemaId;
+        const unsupported = 'The registered event schema does not support Loyalty challenge id, name and string metadata.';
+        const narrow = await demoSchemaCheck('loyalty-challenge', ctx.sandbox, datastreamId, schemaId, headers);
+        if (narrow === 'unsupported') throw new Error(unsupported);
+        if (narrow === 'supported') return { schemaId };
         const registry = await json('/api/schema-viewer/registry?' + new URLSearchParams({ sandbox: ctx.sandbox, schemaId }), { headers });
         const fields = registry.schema?.properties?._experience?.properties?.ajo?.properties?.loyalty?.properties?.challenge?.properties;
         if (fields?.id?.type !== 'string' || fields?.name?.type !== 'string' ||
             fields?.metadata?.type !== 'object' || fields.metadata.additionalProperties?.type !== 'string') {
-          throw new Error('The registered event schema does not support Loyalty challenge id, name and string metadata.');
+          throw new Error(unsupported);
         }
         return { schemaId };
       })().then(value => ({ ...value, supported: true }), error => ({ supported: false, error: error.message }));

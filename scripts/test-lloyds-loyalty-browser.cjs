@@ -20,6 +20,7 @@ async function main() {
     let confirmAvailableSignup = false, spendDefinition;
     let stateFailures = [];
     await context.addInitScript(() => { localStorage.setItem('aepDemoNavOwnerHandle', 'kirkham'); });
+    const demoSchemaChecks = [];
     await context.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
       if (url.origin !== origin) {
@@ -62,6 +63,11 @@ async function main() {
       }
       else if (url.pathname === '/api/profile/events') { eventRefreshes++; data = { events }; }
       else if (url.pathname === '/api/events/config') data = { record: { datastreamId: 'purchase-fixture-stream', schemaId: 'fixture-schema' } };
+      else if (url.pathname === '/api/schema-viewer/demo/event-check') {
+        demoSchemaChecks.push(url.searchParams.get('use'));
+        // Production has no demo bindings: the narrow route answers unbound and the page uses the legacy registry read.
+        return route.fulfill({ status: 403, json: { ok: false, code: 'DEMO_BINDING_NOT_ENABLED', error: 'Demo schema check is not enabled for this target.' } });
+      }
       else if (url.pathname === '/api/schema-viewer/registry') data = { schema: { properties: {
         _experience: { properties: { ajo: { properties: { loyalty: { properties: { challenge: { properties: {
           id: { type: 'string' }, name: { type: 'string' },
@@ -2700,6 +2706,7 @@ async function main() {
     assert.deepEqual(errors, []);
     assert.ok(writes.every(path => path === '/api/lab/env-bar-preferences'),
       'Only shared personal display preferences may be saved; no profile, event-generator or Adobe mutations');
+    assert.ok(demoSchemaChecks.includes('loyalty-challenge'), 'Loyalty event context prefers the narrow demo schema check');
     console.log('Lloyds Loyalty browser checks passed (offline synthetic fixtures only).');
   } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }
 }
