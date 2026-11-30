@@ -14,6 +14,15 @@ Published library APIs and customer-package operations require an owned workspac
 
 This restriction applies to authenticated management APIs, not public CDN or bucket URLs: published assets remain publicly readable.
 
+Public `/cdn/` image URLs display inline in a browser; only the **Download**
+action intentionally saves a file. CDN GET and HEAD responses use the image MIME
+type and `Content-Disposition: inline`. For existing raster images with missing
+or generic binary MIME metadata, the CDN infers the type from the stored extension
+without changing the object or URL. Unknown formats remain binary; SVG requires
+an explicit stored image MIME type. Rename, Move and Duplicate explicitly preserve
+the image type, encoding, language and custom metadata during Storage copies,
+with revalidation caching retained.
+
 ## Individual file actions
 
 Click an image, its filename or its row in **Files** to select it and use

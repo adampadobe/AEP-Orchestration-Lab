@@ -128,6 +128,27 @@ function contentTypeFromExt(ext) {
   return map[e] || 'application/octet-stream';
 }
 
+function assetContentType(relPath, storedContentType) {
+  const contentType = String(storedContentType || '').trim();
+  if (contentType && !/^(?:application|binary)\/octet-stream(?:\s*;|$)/i.test(contentType)) return contentType;
+  const inferred = contentTypeFromExt(String(relPath || '').split('.').pop());
+  // Only infer raster types; a filename alone must not enable an active SVG document.
+  return inferred === 'image/svg+xml' ? 'application/octet-stream' : inferred;
+}
+
+function libraryCopyOptions(relPath, metadata) {
+  const options = {
+    preconditionOpts: { ifGenerationMatch: 0 },
+    contentType: assetContentType(relPath, metadata.contentType),
+    cacheControl: LIBRARY_CACHE_CONTROL,
+    metadata: { ...metadata.metadata },
+  };
+  for (const field of ['contentEncoding', 'contentDisposition', 'contentLanguage']) {
+    if (metadata[field]) options[field] = metadata[field];
+  }
+  return options;
+}
+
 /**
  * Convert arbitrary image bytes to PNG, capped at 1024px on the
  * longest edge to keep library files small. Sharp is loaded lazily to
@@ -596,10 +617,10 @@ async function renameLibraryObject(sandbox, relPath, newRelPath, opts, deps = {}
     }
   }
 
-  const copyOptions = { preconditionOpts: { ifGenerationMatch: 0 } };
+  const copyOptions = libraryCopyOptions(r1, sourceMetadata);
   const newName = r2.split('/').pop();
   if (newName !== r1.split('/').pop()) {
-    copyOptions.metadata = { ...sourceMetadata.metadata, displayName: newName };
+    copyOptions.metadata.displayName = newName;
   }
   try {
     await bucket.file(src, { generation: sourceMetadata.generation }).copy(bucket.file(dst), copyOptions);
@@ -657,12 +678,10 @@ async function duplicateLibraryObject(sandbox, relPath, newName, deps = {}) {
   parts.pop();
   const target = drive.pathOf([...parts, name].join('/'));
   const changedAt = new Date().toISOString();
+  const copyOptions = libraryCopyOptions(path, metadata);
+  Object.assign(copyOptions.metadata, { displayName: name, changeType: 'new', changedAt });
   try {
-    await bucket.file(key, { generation: metadata.generation }).copy(bucket.file(`${libraryRoot(sandbox)}/${target}`), {
-      preconditionOpts: { ifGenerationMatch: 0 },
-      metadata: { ...metadata.metadata, displayName: name, changeType: 'new', changedAt },
-      cacheControl: LIBRARY_CACHE_CONTROL,
-    });
+    await bucket.file(key, { generation: metadata.generation }).copy(bucket.file(`${libraryRoot(sandbox)}/${target}`), copyOptions);
   } catch (e) {
     if (Number(e.code) === 412) throw drive.error(`Destination changed or already exists: ${target}`, 409);
     throw e;
@@ -1252,6 +1271,7 @@ module.exports = {
   duplicateLibraryObject,
   suggestVersionedRelPath,
   resolveAsset,
+  assetContentType,
   libraryRoot,
   backupsRoot,
   sandboxPrefix,
