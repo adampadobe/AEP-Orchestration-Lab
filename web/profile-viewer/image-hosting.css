@@ -76,6 +76,13 @@
 .ih-dialog-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .9rem; }
 .ih-sandbox-choice { display: flex; gap: .7rem; padding: .6rem 0; }
 .ih-dialog progress { width: 100%; accent-color: var(--dash-blue); margin-top: 1rem; }
+.ih-backup-status { margin-top: 1rem; padding: 1rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); background: var(--dash-surface-alt); }
+.ih-backup-stage { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ih-backup-metrics { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin: 1rem 0; }
+.ih-backup-metrics div { flex: 1 1 9rem; min-width: 0; }
+.ih-backup-metrics dt { font-size: .75rem; color: var(--dash-text-secondary); }
+.ih-backup-metrics dd { margin: .25rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+.ih-backup-warning, .ih-backup-row p.ih-backup-warning { padding: .65rem; border: 1px solid var(--dash-border); color: var(--dash-text); background: var(--dash-surface); border-radius: var(--dash-radius-sm); font-size: .85rem; }
 .ih-diff-row { display: flex; gap: .6rem; padding: .75rem 0; border-bottom: 1px solid var(--dash-border); overflow-wrap: anywhere; }
 .ih-diff-action { min-width: 6rem; font-weight: 600; }
 #ihRestoreDiff { max-height: 40vh; overflow: auto; margin: 1rem 0; }

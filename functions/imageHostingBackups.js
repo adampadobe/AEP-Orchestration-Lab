@@ -10,7 +10,8 @@ const PAGE_SIZE = 100;
 const WORKER_LEASE_MS = 11 * 60 * 1000;
 
 function services(deps = {}) {
-  if (!deps.db && !admin.apps.length) admin.initializeApp();
+  // Firestore triggers can initialize the SDK's named app without a default app.
+  if (!deps.db && !admin.apps.some((app) => app.name === '[DEFAULT]')) admin.initializeApp();
   return {
     db: deps.db || admin.firestore(),
     active: deps.active || admin.storage().bucket(library.BUCKET_NAME),
@@ -73,9 +74,11 @@ async function create(uid, sandboxes, deps = {}, options = {}) {
   const name = backupName(options.name);
   const { db } = services(deps);
   const id = randomUUID();
+  const createdAt = new Date().toISOString();
   await backupCollection(db, uid).doc(id).create({
-    name, status: 'queued', sandboxes: selected, fileCount: 0, bytes: 0,
-    progress: { done: 0, total: 0 }, createdAt: new Date().toISOString(),
+    name, status: 'queued', phase: 'queued', sandboxes: selected, fileCount: 0, bytes: 0,
+    progress: { done: 0, total: 0 }, totalBytes: 0, createdAt, updatedAt: createdAt,
+    startedAt: null, copyStartedAt: null,
     completedAt: null, error: null,
   });
   return { backupId: id };
@@ -105,14 +108,24 @@ async function process(uid, id, deps = {}) {
     const data = snapshot.data();
     if (data.status === 'complete' || data.status === 'failed') return null;
     if (data.status === 'running' && data.leaseUntil > Date.now()) throw new Error('Backup worker lease is held.');
-    tx.update(ref, { status: 'running', worker: owner, leaseUntil: Date.now() + WORKER_LEASE_MS });
+    const now = new Date().toISOString();
+    tx.update(ref, { status: 'running', phase: 'inventory', startedAt: data.startedAt || now,
+      updatedAt: now, copyStartedAt: null, currentSandbox: null, scannedSandboxes: 0,
+      fileCount: 0, bytes: 0, totalBytes: 0, progress: { done: 0, total: 0 },
+      worker: owner, leaseUntil: Date.now() + WORKER_LEASE_MS });
     return data;
   });
   if (!job) return;
+  const report = (fields) => ref.update({
+    ...fields, updatedAt: new Date().toISOString(), leaseUntil: Date.now() + WORKER_LEASE_MS,
+  });
   try {
     const objects = [];
+    let totalBytes = 0;
+    let scannedSandboxes = 0;
     for (const sandbox of job.sandboxes) {
       const root = `${library.libraryRoot(sandboxName(sandbox))}/`;
+      await report({ currentSandbox: sandbox });
       for await (const page of pages(active, { prefix: root })) {
         for (const file of page.files) {
           const relPath = file.name.slice(root.length);
@@ -123,10 +136,14 @@ async function process(uid, id, deps = {}) {
           objects.push({ sandbox, relPath, size: Number(md.size) || 0, contentType: md.contentType || 'application/octet-stream',
             md5: md.md5Hash || null, crc32c: md.crc32c || null, generation: String(md.generation),
             metadata: md.metadata || {} });
+          totalBytes += Number(md.size) || 0;
         }
+        await report({ progress: { done: 0, total: objects.length }, totalBytes });
       }
+      await report({ scannedSandboxes: ++scannedSandboxes });
     }
-    await ref.update({ progress: { done: 0, total: objects.length } });
+    await report({ phase: 'copying', currentSandbox: null, copyStartedAt: new Date().toISOString(),
+      progress: { done: 0, total: objects.length }, totalBytes });
     let bytes = 0;
     for (let offset = 0; offset < objects.length; offset += 4) {
       const group = objects.slice(offset, offset + 4);
@@ -144,16 +161,19 @@ async function process(uid, id, deps = {}) {
       const failure = results.find((result) => result.status === 'rejected');
       if (failure) throw failure.reason;
       bytes += group.reduce((sum, item) => sum + item.size, 0);
-      await ref.update({ fileCount: offset + group.length, bytes, progress: { done: offset + group.length, total: objects.length } });
+      await report({ fileCount: offset + group.length, bytes, progress: { done: offset + group.length, total: objects.length } });
     }
+    await report({ phase: 'finalizing' });
     await bucket.file(`${prefix(uid, id)}manifest.json`).save(JSON.stringify({ version: 1, files: objects }), {
       contentType: 'application/json', resumable: false, metadata: { cacheControl: 'private, no-store' },
     });
-    await ref.update({ status: 'complete', completedAt: new Date().toISOString(), error: null,
+    const completedAt = new Date().toISOString();
+    await ref.update({ status: 'complete', phase: 'complete', completedAt, updatedAt: completedAt, error: null,
       worker: admin.firestore.FieldValue.delete(), leaseUntil: admin.firestore.FieldValue.delete() });
   } catch (e) {
     console.error('[imageHostingBackups] backup failed:', e.message);
-    await ref.update({ status: 'failed', completedAt: new Date().toISOString(), error: e.message,
+    const completedAt = new Date().toISOString();
+    await ref.update({ status: 'failed', phase: 'failed', completedAt, updatedAt: completedAt, error: e.message,
       worker: admin.firestore.FieldValue.delete(), leaseUntil: admin.firestore.FieldValue.delete() });
   }
 }

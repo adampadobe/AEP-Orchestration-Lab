@@ -69,6 +69,45 @@ filename changes also synchronize `displayName`. The display-name endpoint remai
 available for metadata-only clients and resetting an old display name when the
 stored filename already matches the requested name.
 
+## Private backup progress
+
+**Back up now** queues a private snapshot; it does not mean file copying has
+started. The dialog and Backups list distinguish **Queued**, **Scanning
+libraries**, **Copying and verifying**, **Finalizing**, **Complete** and
+**Failed**. Scanning reports discovered files and libraries; copying reports
+verified file counts, percentage and bytes. Only Complete backups can be
+downloaded or restored, including valid empty-library snapshots.
+
+The worker records `phase`, `startedAt`, `copyStartedAt`, `updatedAt`,
+`totalBytes`, `scannedSandboxes` and the existing file/byte counters.
+`updatedAt` advances on inventory pages, verified copy batches and finalization;
+it is worker activity, not the browser's last poll. The monitored job refreshes every
+two seconds; failed status reads are shown explicitly and retried after five
+seconds. Closing the dialog does not stop the server. Reopening Backups resumes
+monitoring without creating a new backup.
+
+Elapsed time includes the queue wait and freezes at completion/failure. An
+approximate remaining copy time appears after at least five seconds of measured
+copying and a completed batch, using completed-file throughput, never queue time.
+Different file sizes and manifest finalization can change that estimate. Queue
+waits, scanning and older workers without timing data do not get invented ETAs.
+
+After two minutes queued, two minutes without a worker activity update, or an
+expired worker lease, the UI explains that work may be delayed or interrupted
+and suppresses stale estimates. These warnings do not mark a backup failed or
+automatically restart/delete it. An administrator should inspect the
+`imageHostingBackupWorker` Firestore trigger, delivery errors and function logs
+before deciding whether recovery is necessary. This release requires Hosting,
+`imageHostingPrivate` (queued records) and `imageHostingBackupWorker` (progress
+updates); no live backup is retriggered by the UI.
+
+The Firestore trigger can initialize the Functions SDK's named Firebase app
+before invoking the worker. The worker must still initialize the **default**
+Admin app before opening Firestore or Storage. Checking only whether *any* app
+exists causes an `app/no-app` failure before claiming the backup, leaving it
+queued while event delivery retries. Fixing worker startup lets normal delivery
+retries proceed; it does not require creating or manually restarting a backup.
+
 ## Cloud customer packages
 
 Image Hosting's **Cloud customer packages** panel and `/mcp/demo-prep` use the same authenticated `/api/lab/demo-assets` coordinator. They preserve exact `/cdn/<sandbox>/<path>` URLs; no folder rename or local ZIP is required. On first use, inspect and explicitly classify every visible file as customer-specific or shared. A saved package covers all selected paths, not just the five legacy logo/hero/mobile slots. Empty-folder markers and hidden bookkeeping are retained in place, not customer assets.

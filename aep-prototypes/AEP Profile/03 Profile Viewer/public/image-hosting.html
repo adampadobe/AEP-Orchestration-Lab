@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css?v=20260514-customer-demos-nav">
   <link rel="stylesheet" href="brand-scraper.css?v=20260420a">
-  <link rel="stylesheet" href="image-hosting.css?v=20261130-file-actions">
+  <link rel="stylesheet" href="image-hosting.css?v=20261130-backup-progress">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260416c">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
 </head>
@@ -270,8 +270,17 @@
       <input id="ihBackupName" type="text" maxlength="100" placeholder="e.g. customer-images-flydubai" autocomplete="off">
     </label>
     <div id="ihBackupSandboxes"></div>
-    <progress id="ihBackupProgress" hidden></progress>
-    <p id="ihBackupResult"></p>
+    <section id="ihBackupStatus" class="ih-backup-status" aria-labelledby="ihBackupResult" hidden>
+      <p id="ihBackupResult" class="ih-backup-stage" role="status" aria-live="polite"></p>
+      <progress id="ihBackupProgress" aria-label="Files copied and verified" hidden></progress>
+      <dl class="ih-backup-metrics">
+        <div><dt>Elapsed</dt><dd id="ihBackupElapsed"></dd></div>
+        <div><dt>Estimated time remaining</dt><dd id="ihBackupRemaining"></dd></div>
+        <div><dt>Last worker update</dt><dd id="ihBackupUpdated"></dd></div>
+      </dl>
+      <p id="ihBackupMessage" class="hint"></p>
+      <p id="ihBackupWarning" class="ih-backup-warning" role="alert" hidden></p>
+    </section>
     <div class="ih-dialog-actions">
       <button id="ihBackupStart" type="button" class="dashboard-btn-primary">Create backup</button>
       <button id="ihBackupCheck" type="button" class="dashboard-btn-outline" hidden>Check progress</button>
@@ -419,7 +428,7 @@
       </div>
     </div>
   </dialog>
-  <script src="image-hosting.js?v=20261130-cdn-selection"></script>
+  <script src="image-hosting.js?v=20261130-backup-progress"></script>
   <script src="image-hosting-customers.js?v=20261122-explorer"></script>
 </body>
 </html>
