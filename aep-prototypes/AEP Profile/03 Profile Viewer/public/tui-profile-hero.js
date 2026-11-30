@@ -3,6 +3,11 @@
   const doc = document, $ = id => doc.getElementById(id);
   const model = global.DecisioningDemoModel || global.TuiDecisioning;
   const kpiFields = model.profileKpis || [['score', 'Propensity'], ['points', 'Loyalty points'], ['booking', 'Journey stage'], ['intent', 'Shopping intent']];
+  const contactFields = [['Email', 'Email'], ['Phone', 'Phone']];
+  if (!model.fields.some(field => field.group === 'Loyalty' && field.key === 'loyaltyId')) {
+    contactFields.push(['LoyaltyId', 'Loyalty ID']);
+  }
+  contactFields.push(['City', 'City']);
   let selectTab = () => {};
   function classic() {
     try {
@@ -35,7 +40,7 @@
     const avatar = $('profileDrawerAvatar');
     $('tuiPhAvatar').hidden = !avatar?.getAttribute('src');
     if (avatar?.getAttribute('src')) $('tuiPhAvatar').src = avatar.src;
-    ['Email', 'Phone', 'City', 'LoyaltyId'].forEach(name => {
+    contactFields.forEach(([name]) => {
       const value = name === 'LoyaltyId' ? values?.loyaltyId : undefined;
       $('tuiPh' + name).textContent = value == null || value === ''
         ? text('profileDrawer' + name) : String(value);
@@ -43,7 +48,9 @@
     $('tuiPhDesktopId').textContent = values ? text('profileDrawerDesktopId') : 'Not loaded';
     for (const field of model.fields) {
       const value = values ? values[field.key] : undefined;
-      $('tuiPhSignal-' + field.key).textContent = value === undefined ? (values ? 'Not set' : 'Not loaded') : String(value);
+      $('tuiPhSignal-' + field.key).textContent = field.key === 'loyaltyId' && values && (value == null || value === '')
+        ? text('profileDrawerLoyaltyId')
+        : value === undefined ? (values ? 'Not set' : 'Not loaded') : String(value);
       if (field.key === 'loyaltyId') {
         global.DemoProfileDrawer.attachIdentifierCopy($('tuiPhSignal-' + field.key), 'tuiPhSignalLoyaltyIdCopy', 'Loyalty ID');
       }
@@ -122,7 +129,7 @@
       panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', button.id); panels.push(panel);
       const isSignals = index > 0;
       const list = el('dl', undefined, isSignals ? 'dph-signals' : '');
-      const fields = index === 0 ? [['Email', 'Email'], ['Phone', 'Phone'], ['LoyaltyId', 'Loyalty ID'], ['City', 'City']]
+      const fields = index === 0 ? contactFields
         : model.fields.filter(f => f.group === label).map(f => [f.key, f.label]);
       for (const [key, title] of fields) {
         const identifier = ['Email', 'Phone', 'LoyaltyId', 'loyaltyId'].includes(key);

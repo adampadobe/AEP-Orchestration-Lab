@@ -76,28 +76,38 @@ async function main() {
         window.__signals = { consent: 'out' };
         window.TuiDecisioningDrawer = { getSignals: () => window.__signals ? {
           ...window.__signals,
-          ...(loyaltyModel ? { loyaltyId: window.DemoProfileDrawer.getLastLookedUpProfile()?.loyaltyId ?? undefined } : {}),
+          ...(loyaltyModel && !window.__omitSignalLoyaltyId
+            ? { loyaltyId: window.DemoProfileDrawer.getLastLookedUpProfile()?.loyaltyId ?? undefined } : {}),
         } : null };
       }, loyaltyModel);
       await page.addScriptTag({ url: origin + '/profile-viewer/tui-profile-hero.js' });
-      await page.waitForSelector('#tuiPhLoyaltyId');
-      assert.equal(await page.locator('#tuiPhLoyaltyId').textContent(), 'LYL-00123',
-        'The compact Contact drawer exposes Loyalty ID independently of customer model fields');
+      await page.waitForSelector('#tuiPhEmail');
+      const contactTab = page.getByRole('tab', { name: 'Contact', exact: true });
+      const loyaltyTab = page.getByRole('tab', { name: 'Loyalty', exact: true });
+      const loyaltyValue = loyaltyModel ? '#tuiPhSignal-loyaltyId' : '#tuiPhLoyaltyId';
+      const loyaltyCopy = loyaltyModel ? '#tuiPhSignalLoyaltyIdCopy' : '#tuiPhLoyaltyIdCopy';
+      assert.equal(await page.locator('#tuiPhLoyaltyId').count(), loyaltyModel ? 0 : 1,
+        'Contact omits Loyalty ID only when it is available in the Loyalty tab');
+      assert.deepEqual(await page.locator('#tuiPhPanel-0 dt').allTextContents(),
+        loyaltyModel ? ['Email', 'Phone', 'City'] : ['Email', 'Phone', 'Loyalty ID', 'City']);
+      assert.equal(await page.locator(loyaltyValue).textContent(), 'LYL-00123');
       for (const theme of ['light', 'dark']) {
         await page.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
-        for (const [key, value] of identifiers) {
+        await contactTab.click();
+        for (const [key, value] of identifiers.filter(([key]) => key !== 'LoyaltyId')) {
           const button = page.locator(key === 'Ecid' ? '#tuiCopyEcid' : '#tuiPh' + key + 'Copy');
           const previous = await page.evaluate(() => window.__copied.length);
           await button.click();
           await page.waitForFunction(count => window.__copied.length === count + 1, previous);
           assert.equal(await page.evaluate(() => window.__copied.at(-1)), value, 'Copies the raw current ' + key);
         }
-      }
-      if (loyaltyModel) {
-        await page.getByRole('tab', { name: 'Loyalty', exact: true }).click();
-        await page.locator('#tuiPhSignalLoyaltyIdCopy').click();
+        if (loyaltyModel) await loyaltyTab.click();
+        await page.locator(loyaltyCopy).click();
         await page.waitForFunction(() => window.__copied.at(-1) === 'LYL-00123');
-        await page.getByRole('tab', { name: 'Contact', exact: true }).click();
+      }
+      await contactTab.click();
+      if (loyaltyModel) {
+        await page.evaluate(() => { window.__omitSignalLoyaltyId = true; });
       }
       await page.waitForFunction(() => !document.getElementById('tuiPhEmailCopy').classList.contains('is-copied'));
       await page.evaluate(() => {
@@ -108,7 +118,7 @@ async function main() {
       entity.mobilePhone.number = '+449876543210';
       entity._ownTenant.identification.core.loyaltyId = 'LYL-00456';
       await lookup();
-      await page.waitForFunction(() => document.getElementById('tuiPhLoyaltyId').textContent === 'LYL-00456');
+      await page.waitForFunction(selector => document.querySelector(selector).textContent === 'LYL-00456', loyaltyValue);
       await page.evaluate(async () => {
         window.__finishCopy();
         await Promise.resolve();
@@ -118,8 +128,10 @@ async function main() {
         'A delayed copy result cannot claim the replacement profile value was copied');
       await page.locator('#tuiPhEmailCopy').click();
       await page.waitForFunction(() => window.__copied.at(-1) === 'second@example.invalid');
-      await page.locator('#tuiPhLoyaltyIdCopy').click();
+      if (loyaltyModel) await loyaltyTab.click();
+      await page.locator(loyaltyCopy).click();
       await page.waitForFunction(() => window.__copied.at(-1) === 'LYL-00456');
+      if (loyaltyModel) await contactTab.click();
 
       await page.evaluate(() => {
         navigator.clipboard.writeText = async () => { throw new Error('Fixture clipboard denied'); };
@@ -138,10 +150,12 @@ async function main() {
       assert.equal(await page.locator('#tuiPhPhoneCopy').evaluate(button => document.activeElement === button), true,
         'Clipboard fallback preserves keyboard focus in the drawer');
       await page.evaluate(() => { window.__fallbackSucceeds = false; });
-      await page.locator('#tuiPhLoyaltyIdCopy').click();
+      if (loyaltyModel) await loyaltyTab.click();
+      await page.locator(loyaltyCopy).click();
       await page.waitForFunction(() => document.querySelector('.tui-copy-feedback').textContent.includes('Copy unavailable'));
-      assert.equal(await page.locator('#tuiPhLoyaltyIdCopy').evaluate(button => button.classList.contains('is-copied')), false,
+      assert.equal(await page.locator(loyaltyCopy).evaluate(button => button.classList.contains('is-copied')), false,
         'A false fallback result must never show success');
+      if (loyaltyModel) await contactTab.click();
       await page.evaluate(() => { document.execCommand = () => { throw new Error('Fixture fallback denied'); }; });
       await page.locator('#tuiPhPhoneCopy').click();
       await page.waitForFunction(() => document.getElementById('tuiPhPhoneCopy').title.includes('Copy unavailable'));
@@ -151,22 +165,23 @@ async function main() {
       delete entity.mobilePhone;
       delete entity._ownTenant.identification.core.loyaltyId;
       await lookup();
-      await page.waitForFunction(() => document.getElementById('tuiPhLoyaltyId').textContent === 'Not set');
-      for (const prefix of ['profileDrawer', 'tuiPh']) {
-        for (const key of ['Phone', 'LoyaltyId']) {
-          assert.equal(await page.locator('#' + prefix + key + 'Copy').isVisible(), false);
-          assert.equal(await page.locator('#' + prefix + key + 'Copy').isDisabled(), true);
-        }
+      await page.waitForFunction(selector => document.querySelector(selector).textContent === 'Not set', loyaltyValue);
+      if (loyaltyModel) await loyaltyTab.click();
+      for (const selector of ['#profileDrawerPhoneCopy', '#profileDrawerLoyaltyIdCopy', '#tuiPhPhoneCopy', loyaltyCopy]) {
+        assert.equal(await page.locator(selector).isVisible(), false);
+        assert.equal(await page.locator(selector).isDisabled(), true);
       }
       await page.evaluate(() => {
         window.__signals = null;
         window.DemoProfileDrawer.clearDrawerVisitorState();
         window.dispatchEvent(new Event('tui-profile-changed'));
       });
-      await page.waitForFunction(() => document.getElementById('tuiPhLoyaltyId').textContent === 'Not loaded');
-      for (const key of ['Email', 'Phone', 'LoyaltyId']) {
+      await page.waitForFunction(selector => document.querySelector(selector).textContent === 'Not loaded', loyaltyValue);
+      for (const key of ['Email', 'Phone']) {
         assert.equal(await page.locator('#tuiPh' + key + 'Copy').isVisible(), false, 'Reset removes old identifiers');
       }
+      assert.equal(await page.locator(loyaltyCopy).isVisible(), false, 'Reset removes the old Loyalty ID');
+      assert.equal(await page.locator(loyaltyCopy).isDisabled(), true);
       assert.equal(await page.locator('#tuiCopyEcid').isDisabled(), true);
       assert.deepEqual(errors, []);
       assert.deepEqual(writes, [], 'Identifier display and copying never writes profile or Adobe state');

@@ -38,8 +38,9 @@ Logic (`/api/profile/table`, namespace via `AepIdentityPicker`, Tags via `DemoTa
 
 Both drawer runtimes (`aep-profile-drawer.js` and `tui-decisioning-drawer.js`)
 display Loyalty ID separately from loyalty status and provide compact copy
-buttons for email, phone, Loyalty ID and ECID. The compact hero includes these
-identifiers in Contact for every customer model, not just Loyalty demos.
+buttons for email, phone, Loyalty ID and ECID. In the compact hero, Loyalty ID
+appears only in the Loyalty tab when the customer model provides it there;
+models without that field in a Loyalty tab retain it in Contact.
 `DemoProfileDrawer.attachIdentifierCopy(valueElement, buttonId, label)` shares
 clipboard handling with the classic layout. Missing values have no active copy
 button; clipboard denial and fallback failure report “Copy unavailable” rather
