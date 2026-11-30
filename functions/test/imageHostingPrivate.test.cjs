@@ -259,6 +259,26 @@ test('metadata races and incomplete private copies fail explicitly without delet
   assert.deepEqual(deps.private.objects.get('users/alice/drive/logo.png').contents, Buffer.from('source'));
 });
 
+test('published filename renames update CDN paths and replace old display names without changing bytes', async () => {
+  for (const displayName of [undefined, 'Previous display.png', 'loyalty-1.png']) {
+    const deps = harness();
+    const options = { bucket: deps.active };
+    await deps.active.file('retail/library/loyalty/image-4.png').save('original image', {
+      contentType: 'image/png', metadata: { aiGenerated: 'true', ...(displayName ? { displayName } : {}) },
+    });
+    const renamed = await library.renameLibraryObject('retail', 'loyalty/image-4.png', 'loyalty/loyalty-1.png', { onConflict: 'error' }, options);
+    assert.equal(renamed.newRelPath, 'loyalty/loyalty-1.png');
+    assert.equal(deps.active.objects.has('retail/library/loyalty/image-4.png'), false);
+    const [item] = await library.listLibrary('retail', null, options);
+    assert.equal(item.cdnUrl, '/cdn/retail/loyalty/loyalty-1.png');
+    assert.equal(item.displayName, 'loyalty-1.png');
+    const renamedObject = deps.active.objects.get('retail/library/loyalty/loyalty-1.png');
+    assert.deepEqual(renamedObject.contents, Buffer.from('original image'));
+    assert.equal(renamedObject.metadata.contentType, 'image/png');
+    assert.equal(renamedObject.metadata.metadata.aiGenerated, 'true');
+  }
+});
+
 test('published folder moves change the CDN path and never overwrite a conflicting destination', async () => {
   const deps = harness();
   const options = { bucket: deps.active };

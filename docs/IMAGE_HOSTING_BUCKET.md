@@ -16,18 +16,21 @@ This restriction applies to authenticated management APIs, not public CDN or buc
 
 ## Individual file actions
 
-Open an image in **Files** to use **Rename**, **Download** or **Duplicate** directly
-in its details panel. The selection toolbar exposes the same actions; Rename and
+Click an image, its filename or its row in **Files** to select it and use
+**Rename**, **Download** or **Duplicate** directly in its details panel or the
+selection toolbar. A normal click selects that file only; checkboxes still allow
+multiple selections and deselection. Rename and
 Duplicate require a single file, and folders cannot be duplicated. Backups remain
 read-only, with download and restore actions only.
 
-For **Published library**, Rename saves a display/download filename in the
-object's `displayName` custom metadata. It does not move the object: the original
-storage path and `/cdn/` URL continue working. Existing files without this metadata
-use their original filename. Search matches both the display name and storage
-path. In-place replacement and private backup/restore preserve the display name.
-ZIP exports and customer packages continue using their existing exact-path
-semantics; a ZIP export is not a display-name export.
+For **Published library**, Rename changes the stored filename in the same folder,
+updates its display/download name, and changes the `/cdn/` URL. The prompt warns
+that existing links will stop working; update any consumers to the new URL.
+Existing destinations are never overwritten. Files previously given display-only
+names keep their stored path until explicitly renamed, even if the requested name
+already matches the display name. Search matches both the display name and storage
+path. In-place replacement and private backup/restore preserve display names.
+ZIP exports and customer packages continue using exact storage paths.
 
 **My drive** retains its existing private path-based rename behavior. Downloads
 use the current filename in either location. Download starts a browser download;
@@ -52,7 +55,10 @@ The authenticated management endpoints are `POST /api/image-hosting/library/disp
 and `/library/duplicate` (`sandbox`, `relPath`, `newName`), and
 `POST /api/image-hosting/drive/duplicate` (`path`, `newName`). They retain the
 existing workspace ownership and user-scoped write locks. The legacy
-`/library/rename` endpoint still changes paths for Move and upload placement.
+`/library/rename` endpoint changes paths for Rename, Move and upload placement;
+filename changes also synchronize `displayName`. The display-name endpoint remains
+available for metadata-only clients and resetting an old display name when the
+stored filename already matches the requested name.
 
 ## Cloud customer packages
 
