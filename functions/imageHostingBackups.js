@@ -1,6 +1,6 @@
 'use strict';
 
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const admin = require('firebase-admin');
 const library = require('./imageHostingLibrary');
 const drive = require('./imageHostingDrive');
@@ -8,6 +8,38 @@ const exportsService = require('./imageHostingExports');
 
 const PAGE_SIZE = 100;
 const WORKER_LEASE_MS = 11 * 60 * 1000;
+
+function folderMarker(path) {
+  return path.split('/').pop() === library.LIBRARY_FOLDER_MARKER;
+}
+
+function objectEntry(sandbox, relPath, md) {
+  if (drive.pathOf(relPath) !== relPath) throw new Error('Invalid library object path.');
+  if (!md.generation) throw new Error(`Missing object generation: ${sandbox}/${relPath}`);
+  return {
+    sandbox, relPath, size: Number(md.size) || 0, contentType: md.contentType || 'application/octet-stream',
+    md5: md.md5Hash || null, crc32c: md.crc32c || null, generation: String(md.generation),
+    metageneration: String(md.metageneration || ''), metadata: md.metadata || {},
+    ...Object.fromEntries(['contentEncoding', 'contentDisposition', 'contentLanguage', 'cacheControl']
+      .filter((key) => md[key] !== undefined).map((key) => [key, md[key]])),
+  };
+}
+
+function verifyObject(item, md) {
+  if (!md.generation || Number(md.size) !== item.size
+    || (item.md5 && item.md5 !== md.md5Hash) || (item.crc32c && item.crc32c !== md.crc32c)) {
+    throw new Error(`Copy verification failed: ${item.sandbox}/${item.relPath}`);
+  }
+}
+
+function copyOptions(item, extra = {}) {
+  return {
+    contentType: item.contentType, metadata: item.metadata,
+    ...Object.fromEntries(['contentEncoding', 'contentDisposition', 'contentLanguage', 'cacheControl']
+      .filter((key) => item[key] !== undefined).map((key) => [key, item[key]])),
+    ...extra,
+  };
+}
 
 function services(deps = {}) {
   // Firestore triggers can initialize the SDK's named app without a default app.
@@ -122,6 +154,7 @@ async function process(uid, id, deps = {}) {
   try {
     const objects = [];
     let totalBytes = 0;
+    let totalFiles = 0;
     let scannedSandboxes = 0;
     for (const sandbox of job.sandboxes) {
       const root = `${library.libraryRoot(sandboxName(sandbox))}/`;
@@ -129,46 +162,42 @@ async function process(uid, id, deps = {}) {
       for await (const page of pages(active, { prefix: root })) {
         for (const file of page.files) {
           const relPath = file.name.slice(root.length);
-          if (!relPath || relPath.endsWith(`/${library.LIBRARY_FOLDER_MARKER}`) || relPath === library.LIBRARY_FOLDER_MARKER) continue;
-          if (drive.pathOf(relPath) !== relPath) throw new Error('Invalid library object path.');
-          const md = file.metadata || {};
-          if (!md.generation) throw new Error(`Missing object generation: ${sandbox}/${relPath}`);
-          objects.push({ sandbox, relPath, size: Number(md.size) || 0, contentType: md.contentType || 'application/octet-stream',
-            md5: md.md5Hash || null, crc32c: md.crc32c || null, generation: String(md.generation),
-            metadata: md.metadata || {} });
-          totalBytes += Number(md.size) || 0;
+          if (!relPath) continue;
+          const item = objectEntry(sandbox, relPath, file.metadata || {});
+          objects.push(item);
+          totalBytes += item.size;
+          if (!folderMarker(relPath)) totalFiles += 1;
         }
-        await report({ progress: { done: 0, total: objects.length }, totalBytes });
+        await report({ progress: { done: 0, total: totalFiles }, totalBytes });
       }
       await report({ scannedSandboxes: ++scannedSandboxes });
     }
     await report({ phase: 'copying', currentSandbox: null, copyStartedAt: new Date().toISOString(),
-      progress: { done: 0, total: objects.length }, totalBytes });
+      progress: { done: 0, total: totalFiles }, totalBytes });
     let bytes = 0;
+    let fileCount = 0;
     for (let offset = 0; offset < objects.length; offset += 4) {
       const group = objects.slice(offset, offset + 4);
       const results = await Promise.allSettled(group.map(async (item) => {
         const source = active.file(`${library.libraryRoot(item.sandbox)}/${item.relPath}`, { generation: item.generation });
         const target = bucket.file(`${prefix(uid, id)}${item.sandbox}/${item.relPath}`);
-        await source.copy(target, { contentType: item.contentType, cacheControl: 'private, no-store', metadata: item.metadata });
+        await source.copy(target, copyOptions(item, { cacheControl: 'private, no-store' }));
         const [md] = await target.getMetadata();
-        if (!md.generation || Number(md.size) !== item.size
-          || (item.md5 && item.md5 !== md.md5Hash) || (item.crc32c && item.crc32c !== md.crc32c)) {
-          throw new Error(`Backup verification failed: ${item.sandbox}/${item.relPath}`);
-        }
+        verifyObject(item, md);
         item.backupGeneration = String(md.generation);
       }));
       const failure = results.find((result) => result.status === 'rejected');
       if (failure) throw failure.reason;
       bytes += group.reduce((sum, item) => sum + item.size, 0);
-      await report({ fileCount: offset + group.length, bytes, progress: { done: offset + group.length, total: objects.length } });
+      fileCount += group.filter((item) => !folderMarker(item.relPath)).length;
+      await report({ fileCount, bytes, progress: { done: fileCount, total: totalFiles } });
     }
     await report({ phase: 'finalizing' });
-    await bucket.file(`${prefix(uid, id)}manifest.json`).save(JSON.stringify({ version: 1, files: objects }), {
+    await bucket.file(`${prefix(uid, id)}manifest.json`).save(JSON.stringify({ version: 2, files: objects }), {
       contentType: 'application/json', resumable: false, metadata: { cacheControl: 'private, no-store' },
     });
     const completedAt = new Date().toISOString();
-    await ref.update({ status: 'complete', phase: 'complete', completedAt, updatedAt: completedAt, error: null,
+    await ref.update({ status: 'complete', phase: 'complete', snapshotVersion: 2, completedAt, updatedAt: completedAt, error: null,
       worker: admin.firestore.FieldValue.delete(), leaseUntil: admin.firestore.FieldValue.delete() });
   } catch (e) {
     console.error('[imageHostingBackups] backup failed:', e.message);
@@ -184,7 +213,8 @@ async function manifest(uid, id, deps = {}) {
   if (record.status !== 'complete') throw drive.error('Backup is not complete.', 409);
   const [data] = await bucket.file(`${prefix(uid, id)}manifest.json`).download();
   const parsed = JSON.parse(data.toString('utf8'));
-  if (parsed.version !== 1 || !Array.isArray(parsed.files)) throw new Error('Invalid backup manifest.');
+  if (![1, 2].includes(parsed.version) || !Array.isArray(parsed.files)) throw new Error('Invalid backup manifest.');
+  const paths = new Set();
   for (const item of parsed.files) {
     if (!item || sandboxName(item.sandbox) !== item.sandbox || drive.pathOf(item.relPath) !== item.relPath
       || !/^\d+$/.test(String(item.generation || '')) || !/^\d+$/.test(String(item.backupGeneration || ''))
@@ -192,6 +222,9 @@ async function manifest(uid, id, deps = {}) {
       || !item.metadata || typeof item.metadata !== 'object' || Array.isArray(item.metadata)) {
       throw new Error('Invalid backup manifest entry.');
     }
+    const key = `${item.sandbox}/${item.relPath}`;
+    if (paths.has(key)) throw new Error('Duplicate backup manifest path.');
+    paths.add(key);
   }
   return parsed.files;
 }
@@ -199,7 +232,7 @@ async function manifest(uid, id, deps = {}) {
 async function files(uid, id, cursor, deps = {}) {
   const { private: bucket } = services(deps);
   const record = await get(uid, id, deps);
-  const all = await manifest(uid, id, deps);
+  const all = (await manifest(uid, id, deps)).filter((item) => !folderMarker(item.relPath));
   if (cursor && !/^\d+$/.test(cursor)) throw drive.error('Invalid cursor.');
   const offset = cursor ? Number(cursor) : 0;
   if (!Number.isSafeInteger(offset) || offset > all.length) throw drive.error('Invalid cursor.');
@@ -245,7 +278,166 @@ function unchanged(item, current) {
     && keys.length === Object.keys(actual).filter(isContentMetadata).length && keys.every((key) => wanted[key] === actual[key]);
 }
 
+function validateRestoreItem(item) {
+  if (!folderMarker(item.relPath)) drive.imageType(item.relPath, library.assetContentType(item.relPath, item.contentType));
+}
+
+async function inventory(active, sandbox) {
+  const root = `${library.libraryRoot(sandboxName(sandbox))}/`;
+  const items = [];
+  for await (const page of pages(active, { prefix: root })) {
+    for (const file of page.files) {
+      const relPath = file.name.slice(root.length);
+      if (relPath) items.push(objectEntry(sandbox, relPath, file.metadata || {}));
+    }
+  }
+  return items.sort((a, b) => a.relPath.localeCompare(b.relPath));
+}
+
+function digest(value) {
+  const stable = (item) => {
+    if (Array.isArray(item)) return item.map(stable);
+    if (item && typeof item === 'object') {
+      return Object.fromEntries(Object.keys(item).sort().map((key) => [key, stable(item[key])]));
+    }
+    return item;
+  };
+  return createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
+}
+
+function sameSnapshotObject(wanted, actual) {
+  const properties = (item) => ({
+    size: item.size, md5: item.md5, crc32c: item.crc32c,
+    ...copyOptions(item, { cacheControl: 'public, max-age=0, must-revalidate' }),
+  });
+  return digest(properties(wanted)) === digest(properties(actual));
+}
+
+async function replacementPlan(uid, id, filters, deps) {
+  if (filters.paths !== undefined || filters.sandboxes !== undefined) {
+    throw drive.error('Whole-folder replacement cannot be combined with a file or sandbox selection.');
+  }
+  if (!deps.workspaceSlug) throw drive.error('An owned lab workspace is required to restore the published library.', 403);
+  const record = await get(uid, id, deps);
+  const sandbox = sandboxName(deps.workspaceSlug);
+  if (record.sandboxes?.length !== 1 || record.sandboxes[0] !== sandbox) {
+    throw drive.error('Whole-folder restore requires a backup of exactly your workspace.', 403);
+  }
+  const desired = scopedRestoreFiles(await manifest(uid, id, deps), {}, sandbox)
+    .sort((a, b) => a.relPath.localeCompare(b.relPath));
+  desired.forEach(validateRestoreItem);
+  const current = await inventory(services(deps).active, sandbox);
+  const existing = new Map(current.map((item) => [item.relPath, item]));
+  const wanted = new Set(desired.map((item) => item.relPath));
+  const items = desired.map((item) => ({
+    sandbox, relPath: item.relPath, kind: folderMarker(item.relPath) ? 'folder' : 'file',
+    action: !existing.has(item.relPath) ? 'add'
+      : sameSnapshotObject(item, existing.get(item.relPath)) ? 'unchanged' : 'overwrite',
+  }));
+  items.push(...current.filter((item) => !wanted.has(item.relPath)).map((item) => ({
+    sandbox, relPath: item.relPath, kind: folderMarker(item.relPath) ? 'folder' : 'file', action: 'delete',
+  })));
+  const counts = { add: 0, overwrite: 0, delete: 0, unchanged: 0 };
+  for (const item of items) counts[item.action] += 1;
+  const previewToken = digest({ uid, id, sandbox, desired, current });
+  return { sandbox, desired, current, items, counts, previewToken, snapshotVersion: record.snapshotVersion || 1 };
+}
+
+async function preserveBeforeReplacement(uid, sourceId, plan, deps) {
+  const { active, private: bucket, db } = services(deps);
+  const id = randomUUID();
+  const files = [];
+  for (const item of plan.current) {
+    const source = active.file(`${library.libraryRoot(plan.sandbox)}/${item.relPath}`, { generation: item.generation });
+    const target = bucket.file(`${prefix(uid, id)}${plan.sandbox}/${item.relPath}`);
+    await source.copy(target, copyOptions(item, { cacheControl: 'private, no-store', preconditionOpts: { ifGenerationMatch: 0 } }));
+    const [md] = await target.getMetadata();
+    verifyObject(item, md);
+    files.push({ ...item, backupGeneration: String(md.generation) });
+  }
+  await bucket.file(`${prefix(uid, id)}manifest.json`).save(JSON.stringify({ version: 2, files }), {
+    contentType: 'application/json', resumable: false, metadata: { cacheControl: 'private, no-store' },
+  });
+  const now = new Date().toISOString();
+  const fileCount = files.filter((item) => !folderMarker(item.relPath)).length;
+  const bytes = files.reduce((total, item) => total + item.size, 0);
+  await backupCollection(db, uid).doc(id).create({
+    name: `Before restore ${new Date().toISOString()}`, sourceBackupId: sourceId,
+    status: 'complete', phase: 'complete', snapshotVersion: 2, sandboxes: [plan.sandbox],
+    fileCount, bytes, totalBytes: bytes, progress: { done: fileCount, total: fileCount },
+    createdAt: now, startedAt: now, updatedAt: now, completedAt: now, error: null,
+  });
+  return id;
+}
+
+async function replace(uid, id, filters, deps) {
+  const { active, private: bucket } = services(deps);
+  if (typeof deps.acquireSandboxLock !== 'function') throw new Error('Sandbox write lock is required.');
+  if (filters.confirmedWorkspace !== deps.workspaceSlug || !/^[a-f0-9]{64}$/.test(filters.previewToken || '')) {
+    throw drive.error('Confirm the workspace and review a fresh whole-folder restore preview.');
+  }
+  const release = await deps.acquireSandboxLock(sandboxName(deps.workspaceSlug));
+  let recoveryBackupId;
+  try {
+    const plan = await replacementPlan(uid, id, filters, deps);
+    if (plan.previewToken !== filters.previewToken) throw drive.error('The active folder or backup changed. Review a new restore preview.', 409);
+    for (const item of plan.desired) {
+      const [md] = await bucket.file(`${prefix(uid, id)}${plan.sandbox}/${item.relPath}`, { generation: item.backupGeneration }).getMetadata();
+      verifyObject(item, md);
+    }
+    if (!plan.counts.add && !plan.counts.overwrite && !plan.counts.delete) {
+      return { restored: 0, skipped: plan.counts.unchanged, deleted: 0, mode: 'replace' };
+    }
+    recoveryBackupId = await preserveBeforeReplacement(uid, id, plan, deps);
+    const fresh = await replacementPlan(uid, id, filters, deps);
+    if (fresh.previewToken !== plan.previewToken) throw drive.error('The active folder changed while saving the recovery backup. Review a new preview.', 409);
+    const existing = new Map(plan.current.map((item) => [item.relPath, item]));
+    let restored = 0;
+    for (const item of plan.desired) {
+      const current = existing.get(item.relPath);
+      if (current && sameSnapshotObject(item, current)) continue;
+      const target = active.file(`${library.libraryRoot(plan.sandbox)}/${item.relPath}`);
+      await bucket.file(`${prefix(uid, id)}${plan.sandbox}/${item.relPath}`, { generation: item.backupGeneration })
+        .copy(target, copyOptions(item, {
+          cacheControl: 'public, max-age=0, must-revalidate',
+          preconditionOpts: { ifGenerationMatch: current?.generation || 0 },
+        }));
+      const [md] = await target.getMetadata();
+      verifyObject(item, md);
+      if (!sameSnapshotObject(item, objectEntry(plan.sandbox, item.relPath, md))) throw new Error('Restored object metadata verification failed.');
+      restored += 1;
+    }
+    let deleted = 0;
+    for (const item of plan.items.filter((item) => item.action === 'delete')) {
+      const current = existing.get(item.relPath);
+      await active.file(`${library.libraryRoot(plan.sandbox)}/${item.relPath}`, {
+        preconditionOpts: { ifGenerationMatch: current.generation },
+      }).delete();
+      deleted += 1;
+    }
+    const final = await inventory(active, plan.sandbox);
+    if (final.length !== plan.desired.length || final.some((item, index) =>
+      item.relPath !== plan.desired[index].relPath || !sameSnapshotObject(plan.desired[index], item))) {
+      throw new Error('Active folder does not match the backup after restore.');
+    }
+    return { restored, skipped: plan.counts.unchanged, deleted, mode: 'replace', recoveryBackupId };
+  } catch (error) {
+    console.error('[imageHostingBackups] whole-folder restore failed:', error.message);
+    if (recoveryBackupId) {
+      throw drive.error(`${error.message} Recovery backup ${recoveryBackupId} is saved in Backups. Inspect the active folder before retrying.`, error.status || 500);
+    }
+    throw error;
+  } finally {
+    await release();
+  }
+}
+
 async function preview(uid, id, filters, deps = {}) {
+  if (filters.mode === 'replace') {
+    const { items, counts, previewToken, sandbox, snapshotVersion } = await replacementPlan(uid, id, filters, deps);
+    return { items, counts, previewToken, workspace: sandbox, snapshotVersion, mode: 'replace' };
+  }
+  if (filters.mode !== undefined && filters.mode !== 'selected') throw drive.error('Invalid restore mode.');
   const { active } = services(deps);
   const all = scopedRestoreFiles(await manifest(uid, id, deps), filters, deps.workspaceSlug);
   const counts = { add: 0, overwrite: 0, unchanged: 0 };
@@ -253,7 +445,7 @@ async function preview(uid, id, filters, deps = {}) {
   for (const item of all) {
     sandboxName(item.sandbox);
     if (drive.pathOf(item.relPath) !== item.relPath) throw new Error('Invalid backup object path.');
-    drive.imageType(item.relPath, item.contentType);
+    validateRestoreItem(item);
     let action = 'add';
     const file = active.file(`${library.libraryRoot(item.sandbox)}/${item.relPath}`);
     const [exists] = await file.exists();
@@ -268,6 +460,8 @@ async function preview(uid, id, filters, deps = {}) {
 }
 
 async function restore(uid, id, filters, deps = {}) {
+  if (filters.mode === 'replace') return replace(uid, id, filters, deps);
+  if (filters.mode !== undefined && filters.mode !== 'selected') throw drive.error('Invalid restore mode.');
   const { active, private: bucket } = services(deps);
   if (typeof deps.acquireSandboxLock !== 'function') throw new Error('Sandbox write lock is required.');
   const selected = scopedRestoreFiles(await manifest(uid, id, deps), filters, deps.workspaceSlug);
@@ -275,7 +469,7 @@ async function restore(uid, id, filters, deps = {}) {
   for (const item of selected) {
     sandboxName(item.sandbox);
     if (drive.pathOf(item.relPath) !== item.relPath) throw new Error('Invalid backup object path.');
-    drive.imageType(item.relPath, item.contentType);
+    validateRestoreItem(item);
     if (!bySandbox.has(item.sandbox)) bySandbox.set(item.sandbox, []);
     bySandbox.get(item.sandbox).push(item);
   }

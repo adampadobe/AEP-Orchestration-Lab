@@ -78,6 +78,39 @@ libraries**, **Copying and verifying**, **Finalizing**, **Complete** and
 verified file counts, percentage and bytes. Only Complete backups can be
 downloaded or restored, including valid empty-library snapshots.
 
+Backing up a workspace captures its entire published library: root images, all
+nested image paths, and empty-folder markers. Version 2 manifests retain the
+original image metadata and folder structure. Folder markers are copied and
+verified but excluded from the displayed image count. Brand-scrape storage and
+My drive are separate and are not included. The published-library sidebar
+indents folders beneath their workspace and deeper folders beneath their parents.
+
+**Restore... on the Backups list replaces the whole active workspace library.**
+The preview includes additions, overwrites, deletions and unchanged entries.
+After confirmation, missing images/folders are recreated, changed images are
+replaced at their original CDN paths, and active images/folders absent from the
+backup are deleted. Restoring an empty backup empties the active library.
+Other workspaces and brand-scrape storage are never touched. Existing version 1
+backups remain restorable, but cannot recreate empty folders they never recorded;
+the confirmation explains this limitation.
+
+Before any active mutation, the server verifies the saved source objects and
+saves a complete, verified **Before restore** recovery backup of the current
+library, including empty folders. A full restore is bound to the preview's
+workspace and current object generations/metadata; a changed inventory requires
+a new preview. Writes/deletions use generation preconditions, restored copies
+are verified before pruning extra files, and the final inventory must match the
+backup. Storage has no atomic directory swap: an interrupted operation can leave
+a partial restore. Errors report the saved recovery backup and require inspection
+before retrying; the UI never retries destructive requests automatically.
+
+The full-restore API uses `mode: "replace"`. Preview returns `previewToken` and
+`workspace`; apply requires that token and `confirmedWorkspace`. File/sandbox
+filters cannot accompany replacement. **Restore selected images** in an opened
+snapshot remains a separate additive operation (`mode: "selected"` with `paths`):
+it never prunes unrelated active files. Legacy callers omitting `mode` retain
+their non-pruning behavior; they cannot accidentally initiate a whole replacement.
+
 The worker records `phase`, `startedAt`, `copyStartedAt`, `updatedAt`,
 `totalBytes`, `scannedSandboxes` and the existing file/byte counters.
 `updatedAt` advances on inventory pages, verified copy batches and finalization;
