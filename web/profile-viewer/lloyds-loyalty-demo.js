@@ -96,6 +96,7 @@
   let featuredPrimary = 0, featuredDisplayContext = null, featuredDisplayObserver = null;
   let featuredDisplayTimer = null, featuredDisplayFlight = null, featuredDisplayEvidence = null;
   const featuredVisibility = new Map(), featuredDisplayReceipts = new Map(), featuredDisplaySchemas = new Map();
+  const featuredOffersSurface = 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers';
   global.LoyaltyDemoFeaturedDisplayDebug = Object.freeze({
     getLatest: () => featuredDisplayEvidence?.token === version ? structuredClone(featuredDisplayEvidence) : null,
   });
@@ -104,7 +105,42 @@
     const url = safeUrl(raw);
     return url ? 'url("' + url.replace(/["\\\n\r\f]/g, character => '\\' + character.charCodeAt(0).toString(16) + ' ') + '")' : '';
   };
-  // Data Collection owns the featured-offers Code-based Experience; consume its ranked items only.
+  function parseFeaturedContent(content) {
+    if (typeof content !== 'string') return content;
+    try { return JSON.parse(content); } catch { return null; }
+  }
+  function offersInFeaturedContent(content) {
+    const parsed = parseFeaturedContent(content);
+    if (Array.isArray(parsed)) return parsed;
+    if (!parsed || typeof parsed !== 'object') return [];
+    if (Array.isArray(parsed.offers)) return parsed.offers;
+    if (parsed.offer && typeof parsed.offer === 'object' && !Array.isArray(parsed.offer)) return [parsed.offer];
+    return [parsed];
+  }
+  function propositionsInFeaturedResult(result) {
+    return Array.isArray(result?.decisions) && result.decisions.length ?
+      result.decisions : Array.isArray(result?.propositions) ? result.propositions : [];
+  }
+  function extractFeaturedOffers(result) {
+    const propositions = propositionsInFeaturedResult(result);
+    return propositions.flatMap(proposition => {
+      if (proposition?.scope !== featuredOffersSurface || !Array.isArray(proposition.items)) return [];
+      return proposition.items.flatMap(item => {
+        const data = item?.data;
+        if (!data || (data.contentType && (typeof data.contentType !== 'string' ||
+          data.contentType.split(';', 1)[0].trim().toLowerCase() !== 'application/json'))) return [];
+        return offersInFeaturedContent(data.content).map(offer => ({
+          ...offer,
+          propositionId: offer?.propositionId ?? proposition.id,
+          propositionScope: offer?.propositionScope ?? proposition.scope,
+          propositionScopeDetails: offer?.propositionScopeDetails ?? proposition.scopeDetails,
+          propositionItemId: offer?.propositionItemId ?? item.id,
+        }));
+      });
+    }).filter(offer => offer && typeof offer === 'object' && !Array.isArray(offer) &&
+      ['id', 'merchant', 'title'].every(key => typeof offer[key] === 'string' && offer[key].trim()));
+  }
+  // Keep the event contract for integrations, but render known JSON offers directly from the SDK response.
   global.addEventListener('ajo:featured-offers', event => {
     const detail = event.detail, items = detail?.offers;
     if (!Array.isArray(items) || !items.length) {
@@ -300,11 +336,10 @@
     featuredDisplayReceipts.set(entry.key, record); featuredDisplayEvidence = record;
     try {
       const proposition = entry.propositions.find(value => value.id === entry.offer.propositionId &&
-        value.scope === 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers');
+        value.scope === featuredOffersSurface);
       const item = proposition?.items?.find(value => value.id === entry.offer.propositionItemId);
       if (!item || !proposition.scopeDetails) throw new Error('Original Featured Offers proposition/item attribution is missing. No display notification sent.');
-      const delivered = typeof item.data?.content === 'string' ? JSON.parse(item.data.content) : item.data?.content;
-      const actualOffer = Array.isArray(delivered) && delivered.find(offer => offer?.id === entry.offer.id);
+      const actualOffer = offersInFeaturedContent(item.data?.content).find(offer => offer?.id === entry.offer.id);
       if (!actualOffer || typeof actualOffer.id !== 'string' || !actualOffer.id.trim()) {
         throw new Error('The displayed offer ID is not present in original Adobe content. No display notification sent.');
       }
@@ -1745,7 +1780,7 @@
       request.display = { ctx, token, captured, propositions: null };
       featuredDisplayContext = request.display;
       message('Requesting Featured Offers from Adobe...');
-      let result;
+      let result, offers = [];
       try {
         result = await captured.alloy('sendEvent', {
           ...captured.edgeOptions, renderDecisions: false,
@@ -1753,8 +1788,27 @@
           xdm: { ...captured.eventXdm, identityMap: captured.identityMap,
             web: { webPageDetails: { URL: location.origin + location.pathname, name: viewName, viewName } } },
         });
+        same(ctx, token);
+        if (global.alloy !== captured.alloy ||
+            JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides()) !== captured.edgeSnapshot) {
+          throw new Error('SDK or datastream changed while awaiting Featured Offers. Previous response discarded.');
+        }
         if (featuredDisplayContext === request.display && token === version) {
-          request.display.propositions = structuredClone(Array.isArray(result.decisions) ? result.decisions : result.propositions || []);
+          request.display.propositions = structuredClone(propositionsInFeaturedResult(result));
+        }
+        offers = extractFeaturedOffers(result);
+        const propositions = propositionsInFeaturedResult(result);
+        if (offers.length) {
+          window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers } }));
+          console.info('[Rewards] Rendered Featured Offers directly from Adobe response', {
+            matchingPropositions: propositions.filter(item => item?.scope === featuredOffersSurface).length,
+            offerCount: offers.length,
+          });
+        } else {
+          console.warn('[Rewards] Adobe response had no renderable Featured Offers JSON items', {
+            propositionCount: propositions.length,
+            matchingPropositions: propositions.filter(item => item?.scope === featuredOffersSurface).length,
+          });
         }
         window.dispatchEvent(
           new CustomEvent("ajo:featured-offers-response", {
@@ -1774,7 +1828,9 @@
       same(ctx, token);
       request.result = result;
       queueFeaturedDisplay();
-      message('Featured Offers request completed. Data Collection processes the response and dispatches ajo:featured-offers.');
+      message(offers.length ?
+        'Featured Offers rendered from Adobe response.' :
+        'Adobe response received, but no renderable Featured Offers were found. Check the JSON offer fields id, merchant and title.');
       return result;
   }
   async function refreshContentAndOffers(ctx, token) {
@@ -1782,8 +1838,11 @@
     same(ctx, token);
     const cardStatus = $('loyaltyStatus').textContent;
     // Explicit refresh alone bypasses automatic same-profile request deduplication.
-    await fetchFeaturedOffers(ctx, token, true);
-    message(cardStatus + ' Featured Offers response refreshed; Data Collection processes the offers.');
+    const result = await fetchFeaturedOffers(ctx, token, true);
+    const renderedCount = extractFeaturedOffers(result).length;
+    message(cardStatus + ' ' + (renderedCount ?
+      'Featured Offers response refreshed from Adobe (' + renderedCount + ' returned).' :
+      'Featured Offers response refreshed; no renderable JSON offers were returned (id, merchant, title required).'));
   }
   global.requestFeaturedOffers = requestFeaturedOffers;
   async function lookup(ctx, token, drawerReady = false, readOnly = false) {
