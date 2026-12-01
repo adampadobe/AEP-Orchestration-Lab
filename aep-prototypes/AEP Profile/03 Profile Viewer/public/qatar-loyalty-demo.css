@@ -69,6 +69,28 @@ html[data-aep-theme='dark'] .qatar-loyalty-page .tui-lab-brand .qatar-wordmark {
 .qatar-loyalty-page .loyalty-prize-draw { padding: 22px 20px; border-radius: 20px; }
 .qatar-loyalty-page .loyalty-prize-draw h3 { font-size: 25px; }
 .qatar-loyalty-page .loyalty-content-card button { background: var(--dash-loyalty-accent); color: var(--dash-qatar-white); }
+.qatar-loyalty-page .loyalty-featured-art {
+  background: linear-gradient(135deg, var(--dash-qatar-burgundy), var(--dash-qatar-rose));
+}
+.qatar-loyalty-page .loyalty-featured-art.has-image::before,
+.qatar-loyalty-page .loyalty-featured-art.has-image::after { display: none; }
+.qatar-loyalty-page .loyalty-featured-no-merchant .loyalty-featured-body { padding-top: 20px; }
+.qatar-loyalty-page .loyalty-featured-body { overflow-wrap: anywhere; }
+.qatar-loyalty-page .loyalty-featured-description { color: var(--dash-text-secondary); font-size: 13px; line-height: 1.5; }
+.qatar-loyalty-page .loyalty-featured-cta,
+.qatar-loyalty-page .loyalty-web-preview .loyalty-featured-cta {
+  display: inline-flex; align-items: center; max-width: 100%; margin-top: 14px; padding: 11px 16px;
+  border-radius: 999px; background: var(--dash-qatar-burgundy); color: var(--dash-qatar-white);
+  font-size: 12px; font-weight: 700; text-decoration: none; overflow-wrap: anywhere;
+}
+.qatar-loyalty-page .loyalty-featured-save {
+  display: block; width: auto; height: auto; margin: 14px 0 0; padding: 0;
+  border-radius: 0; background: transparent; color: var(--dash-text-secondary);
+  font-size: 11px; line-height: 1.5; text-decoration: underline;
+}
+.qatar-loyalty-page .loyalty-featured-save[aria-pressed="true"] { background: transparent; color: var(--dash-success-text); }
+.qatar-loyalty-page .loyalty-featured-cta:focus-visible,
+.qatar-loyalty-page .loyalty-featured-save:focus-visible { outline: 2px solid var(--dash-blue); outline-offset: 3px; }
 .qatar-loyalty-page .loyalty-web-header { gap: 16px; padding: 22px 28px; }
 .qatar-loyalty-page .loyalty-web-wordmark .qatar-wordmark {
   font-size: 23px;
