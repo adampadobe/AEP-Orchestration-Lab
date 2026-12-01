@@ -1545,6 +1545,16 @@ export async function demoCustomerRequest({ sandbox, action, ...input }) {
   });
 }
 
+export async function imageHostingRequest({ sandbox, action, ...input }) {
+  return labApiRequest('/api/lab/demo-assets', {
+    method: 'POST',
+    headers: demoAuthHeaders(),
+    body: { sandbox, action, ...input },
+    timeoutMs: 120_000,
+    retries: 0,
+  });
+}
+
 export async function previewDemoAssets({ sandbox, scrape_id, asset_pack, overrides }) {
   return labApiRequest('/api/lab/demo-assets', {
     method: 'POST',

@@ -11,7 +11,7 @@ test('context directory exposes copy-ready unique names and URLs', () => {
   assert.equal(contexts.find((context) => context.id === 'aep-lab-entry').url.endsWith('/mcp/entry'), true);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-entry').toolCount, 5);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-ajo-oc-datasets').url.endsWith('/mcp/ajo-oc-datasets'), true);
-  assert.equal(contexts.find((context) => context.id === 'aep-lab-general').toolCount, 242);
+  assert.equal(contexts.find((context) => context.id === 'aep-lab-general').toolCount, 253);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-ajo-oc-datasets').toolCount, 4);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-profiles').toolCount, 23);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-decisioning').toolCount, 29);
@@ -158,7 +158,7 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
   assert.match(html, /Set <strong>GitHub Repository<\/strong> to <code>adampadobe\/AEP-Orchestration-Lab-v2<\/code>/);
   assert.match(html, /<code>copilot plugin marketplace add adampadobe\/AEP-Orchestration-Lab<\/code>/);
   assert.doesNotMatch(html, /First Coworker session: call <code>lab_mcp_first_run_setup/);
-  assert.match(catalog, /Complete Lab MCP · 242 tools/);
+  assert.match(catalog, /Complete Lab MCP · 253 tools/);
   assert.doesNotMatch(catalog, /aep-lab-command-centre/);
   assert.match(catalog, /id: 'aep-lab-snowflake'/);
   assert.match(catalog, /\/mcp\/snowflake/);
@@ -178,7 +178,7 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
   assert.match(catalog, /\/mcp\/figma/);
   assert.match(catalog, /id: 'aep-lab-geo-insights'/);
   assert.match(catalog, /\/mcp\/geo-insights/);
-  assert.match(catalog, /Focused Lab MCP · 24 tools/);
+  assert.match(catalog, /Focused Lab MCP · 35 tools/);
   assert.doesNotMatch(catalog, /recommended single connection/i);
   assert.match(catalog, /id: 'adobe-commerce-extensibility'/);
   assert.match(catalog, /Adobe Commerce Extensibility MCP/);

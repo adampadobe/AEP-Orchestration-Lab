@@ -4585,7 +4585,8 @@ exports.labDemoCustomerStagingCleanup = onSchedule(
   { schedule: 'every 24 hours', region: REGION, timeoutSeconds: 240, memory: '256MiB' },
   async () => {
     const result = await labDemoCustomerService.cleanTemporaryObjects();
-    console.log('[labDemoCustomerStagingCleanup]', result);
+    const images = await require('./imageHostingUploads').cleanTemporaryObjects();
+    console.log('[labDemoCustomerStagingCleanup]', { customer: result, images });
   },
 );
 
@@ -4985,7 +4986,7 @@ exports.imageHostingPrivate = onRequest(
           result = await imageHostingDrive.withLock(require('firebase-admin').firestore(), uid,
             () => imageHostingBackups.restore(uid, id, body, {
               workspaceSlug,
-              acquireSandboxLock: (sandbox) => labDemoCustomerService.acquireLegacyWrite({ uid, workspaceSlug, sandbox }),
+              acquireSandboxLock: async (sandbox) => (await labDemoCustomerService.acquireImageWrite({ uid, workspaceSlug, sandbox })).release,
             }));
         } else {
           res.status(405).json({ ok: false, error: 'Method not allowed.' }); return;
@@ -5003,6 +5004,17 @@ exports.imageHostingBackupWorker = onDocumentCreated(
   { document: 'imageHostingDrive/{uid}/backups/{backupId}', region: REGION,
     timeoutSeconds: 540, memory: '1GiB', retry: true },
   async (event) => imageHostingBackups.process(event.params.uid, event.params.backupId)
+);
+
+exports.imageHostingOperationWorker = onDocumentCreated(
+  { document: 'imageHostingDrive/{uid}/imageOperations/{operationId}', region: REGION,
+    timeoutSeconds: 540, memory: '1GiB', retry: true },
+  async (event) => require('./imageHostingOperations').process(event.params.uid, event.params.operationId, {
+    verifyWorkspace: imageHostingWorkspace,
+    verifyPublicFile: (path, expected) => require('./imageHostingOperations').verifyPublicFile(path, expected, {
+      origin: labHostingOriginForFunctionConfig(),
+    }),
+  })
 );
 
 exports.imageHostingLibrary = onRequest(
@@ -5374,12 +5386,7 @@ exports.imageHostingAsset = onRequest(
       }
       // Hosting rewrites /cdn/** to this function, so req.path is the
       // full /cdn/<sandbox>/<relPath...> the client requested.
-      const p = reqPath.replace(/^\/cdn\//, '');
-      const parts = p.split('/').filter(Boolean);
-      if (parts.length < 2) { res.status(400).send('bad path'); return; }
-      const sandbox = parts.shift();
-      const relPath = parts.join('/');
-      if (!sandbox || !relPath) { res.status(400).send('bad path'); return; }
+      const { sandbox, relPath } = imageHostingLibrary.parseCdnPath(reqPath);
       const { file } = imageHostingLibrary.resolveAsset(sandbox, relPath);
       const [exists] = await file.exists();
       if (!exists) { res.status(404).send('not found'); return; }
@@ -5399,7 +5406,7 @@ exports.imageHostingAsset = onRequest(
       }).pipe(res);
     } catch (e) {
       console.error('[imageHostingAsset]', String(e && e.message || e));
-      if (!res.headersSent) res.status(500).send('internal error');
+      if (!res.headersSent) res.status(Number(e.status) || 500).send(e.status === 400 ? 'bad path' : 'internal error');
     }
   }
 );

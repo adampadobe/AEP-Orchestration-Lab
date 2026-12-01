@@ -100,19 +100,50 @@ function backupName(value) {
   return name;
 }
 
+function requestBackupId(uid, requestId) {
+  drive.validUid(uid);
+  if (typeof requestId !== 'string' || !/^[A-Za-z0-9._:-]{8,120}$/.test(requestId)) {
+    throw drive.error('idempotency_key must be 8-120 letters, numbers, dots, underscores, colons or dashes.');
+  }
+  const hash = createHash('sha256').update(JSON.stringify(['image-backup-v1', uid, requestId])).digest('hex');
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20, 32)}`;
+}
+
 async function create(uid, sandboxes, deps = {}, options = {}) {
   if (!Array.isArray(sandboxes) || !sandboxes.length || sandboxes.length > 100) throw drive.error('sandboxes[] is required.');
   const selected = [...new Set(sandboxes.map(sandboxName))];
   const name = backupName(options.name);
   const { db } = services(deps);
-  const id = randomUUID();
+  const id = options.requestId === undefined ? randomUUID() : requestBackupId(uid, options.requestId);
+  const requestFingerprint = createHash('sha256').update(JSON.stringify({ sandboxes: [...selected].sort(), name })).digest('hex');
   const createdAt = new Date().toISOString();
-  await backupCollection(db, uid).doc(id).create({
+  const record = {
     name, status: 'queued', phase: 'queued', sandboxes: selected, fileCount: 0, bytes: 0,
     progress: { done: 0, total: 0 }, totalBytes: 0, createdAt, updatedAt: createdAt,
     startedAt: null, copyStartedAt: null,
     completedAt: null, error: null,
-  });
+  };
+  try {
+    if (options.requestId !== undefined) {
+      const requestRef = db.collection('imageHostingDrive').doc(drive.validUid(uid)).collection('backupRequests').doc(id);
+      return await db.runTransaction(async (tx) => {
+        const request = await tx.get(requestRef);
+        if (request.exists) {
+          if (request.data().requestFingerprint !== requestFingerprint) {
+            throw drive.error('This idempotency_key was already used for a different backup request.', 409);
+          }
+          return { backupId: id, idempotentReplay: true };
+        }
+        tx.create(backupCollection(db, uid).doc(id), record);
+        tx.create(requestRef, { backupId: id, requestFingerprint, createdAt });
+        return { backupId: id };
+      });
+    }
+    await backupCollection(db, uid).doc(id).create(record);
+  } catch (e) {
+    if (options.requestId !== undefined) e.backupId = id;
+    throw e;
+  }
   return { backupId: id };
 }
 
@@ -128,6 +159,23 @@ async function list(uid, deps = {}) {
   const snap = await backupCollection(db, uid).orderBy('createdAt', 'desc').get();
   const backups = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
   return { backups, totalBytes: backups.reduce((sum, item) => sum + (Number(item.bytes) || 0), 0) };
+}
+
+async function listPage(uid, { cursor, limit = 25 } = {}, deps = {}) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > PAGE_SIZE) throw drive.error('limit must be 1-100.');
+  const { db } = services(deps);
+  const collection = backupCollection(db, uid);
+  let query = collection.orderBy('createdAt', 'desc');
+  if (cursor) {
+    const snapshot = await collection.doc(backupId(cursor)).get();
+    if (!snapshot.exists) throw drive.error('Backup cursor no longer exists. Restart the listing.', 409);
+    query = query.startAfter(snapshot);
+  }
+  const snapshot = await query.limit(limit + 1).get();
+  return {
+    backups: snapshot.docs.slice(0, limit).map((doc) => ({ id: doc.id, ...doc.data() })),
+    nextCursor: snapshot.docs.length > limit ? snapshot.docs[limit - 1].id : null,
+  };
 }
 
 async function process(uid, id, deps = {}) {
@@ -258,6 +306,47 @@ async function files(uid, id, cursor, deps = {}) {
   return { items, folders: [...folders].sort(), nextCursor: offset + PAGE_SIZE < all.length ? String(offset + PAGE_SIZE) : null };
 }
 
+async function browse(uid, id, { workspaceSlug, folder = '', offset = 0, limit = 25, includePreviews = false } = {}, deps = {}) {
+  const record = await get(uid, id, deps);
+  if (!Array.isArray(record.sandboxes) || record.sandboxes.length !== 1 || record.sandboxes[0] !== workspaceSlug) {
+    throw drive.error('This backup is not a full snapshot of your owned workspace.', 403);
+  }
+  if (drive.pathOf(folder, true) !== folder) throw drive.error('Invalid folder.');
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > PAGE_SIZE) {
+    throw drive.error('Invalid backup page.');
+  }
+  const saved = await manifest(uid, id, deps);
+  const entries = new Map();
+  for (const item of saved) {
+    if (item.sandbox !== workspaceSlug) throw drive.error('Backup contains files outside your workspace.', 403);
+    if (!folderMarker(item.relPath)) {
+      entries.set(item.relPath, { kind: 'file', relPath: item.relPath, size: item.size, contentType: item.contentType,
+        generation: item.backupGeneration });
+    }
+    let parent = drive.parentOf(item.relPath);
+    while (parent) {
+      entries.set(`${parent}/`, { kind: 'folder', relPath: parent });
+      parent = drive.parentOf(parent);
+    }
+  }
+  if (folder && !entries.has(`${folder}/`)) throw drive.error('Saved folder not found.', 404);
+  const all = [...entries.values()].filter((item) => !folder || item.relPath.startsWith(`${folder}/`))
+    .sort((a, b) => a.relPath.localeCompare(b.relPath) || a.kind.localeCompare(b.kind));
+  if (offset > all.length) throw drive.error('Invalid backup cursor.');
+  const items = await Promise.all(all.slice(offset, offset + limit).map(async (item) => {
+    const { generation, ...entry } = item;
+    if (includePreviews && item.kind === 'file') {
+      const { private: bucket } = services(deps);
+      const [previewUrl] = await bucket.file(`${prefix(uid, id)}${workspaceSlug}/${item.relPath}`, { generation })
+        .getSignedUrl({ action: 'read', version: 'v4', expires: Date.now() + 15 * 60 * 1000 });
+      return { ...entry, previewUrl };
+    }
+    return entry;
+  }));
+  return { items, totalEntries: all.length, nextOffset: offset + limit < all.length ? offset + limit : null,
+    snapshotVersion: record.snapshotVersion || 1 };
+}
+
 function selectedFiles(all, filters = {}) {
   if (filters.sandboxes !== undefined && (!Array.isArray(filters.sandboxes) || filters.sandboxes.some((s) => sandboxName(s) !== s))) {
     throw drive.error('Invalid sandbox filter.');
@@ -338,7 +427,6 @@ async function replacementPlan(uid, id, filters, deps) {
   }
   const desired = scopedRestoreFiles(await manifest(uid, id, deps), {}, sandbox)
     .sort((a, b) => a.relPath.localeCompare(b.relPath));
-  desired.forEach(validateRestoreItem);
   const current = await inventory(services(deps).active, sandbox);
   const existing = new Map(current.map((item) => [item.relPath, item]));
   const wanted = new Set(desired.map((item) => item.relPath));
@@ -375,12 +463,18 @@ async function preserveBeforeReplacement(uid, sourceId, plan, deps) {
   const fileCount = files.filter((item) => !folderMarker(item.relPath)).length;
   const bytes = files.reduce((total, item) => total + item.size, 0);
   await backupCollection(db, uid).doc(id).create({
-    name: `Before restore ${new Date().toISOString()}`, sourceBackupId: sourceId,
+    name: deps.recoveryName || `Before restore ${new Date().toISOString()}`, sourceBackupId: sourceId,
     status: 'complete', phase: 'complete', snapshotVersion: 2, sandboxes: [plan.sandbox],
     fileCount, bytes, totalBytes: bytes, progress: { done: fileCount, total: fileCount },
     createdAt: now, startedAt: now, updatedAt: now, completedAt: now, error: null,
   });
   return id;
+}
+
+async function captureCurrent(uid, workspace, action, deps = {}) {
+  const sandbox = sandboxName(workspace);
+  return preserveBeforeReplacement(uid, null, { sandbox, current: await inventory(services(deps).active, sandbox) },
+    { ...deps, recoveryName: `Before ${action} ${new Date().toISOString()}` });
 }
 
 async function replace(uid, id, filters, deps) {
@@ -392,6 +486,7 @@ async function replace(uid, id, filters, deps) {
   const release = await deps.acquireSandboxLock(sandboxName(deps.workspaceSlug));
   let recoveryBackupId;
   try {
+    await deps.onProgress?.({ phase: 'validating' });
     const plan = await replacementPlan(uid, id, filters, deps);
     if (plan.previewToken !== filters.previewToken) throw drive.error('The active folder or backup changed. Review a new restore preview.', 409);
     for (const item of plan.desired) {
@@ -401,7 +496,9 @@ async function replace(uid, id, filters, deps) {
     if (!plan.counts.add && !plan.counts.overwrite && !plan.counts.delete) {
       return { restored: 0, skipped: plan.counts.unchanged, deleted: 0, mode: 'replace' };
     }
+    await deps.onProgress?.({ phase: 'saving-recovery' });
     recoveryBackupId = await preserveBeforeReplacement(uid, id, plan, deps);
+    await deps.onProgress?.({ phase: 'recovery-ready', recoveryBackupId });
     const fresh = await replacementPlan(uid, id, filters, deps);
     if (fresh.previewToken !== plan.previewToken) throw drive.error('The active folder changed while saving the recovery backup. Review a new preview.', 409);
     const existing = new Map(plan.current.map((item) => [item.relPath, item]));
@@ -409,6 +506,8 @@ async function replace(uid, id, filters, deps) {
     for (const item of plan.desired) {
       const current = existing.get(item.relPath);
       if (current && sameSnapshotObject(item, current)) continue;
+      await deps.beforeActiveMutation?.();
+      await deps.onProgress?.({ phase: 'copying', restored, deleted: 0 });
       const target = active.file(`${library.libraryRoot(plan.sandbox)}/${item.relPath}`);
       await bucket.file(`${prefix(uid, id)}${plan.sandbox}/${item.relPath}`, { generation: item.backupGeneration })
         .copy(target, copyOptions(item, {
@@ -423,11 +522,14 @@ async function replace(uid, id, filters, deps) {
     let deleted = 0;
     for (const item of plan.items.filter((item) => item.action === 'delete')) {
       const current = existing.get(item.relPath);
+      await deps.beforeActiveMutation?.();
+      await deps.onProgress?.({ phase: 'deleting', restored, deleted });
       await active.file(`${library.libraryRoot(plan.sandbox)}/${item.relPath}`, {
         preconditionOpts: { ifGenerationMatch: current.generation },
       }).delete();
       deleted += 1;
     }
+    await deps.onProgress?.({ phase: 'verifying', restored, deleted });
     const final = await inventory(active, plan.sandbox);
     if (final.length !== plan.desired.length || final.some((item, index) =>
       item.relPath !== plan.desired[index].relPath || !sameSnapshotObject(plan.desired[index], item))) {
@@ -437,7 +539,7 @@ async function replace(uid, id, filters, deps) {
   } catch (error) {
     console.error('[imageHostingBackups] whole-folder restore failed:', error.message);
     if (recoveryBackupId) {
-      throw drive.error(`${error.message} Recovery backup ${recoveryBackupId} is saved in Backups. Inspect the active folder before retrying.`, error.status || 500);
+      throw Object.assign(drive.error(`${error.message} Recovery backup ${recoveryBackupId} is saved in Backups. Inspect the active folder before retrying.`, error.status || 500), { recoveryBackupId });
     }
     throw error;
   } finally {
@@ -546,4 +648,5 @@ async function remove(uid, id, deps = {}) {
   return { deleted: id };
 }
 
-module.exports = { create, process, get, list, files, preview, restore, download, remove, sandboxesUsed, selectedFiles, sandboxName, pages };
+module.exports = { create, process, get, list, listPage, files, browse, preview, restore, download, remove,
+  sandboxesUsed, selectedFiles, sandboxName, pages, requestBackupId, captureCurrent };
