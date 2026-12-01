@@ -16,6 +16,7 @@ html[data-aep-theme='dark'] body.home-dashboard-concierge.lloyds-loyalty-page.qa
 .qatar-loyalty-page .qatar-wordmark { font-weight: 800; letter-spacing: .12em; color: var(--dash-loyalty-ink); }
 html[data-aep-theme='dark'] .qatar-loyalty-page .tui-lab-brand .qatar-wordmark { color: var(--dash-text); }
 .qatar-loyalty-page .tui-lab-brand { gap: 12px; }
+.qatar-loyalty-page #dpmPanelAnchor.is-visible { display: flex !important; }
 .qatar-loyalty-page .qatar-presenter {
   margin: 0 0 20px;
   padding: 18px 20px;

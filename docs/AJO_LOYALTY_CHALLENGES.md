@@ -347,6 +347,19 @@ purchase state are not reset. An unchanged ordered-ID response retains the
 existing cards; a changed result replaces them. Refresh does not force audience
 qualification, and an error is shown without automatically retrying either request.
 
+On the Qatar page, the shared **Decisioning** profile panel is available from the
+right-side Decisioning icon when **Decisioning → Enable** is checked in
+configuration. Look up the person in the top bar, open the panel, adjust attributes
+such as **Loyalty tier**, and click **Apply** to submit through the existing
+profile-update helper using the selected identity and sandbox. Apply does not
+automatically evaluate offers. **Run content decision** in the panel uses the
+same guarded, explicit card-and-offers refresh described above, so it requests
+Featured Offers again for the loaded person. A successful update is not proof
+that AEP/Edge has propagated the new attributes or changed eligibility; allow for
+propagation and explicitly run again if the previous offer is still returned.
+This restores only Qatar's panel visibility; the other Loyalty pages retain
+their existing presentation.
+
 An explicit Content Card refresh with an empty proposition array removes the
 previous card instead of leaving obsolete content visible. A newer ruleset
 subscription update delivered during the request takes precedence over an
