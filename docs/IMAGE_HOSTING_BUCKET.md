@@ -85,6 +85,17 @@ verified but excluded from the displayed image count. Brand-scrape storage and
 My drive are separate and are not included. The published-library sidebar
 indents folders beneath their workspace and deeper folders beneath their parents.
 
+Opening a backup shows its saved workspace folder, then the original nested
+folders and image filenames, rather than a flat list of all images. The snapshot
+sidebar and breadcrumbs navigate only that read-only backup, including empty
+folders. `GET /api/image-hosting/backups/:id/files` keeps its paginated image
+`items` and returns a `folders` array of workspace-prefixed paths on the first
+page, derived from the entire saved manifest, including empty-folder markers.
+Workspace roots remain visible even for a completely empty library. Older
+snapshots can show folders inferred from saved image paths, but not empty folders
+that were never recorded. Folder navigation does not change restore scope:
+whole-library replacement remains the separate Restore action on the Backups list.
+
 **Restore... on the Backups list replaces the whole active workspace library.**
 The preview includes additions, overwrites, deletions and unchanged entries.
 After confirmation, missing images/folders are recreated, changed images are

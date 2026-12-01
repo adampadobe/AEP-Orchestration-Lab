@@ -38,7 +38,7 @@
 
   var explorer = {
     source: 'published', sandbox: '', path: '', backupId: '', items: [], selected: new Set(),
-    sandboxes: [], backups: [], driveFolders: new Set(['']), totalBytes: 0,
+    sandboxes: [], backups: [], backupFolders: [], driveFolders: new Set(['']), totalBytes: 0,
     generation: 0, busy: false, restore: null, pollTimer: null, backupPollId: '', backupPollVersion: 0, backupRefreshError: false, signedIn: false, uid: ''
   };
   var changeTimer;
@@ -66,7 +66,7 @@
     explorer.backupPollId = ''; explorer.backupPollVersion++;
     explorer.backupRefreshError = false;
     clearTimeout(changeTimer);
-    explorer.items = []; explorer.backups = []; lastLibraryItems = [];
+    explorer.items = []; explorer.backups = []; explorer.backupFolders = []; lastLibraryItems = [];
     explorer.driveFolders = new Set(['']); explorer.sandboxes = []; lastRecords = [];
     explorer.path = ''; explorer.sandbox = ''; explorer.backupId = ''; explorer.restore = null;
     explorer.uid = ''; explorer.totalBytes = 0;
@@ -111,11 +111,12 @@
     }
     return result;
   }
-  async function readPages(url) {
+  async function readPages(url, onPage) {
     var items = [], cursor = '', seen = new Set();
     do {
       var result = await imageApi(url + (cursor ? (url.includes('?') ? '&' : '?') + 'cursor=' + encodeURIComponent(cursor) : ''));
       if (!Array.isArray(result.items)) throw new Error('The server did not return a file list.');
+      if (onPage) onPage(result);
       items.push.apply(items, result.items);
       cursor = result.nextCursor || '';
       if (cursor && seen.has(cursor)) throw new Error('The server repeated a pagination cursor. Reload the folder.');
@@ -219,7 +220,7 @@
     tree.replaceChildren();
     function entry(label, source, path, sandbox, backupId, depth) {
       var button = action(label, function () {
-        return source === 'backup' ? openBackup(backupId) : navigateExplorer(source, path, sandbox, backupId);
+        return source === 'backup' && !path ? openBackup(backupId) : navigateExplorer(source, path, sandbox, backupId);
       }, depth ? 'ih-tree-child' : 'ih-tree-root');
       button.style.setProperty('--ih-tree-depth', depth || 0);
       if (path) button.title = path;
@@ -244,6 +245,11 @@
     entry('Backups', 'backups', '');
     explorer.backups.forEach(function (backup) {
       entry(backupLabel(backup), 'backup', '', '', backup.id, 1);
+      if (explorer.source === 'backup' && explorer.backupId === backup.id) {
+        explorer.backupFolders.forEach(function (path) {
+          entry(path.split('/').pop(), 'backup', path, '', backup.id, path.split('/').length + 1);
+        });
+      }
     });
   }
   function locationName() {
@@ -259,7 +265,9 @@
     if (explorer.source === 'published') host.append(node('span', ' / ' + (explorer.sandbox || 'No workspace')));
     if (explorer.source === 'backup') {
       var backup = explorer.backups.find(function (item) { return item.id === explorer.backupId; });
-      host.append(node('span', ' / ' + (backup ? backupLabel(backup) : explorer.backupId)));
+      host.append(node('span', ' / '), action(backup ? backupLabel(backup) : explorer.backupId, function () {
+        return navigateExplorer('backup', '', '', explorer.backupId);
+      }));
     }
     var parts = explorer.path.split('/').filter(Boolean);
     parts.forEach(function (part, index) {
@@ -278,7 +286,7 @@
       published: 'Click an image to select it and open its file actions. Rename changes its filename and CDN URL; existing links stop working. Drag onto a folder to move it.',
       drive: 'Private to your account; no published CDN URL. Drag an image onto a folder to move it. Upload up to 20 files, 8 MiB each. Folder operations are limited to 200 entries.',
       backups: 'Private snapshots kept until you delete them. Total storage: ' + (formatBytesShort(explorer.totalBytes) || '0 B') + '.',
-      backup: 'Read-only snapshot. Restore selected images here, or replace the whole active library using Restore on the Backups list.'
+      backup: 'Read-only folder snapshot. Open the saved workspace and its folders to browse their contents. Restore selected images here, or replace the whole active library using Restore on the Backups list.'
     }[explorer.source];
   }
   function selectedItems() {
@@ -335,7 +343,7 @@
       });
       replace.append(input); pane.append(replace);
     }
-    if (explorer.source === 'backup') pane.append(action('Restore this file…', function () { return previewRestore([fileKey(item)]); }));
+    if (explorer.source === 'backup' && item.kind === 'file') pane.append(action('Restore this file…', function () { return previewRestore([fileKey(item)]); }));
   }
   function explorerViewMode() {
     return ['grid', 'waterfall', 'list'].includes(viewMode) ? viewMode : 'grid';
@@ -459,6 +467,7 @@
       var label = node('label', null, 'ih-file-select');
       var checkbox = node('input');
       checkbox.type = 'checkbox'; checkbox.checked = explorer.selected.has(fileKey(item));
+      checkbox.disabled = explorer.source === 'backup' && item.kind === 'folder';
       checkbox.setAttribute('aria-label', 'Select ' + fileKey(item));
       checkbox.addEventListener('change', function () {
         if (checkbox.checked) explorer.selected.add(fileKey(item)); else explorer.selected.delete(fileKey(item));
@@ -491,7 +500,7 @@
       host.append(row);
     });
     if (!items.length) host.append(node('div', byId('ihSearch').value ? 'No files match your search. Clear the search to see this folder.' :
-      explorer.source === 'backup' ? 'No files in this snapshot.' : 'This folder is empty. Upload files or create a folder to get started.', 'ih-empty'));
+      explorer.source === 'backup' ? 'This saved folder is empty.' : 'This folder is empty. Upload files or create a folder to get started.', 'ih-empty'));
     renderSelection();
     scheduleChangeExpiry();
   }
@@ -522,6 +531,7 @@
     var generation = ++explorer.generation;
     explorer.source = source; explorer.path = path || '';
     explorer.sandbox = sandbox || explorer.sandbox; explorer.backupId = backupId || '';
+    explorer.backupFolders = [];
     explorer.items = []; explorer.selected.clear(); byId('ihSearch').value = '';
     byId('ihDetails').replaceChildren(node('h3', 'Details'), node('p', 'Select a file to preview it and see its details.'));
     renderBreadcrumb(); renderSelection();
@@ -548,11 +558,27 @@
       await loadBackups();
       if (generation !== explorer.generation) return;
       if (source === 'backup') {
-        var files = await readPages('/api/image-hosting/backups/' + encodeURIComponent(backupId) + '/files');
-        if (generation !== explorer.generation) return;
-        explorer.items = files.map(function (item) {
-          return Object.assign({}, item, { name: item.sandbox + '/' + item.relPath, path: item.relPath, kind: 'file' });
+        var savedFolders = new Set();
+        var files = await readPages('/api/image-hosting/backups/' + encodeURIComponent(backupId) + '/files', function (page) {
+          if (page.folders !== undefined && !Array.isArray(page.folders)) throw new Error('The server did not return backup folders.');
+          (page.folders || []).forEach(function (path) { savedFolders.add(validPath(path)); });
         });
+        if (generation !== explorer.generation) return;
+        var backup = explorer.backups.find(function (item) { return item.id === backupId; });
+        (backup ? backup.sandboxes : []).forEach(function (sandbox) { savedFolders.add(sandbox); });
+        Object.keys(collectFolderPaths(files.map(function (item) {
+          return { relPath: item.sandbox + '/' + item.relPath };
+        }))).filter(Boolean).forEach(function (path) { savedFolders.add(path); });
+        explorer.backupFolders = Array.from(savedFolders).sort(function (a, b) { return a.localeCompare(b); });
+        explorer.items = explorer.backupFolders.filter(function (folder) {
+          return libraryDirAndFilename(folder).dir === explorer.path;
+        }).map(function (folder) {
+          return { name: libraryDirAndFilename(folder).file, path: folder, kind: 'folder' };
+        }).concat(files.filter(function (item) {
+          return libraryDirAndFilename(item.sandbox + '/' + item.relPath).dir === explorer.path;
+        }).map(function (item) {
+          return Object.assign({}, item, { name: libraryDirAndFilename(item.relPath).file, path: item.relPath, kind: 'file' });
+        }));
       }
       renderExplorerItems(); renderTree();
       if (source === 'backups' && !explorer.backupPollId) {

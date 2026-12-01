@@ -232,7 +232,8 @@ async function manifest(uid, id, deps = {}) {
 async function files(uid, id, cursor, deps = {}) {
   const { private: bucket } = services(deps);
   const record = await get(uid, id, deps);
-  const all = (await manifest(uid, id, deps)).filter((item) => !folderMarker(item.relPath));
+  const saved = await manifest(uid, id, deps);
+  const all = saved.filter((item) => !folderMarker(item.relPath));
   if (cursor && !/^\d+$/.test(cursor)) throw drive.error('Invalid cursor.');
   const offset = cursor ? Number(cursor) : 0;
   if (!Number.isSafeInteger(offset) || offset > all.length) throw drive.error('Invalid cursor.');
@@ -242,7 +243,19 @@ async function files(uid, id, cursor, deps = {}) {
     const [previewUrl] = await file.getSignedUrl({ action: 'read', version: 'v4', expires: Date.now() + 15 * 60 * 1000 });
     return { sandbox: item.sandbox, relPath: item.relPath, size: item.size, contentType: item.contentType, previewUrl };
   }));
-  return { items, nextCursor: offset + PAGE_SIZE < all.length ? String(offset + PAGE_SIZE) : null };
+  const folders = new Set();
+  if (offset === 0) {
+    for (const sandbox of record.sandboxes) folders.add(sandboxName(sandbox));
+    for (const item of saved) {
+      const parts = `${item.sandbox}/${item.relPath}`.split('/');
+      parts.pop();
+      while (parts.length) {
+        folders.add(parts.join('/'));
+        parts.pop();
+      }
+    }
+  }
+  return { items, folders: [...folders].sort(), nextCursor: offset + PAGE_SIZE < all.length ? String(offset + PAGE_SIZE) : null };
 }
 
 function selectedFiles(all, filters = {}) {
