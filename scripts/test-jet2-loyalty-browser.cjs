@@ -366,10 +366,12 @@ async function main() {
           return { propositions: [{
             id: 'qatar-featured-proposition', scope: options.personalization.surfaces[0],
             scopeDetails: { decisionProvider: 'AJO', correlationID: 'qatar-featured-correlation' },
-            items: [{ id: window.__qatarOfferText ? 'qatar-gold-featured-wrapper' : 'qatar-featured-wrapper',
+            items: [{ id: 'qatar-featured-wrapper',
               schema: 'https://ns.adobe.com/personalization/json-content-item',
               data: { content: { title: 'Claim fixture upgrade', image: '', text: window.__qatarOfferText || 'Fixture business upgrade',
-                url: 'https://example.invalid/fixture-offer' } } }],
+                url: 'https://example.invalid/fixture-offer', ...(window.__qatarOfferText ? {
+                  image: 'https://example.invalid/fixture.jpg', detailDescription: 'Fixture description from campaign',
+                } : {}) } } }],
           }] };
         }
         if (command === 'sendEvent' && options.personalization?.surfaces?.[0]?.endsWith('#ContentCardContainerLoyalty') && window.__qatarSubscription) {
@@ -447,6 +449,12 @@ async function main() {
     assert.equal(qatarFeaturedOffer.propositionItemId, 'qatar-featured-wrapper');
     assert.equal(qatarFeaturedOffer.cta, 'Claim fixture upgrade');
     assert.equal(qatarFeaturedOffer.url, 'https://example.invalid/fixture-offer');
+    const featuredCard = page.locator('#loyaltyFeaturedOffers article').first();
+    assert.doesNotMatch(await featuredCard.textContent(), /Adobe offer|Not specified/);
+    assert.equal(await featuredCard.locator('.loyalty-merchant-logo').count(), 0);
+    assert.equal(await featuredCard.locator('.loyalty-featured-cta').getAttribute('href'), 'https://example.invalid/fixture-offer');
+    assert.equal(await featuredCard.locator('.loyalty-featured-art').evaluate(element => element.style.backgroundImage), '');
+    assert.equal(await featuredCard.locator('[data-save-preview-offer]').textContent(), 'Send demo purchase');
     const profileUpdates = [];
     await page.route('**/api/profile/update', async route => {
       profileUpdates.push(route.request().postDataJSON());
@@ -494,6 +502,11 @@ async function main() {
       !document.getElementById('queryProfileBtn').disabled);
     assert.equal(await featuredRequestCount(), beforeProfileEdit + 1,
       'Panel Run explicitly re-requests Featured Offers for the same person after an attribute edit');
+    assert.equal(await featuredCard.locator('.loyalty-featured-description').textContent(), 'Fixture description from campaign',
+      'Changed creative updates even when Adobe returns the same wrapper ID');
+    assert.match(await featuredCard.locator('.loyalty-featured-art').evaluate(element => element.style.backgroundImage), /fixture\.jpg/);
+    assert.match(await featuredCard.locator('.loyalty-featured-art').evaluate(element => element.style.backgroundImage), /linear-gradient/,
+      'A branded fallback remains behind an unavailable image');
     assert.equal(await page.locator('#ContentCardContainerLoyalty article').count(), 2);
     await page.locator('#dpmPanelClose').click();
     await page.evaluate(() => {
@@ -502,9 +515,38 @@ async function main() {
       toggle.dispatchEvent(new Event('change', { bubbles: true }));
     });
     assert.equal(await page.locator('#dpmPanelTrigger').isVisible(), false, 'The Enable control still hides the editor');
-    await page.locator('#loyaltyFeaturedOffers article').first().click();
+    for (const theme of ['light', 'dark']) {
+      await page.setViewportSize({ width: 390, height: 1100 });
+      await page.evaluate(value => document.documentElement.setAttribute('data-aep-theme', value), theme);
+      assert.equal(await featuredCard.locator('.loyalty-featured-cta').isVisible(), true);
+      assert.equal(await featuredCard.evaluate(element => element.scrollWidth <= element.clientWidth), true,
+        'Featured creative fits the mobile card in ' + theme + ' mode');
+    }
+    await page.setViewportSize({ width: 1500, height: 1100 });
+    const purchasesBeforeCta = await page.evaluate(() => window.__qatarPurchases.length);
+    const popupPromise = page.waitForEvent('popup');
+    await featuredCard.locator('.loyalty-featured-cta').click();
+    const popup = await popupPromise;
+    await popup.waitForLoadState('domcontentloaded');
+    assert.equal(popup.url(), 'https://example.invalid/fixture-offer');
+    await popup.close();
+    assert.equal(await page.evaluate(() => window.__qatarPurchases.length), purchasesBeforeCta,
+      'Opening the campaign destination never sends a demo purchase');
+    await featuredCard.click();
     assert.match(await page.locator('#loyaltyDecisionOfferSheet').textContent(), /Claim fixture upgrade/);
+    assert.equal(await page.locator('#loyaltyDecisionOfferSheet .loyalty-featured-cta').getAttribute('href'),
+      'https://example.invalid/fixture-offer');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('loyalty-featured-cta')), true,
+      'The dialog CTA is keyboard accessible');
     await page.locator('#loyaltyDecisionOfferSheet [aria-label="Close offer"]').click();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers: [{
+      id: 'unsafe-fixture', merchant: 'Fixture', title: 'Unsafe fixture', cta: 'Open',
+      url: 'javascript:alert(1)', image: 'javascript:alert(1)',
+    }] } })));
+    assert.equal(await page.locator('#loyaltyFeaturedOffers .loyalty-featured-cta').count(), 0);
+    assert.equal(await page.locator('#loyaltyFeaturedOffers .loyalty-featured-art').evaluate(element => element.style.backgroundImage), '',
+      'Unsafe image and CTA URLs are not rendered');
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers:
       Array.from({ length: 9 }, (_, index) => ({ id: 'travel-' + index, merchant: 'Travel', title: 'Offer ' + index })),
     } })));
