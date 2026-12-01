@@ -214,6 +214,47 @@ Profile Generation in Profile Viewer and all MCP generate tools share **`labProf
 
    > Re-run **lab_demo_config_inspect**. To roll back, call **lab_demo_config_restore** first with `revision_id` and `confirmed:false`, show the restore diff, then call it again with the returned `preflight_id`, `confirmed:true`, and a new idempotency key.
 
+## Image Hosting workspace backups and file preparation
+
+After both Firebase and MCP releases and a client catalog refresh, General and
+`/mcp/demo-prep` expose `lab_image_library_list`, `lab_image_backup_create`,
+`lab_image_backup_list`, `lab_image_backup_status` and `lab_image_backup_browse`.
+These use the **same private image backups as the UI**, not customer packages or
+legacy five-slot revisions. They do not include RTDB branding.
+
+- "List all folders and files in my published workspace with CDN URLs":
+  `lab_image_library_list`; follow every `nextCursor`, including marker-only
+  pages. Folder ancestors may repeat; the root is the verified workspace.
+- "Back up all of my workspace and call it Flydubai": after explicit request/
+  confirmation, `lab_image_backup_create` with `name`, `confirmed:true` and a
+  unique `idempotency_key`. Includes nested files and empty folders without
+  changing active assets. Queued/running does not mean complete.
+- "Show backup progress": `lab_image_backup_status` with its exact `backup_id`
+  or original `idempotency_key`. Do not create another backup after a timeout.
+- "List my backups and show Flydubai's saved folders":
+  `lab_image_backup_list`, follow pagination and disambiguate duplicate names,
+  then `lab_image_backup_browse` with an exact ID and optional relative folder.
+  Only request `include_previews:true` when needed; URLs expire after 15 minutes.
+
+- For exact restore, preview `lab_image_backup_restore` with the exact ID, show
+  deletions and obtain explicit confirmation; submit its preview ID/token,
+  workspace and a unique request key. It queues a whole-workspace replacement,
+  saving a recovery backup first. Track `lab_image_operation_status`; never
+  replay uncertain work.
+- `lab_image_upload` stages small file bytes or returns a 15-minute signed
+  multipart transfer form for files up to 32 MiB. Keep-filename accepts other
+  file types; auto mode accepts images and ZIP image entries. PNG conversion
+  is optional, GIF is preserved and animation-losing conversion is rejected.
+  Follow per-file errors; client attachment-transfer capability for Coworker
+  and Copilot remains unverified. Never pass a remote local path.
+- Preview `lab_image_publish`, `lab_image_replace`, or `lab_image_rename`,
+  review exact URLs and obtain explicit confirmation before applying the receipt.
+  Replacement preserves the URL; physical rename changes it. Replacement/rename
+  save a full recovery backup. Inspect original operation status after timeout.
+
+Do not redirect a UI backup ID into customer-package restore, treat a signed
+saved image as a public CDN URL, or claim these tools are live before release.
+
 ## Workflow 0d — Prepare stable customer images and saved-customer restore
 
 1. **Inspect and classify**

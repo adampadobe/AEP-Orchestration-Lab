@@ -74,6 +74,11 @@ const READ_ONLY_TOOLS = new Set([
   'lab_decisioning_tag_bulk_preview',
   'lab_demo_config_inspect',
   'lab_demo_assets_inspect',
+  'lab_image_library_list',
+  'lab_image_backup_list',
+  'lab_image_backup_status',
+  'lab_image_backup_browse',
+  'lab_image_operation_status',
   'lab_explain_decision_response',
   'lab_get_brand_scrape',
   'lab_get_event_config',
@@ -163,6 +168,9 @@ const READ_ONLY_TOOLS = new Set([
 ]);
 
 const DESTRUCTIVE_TOOLS = new Set([
+  'lab_image_backup_restore',
+  'lab_image_replace',
+  'lab_image_rename',
   'lab_profile_seed_schedule_skip_apply',
   'commerce_optimizer_ingestion_delete_apply',
   'commerce_admin_delete_apply',
@@ -185,6 +193,11 @@ const DESTRUCTIVE_TOOLS = new Set([
 ]);
 
 const IDEMPOTENT_WRITE_TOOLS = new Set([
+  'lab_image_backup_create',
+  'lab_image_backup_restore',
+  'lab_image_publish',
+  'lab_image_replace',
+  'lab_image_rename',
   'lab_brand_scrape_classify_images',
   'lab_demo_config_apply',
   'lab_demo_config_restore',

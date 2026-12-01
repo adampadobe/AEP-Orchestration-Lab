@@ -5,14 +5,17 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { registerLabRoutes } = require('../labRoutes');
 
-function fixture({ principal = { ok: true, uid: 'user', keySandbox: 'demo' }, owns = true, assetReplay = false } = {}) {
+function fixture({ principal = { ok: true, uid: 'user', keySandbox: 'demo' }, owns = true, assetReplay = false,
+  claims = { uid: 'user', firebase: { sign_in_provider: 'google.com' } } } = {}) {
   const calls = [];
+  const imageCalls = [];
   const restores = [];
   const routes = registerLabRoutes({
     onRequest: (_options, handler) => handler, setCors() {},
     labHostingOriginForFunctionConfig: () => 'https://lab.example',
     labGenerationPrefsAuth: { resolveGenerationPrefsPrincipal: async () => principal },
-    labUserSandboxStore: { getWorkspaceProfile: async () => ({ workspaceSlug: 'demo' }) },
+    labUserSandboxStore: { getWorkspaceProfile: async () => ({ workspaceSlug: 'demo' }),
+      verifyIdTokenClaimsFromRequest: async () => claims },
     labRtdbProvisionService: { userOwnsWorkspace: async () => owns },
     labDemoConfigService: {
       inspect: async () => ({ sections: [] }),
@@ -29,6 +32,7 @@ function fixture({ principal = { ok: true, uid: 'user', keySandbox: 'demo' }, ow
       handle: async (...args) => { calls.push(args); return { ok: true }; },
       withResourceLocks: async (_context, work) => work(),
     },
+    imageHostingMcpService: { handle: async (...args) => { imageCalls.push(args); return { ok: true, backups: [] }; } },
   });
   const response = {
     statusCode: 0,
@@ -37,12 +41,38 @@ function fixture({ principal = { ok: true, uid: 'user', keySandbox: 'demo' }, ow
     json(value) { this.body = value; return this; },
   };
   return {
-    calls, response, restores,
+    calls, imageCalls, response, restores,
     invoke: (body = {}) => routes.labDemoAssets({
       method: 'POST', body: { sandbox: 'demo', action: 'customer-inspect', ...body }, query: {},
     }, response),
   };
 }
+
+test('Image Hosting adapter uses the independently verified principal and cannot cross workspace or anonymous boundaries', async () => {
+  for (const authSource of ['mcp_key', 'ims', 'firebase']) {
+    const f = fixture({ principal: { ok: true, uid: 'user', keySandbox: 'demo', authSource } });
+    await f.invoke({ action: 'image-backup-list', uid: 'attacker', workspaceSlug: 'foreign' });
+    assert.equal(f.response.statusCode, 200);
+    assert.deepEqual(f.imageCalls[0][0], { uid: 'user', workspaceSlug: 'demo', sandbox: 'demo' });
+    assert.equal(f.calls.length, 0);
+  }
+  for (const [options, status] of [
+    [{ principal: { ok: false, status: 403, body: { error: 'Invalid or revoked MCP API key.' } } }, 403],
+    [{ principal: { ok: false, status: 401, body: { error: 'expired IMS session' } } }, 401],
+    [{ principal: { ok: true, uid: 'user', keySandbox: 'other', authSource: 'mcp_key' } }, 403],
+    [{ owns: false }, 403],
+    [{ principal: { ok: true, uid: 'user', authSource: 'firebase' }, claims: { uid: 'user', firebase: { sign_in_provider: 'anonymous' } } }, 401],
+  ]) {
+    const f = fixture(options);
+    await f.invoke({ action: 'image-backup-list' });
+    assert.equal(f.response.statusCode, status);
+    assert.equal(f.imageCalls.length, 0);
+  }
+  const foreign = fixture();
+  await foreign.invoke({ action: 'image-backup-create', sandbox: 'other', confirmed: true });
+  assert.equal(foreign.response.statusCode, 403);
+  assert.equal(foreign.imageCalls.length, 0);
+});
 
 test('complete-customer routes reject unauthenticated, wrong-sandbox and unowned workspaces before dispatch', async () => {
   for (const [options, status] of [

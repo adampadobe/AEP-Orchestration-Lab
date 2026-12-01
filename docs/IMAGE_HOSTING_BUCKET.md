@@ -71,6 +71,65 @@ stored filename already matches the requested name.
 
 ## Private backup progress
 
+### MCP workspace backups and file preparation (requires Firebase and MCP release)
+
+General and `/mcp/demo-prep` register `lab_image_library_list`,
+`lab_image_backup_create`, `lab_image_backup_list`, `lab_image_backup_status` and
+`lab_image_backup_browse`. They use the same owned workspace and private backup
+records as this UI, including existing named snapshots, not the separate
+customer-package revisions containing selected images and branding.
+
+Library listing is recursive below an optional exact relative folder, with
+bounded pages and folder nodes inferred from each page, including empty-folder
+markers. Follow every `nextCursor`; ancestor folders can repeat. Backup listing
+is newest-first and paginated; names need not be unique. Browse uses only a
+completed saved snapshot, paginates folders and files together, and returns private
+15-minute previews only when requested. A version 1 backup cannot recover empty
+folders it did not record. Legacy multi-workspace backups are listed but are not
+accepted by this full-owned-workspace browser.
+
+Creation requires an explicit name, `confirmed:true` and a request-bound
+`idempotency_key`. It queues the existing worker; it does not report copying as
+complete. A durable private `backupRequests` receipt is created atomically with
+the job so an exact resubmission returns the original job, while changed input
+under the same key fails. Receipts survive deletion of a backup: an old request
+never silently recreates deleted content. After a timeout, query status with
+the original key rather than submitting a new backup. No active files or RTDB
+settings are changed. Personal MCP keys/legacy enrolled IMS are independently
+validated; Firebase callers must not be anonymous. Private My drive routes remain
+Firebase-only.
+
+`lab_image_backup_restore` previews whole-workspace replacement, including
+deletions; only an explicit confirmation of the exact preview and workspace
+queues the operation. The worker rechecks the preview, verifies a full recovery
+snapshot and generation-guards writes and deletions. `lab_image_operation_status`
+tracks the original key/operation and recovery backup; never replay an uncertain
+operation. The operation has no atomic directory swap. A retained write lease
+protects uncertain work until the worker has stopped.
+
+`lab_image_upload` stages attachments privately. Auto mode accepts image files
+and ZIP image entries; keep-filename mode also accepts other file types. ZIPs
+flatten image filenames, skip hidden/non-image entries and are bounded to 200
+images and 100 MiB expanded. PNG conversion uses the UI's 1024-pixel maximum;
+GIF is preserved and other animated conversion is refused. Up to 20 files of
+1 MiB each can be sent inline; larger files up to 32 MiB require a client capable
+of uploading the exact bytes with the returned private signed multipart form.
+Remote MCP servers cannot read a client's local filesystem path. Real Coworker
+and Copilot attachment-transfer support is not yet verified.
+
+Review a separate preview and explicitly confirm `lab_image_publish` (create
+only), `lab_image_replace` (same CDN path), or `lab_image_rename` (new CDN path).
+Replacement and rename save a full recovery backup first. PNG conversion and
+collision safety do not silently delete existing logo variants; non-image files
+retain their original type and extension on replacement. Check operation status
+and public delivery; external caches may still lag. These operations do not alter
+RTDB branding.
+
+Source registration is not proof of live availability: release the changed
+Firebase Functions and MCP service, publish the marketplace skill as applicable,
+then refresh the client's catalog. No production image mutation is needed to
+verify read-only discovery and existing-backup browsing.
+
 **Back up now** queues a private snapshot; it does not mean file copying has
 started. The dialog and Backups list distinguish **Queued**, **Scanning
 libraries**, **Copying and verifying**, **Finalizing**, **Complete** and

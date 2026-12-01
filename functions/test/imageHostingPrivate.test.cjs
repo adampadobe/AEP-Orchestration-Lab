@@ -6,6 +6,9 @@ const { createHash } = require('node:crypto');
 const drive = require('../imageHostingDrive');
 const backups = require('../imageHostingBackups');
 const library = require('../imageHostingLibrary');
+const imageMcp = require('../imageHostingMcpService');
+const imageOperations = require('../imageHostingOperations');
+const imageUploads = require('../imageHostingUploads');
 
 function fakeFirestore() {
   const data = new Map();
@@ -37,7 +40,7 @@ function fakeFirestore() {
     const query = {
       doc: (id) => doc(`${path}/${id}`),
       where: (field, _op, value) => { config.field = field; config.value = value; return query; },
-      orderBy: (field) => { config.order = typeof field === 'string' ? field : '__name__'; return query; },
+      orderBy: (field, direction) => { config.order = typeof field === 'string' ? field : '__name__'; config.direction = direction; return query; },
       startAt: (value) => { config.start = value; return query; },
       endAt: (value) => { config.end = value; return query; },
       startAfter: (value) => { config.after = value; return query; },
@@ -46,10 +49,12 @@ function fakeFirestore() {
         let docs = [...data.keys()].filter((key) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes('/')).map(snapshot);
         if (config.field) docs = docs.filter((item) => item.data()[config.field] === config.value);
         const key = (item) => config.order === '__name__' ? item.id : item.data()[config.order];
-        if (config.order) docs.sort((a, b) => String(key(a)).localeCompare(String(key(b))));
+        const compare = (a, b) => (String(key(a)).localeCompare(String(key(b))) || a.id.localeCompare(b.id)) * (config.direction === 'desc' ? -1 : 1);
+        if (config.order) docs.sort(compare);
         if (config.start !== undefined) docs = docs.filter((item) => key(item) >= config.start);
         if (config.end !== undefined) docs = docs.filter((item) => key(item) <= config.end);
-        if (config.after !== undefined) docs = docs.filter((item) => key(item) > config.after);
+        if (config.after !== undefined) docs = docs.filter((item) => typeof config.after === 'object'
+          ? compare(item, config.after) > 0 : key(item) > config.after);
         if (config.limit !== undefined) docs = docs.slice(0, config.limit);
         return { docs, size: docs.length };
       },
@@ -62,12 +67,17 @@ function fakeFirestore() {
     failCreate: false,
     collection,
     async runTransaction(work) {
+      const writes = [];
       const tx = {
         get: (ref) => ref.get(),
-        set: (ref, value, options) => { ref.set(value, options); },
-        update: (ref, value) => { ref.update(value); },
+        create: (ref, value) => { writes.push(() => ref.create(value)); },
+        set: (ref, value, options) => { writes.push(() => ref.set(value, options)); },
+        update: (ref, value) => { writes.push(() => ref.update(value)); },
+        delete: (ref) => { writes.push(() => ref.delete()); },
       };
-      return work(tx);
+      const result = await work(tx);
+      for (const write of writes) await write();
+      return result;
     },
     batch() {
       const work = [];
@@ -92,6 +102,8 @@ function fakeBucket(name) {
         const previous = objects.get(path);
         const expected = opts.preconditionOpts?.ifGenerationMatch;
         if (expected !== undefined && String(expected) !== String(previous?.metadata.generation || 0)) throw Object.assign(new Error('Generation conflict'), { code: 412 });
+        const expectedMetadata = opts.preconditionOpts?.ifMetagenerationMatch;
+        if (expectedMetadata !== undefined && String(expectedMetadata) !== String(previous?.metadata.metageneration)) throw Object.assign(new Error('Metadata conflict'), { code: 412 });
         const contents = Buffer.from(bytes);
         objects.set(path, { contents, metadata: { generation: String(++generation), metageneration: '1', size: String(contents.length),
           contentType: opts.contentType || 'application/octet-stream',
@@ -100,6 +112,7 @@ function fakeBucket(name) {
           contentDisposition: opts.metadata?.contentDisposition,
           contentLanguage: opts.metadata?.contentLanguage,
           md5Hash: createHash('md5').update(contents).digest('base64'),
+          timeCreated: new Date().toISOString(),
           metadata: opts.metadata?.metadata || opts.metadata || {} } });
       },
       async copy(destination, opts = {}) {
@@ -121,7 +134,14 @@ function fakeBucket(name) {
         }
         return [object.metadata];
       },
-      async download() { if (!objects.has(path)) throw new Error('Missing object'); return [objects.get(path).contents]; },
+      async download() {
+        if (!objects.has(path) || (options.generation && options.generation !== objects.get(path).metadata.generation)) throw new Error('Missing object generation');
+        return [objects.get(path).contents];
+      },
+      createReadStream() {
+        if (!objects.has(path) || (options.generation && options.generation !== objects.get(path).metadata.generation)) throw new Error('Missing object generation');
+        return require('node:stream').Readable.from([objects.get(path).contents]);
+      },
       async setMetadata(changes, opts = {}) {
         const metadata = objects.get(path).metadata;
         if ((opts.ifGenerationMatch !== undefined && opts.ifGenerationMatch !== metadata.generation)
@@ -135,13 +155,21 @@ function fakeBucket(name) {
         if (expected !== undefined && expected !== objects.get(path)?.metadata.generation) {
           throw Object.assign(new Error('Generation conflict'), { code: 412 });
         }
+        if (opts.ifMetagenerationMatch !== undefined && opts.ifMetagenerationMatch !== objects.get(path)?.metadata.metageneration) {
+          throw Object.assign(new Error('Metadata conflict'), { code: 412 });
+        }
         objects.delete(path);
       },
       async getSignedUrl() { return [`https://private.example/${path}`]; },
+      async generateSignedPostPolicyV4(opts) {
+        policies.push(opts);
+        return [{ url: 'https://private.example/upload', fields: { key: path, policy: 'fixture' } }];
+      },
     };
   }
+  const policies = [];
   return {
-    name, objects, file,
+    name, objects, file, policies,
     async getFiles(opts = {}) {
       let names = [...objects.keys()].filter((key) => key.startsWith(opts.prefix || '')).sort();
       let prefixes = [];
@@ -164,6 +192,548 @@ function harness() {
   const privateBucket = fakeBucket('private');
   return { db, active, private: privateBucket, bucket: privateBucket };
 }
+
+test('MCP stages UI-equivalent PNG conversion, native formats, animation and arbitrary files without publishing', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="800"><circle cx="800" cy="400" r="200" fill="red"/></svg>');
+  const converted = await imageMcp.handle(context, { action: 'image-upload', keep_filename: true,
+    files: [{ name: 'Customer Logo.svg', base64: svg.toString('base64'), content_type: 'image/svg+xml' }] }, { services: deps });
+  assert.equal(converted.status, 'ready');
+  assert.equal(converted.items[0].suggestedPath, 'customer-logo.png');
+  const png = await imageUploads.readStage(context, converted.items[0].stageId, deps);
+  const sharp = require('sharp');
+  const md = await sharp(png.bytes).metadata();
+  assert.equal(md.format, 'png');
+  assert.equal(md.width, 1024);
+  assert.equal(md.height, 512);
+  assert.equal(md.hasAlpha, true);
+  for (const [name, contentType, bytes] of [
+    ['source.svg', 'image/svg+xml', svg],
+    ['source.avif', 'image/avif', await sharp({ create: { width: 3, height: 2, channels: 4, background: 'red' } }).avif().toBuffer()],
+    ['source.webp', 'image/webp', await sharp({ create: { width: 3, height: 2, channels: 4, background: 'red' } }).webp().toBuffer()],
+    ['notes.pdf', 'application/pdf', Buffer.from('%PDF-1.7 fixture')],
+    ['empty.txt', 'text/plain', Buffer.alloc(0)],
+  ]) {
+    const staged = await imageMcp.handle(context, { action: 'image-upload', keep_filename: true, convert_to_png: false,
+      files: [{ name, base64: bytes.toString('base64'), content_type: contentType }] }, { services: deps });
+    assert.equal(staged.status, 'ready', JSON.stringify(staged.errors));
+    assert.deepEqual((await imageUploads.readStage(context, staged.items[0].stageId, deps)).bytes, bytes);
+  }
+  const pixels = Buffer.from([...Array(4).fill([255, 0, 0, 255]).flat(), ...Array(4).fill([0, 0, 255, 255]).flat()]);
+  const animated = sharp(pixels, { raw: { width: 2, height: 4, channels: 4, pageHeight: 2 } });
+  const gif = await animated.clone().gif().toBuffer();
+  const webp = await animated.clone().webp().toBuffer();
+  const gifs = await imageUploads.stage(context, { files: [{ name: 'animation.gif', base64: gif.toString('base64'), content_type: 'image/gif' }] }, deps);
+  assert.equal(gifs.items[0].image.pages, 2);
+  assert.deepEqual((await imageUploads.readStage(context, gifs.items[0].stageId, deps)).bytes, gif);
+  const rejected = await imageUploads.stage(context, { files: [{ name: 'animation.webp', base64: webp.toString('base64'), content_type: 'image/webp' }] }, deps);
+  assert.equal(rejected.status, 'failed');
+  assert.match(rejected.errors[0].error, /discard animation/);
+  const mixed = await imageUploads.stage(context, { files: [
+    { name: 'notes.pdf', base64: 'eA==', content_type: 'application/pdf' },
+    { name: 'animation.gif', base64: gif.toString('base64'), content_type: 'image/gif' },
+  ] }, deps);
+  assert.equal(mixed.status, 'partial');
+  assert.equal(mixed.ok, false);
+  assert.equal(mixed.items.length, 1);
+  assert.equal(deps.active.objects.size, 0);
+});
+
+test('MCP direct attachment transfers bind exact private bytes and finalize once without treating a local path as upload', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const bytes = Buffer.alloc(1024 * 1024 + 50, 42);
+  const input = { file_name: 'deck.pdf', content_type: 'application/pdf', keep_filename: true,
+    size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+  const started = await imageUploads.stage(context, input, deps);
+  assert.equal(started.status, 'awaiting-transfer');
+  assert.deepEqual(deps.private.policies[0].conditions, [['content-length-range', bytes.length, bytes.length]]);
+  assert.equal(deps.private.objects.size, 0);
+  await deps.private.file(started.transfer.fields.key).save(bytes, { contentType: 'application/octet-stream' });
+  const ready = await imageUploads.stage(context, { upload_id: started.uploadId }, deps);
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.items[0].contentType, 'application/pdf');
+  const count = deps.private.objects.size;
+  assert.deepEqual(await imageUploads.stage(context, { upload_id: started.uploadId }, deps), ready);
+  assert.equal(deps.private.objects.size, count);
+  await assert.rejects(imageUploads.stage({ ...context, uid: 'bob' }, { upload_id: started.uploadId }, deps), { status: 404 });
+  await assert.rejects(imageUploads.stage(context, { ...input, file_name: '/Users/alice/deck.pdf' }, deps), { status: 400 });
+  const bad = await imageUploads.stage(context, { ...input, sha256: 'a'.repeat(64) }, deps);
+  await deps.private.file(bad.transfer.fields.key).save(bytes);
+  const failed = await imageUploads.stage(context, { upload_id: bad.uploadId }, deps);
+  assert.equal(failed.status, 'failed');
+  assert.match(failed.errors[0].error, /SHA-256/);
+  assert.equal(deps.active.objects.size, 0);
+});
+
+test('MCP ZIP staging keeps UI flattening/skip rules and reports per-file results', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const bytes = await require('sharp')({ create: { width: 2, height: 2, channels: 4, background: 'red' } }).png().toBuffer();
+  const archive = require('archiver')('zip');
+  const chunks = [];
+  archive.on('data', (chunk) => chunks.push(chunk));
+  const ended = new Promise((resolve, reject) => { archive.on('end', resolve); archive.on('error', reject); });
+  archive.append(bytes, { name: 'nested/hero.png' });
+  archive.append(bytes, { name: '.hidden.png' });
+  archive.append('text', { name: 'nested/notes.pdf' });
+  archive.append('bad image', { name: 'nested/bad.png' });
+  await archive.finalize(); await ended;
+  const data = await imageUploads.stage(context, { keep_filename: true,
+    files: [{ name: 'assets.zip', base64: Buffer.concat(chunks).toString('base64') }] }, deps);
+  assert.equal(data.status, 'partial');
+  assert.equal(data.items[0].suggestedPath, 'hero.png');
+  assert.equal(data.errors.length, 1);
+  assert.equal(data.skipped.length, 2);
+  assert.equal(deps.active.objects.size, 0);
+});
+
+test('MCP file publication, stable replacement and physical rename are confirmed, verified and recoverable', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const bytes = await require('sharp')({ create: { width: 2, height: 2, channels: 4, background: 'red' } }).png().toBuffer();
+  const upload = await imageUploads.stage(context, { files: [{ name: 'customer-logo.png', base64: bytes.toString('base64'), content_type: 'image/png' }] }, deps);
+  await deps.active.file('retail/library/unrelated.pdf').save('untouched', { contentType: 'application/pdf' });
+  const publicReads = [];
+  async function apply(preview, request) {
+    const queued = await imageMcp.handle(context, { action: 'image-' + preview.action, preview_id: preview.previewId,
+      preview_token: preview.previewToken, confirmed: true, confirmed_workspace: 'retail', idempotency_key: request }, { services: deps });
+    await imageOperations.process('alice', queued.operation.id, { ...deps, verifyWorkspace: async () => 'retail',
+      async verifyPublicFile(path, expected) {
+        publicReads.push(path);
+        const parsed = library.parseCdnPath(path);
+        const object = deps.active.objects.get(`${parsed.sandbox}/library/${parsed.relPath}`);
+        if (!expected) { assert.equal(object, undefined); return; }
+        assert.ok(object);
+        assert.equal(createHash('sha256').update(object.contents).digest('hex'), expected.sha256);
+        assert.equal(library.assetContentType(parsed.relPath, object.metadata.contentType), expected.contentType);
+      } });
+    return imageOperations.status(context, { operation_id: queued.operation.id }, deps);
+  }
+  const preview = await imageMcp.handle(context, { action: 'image-publish', stage_id: upload.items[0].stageId }, { services: deps });
+  assert.equal(preview.resultingCdnUrl, '/cdn/retail/logo/logo.png');
+  assert.equal(deps.active.objects.size, 1);
+  const published = await apply(preview, 'publish-customer');
+  assert.equal(published.status, 'complete');
+  assert.equal(published.result.publicDeliveryVerified, true);
+  await assert.rejects(imageMcp.handle(context, { action: 'image-publish', stage_id: upload.items[0].stageId }, { services: deps }), { status: 409 });
+  const replacement = await imageMcp.handle(context, { action: 'image-replace', stage_id: upload.items[0].stageId, rel_path: 'logo/logo.png' }, { services: deps });
+  assert.equal(replacement.currentCdnUrl, replacement.resultingCdnUrl);
+  const replaced = await apply(replacement, 'replace-customer');
+  assert.equal(replaced.status, 'complete');
+  assert.ok(replaced.recoveryBackupId);
+  const rename = await imageMcp.handle(context, { action: 'image-rename', rel_path: 'logo/logo.png', new_name: 'Customer Logo.png' }, { services: deps });
+  assert.equal(rename.resultingCdnUrl, '/cdn/retail/logo/Customer%20Logo.png');
+  const renamed = await apply(rename, 'rename-customer');
+  assert.equal(renamed.status, 'complete');
+  assert.ok(renamed.recoveryBackupId);
+  assert.ok(!deps.active.objects.has('retail/library/logo/logo.png'));
+  assert.deepEqual(deps.active.objects.get('retail/library/logo/Customer Logo.png').contents, bytes);
+  assert.equal(deps.active.objects.get('retail/library/unrelated.pdf').contents.toString(), 'untouched');
+  assert.ok(publicReads.includes('/cdn/retail/logo/logo.png'));
+  const recovery = await backups.files('alice', renamed.recoveryBackupId, null, deps);
+  assert.equal(recovery.items.length, 2, 'file operation recovery is a full workspace snapshot, never a misleading subset');
+});
+
+test('stale targets/stages fail before publication, and uncertain rename keeps the source, recovery and lease without replay', async () => {
+  for (const failure of ['target', 'stage', 'expired', 'delivery']) {
+    const deps = harness();
+    const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+    const bytes = await require('sharp')({ create: { width: 2, height: 2, channels: 4, background: 'blue' } }).png().toBuffer();
+    await deps.active.file('retail/library/original.png').save(bytes, { contentType: 'image/png' });
+    const upload = await imageUploads.stage(context, { files: [{ name: 'new.png', base64: bytes.toString('base64'), content_type: 'image/png' }] }, deps);
+    const action = failure === 'delivery' ? 'rename' : 'replace';
+    const preview = await imageMcp.handle(context, { action: `image-${action}`, rel_path: 'original.png',
+      ...(action === 'rename' ? { new_name: 'renamed.png' } : { stage_id: upload.items[0].stageId }) }, { services: deps });
+    if (failure === 'target') await deps.active.file('retail/library/original.png').setMetadata({ metadata: { displayName: 'changed concurrently' } });
+    const stage = deps.db.data.get(`imageHostingDrive/alice/imageStages/${upload.items[0].stageId}`);
+    if (failure === 'stage') await deps.private.file(stage.path).save(bytes, { contentType: 'image/png' });
+    if (failure === 'expired') stage.expiresAt = 1;
+    const queued = await imageMcp.handle(context, { action: `image-${action}`, preview_id: preview.previewId, preview_token: preview.previewToken,
+      confirmed: true, confirmed_workspace: 'retail', idempotency_key: 'file-failure-' + failure }, { services: deps });
+    let deliveryCalls = 0;
+    const workerDeps = { ...deps, verifyWorkspace: async () => 'retail',
+      verifyPublicFile: async () => { deliveryCalls += 1; throw new Error('injected public delivery failure'); } };
+    await imageOperations.process('alice', queued.operation.id, workerDeps);
+    const status = await imageOperations.status(context, { operation_id: queued.operation.id }, deps);
+    assert.equal(status.status, failure === 'delivery' ? 'uncertain' : 'failed');
+    assert.equal(status.completionVerified, false);
+    assert.ok(deps.active.objects.has('retail/library/original.png'));
+    if (failure === 'delivery') {
+      assert.ok(deps.active.objects.has('retail/library/renamed.png'));
+      assert.ok(status.recoveryBackupId);
+      assert.ok(status.writeLeaseExpiresAt);
+      assert.ok([...deps.db.data.values()].some((record) => String(record.owner).startsWith('image:')), 'uncertain in-flight work keeps its lease');
+    } else assert.equal((await backups.list('alice', deps)).backups.length, 0);
+    await imageOperations.process('alice', queued.operation.id, workerDeps);
+    assert.equal(deliveryCalls, failure === 'delivery' ? 1 : 0);
+  }
+});
+
+test('metadata races during replacement or rename preserve the concurrent edit', async () => {
+  for (const action of ['replace', 'rename']) {
+    const deps = harness();
+    const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+    const bytes = await require('sharp')({ create: { width: 2, height: 2, channels: 4, background: 'blue' } }).png().toBuffer();
+    await deps.active.file('retail/library/original.png').save(bytes, { contentType: 'image/png' });
+    const upload = await imageUploads.stage(context, { files: [{ name: 'new.png', base64: bytes.toString('base64'), content_type: 'image/png' }] }, deps);
+    const preview = await imageMcp.handle(context, { action: `image-${action}`, rel_path: 'original.png',
+      ...(action === 'rename' ? { new_name: 'renamed.png' } : { stage_id: upload.items[0].stageId }) }, { services: deps });
+    const queued = await imageMcp.handle(context, { action: `image-${action}`, preview_id: preview.previewId, preview_token: preview.previewToken,
+      confirmed: true, confirmed_workspace: 'retail', idempotency_key: 'metadata-race-' + action }, { services: deps });
+    const originalFile = deps.active.file;
+    if (action === 'replace') {
+      deps.active.file = (path, opts) => {
+        const file = originalFile(path, opts);
+        const save = file.save;
+        file.save = async (data, options) => {
+          if (path === 'retail/library/original.png' && options?.preconditionOpts) {
+            await originalFile(path).setMetadata({ metadata: { displayName: 'concurrent' } });
+          }
+          return save(data, options);
+        };
+        return file;
+      };
+    }
+    await imageOperations.process('alice', queued.operation.id, { ...deps, verifyWorkspace: async () => 'retail',
+      verifyPublicFile: async () => {
+        if (action === 'rename') await originalFile('retail/library/original.png').setMetadata({ metadata: { displayName: 'concurrent' } });
+      } });
+    const status = await imageOperations.status(context, { operation_id: queued.operation.id }, deps);
+    assert.equal(status.status, 'uncertain');
+    assert.ok(status.recoveryBackupId);
+    assert.equal(deps.active.objects.get('retail/library/original.png').metadata.metadata.displayName, 'concurrent');
+    if (action === 'rename') assert.ok(deps.active.objects.has('retail/library/renamed.png'));
+  }
+});
+
+test('temporary upload cleanup removes only expired private staging, not saved backups or active files', async () => {
+  const deps = harness();
+  await deps.private.file('image-hosting-staging/alice/processed/old').save('old');
+  await deps.private.file('image-hosting-staging/alice/processed/new').save('new');
+  await deps.private.file('users/alice/backups/keep/manifest.json').save('saved');
+  deps.private.objects.get('image-hosting-staging/alice/processed/old').metadata.timeCreated = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+  assert.deepEqual(await imageUploads.cleanTemporaryObjects(deps), { deleted: 1 });
+  assert.ok(deps.private.objects.has('users/alice/backups/keep/manifest.json'));
+  assert.ok(deps.private.objects.has('image-hosting-staging/alice/processed/new'));
+});
+
+test('public CDN verification rejects wrong MIME, download disposition, caching and bytes; decoding is exact', async () => {
+  const bytes = Buffer.from('image bytes');
+  const expected = { sha256: createHash('sha256').update(bytes).digest('hex'), contentType: 'image/png' };
+  const headers = { 'content-type': 'image/png', 'content-disposition': 'inline', 'cache-control': 'public, max-age=0, must-revalidate' };
+  await imageOperations.verifyPublicFile('/cdn/retail/a.png', expected, { origin: 'https://lab.example', fetch: async () => new Response(bytes, { headers }) });
+  for (const [name, value] of [['content-type', 'application/octet-stream'], ['content-disposition', 'attachment'], ['cache-control', 'immutable']]) {
+    await assert.rejects(imageOperations.verifyPublicFile('/cdn/retail/a.png', expected, { origin: 'https://lab.example',
+      fetch: async () => new Response(bytes, { headers: { ...headers, [name]: value } }) }), { status: 502 });
+  }
+  await assert.rejects(imageOperations.verifyPublicFile('/cdn/retail/a.png', expected, { origin: 'https://lab.example',
+    fetch: async () => new Response('stale bytes', { headers }) }), { status: 502 });
+  assert.deepEqual(library.parseCdnPath('/cdn/retail/Customer%20Logo%2520.png'), { sandbox: 'retail', relPath: 'Customer Logo%20.png' });
+  for (const path of ['/cdn/retail/../other.png', '/cdn/retail/a%2Fb.png', '/cdn/retail/%zz', '/cdn/retail/.aep-library-folder']) {
+    assert.throws(() => library.parseCdnPath(path), { status: 400 });
+  }
+});
+
+test('MCP full restore previews, queues once, restores all file types and exposes its verified recovery snapshot', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  await deps.active.file('retail/library/a.png').save('original image', { contentType: 'image/png' });
+  await deps.active.file('retail/library/decks/a.pdf').save('original deck', { contentType: 'application/pdf', metadata: { contentDisposition: 'attachment' } });
+  await deps.active.file('retail/library/empty/.aep-library-folder').save('{}', { contentType: 'application/json' });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  await deps.active.file('retail/library/a.png').save('new image', { contentType: 'image/png' });
+  await deps.active.file('retail/library/decks/a.pdf').delete();
+  await deps.active.file('retail/library/extra.txt').save('extra', { contentType: 'text/plain' });
+  const preview = await imageMcp.handle(context, { action: 'image-backup-restore', backup_id: backupId, limit: 1 }, { services: deps });
+  assert.deepEqual(preview.counts, { add: 1, overwrite: 1, delete: 1, unchanged: 1 });
+  assert.equal(preview.items.length, 1);
+  assert.ok(preview.nextCursor);
+  const page = await imageMcp.handle(context, { action: 'image-backup-restore', preview_id: preview.previewId, cursor: preview.nextCursor, limit: 1 }, { services: deps });
+  assert.notDeepEqual(page.items, preview.items);
+  const input = { action: 'image-backup-restore', preview_id: preview.previewId, preview_token: preview.previewToken,
+    confirmed: true, confirmed_workspace: 'retail', idempotency_key: 'restore-fixture-1' };
+  await assert.rejects(imageMcp.handle(context, { ...input, confirmed_workspace: 'other' }, { services: deps }), { status: 400 });
+  await assert.rejects(imageMcp.handle(context, { ...input, preview_token: 'a'.repeat(64) }, { services: deps }), { status: 400 });
+  const queued = await imageMcp.handle(context, input, { services: deps });
+  assert.equal(queued.operation.status, 'queued');
+  assert.equal(queued.operation.completionVerified, false);
+  assert.equal((await imageMcp.handle(context, input, { services: deps })).operation.id, queued.operation.id);
+  await assert.rejects(imageMcp.handle(context, { ...input, idempotency_key: 'restore-fixture-2' }, { services: deps }), { status: 409 });
+  assert.equal(deps.active.objects.get('retail/library/a.png').contents.toString(), 'new image');
+  await imageOperations.process('alice', queued.operation.id, { ...deps, verifyWorkspace: async () => 'retail' });
+  const result = await imageMcp.handle(context, { action: 'image-operation-status', idempotency_key: input.idempotency_key }, { services: deps });
+  assert.equal(result.operation.status, 'complete');
+  assert.equal(result.operation.completionVerified, true);
+  assert.ok(result.operation.recoveryBackupId);
+  assert.equal(deps.active.objects.get('retail/library/decks/a.pdf').contents.toString(), 'original deck');
+  assert.equal(deps.active.objects.get('retail/library/decks/a.pdf').metadata.contentDisposition, 'attachment');
+  assert.ok(!deps.active.objects.has('retail/library/extra.txt'));
+  const recovery = await backups.files('alice', result.operation.recoveryBackupId, null, deps);
+  assert.ok(recovery.items.some((item) => item.relPath === 'extra.txt'));
+  await assert.rejects(imageMcp.handle({ ...context, uid: 'bob' }, { action: 'image-operation-status', operation_id: queued.operation.id }, { services: deps }), { status: 404 });
+  const count = deps.private.objects.size;
+  await imageOperations.process('alice', queued.operation.id, { ...deps, verifyWorkspace: async () => 'retail' });
+  assert.equal(deps.private.objects.size, count, 'duplicate trigger does not replay a completed operation');
+});
+
+test('MCP restore rejects stale/expired previews, rechecks ownership, and never replays an uncertain worker', async () => {
+  for (const reason of ['stale', 'ownership', 'partial', 'expired']) {
+    const deps = harness();
+    const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+    const { backupId } = await backups.create('alice', ['retail'], deps);
+    await backups.process('alice', backupId, deps);
+    await deps.active.file('retail/library/extra.png').save('extra', { contentType: 'image/png' });
+    const preview = await imageMcp.handle(context, { action: 'image-backup-restore', backup_id: backupId }, { services: deps });
+    const input = { action: 'image-backup-restore', preview_id: preview.previewId, preview_token: preview.previewToken,
+      confirmed: true, confirmed_workspace: 'retail', idempotency_key: 'restore-' + reason };
+    if (reason === 'expired') {
+      const path = `imageHostingDrive/alice/imagePreviews/${preview.previewId}`;
+      deps.db.data.get(path).expiresAt = 1;
+      await assert.rejects(imageMcp.handle(context, input, { services: deps }), { status: 409 });
+      continue;
+    }
+    const queued = await imageMcp.handle(context, input, { services: deps });
+    if (reason === 'stale') await deps.active.file('retail/library/concurrent.png').save('concurrent', { contentType: 'image/png' });
+    let runs = 0;
+    const workerDeps = { ...deps, verifyWorkspace: async () => reason === 'ownership' ? 'other' : 'retail' };
+    if (reason === 'partial') workerDeps.backups = {
+      async restore(_uid, _id, _filters, options) {
+        runs += 1;
+        await options.onProgress({ phase: 'recovery-ready', recoveryBackupId: backupId });
+        await options.beforeActiveMutation();
+        throw new Error('injected uncertain storage response');
+      },
+    };
+    await imageOperations.process('alice', queued.operation.id, workerDeps);
+    const result = await imageOperations.status(context, { operation_id: queued.operation.id }, deps);
+    assert.equal(result.status, reason === 'partial' ? 'uncertain' : 'failed');
+    assert.equal(result.completionVerified, false);
+    if (reason === 'partial') assert.equal(result.recoveryBackupId, backupId);
+    await imageOperations.process('alice', queued.operation.id, workerDeps);
+    assert.equal(runs, reason === 'partial' ? 1 : 0);
+    assert.ok(deps.active.objects.has('retail/library/extra.png'));
+  }
+});
+
+test('MCP operation receipt survives a committed submission with a lost response and reports stale running work without mutation', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const preview = await imageOperations.savePreview(context, { action: 'restore', backupId: 'fixture', previewToken: 'a'.repeat(64) }, deps);
+  const transaction = deps.db.runTransaction;
+  deps.db.runTransaction = async (work) => { await transaction(work); throw new Error('lost submission response'); };
+  const input = { preview_id: preview.previewId, preview_token: preview.previewToken,
+    confirmed: true, confirmed_workspace: 'retail', idempotency_key: 'lost-operation' };
+  let operationId;
+  await assert.rejects(imageOperations.submit(context, input, { ...deps, expectedAction: 'restore' }), (error) => {
+    operationId = error.operationId;
+    return /^[a-f0-9]{64}$/.test(operationId);
+  });
+  assert.equal((await imageOperations.status(context, { idempotency_key: input.idempotency_key }, deps)).id, operationId);
+  deps.db.runTransaction = transaction;
+  const record = deps.db.data.get(`imageHostingDrive/alice/imageOperations/${operationId}`);
+  record.status = 'running';
+  record.deadlineAt = 1;
+  let ran = false;
+  await imageOperations.process('alice', operationId, { ...deps, verifyWorkspace: async () => { ran = true; return 'retail'; } });
+  assert.equal(ran, false);
+  assert.equal((await imageOperations.status(context, { operation_id: operationId }, deps)).status, 'uncertain');
+});
+
+test('a retried Firestore worker claim never runs after another worker has claimed the operation', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const preview = await imageOperations.savePreview(context, { action: 'restore', backupId: 'fixture', previewToken: 'a'.repeat(64) }, deps);
+  const input = { preview_id: preview.previewId, preview_token: preview.previewToken,
+    confirmed: true, confirmed_workspace: 'retail', idempotency_key: 'racing-worker' };
+  const operation = await imageOperations.submit(context, input, { ...deps, expectedAction: 'restore' });
+  const path = `imageHostingDrive/alice/imageOperations/${operation.id}`;
+  const transaction = deps.db.runTransaction;
+  deps.db.runTransaction = async (work) => {
+    const ref = deps.db.collection('imageHostingDrive').doc('alice').collection('imageOperations').doc(operation.id);
+    await work({ get: () => ref.get(), update: () => {} });
+    deps.db.data.set(path, { ...deps.db.data.get(path), status: 'running' });
+    return transaction(work);
+  };
+  let ran = false;
+  await imageOperations.process('alice', operation.id, { ...deps, verifyWorkspace: async () => { ran = true; return 'retail'; } });
+  assert.equal(ran, false);
+});
+
+test('MCP queues one full-workspace UI backup and recovers its request without replaying the worker', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  await deps.active.file('retail/library/logo/card.png').save('original', { contentType: 'image/png' });
+  const input = { action: 'image-backup-create', name: 'Flydubai', confirmed: true, idempotency_key: 'fixture-backup-1' };
+  const created = await imageMcp.handle(context, input, { services: deps });
+  assert.equal(created.backup.status, 'queued');
+  assert.equal(created.backup.startedAt, null);
+  assert.equal(created.backup.estimatedRemainingSeconds, null);
+  assert.equal(created.backup.isOwnedWorkspaceSnapshot, true);
+  assert.equal(deps.private.objects.size, 0);
+  const replay = await imageMcp.handle(context, input, { services: deps });
+  assert.equal(replay.backup.id, created.backup.id);
+  assert.equal(replay.idempotentReplay, true);
+  assert.equal((await backups.list('alice', deps)).backups.length, 1);
+  await assert.rejects(imageMcp.handle(context, { ...input, name: 'Different' }, { services: deps }), { status: 409 });
+  await assert.rejects(imageMcp.handle(context, { ...input, confirmed: false }, { services: deps }), { status: 400 });
+  await backups.process('alice', created.backup.id, deps);
+  const recovered = await imageMcp.handle(context, {
+    action: 'image-backup-status', idempotency_key: input.idempotency_key,
+  }, { services: deps });
+  assert.equal(recovered.backup.status, 'complete');
+  assert.equal(recovered.backup.fileCount, 1);
+  assert.equal(recovered.backup.name, 'Flydubai');
+  assert.equal((await backups.files('alice', created.backup.id, null, deps)).items[0].relPath, 'logo/card.png');
+  assert.deepEqual(deps.active.objects.get('retail/library/logo/card.png').contents, Buffer.from('original'));
+  deps.db.data.delete(`imageHostingDrive/alice/backups/${created.backup.id}`);
+  await assert.rejects(imageMcp.handle(context, input, { services: deps }), { status: 404 });
+  assert.equal((await backups.list('alice', deps)).backups.length, 0, 'deleted request is not recreated');
+});
+
+test('MCP library inventory discovers nested and empty folders across pages without exposing markers or other roots', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  for (const [path, contentType] of [
+    ['retail/library/empty/.aep-library-folder', 'application/json'],
+    ['retail/library/mobile/deep/card.png', 'image/png'],
+    ['retail/library/mobile/other file.png', 'application/octet-stream'],
+    ['retail/library/readme.pdf', 'application/pdf'],
+    ['other/library/private.png', 'image/png'],
+    ['retail/library_backups/old.png', 'image/png'],
+  ]) await deps.active.file(path).save('bytes', { contentType });
+  const serviceDeps = { ...deps, bucket: deps.active };
+  const all = [];
+  let cursor;
+  do {
+    const page = await imageMcp.handle(context, { action: 'image-library-list', limit: 1, ...(cursor ? { cursor } : {}) }, { services: serviceDeps });
+    all.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.ok(all.some((item) => item.kind === 'folder' && item.path === 'retail/empty'));
+  assert.ok(all.some((item) => item.kind === 'folder' && item.path === 'retail/mobile/deep'));
+  const files = all.filter((item) => item.kind === 'file');
+  assert.equal(files.length, 3);
+  assert.ok(files.every((item) => item.path.startsWith('retail/') && !item.relPath.includes('.aep-library-folder')));
+  const spaced = files.find((item) => item.relPath === 'mobile/other file.png');
+  assert.equal(spaced.cdnUrl, '/cdn/retail/mobile/other%20file.png');
+  assert.equal(spaced.contentType, 'image/png');
+  const subtree = await imageMcp.handle(context, { action: 'image-library-list', folder: 'mobile' }, { services: serviceDeps });
+  assert.deepEqual(subtree.items.filter((item) => item.kind === 'file').map((item) => item.relPath),
+    ['mobile/deep/card.png', 'mobile/other file.png']);
+  for (const folder of ['../other', '/mobile', 'mobile/', '.aep-library-folder']) {
+    await assert.rejects(imageMcp.handle(context, { action: 'image-library-list', folder }, { services: serviceDeps }), { status: 400 });
+  }
+  await assert.rejects(imageMcp.handle(context, { action: 'image-library-list', folder: 'missing' }, { services: serviceDeps }), { status: 404 });
+});
+
+test('UI-created backups are visible through paginated MCP inventory and saved directory browsing', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  await deps.active.file('retail/library/empty/.aep-library-folder').save('{}');
+  await deps.active.file('retail/library/mobile/deep/card.png').save('saved', { contentType: 'image/png' });
+  const first = await backups.create('alice', ['retail'], deps, { name: 'Customer' });
+  await backups.process('alice', first.backupId, deps);
+  const second = await backups.create('alice', ['retail'], deps, { name: 'Customer' });
+  const listing = await imageMcp.handle(context, { action: 'image-backup-list', limit: 1 }, { services: deps });
+  assert.equal(listing.backups.length, 1);
+  assert.ok(listing.nextCursor);
+  const next = await imageMcp.handle(context, { action: 'image-backup-list', limit: 1, cursor: listing.nextCursor }, { services: deps });
+  assert.equal(next.nextCursor, null);
+  assert.deepEqual(new Set([...listing.backups, ...next.backups].map((item) => item.id)), new Set([first.backupId, second.backupId]));
+  assert.equal(listing.backups[0].name, next.backups[0].name, 'names do not collapse different snapshots');
+  await deps.active.file('retail/library/not-in-backup.png').save('live', { contentType: 'image/png' });
+  const items = [];
+  let cursor;
+  do {
+    const page = await imageMcp.handle(context, {
+      action: 'image-backup-browse', backup_id: first.backupId, limit: 1, include_previews: true, ...(cursor ? { cursor } : {}),
+    }, { services: deps });
+    items.push(...page.items);
+    cursor = page.nextCursor;
+    if (cursor) {
+      await assert.rejects(imageMcp.handle(context, {
+        action: 'image-backup-browse', backup_id: first.backupId, folder: 'mobile', cursor,
+      }, { services: deps }), { status: 400 });
+    }
+  } while (cursor);
+  assert.deepEqual(items.map((item) => [item.kind, item.relPath]), [
+    ['folder', 'empty'], ['folder', 'mobile'], ['folder', 'mobile/deep'], ['file', 'mobile/deep/card.png'],
+  ]);
+  assert.ok(items[3].previewUrl.includes(`/backups/${first.backupId}/retail/mobile/deep/card.png`));
+  assert.equal(items[3].cdnUrl, undefined, 'private saved content is not a public CDN asset');
+  const empty = await imageMcp.handle(context, { action: 'image-backup-browse', backup_id: first.backupId, folder: 'empty' }, { services: deps });
+  assert.deepEqual(empty.items, []);
+  await assert.rejects(imageMcp.handle(context, { action: 'image-backup-browse', backup_id: second.backupId }, { services: deps }), { status: 409 });
+  await assert.rejects(imageMcp.handle({ ...context, uid: 'bob' }, { action: 'image-backup-browse', backup_id: first.backupId }, { services: deps }), { status: 404 });
+  await assert.rejects(imageMcp.handle({ ...context, sandbox: 'other' }, { action: 'image-backup-list' }, { services: deps }), { status: 403 });
+  for (const cursor of ['garbage', Buffer.from('null').toString('base64url')]) {
+    await assert.rejects(imageMcp.handle(context, { action: 'image-backup-browse', backup_id: first.backupId, cursor }, { services: deps }), { status: 400 });
+  }
+});
+
+test('MCP backup status distinguishes a measured estimate, expired worker lease and terminal failure', () => {
+  const start = Date.parse('2026-01-01T00:00:00Z');
+  const record = { id: 'fixture', status: 'running', phase: 'copying', sandboxes: ['retail'],
+    startedAt: new Date(start).toISOString(), copyStartedAt: new Date(start).toISOString(),
+    updatedAt: new Date(start).toISOString(), progress: { done: 2, total: 10 }, leaseUntil: start + 1000 };
+  const running = imageMcp.summary(record, 'retail', start + 200_000);
+  assert.equal(running.estimatedRemainingSeconds, 800);
+  assert.equal(running.elapsedSeconds, 200);
+  assert.equal(running.warnings.length, 2);
+  const failed = imageMcp.summary({ ...record, status: 'failed', completedAt: new Date(start + 300_000).toISOString(), error: 'copy failed' }, 'retail', start + 500_000);
+  assert.equal(failed.elapsedSeconds, 300);
+  assert.equal(failed.estimatedRemainingSeconds, null);
+  assert.equal(failed.error, 'copy failed');
+});
+
+test('MCP backup creation recovers an ambiguous committed submission using its original request key', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const transact = deps.db.runTransaction;
+  deps.db.runTransaction = async (work) => {
+    await transact(work);
+    throw new Error('Connection lost after commit');
+  };
+  const input = { action: 'image-backup-create', name: 'Customer', confirmed: true, idempotency_key: 'ambiguous-request' };
+  let originalId;
+  await assert.rejects(imageMcp.handle(context, input, { services: deps }), (error) => {
+    originalId = error.backupId;
+    return /Connection lost/.test(error.message) && Boolean(originalId);
+  });
+  deps.db.runTransaction = transact;
+  const status = await imageMcp.handle(context, { action: 'image-backup-status', idempotency_key: input.idempotency_key }, { services: deps });
+  assert.equal(status.backup.id, originalId);
+  assert.equal(status.backup.status, 'queued');
+  assert.equal((await backups.list('alice', deps)).backups.length, 1);
+});
+
+test('saved browsing rejects foreign snapshots/manifests and labels legacy folder coverage', async () => {
+  const deps = harness();
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const foreign = await backups.create('alice', ['other'], deps);
+  await backups.process('alice', foreign.backupId, deps);
+  await assert.rejects(imageMcp.handle(context, { action: 'image-backup-browse', backup_id: foreign.backupId }, { services: deps }), { status: 403 });
+  await deps.active.file('retail/library/nested/image.png').save('image', { contentType: 'image/png' });
+  const own = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', own.backupId, deps);
+  const path = `users/alice/backups/${own.backupId}/manifest.json`;
+  const saved = JSON.parse((await deps.private.file(path).download())[0]);
+  saved.version = 1;
+  deps.db.data.get(`imageHostingDrive/alice/backups/${own.backupId}`).snapshotVersion = 1;
+  await deps.private.file(path).save(JSON.stringify(saved));
+  const legacy = await imageMcp.handle(context, { action: 'image-backup-browse', backup_id: own.backupId }, { services: deps });
+  assert.match(legacy.emptyFolderCoverage, /Legacy/);
+  assert.ok(legacy.items.some((item) => item.kind === 'folder' && item.relPath === 'nested'));
+  const restore = await imageMcp.handle(context, { action: 'image-backup-restore', backup_id: own.backupId }, { services: deps });
+  assert.equal(restore.snapshotVersion, 1);
+  assert.match(restore.warning, /legacy backup did not record empty folders/i);
+  saved.files[0].sandbox = 'other';
+  await deps.private.file(path).save(JSON.stringify(saved));
+  await assert.rejects(imageMcp.handle(context, { action: 'image-backup-browse', backup_id: own.backupId }, { services: deps }), { status: 403 });
+});
 
 async function replacement(deps, id) {
   const options = { ...deps, workspaceSlug: 'retail', acquireSandboxLock: async () => async () => {} };

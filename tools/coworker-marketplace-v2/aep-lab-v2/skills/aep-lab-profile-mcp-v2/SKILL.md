@@ -18,6 +18,30 @@ This v2 plugin installs General (`lv2-all`) plus eighteen focused connections us
 
 Use the focused integration that owns the task. Use the installed `lv2-all` integration for first-run setup, infrastructure, full Snowflake workflows, administration, or any named tool absent from a focused integration.
 
+**Image Hosting (requires Function/MCP release and catalog refresh):**
+`lab-v2-demo` and `lv2-all` expose `lab_image_library_list` for current published
+files, folders and CDN URLs; follow every `nextCursor`, including marker-only
+pages, and deduplicate repeated ancestor folders. `lab_image_backup_create`
+queues a named complete owned-workspace snapshot, including nested files and
+empty folders, after an explicit request/confirmation with `confirmed:true` and
+a unique `idempotency_key`. Read `lab_image_backup_status` using its exact ID or
+the original key after timeout; never create another backup automatically.
+`lab_image_backup_list` lists the same existing private backups as the UI:
+follow pagination and clarify duplicate names before choosing an ID.
+`lab_image_backup_browse` reads that saved folder tree, optionally with private
+15-minute previews. These are published-library snapshots, not customer-package
+revisions containing branding. Use `lab_image_backup_restore` to preview the
+exact full-workspace replacement, show deletions and get explicit confirmation
+before applying its receipt. `lab_image_upload` privately stages files; auto
+mode accepts images/ZIP image entries, keep-filename accepts other file types,
+and optional PNG conversion preserves GIF and rejects animation loss. Larger
+files need a client capable of uploading to the returned private signed form;
+actual Coworker attachment transfer is not yet verified. Preview and explicitly
+confirm `lab_image_publish` (new path), `lab_image_replace` (stable CDN path),
+or `lab_image_rename` (changed CDN path). Use `lab_image_operation_status` after
+a timeout; never replay an uncertain operation. Do not pass UI backup IDs to
+customer-package restore or claim live availability before release.
+
 **Discovery and recovery evidence:** earlier server builds did not deliver SSE
 tool-list notifications. That failure does not prove Coworker ignores delivered
 notifications. The current server supports them, but host catalog refresh and

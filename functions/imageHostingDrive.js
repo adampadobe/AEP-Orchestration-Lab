@@ -333,4 +333,4 @@ async function remove(uid, paths, deps = {}) {
   });
 }
 
-module.exports = { list, folder, upload, move, duplicate, remove, pathOf, fileName, imageType, validUid, objectPath, withLock, error };
+module.exports = { list, folder, upload, move, duplicate, remove, pathOf, parentOf, fileName, imageType, validUid, objectPath, withLock, error };

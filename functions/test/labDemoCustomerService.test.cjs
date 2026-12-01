@@ -449,9 +449,26 @@ test('journal outages retain a recoverable operation ID and lock instead of losi
     operationId = error.operationId;
     return error.code === 'DEMO_CUSTOMER_JOURNAL_FAILED' && /^[a-f0-9]{64}$/.test(operationId);
   });
+
   const status = await service.handle(f.context, { action: 'customer-status', operation_id: operationId }, f.deps);
   assert.equal(status.status, 'applying');
   assert.equal(f.database.root.CoreDemoData.name, 'Customer A');
   assert.equal(f.activeBucket.objects.get('demo/library/logo/logo.png').bytes.toString(), 'logo A');
   assert.ok([...f.firestore.data.values()].some((item) => item.owner === operationId));
+});
+
+test('image write leases block legacy/package writers beyond five minutes and expire only after the hard worker timeout', async () => {
+  const f = fixture();
+  let now = Date.now();
+  const deps = { ...f.deps, now: () => now };
+  const lock = await service.acquireImageWrite(f.context, 'fixture-image-operation', deps);
+  now += 6 * 60 * 1000;
+  await lock.assertHeld();
+  await assert.rejects(service.acquireLegacyWrite(f.context, deps), { code: 'DEMO_CUSTOMER_BUSY' });
+  now += 6 * 60 * 1000;
+  await assert.rejects(lock.assertHeld(), { code: 'IMAGE_OPERATION_LEASE_LOST' });
+  const release = await service.acquireLegacyWrite(f.context, deps);
+  await lock.release();
+  assert.ok([...f.firestore.data.values()].some((value) => String(value.owner).startsWith('legacy:')), 'old owner cannot release a newer lock');
+  await release();
 });

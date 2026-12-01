@@ -629,6 +629,20 @@ function registerLabRoutes(deps) {
       }
 
       const context = { uid: principal.uid, workspaceSlug, sandbox };
+      if (req.method === 'POST' && String(body.action || '').startsWith('image-')) {
+        if (principal.authSource === 'firebase') {
+          const claims = await labUserSandboxStore.verifyIdTokenClaimsFromRequest(req);
+          if (!claims || claims.uid !== principal.uid || claims.firebase?.sign_in_provider === 'anonymous') {
+            res.status(401).json({ ok: false, error: 'Non-anonymous lab sign-in is required for Image Hosting.' });
+            return;
+          }
+        }
+        const imageService = deps.imageHostingMcpService || require('./imageHostingMcpService');
+        const result = await imageService.handle(context, body);
+        res.set('Cache-Control', 'private, no-store');
+        res.status(200).json({ ...result, authSource: principal.authSource });
+        return;
+      }
       if (req.method === 'POST' && String(body.action || '').startsWith('customer-')) {
         const result = await customerService.handle(context, body, {
           async verifyPublicFile(path, expected) {
@@ -819,6 +833,8 @@ function registerLabRoutes(deps) {
         code: e && e.code ? String(e.code) : 'DEMO_ASSET_ERROR',
         ...(e && e.rollback ? { rollback: e.rollback } : {}),
         ...(e && e.operationId ? { operationId: e.operationId } : {}),
+        ...(e && e.backupId ? { backupId: e.backupId } : {}),
+        ...(e && e.recoveryBackupId ? { recoveryBackupId: e.recoveryBackupId } : {}),
         sandbox,
       });
     }

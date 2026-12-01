@@ -29,7 +29,7 @@
       section: 'lab',
       dropdownLabel: 'General demo prep',
       name: 'AEP Lab — General demo preparation',
-      product: 'Complete Lab MCP · 242 tools',
+      product: 'Complete Lab MCP · 253 tools',
       mcpUrl: 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app/mcp',
       summary:
         'The complete, backward-compatible Lab MCP for broad and multi-step demo preparation. Existing connections continue to work unchanged.',
@@ -44,7 +44,7 @@
       configNotes:
         'Choose this key-based connection for broad work, first-run setup, infrastructure, Snowflake, or administration. The Adobe CX Coworker v2 and GitHub Copilot CLI marketplace plugins also install all eighteen focused integrations.',
       connectionKind: 'Complete · backward compatible',
-      toolCount: 242,
+      toolCount: 253,
       docUrl:
         'https://github.com/adampadobe/AEP-Orchestration-Lab/blob/main/tools/aep-lab-profile-mcp/README.md',
       docLabel: 'AEP Orchestration Lab MCP README',
@@ -78,7 +78,7 @@
       section: 'lab',
       dropdownLabel: 'Focused demo prep',
       name: 'AEP Lab — Customer demo preparation',
-      product: 'Focused Lab MCP · 24 tools',
+      product: 'Focused Lab MCP · 35 tools',
       mcpUrl: 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app/mcp/demo-prep',
       summary:
         'A focused customer-preparation context for research, stable hosted imagery, governed demo configuration, and end-to-end orchestration.',
@@ -86,12 +86,14 @@
         'Scrape and inspect public customer brand evidence',
         'Preview stable logo, hero, mobile, and channel asset replacements',
         'Back up the active customer and restore an earlier revision',
+        'Browse folders, name full-workspace backups and preview exact restore',
+        'Privately upload/convert files, then confirm publication, replacement or rename',
         'Preview allowlisted RTDB customer values before applying them',
       ],
       configNotes:
         'Choose this for cloud customer snapshots, exact-path image replacements and approved RTDB branding. Review one combined preview before confirming; shared assets stay untouched. Coworker v2 and Copilot use a personal sandbox-scoped Portal key; v2 resolves it from Your secrets.',
       connectionKind: 'Focused',
-      toolCount: 24,
+      toolCount: 35,
       docUrl:
         'https://github.com/adampadobe/AEP-Orchestration-Lab/blob/main/tools/aep-lab-profile-mcp/README.md',
       docLabel: 'Demo preparation tools reference',

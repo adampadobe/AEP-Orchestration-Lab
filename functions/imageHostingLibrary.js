@@ -167,29 +167,13 @@ async function toPng(bytes) {
  * classification, the sandbox's existing library state, and any
  * user-supplied overrides. Returns { folder, file, contentType, bytes }.
  */
-async function resolveTargetName(sandbox, opts) {
+async function prepareUpload(opts) {
   const {
     classification, srcName, contentType, bytes,
     overrideFolder, overrideFile,
     // When false, skip the sharp PNG transcode and keep bytes in the
     // source format. Defaults to true — the longstanding behaviour.
     convertToPng = true,
-    // What to do when the target path is already taken. Only honoured
-    // when the caller provided an explicit overrideFile (keep-filename
-    // mode); auto-classifier uploads stick with the legacy auto-suffix
-    // behaviour because they pick safe generic names ("logo",
-    // "image", "hero-banner") that ALWAYS need collision avoidance.
-    //
-    //   'error'   — throw TargetExistsError (handler returns 409 +
-    //               conflictingRelPath + suggestedVersionRelPath)
-    //   'replace' — overwrite the existing object, keep URL stable
-    //   'version' — auto-suffix to <stem>-1.<ext>, <stem>-2.<ext>, …
-    //
-    // Defaults to 'version' for backward-compat with non-keep-filename
-    // callers (auto-classifier publishes always auto-suffix). The
-    // image-hosting page now passes 'error' explicitly when the user
-    // chose "keep filename" so they get the prompt UX.
-    onConflict = 'version',
   } = opts;
   let ct = contentType || '';
   let ext = extensionFromContentType(ct) || 'bin';
@@ -249,6 +233,13 @@ async function resolveTargetName(sandbox, opts) {
     folder = String(overrideFolder).split('/').map(p => safeSlug(p, '')).filter(Boolean).join('/');
   }
 
+  return { folder, baseName, ext, contentType: ct || contentTypeFromExt(ext), bytes: body };
+}
+
+async function resolveTargetName(sandbox, opts) {
+  const { classification, overrideFile, onConflict = 'version' } = opts;
+  const { folder, baseName, ext, contentType: ct, bytes: body } = await prepareUpload(opts);
+  const cat = (classification && classification.category) || '';
   const prefix = `${libraryRoot(sandbox)}/${folder ? folder + '/' : ''}`;
   const bucket = getBucket();
 
@@ -369,13 +360,16 @@ async function putLibraryObject(sandbox, target, extraMetadata = {}) {
 
 /** List every object under <sandbox>/library/ */
 async function listLibrary(sandbox, page, deps = {}) {
-  const prefix = libraryRoot(sandbox) + '/';
+  const root = libraryRoot(sandbox) + '/';
+  const folder = page?.folder || '';
+  if (drive.pathOf(folder, true) !== folder) throw drive.error('Invalid library folder.');
+  const prefix = root + (folder ? `${folder}/` : '');
   const options = page
     ? { prefix, autoPaginate: false, maxResults: page.limit, ...(page.cursor ? { pageToken: page.cursor } : {}) }
     : { prefix };
   const [files, nextQuery] = await (deps.bucket || getBucket()).getFiles(options);
   const items = files.map((f) => {
-    const rel = f.name.slice(prefix.length);
+    const rel = f.name.slice(root.length);
     const parts = rel.split('/');
     const file = parts.pop();
     const folder = parts.join('/');
@@ -454,10 +448,7 @@ async function createLibraryFolder(sandbox, folderPathRaw) {
  * format doesn't match the target extension, sharp converts it so the
  * object on disk always matches its extension + Content-Type.
  */
-async function replaceLibraryObject(sandbox, relPath, bytes, sourceContentType, deps = {}) {
-  if (!relPath || relPath.indexOf('..') !== -1) throw new Error('bad path');
-  const key = libraryRoot(sandbox) + '/' + relPath.replace(/^\/+/, '');
-  const bucket = deps.bucket || getBucket();
+async function prepareReplacement(relPath, bytes, sourceContentType) {
   const targetExt = (relPath.split('.').pop() || '').toLowerCase();
   const targetCt = contentTypeFromExt(targetExt);
   const sourceExt = (extensionFromContentType(sourceContentType) || '').toLowerCase();
@@ -482,6 +473,15 @@ async function replaceLibraryObject(sandbox, relPath, bytes, sourceContentType, 
     else throw new Error('unsupported target extension: ' + targetExt);
   }
 
+  return { bytes: body, contentType: targetCt, converted: sourceExt && sourceExt !== targetExt };
+}
+
+async function replaceLibraryObject(sandbox, relPath, bytes, sourceContentType, deps = {}) {
+  if (!relPath || relPath.indexOf('..') !== -1) throw new Error('bad path');
+  const key = libraryRoot(sandbox) + '/' + relPath.replace(/^\/+/, '');
+  const bucket = deps.bucket || getBucket();
+  const prepared = await prepareReplacement(relPath, bytes, sourceContentType);
+  const { bytes: body, contentType: targetCt } = prepared;
   const file = bucket.file(key);
   const [exists] = await file.exists();
   const previous = exists ? (await file.getMetadata())[0] : null;
@@ -510,7 +510,7 @@ async function replaceLibraryObject(sandbox, relPath, bytes, sourceContentType, 
     updatedAt: (md && md.updated) || new Date().toISOString(),
     changeType,
     changedAt,
-    converted: sourceExt && sourceExt !== targetExt,
+    converted: prepared.converted,
   };
 }
 
@@ -585,6 +585,10 @@ async function renameLibraryObject(sandbox, relPath, newRelPath, opts, deps = {}
   if (!srcExists) throw drive.error('source not found', 404);
   const [sourceMetadata] = await bucket.file(src).getMetadata();
   if (!sourceMetadata.generation) throw new Error('Missing source object generation.');
+  if ((opts?.expectedGeneration && String(sourceMetadata.generation) !== opts.expectedGeneration)
+    || (opts?.expectedMetageneration && String(sourceMetadata.metageneration) !== opts.expectedMetageneration)) {
+    throw drive.error('Source changed. Review a new rename preview.', 409);
+  }
 
   let conflictResolved;
   let dst = prefix + r2;
@@ -623,14 +627,18 @@ async function renameLibraryObject(sandbox, relPath, newRelPath, opts, deps = {}
     copyOptions.metadata.displayName = newName;
   }
   try {
+    await deps.beforeCopy?.();
     await bucket.file(src, { generation: sourceMetadata.generation }).copy(bucket.file(dst), copyOptions);
   } catch (e) {
     if (Number(e.code) === 412) throw drive.error(`Destination changed or already exists: ${r2}`, 409);
     throw e;
   }
-  try { await bucket.file(dst).makePublic(); } catch (_e) {}
+  if (deps.afterCopy) await deps.afterCopy(r2);
+  else { try { await bucket.file(dst).makePublic(); } catch (_e) {} }
   try {
-    await bucket.file(src).delete({ ifGenerationMatch: sourceMetadata.generation });
+    await deps.beforeDelete?.();
+    await bucket.file(src).delete({ ifGenerationMatch: sourceMetadata.generation,
+      ...(opts?.expectedMetageneration ? { ifMetagenerationMatch: opts.expectedMetageneration } : {}) });
   } catch (e) {
     throw new Error(`Copy exists at ${r2}, but source deletion could not be confirmed. Inspect both paths before retrying: ${e.message}`);
   }
@@ -860,6 +868,17 @@ async function publishScrapeImage(sandbox, opts) {
 function resolveAsset(sandbox, relPath) {
   const key = libraryRoot(sandbox) + '/' + relPath.replace(/^\/+/, '');
   return { bucket: getBucket(), file: getBucket().file(key), key };
+}
+
+function parseCdnPath(value) {
+  let parts;
+  try { parts = String(value).replace(/^\/cdn\//, '').split('/').map(decodeURIComponent); }
+  catch { throw drive.error('Invalid CDN path encoding.'); }
+  if (parts.length < 2 || parts.some((part) => !part || part.includes('/') || part.includes('\\') || part === LIBRARY_FOLDER_MARKER)) throw drive.error('Invalid CDN path.');
+  const sandbox = parts.shift();
+  const relPath = parts.join('/');
+  if (sandboxPrefix(sandbox) !== sandbox || sandbox === 'users' || drive.pathOf(relPath) !== relPath) throw drive.error('Invalid CDN path.');
+  return { sandbox, relPath };
 }
 
 /**
@@ -1271,6 +1290,7 @@ module.exports = {
   duplicateLibraryObject,
   suggestVersionedRelPath,
   resolveAsset,
+  parseCdnPath,
   assetContentType,
   libraryRoot,
   backupsRoot,
@@ -1282,6 +1302,11 @@ module.exports = {
   classifyFromFilename,
   replaceLibraryObject,
   normalizeExistingReplacementRelPath,
+  prepareUpload,
+  prepareReplacement,
+  decodeBase64File,
+  contentTypeFromExt,
+  libraryCopyOptions,
   aiGenerateReplacement,
   publishAiImage,
 };

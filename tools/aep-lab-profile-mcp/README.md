@@ -20,7 +20,7 @@ It supplies all 19 connections plus skill `aep-lab-profile-mcp-v2`.
 ## Focused endpoints for Coworker
 
 The original `/mcp` endpoint remains available and this source tree
-registers the complete 242-tool catalog. Coworker v2 installs General as
+registers the complete 253-tool catalog. Coworker v2 installs General as
 `lv2-all` alongside eighteen focused endpoints, all referencing one personal
 secret in `X-AEP-Lab-Mcp-Key`. Legacy v1 uses `lab-all` and IMS passthrough.
 Canonical/v1 names elsewhere in this server reference are not v2 connection
@@ -57,7 +57,7 @@ installed plugins and remove any separately configured Command Centre connection
    change Hosting routes).
 3. Verify the named `aep-orchestration` gcloud configuration, account and project,
    then run `bash tools/aep-lab-profile-mcp/scripts/release-main.sh <full-main-sha>`.
-   Verify health, the 242-tool General catalog, missing retired tools/endpoint,
+   Verify health, the current 253-tool General catalog, missing retired tools/endpoint,
    and preserved runtime bindings. Publish updated marketplace packages through
    their existing release process and refresh clients.
 
@@ -210,7 +210,7 @@ does not relax health; see [the relational-layer recovery boundary](../../docs/S
 | `/mcp/ajo-cleanup` | 7 | Access check plus governed journey and campaign list → audit → one exact delete |
 | `/mcp/ajo-oc-datasets` | 4 | Access check plus read-only Orchestrated Campaign dataset status, eligibility validation, and owned job status; use `/mcp` for preview/apply |
 | `/mcp/decisioning` | 29 | Capabilities inventory, Edge evaluation, explanation, treatment resolution, catalog health, governed create/update/delete, async bulk migration and job polling, cloning across all seven entity types (adds tags), compound builders, offer-level eligibility attach/detach, schema extension, bulk tagging, and five read-only AJO Loyalty configuration/challenge/member-state tools |
-| `/mcp/demo-prep` | 24 | Cloud customer packages, staged attachments, recovery, brand scrape, Gemini image classification, stable asset restore, RTDB, and demo preparation |
+| `/mcp/demo-prep` | 35 | Published folders, shared UI backups and exact restore, private file staging, publish/replace/rename, cloud customer packages, RTDB, and demo preparation |
 | `/mcp/pdf` | 14 | HTML/document upload, draft and merge preview, PDF generation/storage, recent jobs, and server-template management |
 | `/mcp/weather` | 4 | Current conditions, 5-day/3-hour forecast, and a map-rendered current-conditions lookup (OpenWeatherMap + Google Static Maps) by city or lat/lon — no AEP or Lab API calls |
 | `/mcp/geo-insights` | 4 | Current weather plus aggregate audience geo-hotspots (k=10 suppression; served from the lab geo mirror of profile place context — see [docs/GEO_AUDIENCE_MIRROR.md](../../docs/GEO_AUDIENCE_MIRROR.md)), and confirmation-gated demo seeding in any featured area or catalog city |
@@ -526,6 +526,17 @@ retention to hide rejection.
 | `lab_demo_config_apply` | `POST /api/lab/demo-config` (`action=apply`) | Confirmed, conflict-checked, idempotent atomic RTDB update with readback and revision |
 | `lab_demo_config_restore` | `POST /api/lab/demo-config` (`action=restore-preview/apply`) | Preview-first rollback of a prior revision |
 | `lab_demo_assets_inspect` | `POST /api/lab/demo-assets` (`customer-inspect`) + legacy GET | `customerLibrary`: full customer/shared inventory, branding, paginated complete revisions, drift and operation state; legacy slots also returned |
+| `lab_image_library_list` | Same API (`image-library-list`) | Owned published files/CDN paths and folders, including empty folders; recursive paginated subtree |
+| `lab_image_backup_create` | Same API (`image-backup-create`) | Confirmed named full-workspace UI snapshot, queued once with a durable request-bound idempotency key |
+| `lab_image_backup_list` | Same API (`image-backup-list`) | Same historical private snapshots as UI, newest-first pagination; names need not be unique |
+| `lab_image_backup_status` | Same API (`image-backup-status`) | Original job by backup ID or request key, worker progress/warnings and measured ETA |
+| `lab_image_backup_browse` | Same API (`image-backup-browse`) | Completed saved folder tree, folder/file pagination and optional private short-lived previews |
+| `lab_image_backup_restore` | Same API (`image-backup-restore`) | Preview then confirm exact whole-workspace replacement; saves verified recovery first |
+| `lab_image_upload` | Same API (`image-upload`) | Privately stage UI-mode attachments and ZIPs, with optional PNG processing |
+| `lab_image_publish` | Same API (`image-publish`) | Preview and confirm create-only publication |
+| `lab_image_replace` | Same API (`image-replace`) | Preview and confirm replacement at the existing CDN path |
+| `lab_image_rename` | Same API (`image-rename`) | Preview and confirm physical rename; CDN path changes |
+| `lab_image_operation_status` | Same API (`image-operation-status`) | Inspect durable original operation and recovery backup; never replays writes |
 | `lab_brand_scrape_classify_images` | `POST brandScraperClassify` | Auto-classify up to 20 scrape images with Gemini vision; skip when usable saved categories already exist unless forced |
 | `lab_demo_assets_preview_from_scrape` | `POST /api/lab/demo-assets` (`action=preview`) | Transform a completed scrape into preview-only fixed logo/hero/mobile PNG slots |
 
