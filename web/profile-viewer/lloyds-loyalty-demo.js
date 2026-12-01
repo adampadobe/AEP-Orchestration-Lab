@@ -129,8 +129,16 @@
         const data = item?.data;
         if (!data || (data.contentType && (typeof data.contentType !== 'string' ||
           data.contentType.split(';', 1)[0].trim().toLowerCase() !== 'application/json'))) return [];
-        return offersInFeaturedContent(data.content).map(offer => ({
-          ...offer,
+        const content = parseFeaturedContent(data.content);
+        return offersInFeaturedContent(content).map(offer => ({
+          ...(offer === content && item.schema === 'https://ns.adobe.com/personalization/json-content-item' &&
+              typeof item.id === 'string' && item.id.trim() &&
+              typeof offer?.text === 'string' && offer.text.trim() &&
+              typeof offer?.title === 'string' && offer.title.trim() &&
+              typeof offer?.image === 'string' && typeof offer?.url === 'string' &&
+              offer.id == null && offer.merchant == null ?
+            { ...offer, id: item.id, idSource: 'wrapper-item', merchant: 'Adobe offer',
+              title: offer.text, cta: offer.title } : offer),
           propositionId: offer?.propositionId ?? proposition.id,
           propositionScope: offer?.propositionScope ?? proposition.scope,
           propositionScopeDetails: offer?.propositionScopeDetails ?? proposition.scopeDetails,
@@ -341,6 +349,9 @@
       if (!item || !proposition.scopeDetails) throw new Error('Original Featured Offers proposition/item attribution is missing. No display notification sent.');
       const actualOffer = offersInFeaturedContent(item.data?.content).find(offer => offer?.id === entry.offer.id);
       if (!actualOffer || typeof actualOffer.id !== 'string' || !actualOffer.id.trim()) {
+        if (entry.offer.idSource === 'wrapper-item') {
+          throw new Error('Adobe content has no verifiable catalog offer ID. No display notification sent.');
+        }
         throw new Error('The displayed offer ID is not present in original Adobe content. No display notification sent.');
       }
       record.schemaId = await featuredDisplaySchema(entry);

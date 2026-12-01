@@ -358,9 +358,9 @@ async function main() {
           return { propositions: [{
             id: 'qatar-featured-proposition', scope: options.personalization.surfaces[0],
             scopeDetails: { decisionProvider: 'AJO', correlationID: 'qatar-featured-correlation' },
-            items: [{ id: 'qatar-featured-item', data: { contentType: 'application/json',
-              content: JSON.stringify({ id: 'qatar-upgrade', merchant: 'Qatar Airways',
-                title: 'Complimentary Business Upgrade' }) } }],
+            items: [{ id: 'qatar-featured-wrapper', schema: 'https://ns.adobe.com/personalization/json-content-item',
+              data: { content: { title: 'Claim fixture upgrade', image: '', text: 'Fixture business upgrade',
+                url: 'https://example.invalid/fixture-offer' } } }],
           }] };
         }
         if (command === 'sendEvent' && options.personalization?.surfaces?.[0]?.endsWith('#ContentCardContainerLoyalty') && window.__qatarSubscription) {
@@ -424,13 +424,23 @@ async function main() {
     assert.ok((await page.evaluate(() => window.__qatarSubscription.surfaces[0])).includes('/content-decision-live-edge.html#ContentCardContainerLoyalty'));
     await page.waitForFunction(() => document.querySelectorAll('#ContentCardContainerLoyalty article').length === 2);
     await page.waitForFunction(() => document.getElementById('qatarCardReadiness').textContent === 'Adobe returned 2 cards');
-    await page.waitForFunction(() => document.querySelector('.loyalty-featured-body h4')?.textContent === 'Complimentary Business Upgrade');
+    await page.waitForFunction(() => document.querySelector('.loyalty-featured-body h4')?.textContent === 'Fixture business upgrade');
     assert.equal(await page.locator('#qatarProfileReadiness').textContent(), 'Profile resolved');
     assert.equal(await page.locator('#qatarJoinReadiness').textContent(), 'Joined challenge reported by Adobe');
     assert.match(await page.locator('#qatarStateReadiness').textContent(), /^Read /);
     assert.equal(await page.locator('#ContentCardContainerLoyalty article').first().locator('h3').textContent(), 'Adobe travel card 2');
     assert.equal(await page.locator('#loyaltyReturnedOffers .loyalty-returned-offer').count(), 1,
-      'Qatar renders the Adobe Featured Offer directly without a Tags event rule');
+      'Qatar renders the delivered JSON-content item without a Tags event rule');
+    const qatarFeaturedOffer = JSON.parse(await page.locator('#loyaltyReturnedOffers .loyalty-returned-offer pre').textContent());
+    assert.equal(qatarFeaturedOffer.id, 'qatar-featured-wrapper');
+    assert.equal(qatarFeaturedOffer.idSource, 'wrapper-item');
+    assert.equal(qatarFeaturedOffer.propositionId, 'qatar-featured-proposition');
+    assert.equal(qatarFeaturedOffer.propositionItemId, 'qatar-featured-wrapper');
+    assert.equal(qatarFeaturedOffer.cta, 'Claim fixture upgrade');
+    assert.equal(qatarFeaturedOffer.url, 'https://example.invalid/fixture-offer');
+    await page.locator('#loyaltyFeaturedOffers article').first().click();
+    assert.match(await page.locator('#loyaltyDecisionOfferSheet').textContent(), /Claim fixture upgrade/);
+    await page.locator('#loyaltyDecisionOfferSheet [aria-label="Close offer"]').click();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers:
       Array.from({ length: 9 }, (_, index) => ({ id: 'travel-' + index, merchant: 'Travel', title: 'Offer ' + index })),
     } })));
