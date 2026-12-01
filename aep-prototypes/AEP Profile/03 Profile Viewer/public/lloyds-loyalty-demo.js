@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id), model = global.LloydsLoyalty;
   const brand = global.LoyaltyDemoConfig || {};
   const prefix = brand.prefix || 'lloydsLoyalty', viewName = brand.viewName || 'Lloyds Loyalty';
+  const campaignOfferPresentation = brand.campaignOfferPresentation === true;
   const currency = brand.currency || 'GBP', spendAmount = 10;
   const singleTransactionSpendAmount = brand.singleTransactionSpendAmount;
   if (singleTransactionSpendAmount !== undefined &&
@@ -170,8 +171,11 @@
     queueFeaturedDisplay();
   });
   function renderAjoFeaturedOffers() {
-    const signature = JSON.stringify(pendingFeaturedOffers.map(offer => offer.id));
-    // ID order is the strategy ranking; duplicate deliveries must not reset carousel state.
+    const signature = JSON.stringify(pendingFeaturedOffers.map(offer =>
+      ['id', 'idSource', 'key', 'merchant', 'initials', 'title', 'detailTitle', 'detailSubtitle',
+        'detailDescription', 'description', 'image', 'logo', 'badge', 'channel', 'expiry', 'endDate',
+        'cta', 'url', 'sku', 'priority'].map(key => offer[key])));
+    // Keep the carousel stable for duplicate content, but refresh changed creative for the same item.
     if (signature === lastAjoSignature) return;
     renderFeaturedOffers(pendingFeaturedOffers);
     renderReturnedOffers(pendingFeaturedOffers);
@@ -200,8 +204,10 @@
     const cards = document.createDocumentFragment(), pagination = document.createDocumentFragment();
     currentItems.forEach((offer, index) => {
       const card = node('article', undefined, 'loyalty-featured-offer');
+      const merchant = campaignOfferPresentation && offer.idSource === 'wrapper-item' ? '' : offer.merchant;
+      const offerLabel = merchant || offer.title;
       card.dataset.art = offer.key || offer.id; card.setAttribute('role', 'listitem');
-      card.setAttribute('aria-label', (index + 1) + ' of ' + currentItems.length + ': ' + offer.merchant);
+      card.setAttribute('aria-label', (index + 1) + ' of ' + currentItems.length + ': ' + offerLabel);
       card.tabIndex = 0;
       card.addEventListener('click', () => openOfferDetail(offer));
       card.addEventListener('keydown', event => {
@@ -211,27 +217,52 @@
       });
       const art = node('div', undefined, 'loyalty-featured-art'); art.setAttribute('aria-hidden', 'true');
       const image = cssUrl(offer.image);
-      if (image) { art.style.backgroundImage = image; art.style.backgroundSize = 'cover'; art.style.backgroundPosition = 'center'; }
+      if (image) {
+        art.classList.add('has-image');
+        art.style.backgroundImage = campaignOfferPresentation ?
+          image + ', linear-gradient(135deg, var(--dash-qatar-burgundy), var(--dash-qatar-rose))' : image;
+        art.style.backgroundSize = 'cover'; art.style.backgroundPosition = 'center';
+      }
       if (offer.badge) art.append(node('span', typeof offer.badge === 'string' ? offer.badge : 'NEW', 'loyalty-featured-badge'));
-      const logo = node('span', offer.initials || offer.merchant.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join(''), 'loyalty-merchant-logo');
-      logo.setAttribute('aria-hidden', 'true');
-      const logoImage = cssUrl(offer.logo);
-      if (logoImage) {
-        logo.textContent = ''; logo.style.backgroundImage = logoImage;
-        logo.style.backgroundSize = 'contain'; logo.style.backgroundPosition = 'center'; logo.style.backgroundRepeat = 'no-repeat';
+      let logo = null;
+      if (merchant) {
+        logo = node('span', offer.initials || merchant.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join(''), 'loyalty-merchant-logo');
+        logo.setAttribute('aria-hidden', 'true');
+        const logoImage = cssUrl(offer.logo);
+        if (logoImage) {
+          logo.textContent = ''; logo.style.backgroundImage = logoImage;
+          logo.style.backgroundSize = 'contain'; logo.style.backgroundPosition = 'center'; logo.style.backgroundRepeat = 'no-repeat';
+        }
       }
       const body = node('div', undefined, 'loyalty-featured-body');
-      body.append(node('span', offer.merchant), node('h4', offer.title),
-        node('p', 'Channel: ' + (offer.channel || 'Not specified')), node('p', 'Expires: ' + (offer.expiry || 'Not specified')));
+      if (campaignOfferPresentation) {
+        if (!merchant) card.classList.add('loyalty-featured-no-merchant');
+        if (merchant) body.append(node('span', merchant));
+        body.append(node('h4', offer.title));
+        const description = offer.detailDescription || offer.description;
+        if (typeof description === 'string' && description.trim()) body.append(node('p', description, 'loyalty-featured-description'));
+        if (offer.channel) body.append(node('p', 'Channel: ' + offer.channel));
+        if (offer.expiry || offer.endDate) body.append(node('p', 'Expires: ' + (offer.expiry || offer.endDate)));
+        const destination = safeUrl(offer.url);
+        if (destination && typeof offer.cta === 'string' && offer.cta.trim()) {
+          const link = node('a', offer.cta, 'loyalty-featured-cta');
+          link.href = destination; link.target = '_blank'; link.rel = 'noopener noreferrer';
+          link.addEventListener('click', event => event.stopPropagation());
+          body.append(link);
+        }
+      } else {
+        body.append(node('span', offer.merchant), node('h4', offer.title),
+          node('p', 'Channel: ' + (offer.channel || 'Not specified')), node('p', 'Expires: ' + (offer.expiry || 'Not specified')));
+      }
       const save = node('button', '+', 'loyalty-featured-save'); save.type = 'button'; save.dataset.savePreviewOffer = offer.id;
-      save.title = 'Send demo purchase for ' + offer.merchant;
+      save.title = 'Send demo purchase for ' + offerLabel;
       save.addEventListener('click', async event => {
         event.stopPropagation();
         await sendOfferPurchase(offer, save);
       });
-      body.append(save); card.append(art, logo, body); cards.append(card);
+      body.append(save); card.append(art); if (logo) card.append(logo); card.append(body); cards.append(card);
       const dot = node('button'); dot.type = 'button';
-      dot.setAttribute('aria-label', 'Show ' + offer.merchant + ' offer'); dot.setAttribute('aria-controls', carousel.id);
+      dot.setAttribute('aria-label', 'Show ' + offerLabel + ' offer'); dot.setAttribute('aria-controls', carousel.id);
       dot.addEventListener('click', () => moveFeaturedOffer(index)); pagination.append(dot);
     });
     track.replaceChildren(cards); dots.replaceChildren(pagination);
@@ -510,7 +541,8 @@
       const card = node('article', undefined, 'loyalty-returned-offer');
       card.dataset.offerId = offer.id;
       const heading = node('div', undefined, 'loyalty-returned-heading');
-      heading.append(node('span', 'Decision item ' + (index + 1)), node('b', offer.merchant));
+      heading.append(node('span', 'Decision item ' + (index + 1)));
+      if (!campaignOfferPresentation || offer.idSource !== 'wrapper-item') heading.append(node('b', offer.merchant));
       card.append(heading);
       const url = safeUrl(offer.image);
       if (url) {
@@ -519,7 +551,7 @@
       }
       card.append(node('h3', offer.title));
       const fields = node('dl', undefined, 'loyalty-returned-fields');
-      for (const [label, value] of [['Description', offer.detailDescription], ['Channel', offer.channel],
+      for (const [label, value] of [['Description', offer.detailDescription || offer.description], ['Channel', offer.channel],
         ['Expires', offer.expiry || offer.endDate], ['Button label', offer.cta], ['Item priority', offer.priority]]) {
         if (value == null || value === '') continue;
         const row = node('div'); row.append(node('dt', label), node('dd', value)); fields.append(row);
@@ -619,15 +651,18 @@
       fragment.append(logo);
     }
     if (!activatedOffers.size) fragment.append(node('span', undefined, 'loyalty-saved-empty'),
-      node('span', undefined, 'loyalty-saved-empty'), node('small', 'Send a demo purchase with + to see it here.'));
+      node('span', undefined, 'loyalty-saved-empty'), node('small', campaignOfferPresentation ?
+        'Send a demo purchase from an offer to see it here.' : 'Send a demo purchase with + to see it here.'));
     $('loyaltySavedOffers').replaceChildren(fragment);
     document.querySelectorAll('[data-save-preview-offer]').forEach(button => {
       const saved = activatedOffers.has(button.dataset.savePreviewOffer);
-      button.setAttribute('aria-pressed', String(saved)); button.textContent = saved ? '\u2713' : '+';
+      button.setAttribute('aria-pressed', String(saved));
+      button.textContent = campaignOfferPresentation ? (saved ? 'Demo purchase sent' : 'Send demo purchase') : (saved ? '\u2713' : '+');
       button.classList.toggle('done', saved);
       button.disabled = saved || button.getAttribute('aria-busy') === 'true';
       const offer = currentItems.find(item => item.id === button.dataset.savePreviewOffer);
-      button.setAttribute('aria-label', (saved ? 'Purchase sent for ' : 'Send demo purchase for ') + offer.merchant);
+      const label = campaignOfferPresentation && offer.idSource === 'wrapper-item' ? offer.title : offer.merchant;
+      button.setAttribute('aria-label', (saved ? 'Purchase sent for ' : 'Send demo purchase for ') + label);
     });
   }
   function initPhoneApp() {
@@ -679,7 +714,7 @@
     let drag = null, suppressClick = false;
     carousel.addEventListener('pointerdown', event => {
       suppressClick = false;
-      if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('button')) return;
+      if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('button, a')) return;
       drag = { id: event.pointerId, x: event.clientX, scroll: carousel.scrollLeft };
     });
     carousel.addEventListener('pointermove', event => {
@@ -1316,24 +1351,37 @@
     close.setAttribute('aria-label', 'Close offer'); close.addEventListener('click', () => closeOfferDetail());
     const hero = node('div', undefined, 'loyalty-offer-hero');
     const title = node('h3', offer.detailTitle || offer.title); title.id = 'loyaltyDecisionOfferTitle';
-    hero.append(close, node('span', offer.merchant, 'loyalty-eyebrow'), title);
+    hero.append(close);
+    if (!campaignOfferPresentation || offer.idSource !== 'wrapper-item') hero.append(node('span', offer.merchant, 'loyalty-eyebrow'));
+    hero.append(title);
     const body = node('div', undefined, 'loyalty-offer-body');
     const imageUrl = safeUrl(offer.image);
     if (imageUrl) {
-      const image = node('img'); image.src = imageUrl; image.alt = offer.merchant + ' offer';
+      const image = node('img'); image.src = imageUrl; image.alt = (campaignOfferPresentation && offer.idSource === 'wrapper-item' ? offer.title : offer.merchant) + ' offer';
       body.append(image);
     }
-    for (const value of [offer.detailSubtitle, offer.detailDescription]) {
+    for (const value of [offer.detailSubtitle, offer.detailDescription || offer.description]) {
       if (typeof value === 'string' && value.trim()) body.append(node('p', value));
     }
     if (offer.expiry) body.append(node('p', 'Expires: ' + offer.expiry));
-    if (offer.cta) body.append(node('small', offer.cta));
-    body.append(node('p', 'Use + on the carousel to send a demo purchase. Viewing this offer sends no purchase event.'));
+    let ctaLink = null;
+    const destination = campaignOfferPresentation && safeUrl(offer.url);
+    if (destination && typeof offer.cta === 'string' && offer.cta.trim()) {
+      ctaLink = node('a', offer.cta, 'loyalty-featured-cta');
+      ctaLink.href = destination; ctaLink.target = '_blank'; ctaLink.rel = 'noopener noreferrer';
+      body.append(ctaLink);
+    } else if (!campaignOfferPresentation && offer.cta) body.append(node('small', offer.cta));
+    body.append(node('p', campaignOfferPresentation ?
+      'Sending a demo purchase is a separate action. Viewing or opening this offer sends no purchase event.' :
+      'Use + on the carousel to send a demo purchase. Viewing this offer sends no purchase event.'));
     sheet.append(hero, body); overlay.replaceChildren(sheet); overlay.hidden = false; close.focus();
     overlay.onclick = event => { if (event.target === overlay) closeOfferDetail(); };
     overlay.onkeydown = event => {
       if (event.key === 'Escape') { event.preventDefault(); closeOfferDetail(); }
-      if (event.key === 'Tab') { event.preventDefault(); close.focus(); }
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        (ctaLink && document.activeElement === close ? ctaLink : close).focus();
+      }
     };
     // Future decisioning.propositionInteract integration uses this offer's original proposition metadata.
   }

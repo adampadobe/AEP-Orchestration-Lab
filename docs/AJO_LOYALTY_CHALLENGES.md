@@ -297,20 +297,41 @@ including `detailTitle`, `detailSubtitle`, `detailDescription`, `image`, `cta`,
 `propositionItemId` and `sku`, remain available to the detail popup and purchase
 action. Missing per-item proposition ID/scope/scope-details inherit
 the event-level values; explicit item metadata takes precedence. The AJO CTA is
-shown in the detail popup. Display tracking applies only to an actual Adobe
+shown in the detail popup. On Qatar, a returned CTA and valid HTTP(S) `url` also
+produce a link that opens the campaign destination in a new tab; it does not
+send a purchase or an interaction event. The separate **Send demo purchase**
+action still requires a supplied SKU. Qatar hides the generic wrapper-item
+merchant label and absent channel/expiry, and displays `detailDescription` (or
+`description`) and a valid `image` when supplied.
+
+For the four-field code-based JSON creative, use the AJO Personalization Editor's
+**Decision policy** insertion and its `_demoemea` attribute picker to map
+`text` to the offer's `content.textContent.bannerTitle`, `title` to
+`content.textContent.bannerCTA`, `url` to `content.navigation.webUrl`, `image`
+to a reviewed image's `content.mediaAssets.thumbnail.sourceURL` (or another
+image asset's `sourceURL`), and optional `detailDescription` to
+`content.textContent.fullDescription`. Optional `detailTitle` can use
+`content.textContent.fullTitle`. Insert the editor-generated expressions inside
+the decision policy's loop; do not copy literal field paths as expressions.
+Select a real approved image rather than a placeholder, and verify the resulting
+SDK JSON after publishing. The catalog having these fields does not mean the
+campaign has included them in its returned creative.
+
+Display tracking applies only to an actual Adobe
 offer on the settled primary card after the visibility check; detail clicks do
 not send offer-interaction events. Challenge Content Card tracking remains
 separate.
 The listener is registered before app initialization and retains an early response.
-Repeated AJO ID/order signatures preserve the existing cards and scroll position;
-changed IDs or order rerender. The carousel initially shows **Loading personalised
+Repeated identical creative preserves the existing cards and scroll position;
+changed IDs, order, or presentation fields rerender. The carousel initially shows **Loading personalised
 offers…**, with no mock cards. After five seconds without valid AJO offers, its
 six authored development previews appear with an explicit preview label. A valid
 late response replaces them and cancels the fallback. The rest of the app,
 including Ready to use, does not wait for AJO.
 Card clicks (or Enter/Space on a focused card) open a shared accessible
 decision-driven detail dialog; Escape, its close button and backdrop close it.
-Viewing sends no purchase. The existing `+` stops propagation and sends one
+Viewing sends no purchase. The separate purchase control (`+` on Lloyds/Jet2,
+**Send demo purchase** on Qatar) stops propagation and sends one
 `commerce.purchases` event through the same `prepareProfileEvent` and
 `dispatchProfileEvent` helpers as the challenge partner purchase flow.
 The item must supply a nonblank `sku`; it is copied unchanged into
