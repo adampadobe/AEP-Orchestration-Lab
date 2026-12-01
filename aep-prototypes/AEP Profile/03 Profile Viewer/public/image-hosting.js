@@ -39,7 +39,7 @@
   var explorer = {
     source: 'published', sandbox: '', path: '', backupId: '', items: [], selected: new Set(),
     sandboxes: [], backups: [], driveFolders: new Set(['']), totalBytes: 0,
-    generation: 0, busy: false, restore: null, pollTimer: null, signedIn: false, uid: ''
+    generation: 0, busy: false, restore: null, pollTimer: null, backupPollId: '', backupPollVersion: 0, backupRefreshError: false, signedIn: false, uid: ''
   };
   var changeTimer;
   var explorerDrag = null;
@@ -63,6 +63,8 @@
     explorer.signedIn = false;
     explorer.generation++;
     clearTimeout(explorer.pollTimer);
+    explorer.backupPollId = ''; explorer.backupPollVersion++;
+    explorer.backupRefreshError = false;
     clearTimeout(changeTimer);
     explorer.items = []; explorer.backups = []; lastLibraryItems = [];
     explorer.driveFolders = new Set(['']); explorer.sandboxes = []; lastRecords = [];
@@ -215,8 +217,12 @@
   function renderTree() {
     var tree = byId('ihTree');
     tree.replaceChildren();
-    function entry(label, source, path, sandbox, backupId, nested) {
-      var button = action(label, function () { return navigateExplorer(source, path, sandbox, backupId); }, nested ? 'ih-tree-child' : 'ih-tree-root');
+    function entry(label, source, path, sandbox, backupId, depth) {
+      var button = action(label, function () {
+        return source === 'backup' ? openBackup(backupId) : navigateExplorer(source, path, sandbox, backupId);
+      }, depth ? 'ih-tree-child' : 'ih-tree-root');
+      button.style.setProperty('--ih-tree-depth', depth || 0);
+      if (path) button.title = path;
       if (explorer.source === source && explorer.path === (path || '') &&
         (!sandbox || explorer.sandbox === sandbox) && (!backupId || explorer.backupId === backupId)) button.setAttribute('aria-current', 'location');
       wireExplorerFolderDrop(button, source, path || '', sandbox);
@@ -224,20 +230,20 @@
     }
     entry('Published library', 'published', '', explorer.sandbox || explorer.sandboxes[0]);
     explorer.sandboxes.forEach(function (sandbox) {
-      entry(sandbox, 'published', '', sandbox, '', true);
+      entry(sandbox, 'published', '', sandbox, '', 1);
       if (sandbox === explorer.sandbox) {
         sortedFolderPaths(collectFolderPaths(lastLibraryItems)).filter(Boolean).forEach(function (path) {
-          entry(path, 'published', path, sandbox, '', true);
+          entry(path.split('/').pop(), 'published', path, sandbox, '', path.split('/').length + 1);
         });
       }
     });
     entry('My drive', 'drive', '');
     Array.from(explorer.driveFolders).filter(Boolean).sort().forEach(function (path) {
-      entry(path, 'drive', path, '', '', true);
+      entry(path.split('/').pop(), 'drive', path, '', '', path.split('/').length);
     });
     entry('Backups', 'backups', '');
     explorer.backups.forEach(function (backup) {
-      entry(backupLabel(backup), 'backup', '', '', backup.id, true);
+      entry(backupLabel(backup), 'backup', '', '', backup.id, 1);
     });
   }
   function locationName() {
@@ -272,7 +278,7 @@
       published: 'Click an image to select it and open its file actions. Rename changes its filename and CDN URL; existing links stop working. Drag onto a folder to move it.',
       drive: 'Private to your account; no published CDN URL. Drag an image onto a folder to move it. Upload up to 20 files, 8 MiB each. Folder operations are limited to 200 entries.',
       backups: 'Private snapshots kept until you delete them. Total storage: ' + (formatBytesShort(explorer.totalBytes) || '0 B') + '.',
-      backup: 'Read-only snapshot. Restore your workspace files after reviewing a diff.'
+      backup: 'Read-only snapshot. Restore selected images here, or replace the whole active library using Restore on the Backups list.'
     }[explorer.source];
   }
   function selectedItems() {
@@ -549,20 +555,115 @@
         });
       }
       renderExplorerItems(); renderTree();
+      if (source === 'backups' && !explorer.backupPollId) {
+        var pending = explorer.backups.find(function (backup) { return backup.status === 'queued' || backup.status === 'running'; });
+        if (pending) scheduleBackupPoll(pending.id, 2000);
+      }
     }
   }
   function backupLabel(backup) { return backup.name || displayDate(backup.createdAt); }
   var BACKUP_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/;
   function completedBackup(backup) { return ['completed', 'complete', 'succeeded'].includes(backup.status); }
+  function openBackup(id) {
+    var backup = explorer.backups.find(function (item) { return item.id === id; });
+    return backup && !completedBackup(backup) ? inspectBackupProgress(backup) : navigateExplorer('backup', '', '', id);
+  }
+  function backupDuration(seconds) {
+    seconds = Math.max(0, Math.floor(seconds));
+    if (seconds < 60) return seconds + ' sec';
+    if (seconds < 3600) return Math.floor(seconds / 60) + ' min ' + (seconds % 60) + ' sec';
+    return Math.floor(seconds / 3600) + ' hr ' + Math.floor(seconds % 3600 / 60) + ' min';
+  }
+  function backupTime(value) {
+    var time = Date.parse(value || '');
+    return Number.isFinite(time) ? time : null;
+  }
+  function backupPresentation(backup) {
+    var now = Date.now(), complete = completedBackup(backup), terminal = complete || backup.status === 'failed';
+    var total = Math.max(0, Number(backup.progress?.total ?? backup.fileCount) || 0);
+    var done = Math.min(total, Math.max(0, Number(backup.progress?.done ?? backup.fileCount) || 0));
+    var phase = backup.status === 'queued' ? 'queued' : backup.phase || (total ? 'copying' : 'preparing');
+    var created = backupTime(backup.createdAt), updated = backupTime(backup.updatedAt);
+    var end = terminal ? backupTime(backup.completedAt) ?? updated : now;
+    var result = {
+      total: total, done: done, determinate: !terminal && phase === 'copying' && total > 0,
+      elapsed: created !== null && end !== null ? backupDuration((end - created) / 1000) : 'Not recorded',
+      updated: updated === null ? (phase === 'queued' ? 'Not started' : 'Not reported by this worker') :
+        backupDuration((now - updated) / 1000) + ' ago',
+      remaining: 'Available after copying starts', warning: ''
+    };
+    if (complete) {
+      result.stage = 'Backup complete - ' + (backup.fileCount || 0) + ' files';
+      result.remaining = 'Complete';
+      result.message = (formatBytesShort(backup.bytes) || '0 B') + ' saved. Published files were not changed.';
+    } else if (backup.status === 'failed') {
+      result.stage = 'Backup failed - ' + done + ' / ' + total + ' files copied';
+      result.remaining = 'Stopped';
+      result.warning = backup.error || 'The worker did not report a failure reason.';
+      result.message = 'This backup is not ready to restore or download. Published files were not changed.';
+    } else if (phase === 'queued') {
+      result.stage = 'Queued - waiting for the backup worker';
+      result.updated = 'Not started';
+      result.remaining = 'Cannot estimate queue wait';
+      result.message = 'No files have been copied yet. The queue wait cannot be estimated.';
+      if (created !== null && now - created >= 120000) {
+        result.warning = 'Still waiting to start. The backup worker may be delayed or unavailable. Ask the lab administrator to check it; do not create another copy of this backup.';
+      }
+    } else if (phase === 'inventory') {
+      result.stage = 'Scanning libraries - ' + total + ' files found';
+      result.message = (backup.currentSandbox ? 'Scanning ' + backup.currentSandbox + '. ' : '') +
+        (backup.scannedSandboxes || 0) + ' / ' + (backup.sandboxes || []).length +
+        ' libraries scanned. File totals may grow; an estimate appears after copying starts.';
+    } else if (phase === 'finalizing') {
+      result.stage = 'Finalizing backup - ' + done + ' / ' + total + ' files verified';
+      result.remaining = 'Finishing snapshot';
+      result.message = 'Saving the verified file manifest. The backup is not ready until the worker reports completion.';
+    } else {
+      result.stage = total ? 'Copying and verifying - ' + done + ' / ' + total + ' files (' + Math.floor(done / total * 100) + '%)' : 'Preparing backup';
+      result.remaining = 'Calculating from completed files';
+      result.message = (formatBytesShort(backup.bytes) || '0 B') +
+        (backup.totalBytes > 0 ? ' of ' + formatBytesShort(backup.totalBytes) : '') +
+        ' copied and verified. Estimates use completed-file throughput; file sizes and finalization can change them.';
+      var copyStarted = backupTime(backup.copyStartedAt);
+      var seconds = copyStarted !== null ? ((updated ?? now) - copyStarted) / 1000 : 0;
+      if (done > 0 && done < total && seconds >= 5) {
+        result.remaining = 'About ' + backupDuration(Math.ceil(seconds * (total - done) / done));
+      } else if (done === total && total > 0) {
+        result.remaining = 'Waiting for finalization';
+      } else if (copyStarted === null && total > 0) {
+        result.remaining = 'Not available for this older backup';
+      }
+    }
+    var expiredLease = Number(backup.leaseUntil) > 0 && Number(backup.leaseUntil) <= now;
+    if (!terminal && backup.status !== 'queued' && ((updated !== null && now - updated >= 120000) || expiredLease)) {
+      result.warning = (expiredLease ? 'The worker lease has expired. This backup may have been interrupted. ' :
+        'No recent worker progress. This backup may be slow or interrupted. ') +
+        'Ask the lab administrator to inspect the worker before starting another backup.';
+      result.remaining = 'Unavailable until progress resumes';
+    }
+    return result;
+  }
+  function backupText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
+  function renderBackupRowStatus(row, backup) {
+    var status = backupPresentation(backup);
+    backupText(row.querySelector('.ih-backup-summary'), status.stage);
+    backupText(row.querySelector('.ih-backup-timing'), 'Elapsed: ' + status.elapsed + ' · Remaining: ' + status.remaining + ' · Last worker update: ' + status.updated);
+    var warning = row.querySelector('.ih-backup-warning');
+    backupText(warning, status.warning); warning.hidden = !status.warning;
+  }
   function renderBackupList() {
     var host = byId('ihItems');
     host.className = 'ih-backup-list';
     var q = byId('ihSearch').value.toLowerCase();
     explorer.backups.filter(function (backup) { return ((backup.name || '') + ' ' + displayDate(backup.createdAt) + ' ' + backup.sandboxes.join(' ')).toLowerCase().includes(q); }).forEach(function (backup) {
       var row = node('article', null, 'ih-backup-row');
-      row.append(action(backupLabel(backup), function () { return navigateExplorer('backup', '', '', backup.id); }, 'ih-backup-title'),
+      row.dataset.backupId = backup.id;
+      row.append(action(backupLabel(backup), function () { return openBackup(backup.id); }, 'ih-backup-title'),
         node('p', (backup.name ? displayDate(backup.createdAt) + ' · ' : '') + backup.sandboxes.join(', ')), node('p', backup.fileCount + ' files · ' + (formatBytesShort(backup.bytes) || '0 B')),
-        node('p', backup.status + (backup.error ? ': ' + backup.error : '')));
+        node('p', '', 'ih-backup-summary'), node('p', '', 'ih-backup-timing'), node('p', '', 'ih-backup-warning'));
+      renderBackupRowStatus(row, backup);
       var buttons = node('div', null, 'ih-dialog-actions');
       var restore = action('Restore…', function () { explorer.backupId = backup.id; return previewRestore(); });
       var download = action('Download ZIP', function () { return downloadBackup(backup.id, backup.name); });
@@ -572,7 +673,7 @@
         await imageApi('/api/image-hosting/backups/' + encodeURIComponent(backup.id), 'DELETE');
         setStatus('Backup deleted.', 'ok'); await navigateExplorer('backups');
       }));
-      if (!completedBackup(backup) && backup.status !== 'failed') buttons.append(action('Check progress', function () { return pollBackup(backup.id); }));
+      if (!completedBackup(backup) && backup.status !== 'failed') buttons.append(action('Check progress', function () { return inspectBackupProgress(backup); }));
       row.append(buttons); host.append(row);
     });
     if (!host.children.length) host.append(node('p', q ? 'No backups match your search.' : 'No backups yet. Use Back up now to duplicate your published libraries.', 'ih-empty'));
@@ -606,6 +707,8 @@
     return url.href;
   }
   async function chooseBackup() {
+    clearTimeout(explorer.pollTimer);
+    explorer.backupPollId = ''; explorer.backupPollVersion++;
     var result = await imageApi('/api/image-hosting/sandboxes-used');
     var used = (result.sandboxes || []).map(function (sandbox) { return sandbox.name; });
     var host = byId('ihBackupSandboxes');
@@ -617,57 +720,146 @@
     });
     if (!used.length) host.append(node('p', result.reason || 'An owned lab workspace is required to create a backup.'));
     byId('ihBackupStart').disabled = !used.length;
+    byId('ihBackupStart').hidden = false;
+    byId('ihBackupName').disabled = false;
     byId('ihBackupName').value = (used[0] || 'images') + '-backup-' + new Date().toISOString().slice(0, 10);
     byId('ihBackupCheck').hidden = true;
-    byId('ihBackupProgress').hidden = true; byId('ihBackupResult').textContent = '';
+    byId('ihBackupStatus').hidden = true;
     byId('ihBackupDialog').showModal();
+  }
+  async function inspectBackupProgress(backup) {
+    byId('ihBackupName').value = backup.name || '';
+    byId('ihBackupName').disabled = true;
+    byId('ihBackupSandboxes').textContent = backup.sandboxes.join(', ');
+    byId('ihBackupStart').hidden = true;
+    byId('ihBackupDialog').showModal();
+    await pollBackup(backup.id);
+  }
+  function scheduleBackupPoll(id, delay) {
+    clearTimeout(explorer.pollTimer);
+    if (explorer.backupPollId !== id) { explorer.backupPollId = id; explorer.backupPollVersion++; }
+    var version = explorer.backupPollVersion;
+    function nextPoll() {
+      if (!explorer.signedIn || version !== explorer.backupPollVersion) return;
+      if (explorer.busy) { explorer.pollTimer = setTimeout(nextPoll, 1000); return; }
+      runExplorer(function () { return pollBackup(id); });
+    }
+    explorer.pollTimer = setTimeout(nextPoll, delay);
   }
   async function pollBackup(id) {
     clearTimeout(explorer.pollTimer);
+    var switched = explorer.backupPollId !== id;
+    if (switched) { explorer.backupPollId = id; explorer.backupPollVersion++; }
+    if (switched || byId('ihBackupStatus').hidden) {
+      byId('ihBackupStatus').hidden = false;
+      byId('ihBackupResult').textContent = 'Checking backup status';
+      byId('ihBackupProgress').hidden = true;
+      byId('ihBackupElapsed').textContent = 'Waiting for status';
+      byId('ihBackupRemaining').textContent = 'Waiting for status';
+      byId('ihBackupUpdated').textContent = 'Waiting for status';
+      byId('ihBackupMessage').textContent = 'Fetching the latest backup status.';
+      byId('ihBackupWarning').hidden = true;
+    }
+    var version = explorer.backupPollVersion;
     byId('ihBackupCheck').dataset.backupId = id;
     byId('ihBackupCheck').hidden = false;
-    var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id));
-    var backup = result.backup;
-    if (!backup || typeof backup.status !== 'string') throw new Error('The server did not return a backup status. Use Check progress to retry.');
+    var backup;
+    try {
+      var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id));
+      if (version !== explorer.backupPollVersion || !explorer.signedIn) return;
+      backup = result.backup;
+      if (!backup || typeof backup.status !== 'string') throw new Error('The server did not return a backup status.');
+    } catch (error) {
+      if (version !== explorer.backupPollVersion) return;
+      if (!explorer.signedIn) throw error;
+      explorer.backupRefreshError = true;
+      byId('ihBackupStatus').hidden = false;
+      var warning = byId('ihBackupWarning');
+      backupText(warning, 'Unable to refresh backup status: ' + error.message + ' Retrying automatically. You can also use Check progress.');
+      warning.hidden = false;
+      byId('ihBackupRemaining').textContent = 'Unavailable - status refresh failed';
+      if (explorer.source === 'backups') {
+        byId('ihItems').querySelectorAll('.ih-backup-row').forEach(function (row) {
+          if (row.dataset.backupId !== id) return;
+          backupText(row.querySelector('.ih-backup-timing'), 'Time remaining unavailable - status refresh failed.');
+          backupText(row.querySelector('.ih-backup-warning'), warning.textContent);
+          row.querySelector('.ih-backup-warning').hidden = false;
+        });
+      }
+      scheduleBackupPoll(id, 5000);
+      throw error;
+    }
+    var status = backupPresentation(backup);
+    if (explorer.backupRefreshError) {
+      explorer.backupRefreshError = false;
+      setStatus('Backup status refreshed.', 'ok');
+    }
+    byId('ihBackupStatus').hidden = false;
     var progress = byId('ihBackupProgress');
-    progress.hidden = false;
-    if (backup.progress && backup.progress.total > 0) {
-      progress.max = backup.progress.total; progress.value = backup.progress.done;
-    } else progress.removeAttribute('value');
-    byId('ihBackupResult').textContent = backup.status + ' · ' + (backup.progress ? backup.progress.done + ' / ' + backup.progress.total + ' files' : 'Preparing inventory');
+    progress.hidden = !status.determinate;
+    if (status.determinate) { progress.max = status.total; progress.value = status.done; }
+    backupText(byId('ihBackupResult'), status.stage);
+    byId('ihBackupElapsed').textContent = status.elapsed;
+    byId('ihBackupRemaining').textContent = status.remaining;
+    byId('ihBackupUpdated').textContent = status.updated;
+    byId('ihBackupMessage').textContent = status.message + (completedBackup(backup) || backup.status === 'failed' ? '' :
+      ' Status refreshes every 2 seconds. You can close this dialog; the server continues the backup.');
+    backupText(byId('ihBackupWarning'), status.warning);
+    byId('ihBackupWarning').hidden = !status.warning;
+    var index = explorer.backups.findIndex(function (item) { return item.id === id; });
+    if (index < 0) { explorer.backups.unshift(backup); renderTree(); }
+    else explorer.backups[index] = backup;
+    if (explorer.source === 'backups') {
+      byId('ihItems').querySelectorAll('.ih-backup-row').forEach(function (row) {
+        if (row.dataset.backupId === id) renderBackupRowStatus(row, backup);
+      });
+    }
     if (completedBackup(backup) || backup.status === 'failed') {
-      byId('ihBackupStart').disabled = false;
+      explorer.backupPollId = ''; explorer.backupPollVersion++;
       byId('ihBackupCheck').hidden = true;
       setStatus(completedBackup(backup) ? 'Backup complete: ' + backup.fileCount + ' files, ' + formatBytesShort(backup.bytes) + '.' : 'Backup failed: ' + (backup.error || 'Unknown error'), completedBackup(backup) ? 'ok' : 'err');
-      await navigateExplorer('backups');
+      if (byId('ihBackupDialog').open || explorer.source === 'backups') await navigateExplorer('backups');
     } else {
-      function nextPoll() {
-        if (!explorer.signedIn) return;
-        if (explorer.busy) { explorer.pollTimer = setTimeout(nextPoll, 1000); return; }
-        runExplorer(function () { return pollBackup(id); });
-      }
-      explorer.pollTimer = setTimeout(nextPoll, 2000);
+      scheduleBackupPoll(id, 2000);
     }
   }
   async function previewRestore(paths) {
     var id = explorer.backupId;
-    var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id) + '/restore/preview', 'POST', paths ? { paths: paths } : {});
+    var replace = !paths;
+    var request = paths ? { mode: 'selected', paths: paths } : { mode: 'replace' };
+    var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id) + '/restore/preview', 'POST', request);
     if (!Array.isArray(result.items)) throw new Error('The server did not return a restore diff.');
-    explorer.restore = { id: id, paths: paths, items: result.items };
+    if (replace && (result.mode !== 'replace' || !result.workspace || !/^[a-f0-9]{64}$/.test(result.previewToken || ''))) {
+      throw new Error('The server did not return a whole-folder replacement preview. Refresh before trying again.');
+    }
+    explorer.restore = { id: id, paths: paths, items: result.items, replace: replace,
+      workspace: result.workspace, previewToken: result.previewToken };
+    byId('ihRestoreTitle').textContent = replace ? 'Replace ' + result.workspace + ' from backup' : 'Restore selected images';
+    byId('ihRestoreDescription').textContent = replace
+      ? 'Replace the entire active ' + result.workspace + ' library with this backup. Files and folders absent from the backup will be deleted. A recovery backup of the current contents is saved first.'
+        + (result.snapshotVersion < 2 ? ' This older backup did not record empty folders; only its saved image paths can be restored.' : '')
+      : 'Restore only the selected image paths. Other active files and folders will not be deleted.';
+    byId('ihRestoreConfirmLabel').textContent = replace
+      ? 'I approve replacing all of ' + result.workspace + ', including the deletions shown below.'
+      : 'I approve these additions and overwrites to the selected published images.';
+    byId('ihRestoreAll').parentElement.hidden = replace;
     var host = byId('ihRestoreDiff'); host.replaceChildren();
     var counts = result.counts || {};
-    byId('ihRestoreCounts').textContent = ['add', 'overwrite', 'unchanged'].map(function (key) { return (counts[key] || 0) + ' ' + key; }).join(' · ');
+    byId('ihRestoreCounts').textContent = (replace ? ['add', 'overwrite', 'delete', 'unchanged'] : ['add', 'overwrite', 'unchanged'])
+      .map(function (key) { return (counts[key] || 0) + ' ' + key; }).join(' · ');
     result.items.forEach(function (item) {
       var label = node('label', null, 'ih-diff-row'), checkbox = node('input');
       checkbox.type = 'checkbox'; checkbox.value = item.sandbox + '/' + item.relPath; checkbox.checked = item.action !== 'unchanged'; checkbox.disabled = true;
       checkbox.addEventListener('change', updateRestoreApply);
-      label.append(checkbox, node('span', item.action, 'ih-diff-action'), node('span', checkbox.value)); host.append(label);
+      label.append(checkbox, node('span', item.action, 'ih-diff-action'),
+        node('span', item.kind === 'folder' ? checkbox.value.replace(/\/?\.aep-library-folder$/, '/') + ' (folder)' : checkbox.value));
+      host.append(label);
     });
     byId('ihRestoreAll').checked = true; byId('ihRestoreConfirm').checked = false;
     updateRestoreApply(); byId('ihRestoreDialog').showModal();
   }
   function updateRestoreApply() {
-    var all = byId('ihRestoreAll').checked;
+    var all = explorer.restore.replace || byId('ihRestoreAll').checked;
     byId('ihRestoreDiff').querySelectorAll('input').forEach(function (input) {
       var item = explorer.restore.items.find(function (item) { return item.sandbox + '/' + item.relPath === input.value; });
       input.disabled = all || item.action === 'unchanged';
@@ -814,7 +1006,10 @@
     var result = await imageApi('/api/image-hosting/backups', 'POST', name ? { sandboxes: sandboxes, name: name } : { sandboxes: sandboxes });
     if (!result.backupId) throw new Error('Backup submitted but no ID returned. Inspect Backups before creating another.');
     byId('ihBackupStart').disabled = true;
-    setStatus('Backup started. You may close the dialog and inspect Backups.', 'ok');
+    byId('ihBackupStart').hidden = true;
+    byId('ihBackupName').disabled = true;
+    byId('ihBackupSandboxes').querySelectorAll('input').forEach(function (input) { input.disabled = true; });
+    setStatus('Backup queued. Waiting for the worker to start; you may close the dialog and inspect Backups.', 'ok');
     await pollBackup(result.backupId);
   }); });
   byId('ihRestoreAll').addEventListener('change', updateRestoreApply);
@@ -826,11 +1021,17 @@
     var paths = byId('ihRestoreAll').checked ? restore.paths :
       Array.from(byId('ihRestoreDiff').querySelectorAll('input:checked:not(:disabled)')).map(function (input) { return input.value; });
     try {
-      var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(restore.id) + '/restore', 'POST', paths ? { paths: paths } : {});
-      if (!Number.isInteger(result.restored) || !Number.isInteger(result.skipped)) {
+      var body = restore.replace
+        ? { mode: 'replace', previewToken: restore.previewToken, confirmedWorkspace: restore.workspace }
+        : { mode: 'selected', paths: paths };
+      var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(restore.id) + '/restore', 'POST', body);
+      if (!Number.isInteger(result.restored) || !Number.isInteger(result.skipped) ||
+        (restore.replace && (result.mode !== 'replace' || !Number.isInteger(result.deleted)))) {
         throw new Error('Restore returned no valid receipt.');
       }
-      setStatus('Restored ' + result.restored + ' files; skipped ' + result.skipped + '.', 'ok');
+      setStatus(restore.replace
+        ? 'Replaced ' + restore.workspace + ' from backup: ' + result.restored + ' restored, ' + result.deleted + ' deleted, ' + result.skipped + ' unchanged. Recovery snapshot is in Backups.'
+        : 'Restored ' + result.restored + ' files; skipped ' + result.skipped + '.', 'ok');
       byId('ihRestoreDialog').close();
       await navigateExplorer(explorer.source, explorer.path, explorer.sandbox, explorer.backupId);
     } catch (error) {
@@ -1390,7 +1591,6 @@
       if (it.isFolderMarker) {
         var fp = folderPathFromMarkerRel(it.relPath);
         if (fp != null) set[fp] = true;
-        return;
       }
       var rp = String(it.relPath || '');
       var i = rp.lastIndexOf('/');

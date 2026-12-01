@@ -9,6 +9,7 @@ const library = require('../imageHostingLibrary');
 
 function fakeFirestore() {
   const data = new Map();
+  const updates = [];
   function snapshot(path) {
     return { id: path.split('/').pop(), exists: data.has(path), data: () => data.get(path) };
   }
@@ -23,7 +24,11 @@ function fakeFirestore() {
         data.set(path, value);
       },
       set: async (value, options) => data.set(path, options?.merge ? { ...data.get(path), ...value } : value),
-      update: async (value) => { if (!data.has(path)) throw new Error('Missing document'); data.set(path, { ...data.get(path), ...value }); },
+      update: async (value) => {
+        if (!data.has(path)) throw new Error('Missing document');
+        data.set(path, { ...data.get(path), ...value });
+        updates.push({ path, ...value });
+      },
       delete: async () => data.delete(path),
     };
   }
@@ -53,6 +58,7 @@ function fakeFirestore() {
   }
   const db = {
     data,
+    updates,
     failCreate: false,
     collection,
     async runTransaction(work) {
@@ -108,7 +114,13 @@ function fakeBucket(name) {
           preconditionOpts: opts.preconditionOpts });
       },
       async exists() { return [objects.has(path)]; },
-      async getMetadata() { if (!objects.has(path)) throw Object.assign(new Error('Missing object'), { code: 404 }); return [objects.get(path).metadata]; },
+      async getMetadata() {
+        const object = objects.get(path);
+        if (!object || (options.generation && String(options.generation) !== object.metadata.generation)) {
+          throw Object.assign(new Error('Missing object generation'), { code: 404 });
+        }
+        return [object.metadata];
+      },
       async download() { if (!objects.has(path)) throw new Error('Missing object'); return [objects.get(path).contents]; },
       async setMetadata(changes, opts = {}) {
         const metadata = objects.get(path).metadata;
@@ -119,7 +131,8 @@ function fakeBucket(name) {
         Object.assign(metadata, changes, { metageneration: String(Number(metadata.metageneration) + 1) });
       },
       async delete(opts = {}) {
-        if (opts.ifGenerationMatch !== undefined && opts.ifGenerationMatch !== objects.get(path)?.metadata.generation) {
+        const expected = opts.ifGenerationMatch ?? options.preconditionOpts?.ifGenerationMatch;
+        if (expected !== undefined && expected !== objects.get(path)?.metadata.generation) {
           throw Object.assign(new Error('Generation conflict'), { code: 412 });
         }
         objects.delete(path);
@@ -150,6 +163,14 @@ function harness() {
   const active = fakeBucket('public');
   const privateBucket = fakeBucket('private');
   return { db, active, private: privateBucket, bucket: privateBucket };
+}
+
+async function replacement(deps, id) {
+  const options = { ...deps, workspaceSlug: 'retail', acquireSandboxLock: async () => async () => {} };
+  const preview = await backups.preview('alice', id, { mode: 'replace' }, options);
+  return { options, preview, request: {
+    mode: 'replace', confirmedWorkspace: 'retail', previewToken: preview.previewToken,
+  } };
 }
 
 test('drive supports private folders, conflicts, moves and deletion without crossing users', async () => {
@@ -399,9 +420,291 @@ test('backup captures selected public library files and restores safely with sna
   assert.equal((await deps.active.file('retail/library/logo.png').getMetadata())[0].metadata.changeType, 'updated');
   assert.equal((await deps.active.file('retail/library/unrelated.png').download())[0].toString(), 'untouched');
   assert.ok([...deps.active.objects.keys()].some((key) => key.startsWith('retail/library_backups/restore-')));
-  assert.deepEqual(await backups.restore('alice', backupId, {}, options), { restored: 0, skipped: 1 });
+  assert.deepEqual(await backups.restore('alice', backupId, {}, options), { restored: 0, skipped: 2 });
   await backups.remove('alice', backupId, deps);
   assert.equal(deps.private.objects.size, 0);
+});
+
+test('whole-folder restore recreates nested images and empty folders, deletes extras, and saves a recoverable prior state', async () => {
+  const deps = harness();
+  const paths = ['root.png', 'logo/brand.png', 'loyalty/cards/member.png', 'mobile/app.png'];
+  for (const path of paths) {
+    await deps.active.file(`retail/library/${path}`).save(path, { contentType: 'image/png' });
+  }
+  await deps.active.file('retail/library/empty/nested/.aep-library-folder').save('{}', { contentType: 'application/json' });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  for (const path of paths) await deps.active.file(`retail/library/${path}`).delete();
+  await deps.active.file('retail/library/empty/nested/.aep-library-folder').delete();
+  await deps.active.file('retail/library/newer.png').save('keep', { contentType: 'image/png' });
+  await deps.active.file('retail/library/new-empty/.aep-library-folder').save('{}', { contentType: 'application/json' });
+  await deps.active.file('other/library/untouched.png').save('other', { contentType: 'image/png' });
+  await deps.active.file('scrape-cache-images/retail/untouched.png').save('scrape', { contentType: 'image/png' });
+  const { options, preview, request } = await replacement(deps, backupId);
+  assert.deepEqual(preview.counts, { add: 5, overwrite: 0, delete: 2, unchanged: 0 });
+  assert.equal(preview.snapshotVersion, 2);
+  assert.equal(preview.items.find(item => item.relPath === 'empty/nested/.aep-library-folder').kind, 'folder');
+
+  const result = await backups.restore('alice', backupId, request, options);
+  assert.equal(result.restored, 5);
+  assert.equal(result.deleted, 2);
+  assert.equal(result.mode, 'replace');
+  const activePaths = [...deps.active.objects.keys()].filter(path => path.startsWith('retail/library/'));
+  assert.deepEqual(activePaths.sort(), [...paths, 'empty/nested/.aep-library-folder'].map(path => `retail/library/${path}`).sort());
+
+  for (const path of paths) {
+    assert.equal((await deps.active.file(`retail/library/${path}`).download())[0].toString(), path);
+  }
+  assert.equal((await deps.active.file('retail/library/empty/nested/.aep-library-folder').download())[0].toString(), '{}');
+  assert.equal((await deps.active.file('other/library/untouched.png').download())[0].toString(), 'other');
+  assert.equal((await deps.active.file('scrape-cache-images/retail/untouched.png').download())[0].toString(), 'scrape');
+  const recovery = await backups.get('alice', result.recoveryBackupId, deps);
+  assert.equal(recovery.status, 'complete');
+  const before = await replacement(deps, result.recoveryBackupId);
+  await backups.restore('alice', result.recoveryBackupId, before.request, before.options);
+  assert.equal((await deps.active.file('retail/library/newer.png').download())[0].toString(), 'keep');
+  assert.ok(deps.active.objects.has('retail/library/new-empty/.aep-library-folder'));
+  assert.ok(!deps.active.objects.has('retail/library/root.png'));
+});
+
+test('whole-folder restore preserves bytes and HTTP metadata when overwriting a changed image', async () => {
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png', metadata: {
+    contentDisposition: 'inline', contentLanguage: 'en', metadata: { displayName: 'Original logo', aiGenerated: 'true' },
+  } });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  await deps.active.file('retail/library/logo.png').save('changed', { contentType: 'image/png' });
+  const { preview, request, options } = await replacement(deps, backupId);
+  assert.equal(preview.counts.overwrite, 1);
+  const result = await backups.restore('alice', backupId, request, options);
+  assert.equal(result.restored, 1);
+  const [md] = await deps.active.file('retail/library/logo.png').getMetadata();
+  assert.equal(md.contentDisposition, 'inline');
+  assert.equal(md.contentLanguage, 'en');
+  assert.equal(md.contentType, 'image/png');
+  assert.deepEqual(md.metadata, { displayName: 'Original logo', aiGenerated: 'true' });
+  const repeated = await replacement(deps, backupId);
+  assert.deepEqual(await backups.restore('alice', backupId, repeated.request, repeated.options),
+    { restored: 0, skipped: 1, deleted: 0, mode: 'replace' });
+});
+
+test('empty whole-folder backups restore an empty active library after explicit confirmation', async () => {
+  const deps = harness();
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  await deps.active.file('retail/library/extra.png').save('extra', { contentType: 'image/png' });
+  const { preview, request, options } = await replacement(deps, backupId);
+  assert.deepEqual(preview.counts, { add: 0, overwrite: 0, delete: 1, unchanged: 0 });
+  await assert.rejects(backups.restore('alice', backupId, { ...request, confirmedWorkspace: 'other' }, options), { status: 400 });
+  assert.ok(deps.active.objects.has('retail/library/extra.png'));
+  const result = await backups.restore('alice', backupId, request, options);
+  assert.equal(result.deleted, 1);
+  assert.ok(!deps.active.objects.has('retail/library/extra.png'));
+  assert.equal((await backups.get('alice', result.recoveryBackupId, deps)).fileCount, 1);
+});
+
+test('whole-folder restore rejects stale previews and mixed selections before touching active data', async () => {
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png' });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  const { request, options } = await replacement(deps, backupId);
+  await deps.active.file('retail/library/new.png').save('concurrent writer', { contentType: 'image/png' });
+  await assert.rejects(backups.restore('alice', backupId, request, options), { status: 409 });
+  await assert.rejects(backups.preview('alice', backupId, { mode: 'replace', paths: ['retail/logo.png'] }, options), { status: 400 });
+  await assert.rejects(backups.restore('alice', backupId, { mode: 'replace' }, options), { status: 400 });
+  assert.equal((await deps.active.file('retail/library/new.png').download())[0].toString(), 'concurrent writer');
+  assert.equal((await backups.list('alice', deps)).backups.length, 1, 'stale preview creates no recovery or active writes');
+});
+
+test('whole-folder restore stops before any mutation if recovery snapshot or backup source verification fails', async () => {
+  for (const failure of ['snapshot', 'source']) {
+    const deps = harness();
+    await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png' });
+    const { backupId } = await backups.create('alice', ['retail'], deps);
+    await backups.process('alice', backupId, deps);
+    await deps.active.file('retail/library/extra.png').save('extra', { contentType: 'image/png' });
+    const { request, options } = await replacement(deps, backupId);
+    if (failure === 'snapshot') {
+      const file = deps.active.file;
+      deps.active.file = (path, opts) => {
+        const ref = file(path, opts);
+        if (opts?.generation) ref.copy = async () => { throw new Error('injected recovery failure'); };
+        return ref;
+      };
+    } else {
+      await deps.private.file(`users/alice/backups/${backupId}/retail/logo.png`).delete();
+    }
+    await assert.rejects(backups.restore('alice', backupId, request, options), /injected recovery failure|Missing object generation/);
+    assert.equal((await deps.active.file('retail/library/extra.png').download())[0].toString(), 'extra');
+    assert.equal((await deps.active.file('retail/library/logo.png').download())[0].toString(), 'original');
+  }
+});
+
+test('failed replacement copying never prunes extra files and reports the saved recovery backup', async () => {
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png' });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  await deps.active.file('retail/library/logo.png').save('current', { contentType: 'image/png' });
+  await deps.active.file('retail/library/extra.png').save('extra', { contentType: 'image/png' });
+  const { request, options } = await replacement(deps, backupId);
+  const file = deps.private.file;
+  deps.private.file = (path, opts) => {
+    const ref = file(path, opts);
+    if (path === `users/alice/backups/${backupId}/retail/logo.png` && opts?.generation) {
+      ref.copy = async () => { throw new Error('injected restore failure'); };
+    }
+    return ref;
+  };
+  await assert.rejects(backups.restore('alice', backupId, request, options), /injected restore failure.*Recovery backup/);
+  assert.equal((await deps.active.file('retail/library/logo.png').download())[0].toString(), 'current');
+  assert.ok(deps.active.objects.has('retail/library/extra.png'));
+  assert.equal((await backups.list('alice', deps)).backups.length, 2);
+});
+
+test('selected-image restore remains non-destructive and legacy backups can replace only their recorded paths', async () => {
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png' });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  const manifestFile = deps.private.file(`users/alice/backups/${backupId}/manifest.json`);
+  const manifest = JSON.parse((await manifestFile.download())[0]);
+  manifest.version = 1;
+  await manifestFile.save(JSON.stringify(manifest), { contentType: 'application/json' });
+  delete deps.db.data.get(`imageHostingDrive/alice/backups/${backupId}`).snapshotVersion;
+  await deps.active.file('retail/library/logo.png').save('current', { contentType: 'image/png' });
+  await deps.active.file('retail/library/extra.png').save('extra', { contentType: 'image/png' });
+  const { options } = await replacement(deps, backupId);
+  await backups.restore('alice', backupId, { mode: 'selected', paths: ['retail/logo.png'] }, options);
+  assert.ok(deps.active.objects.has('retail/library/extra.png'));
+  const legacy = await replacement(deps, backupId);
+  assert.equal(legacy.preview.snapshotVersion, 1);
+  await backups.restore('alice', backupId, legacy.request, options);
+  assert.ok(!deps.active.objects.has('retail/library/extra.png'));
+});
+
+test('whole-folder restore detects an edit during recovery snapshotting before overwriting or pruning', async () => {
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png' });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  await deps.active.file('retail/library/logo.png').save('current', { contentType: 'image/png' });
+  await deps.active.file('retail/library/extra.png').save('extra', { contentType: 'image/png' });
+  const { request, options } = await replacement(deps, backupId);
+  const file = deps.active.file;
+  deps.active.file = (path, opts) => {
+    const ref = file(path, opts);
+    if (path === 'retail/library/logo.png' && opts?.generation) {
+      const copy = ref.copy;
+      ref.copy = async (...args) => {
+        await copy(...args);
+        await file(path).save('concurrent writer', { contentType: 'image/png' });
+      };
+    }
+    return ref;
+  };
+  await assert.rejects(backups.restore('alice', backupId, request, options), /changed while saving.*Recovery backup/);
+  assert.equal((await deps.active.file('retail/library/logo.png').download())[0].toString(), 'concurrent writer');
+  assert.ok(deps.active.objects.has('retail/library/extra.png'));
+});
+
+test('whole-folder restore never deletes an extra file changed after the confirmed inventory', async () => {
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('original', { contentType: 'image/png' });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  await deps.active.file('retail/library/logo.png').save('current', { contentType: 'image/png' });
+  await deps.active.file('retail/library/extra.png').save('extra', { contentType: 'image/png' });
+  const { request, options } = await replacement(deps, backupId);
+  const file = deps.private.file;
+  deps.private.file = (path, opts) => {
+    const ref = file(path, opts);
+    if (path === `users/alice/backups/${backupId}/retail/logo.png` && opts?.generation) {
+      const copy = ref.copy;
+      ref.copy = async (...args) => {
+        await copy(...args);
+        await deps.active.file('retail/library/extra.png').save('concurrent writer', { contentType: 'image/png' });
+      };
+    }
+    return ref;
+  };
+  await assert.rejects(backups.restore('alice', backupId, request, options), /Generation conflict.*Recovery backup/);
+  assert.equal((await deps.active.file('retail/library/extra.png').download())[0].toString(), 'concurrent writer');
+});
+
+test('backup worker starts when the Functions SDK has initialized only a named Firebase app', async (t) => {
+  const admin = require('firebase-admin');
+  const namedApp = admin.initializeApp({ projectId: 'backup-test' }, '__FIREBASE_FUNCTIONS__');
+  t.after(async () => {
+    const defaultApp = admin.apps.find((app) => app.name === '[DEFAULT]');
+    if (defaultApp) await defaultApp.delete();
+    await namedApp.delete();
+  });
+  const deps = harness();
+  await deps.active.file('retail/library/logo.png').save('image', { contentType: 'image/png' });
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  const firestore = Object.assign(() => {
+    admin.app();
+    return deps.db;
+  }, { FieldValue: admin.firestore.FieldValue });
+  t.mock.getter(admin, 'firestore', () => firestore);
+  t.mock.getter(admin, 'storage', () => () => {
+    admin.app();
+    return { bucket: (name) => name === library.BUCKET_NAME ? deps.active : deps.private };
+  });
+
+  await backups.process('alice', backupId);
+
+  const record = await backups.get('alice', backupId, deps);
+  assert.equal(record.status, 'complete');
+  assert.deepEqual(record.progress, { done: 1, total: 1 });
+  assert.ok(deps.private.objects.has(`users/alice/backups/${backupId}/manifest.json`));
+});
+
+test('backup reports scanning, verified-copy progress and finalization with worker timestamps', async () => {
+  const deps = harness();
+  for (let i = 0; i < 6; i++) {
+    await deps.active.file(`retail/library/${i}.png`).save('image', { contentType: 'image/png' });
+  }
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  const queued = await backups.get('alice', backupId, deps);
+  assert.equal(queued.phase, 'queued');
+  assert.equal(queued.updatedAt, queued.createdAt);
+  assert.equal(queued.startedAt, null);
+  await backups.process('alice', backupId, deps);
+  const updates = deps.db.updates.filter(update => update.path.endsWith('/' + backupId));
+  assert.ok(updates.some(update => update.phase === 'inventory' && update.startedAt && update.updatedAt));
+  assert.ok(updates.some(update => update.currentSandbox === 'retail'));
+  assert.ok(updates.some(update => update.progress?.total === 6 && update.progress.done === 0 && update.totalBytes === 30));
+  assert.ok(updates.some(update => update.phase === 'copying' && update.copyStartedAt));
+  const partial = updates.find(update => update.progress?.done === 4);
+  assert.deepEqual(partial.progress, { done: 4, total: 6 });
+  assert.equal(partial.bytes, 20);
+  assert.ok(Date.parse(partial.updatedAt) > 0);
+  assert.ok(partial.leaseUntil > Date.parse(partial.updatedAt));
+  assert.ok(updates.findIndex(update => update.phase === 'finalizing') > updates.findIndex(update => update.progress?.done === 6));
+  const complete = await backups.get('alice', backupId, deps);
+  assert.equal(complete.phase, 'complete');
+  assert.equal(complete.scannedSandboxes, 1);
+  assert.equal(complete.bytes, complete.totalBytes);
+  assert.equal(complete.updatedAt, complete.completedAt);
+  assert.ok(deps.private.objects.has(`users/alice/backups/${backupId}/manifest.json`));
+});
+
+test('empty libraries finalize a valid empty backup rather than staying at zero progress', async () => {
+  const deps = harness();
+  const { backupId } = await backups.create('alice', ['retail'], deps);
+  await backups.process('alice', backupId, deps);
+  const record = await backups.get('alice', backupId, deps);
+  assert.equal(record.status, 'complete');
+  assert.equal(record.phase, 'complete');
+  assert.deepEqual(record.progress, { done: 0, total: 0 });
+  assert.equal(record.totalBytes, 0);
+  assert.equal(record.scannedSandboxes, 1);
+  const manifest = JSON.parse((await deps.private.file(`users/alice/backups/${backupId}/manifest.json`).download())[0]);
+  assert.deepEqual(manifest.files, []);
 });
 
 test('rejects unsafe paths, unsupported restore formats, and unowned backups', async () => {
@@ -427,6 +730,8 @@ test('backup copy failure is recorded and never reported as complete', async () 
   await backups.process('alice', backupId, deps);
   const record = await backups.get('alice', backupId, deps);
   assert.equal(record.status, 'failed');
+  assert.equal(record.phase, 'failed');
+  assert.equal(record.updatedAt, record.completedAt);
   assert.match(record.error, /injected copy failure/);
   assert.equal(deps.active.objects.has('retail/library/a.png'), true);
   await assert.rejects(backups.preview('alice', backupId, {}, deps), { status: 409 });
