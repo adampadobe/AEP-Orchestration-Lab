@@ -1830,9 +1830,20 @@ async function main() {
       window.__featuredCalls = [];
       window.__holdFeaturedResponse = true;
       window.__featuredStream = 'featured-fixture-stream';
-      window.__featuredResult = { propositions: [{
-        id: 'featured-response-fixture', scope: 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers', items: [{ id: 'returned-item-not-rendered-directly' }],
-      }] };
+      window.__featuredResult = { propositions: [
+        { id: 'unrelated-response-fixture', scope: 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#unrelated',
+          items: [{ id: 'unrelated-item', data: { contentType: 'application/json', content: {
+            id: 'unrelated-offer', merchant: 'Not this surface', title: 'Do not render',
+          } } }] },
+        { id: 'featured-response-fixture',
+          scope: 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers',
+          scopeDetails: { decisionProvider: 'AJO', correlationID: 'featured-correlation-fixture' },
+          items: [{ id: 'malformed-content-type', data: { contentType: { invalid: true }, content: {
+            id: 'malformed-offer', merchant: 'Not valid', title: 'Do not render',
+          } } }, { id: 'returned-item-not-rendered-directly', data: { contentType: 'application/json',
+            content: JSON.stringify({ id: 'featured-upgrade', merchant: 'Qatar Airways',
+              title: 'Complimentary Business Upgrade', detailDescription: 'Adobe supplied offer content.' }) } }] },
+      ] };
       window.__featuredResult.decisions = window.__featuredResult.propositions;
       window.__featuredResponses = [];
       window.addEventListener('ajo:featured-offers-response', event => {
@@ -1882,6 +1893,13 @@ async function main() {
     ], 'Tags receives the complete unmodified SDK result, including propositions and decisions');
     assert.equal(await requestPage.evaluate(() => window.__featuredResponseIsOriginal), true,
       'The bridge passes the original result object as event.detail');
+    await requestPage.waitForFunction(() => document.querySelectorAll('.loyalty-featured-body h4').length === 1);
+    assert.deepEqual(await requestPage.locator('.loyalty-featured-body h4').allTextContents(),
+      ['Complimentary Business Upgrade'], 'The page renders JSON content from the exact Featured Offers surface without a Tags rule');
+    const directOffer = JSON.parse(await requestPage.locator('#loyaltyReturnedOffers .loyalty-returned-offer pre').first().textContent());
+    assert.equal(directOffer.propositionId, 'featured-response-fixture');
+    assert.equal(directOffer.propositionItemId, 'returned-item-not-rendered-directly');
+    assert.equal(directOffer.propositionScopeDetails.correlationID, 'featured-correlation-fixture');
     const featuredPayload = await requestPage.evaluate(() => window.__featuredCalls[0]);
     assert.equal(featuredPayload.renderDecisions, false);
     assert.deepEqual(featuredPayload.personalization, {
@@ -1892,8 +1910,8 @@ async function main() {
     assert.equal(featuredPayload.xdm.identityMap.Email[0].primary, true);
     assert.equal(featuredPayload.xdm.identityMap.ECID[0].id, '12345678901234567890123456789012345678');
     assert.equal(featuredPayload.xdm._demoemea.identification.core.email, 'featured-first@example.invalid');
-    assert.equal(await requestPage.locator('[data-art="returned-item-not-rendered-directly"]').count(), 0,
-      'The request does not render returned propositions or dispatch the offers event itself');
+    assert.equal(await requestPage.locator('[data-art="unrelated-offer"]').count(), 0,
+      'JSON offers from a different surface are never shown in Featured Offers');
     assert.ok(featuredLogs.some(line => line.startsWith('[Rewards] featured-offers Web SDK response')));
     assert.ok(featuredLogs.some(line => line.startsWith('[Rewards] featured-offers propositions')));
     assert.ok(featuredLogs.some(line => line.startsWith('[Rewards] featured-offers-response dispatched')));
@@ -1909,7 +1927,8 @@ async function main() {
       id: 'rule-mapped-offer', merchant: 'Waitrose', title: 'Rule-mapped cashback',
     }] } })));
     assert.deepEqual(await requestPage.locator('.loyalty-featured-body h4').allTextContents(), ['Rule-mapped cashback'],
-      'Only the existing Data Collection event bridge populates the carousel');
+      'The existing external offers event remains supported');
+    await requestPage.evaluate(() => { window.__featuredResult = { propositions: [] }; });
     await featuredLookup('featured-second@example.invalid');
     await requestPage.waitForFunction(() => window.__featuredCalls.length === 2 && !document.getElementById('queryProfileBtn').disabled);
     assert.equal(await requestPage.evaluate(() => window.__featuredCalls.at(-1).xdm.identityMap.Email[0].id), 'featured-second@example.invalid');
@@ -2007,6 +2026,34 @@ async function main() {
     await requestPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.match(await requestPage.locator('#loyaltyStatus').textContent(), /interrupted featured-offers response.*No automatic retry/);
     assert.equal(await retainedOffer.evaluate(card => card.isConnected), true, 'An unsuccessful refresh retains existing offers');
+    await requestPage.evaluate(() => {
+      window.__rejectFeaturedRequest = false;
+      window.__holdFeaturedResponse = true;
+      delete window.__releaseFeaturedResponse;
+      window.__featuredResult = { propositions: [{
+        id: 'stale-proposition',
+        scope: 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers',
+        scopeDetails: { decisionProvider: 'AJO' },
+        items: [{ id: 'stale-item', data: { contentType: 'application/json',
+          content: { id: 'stale-offer', merchant: 'Previous profile', title: 'Must not appear' } } }],
+      }] };
+    });
+    const responsesBeforeStale = await requestPage.evaluate(() => window.__featuredResponses.length);
+    await requestPage.locator('#loyaltyRun').click();
+    await requestPage.waitForFunction(() => typeof window.__releaseFeaturedResponse === 'function');
+    await requestPage.evaluate(() => {
+      const input = document.getElementById('customerEmail');
+      input.value = 'changed-while-waiting@example.invalid';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      window.__holdFeaturedResponse = false;
+      window.__releaseFeaturedResponse();
+    });
+    await requestPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
+    await requestPage.waitForTimeout(100);
+    assert.equal(await requestPage.locator('[data-art="stale-offer"]').count(), 0,
+      'A response for a previous profile cannot render after the identity changes');
+    assert.equal(await requestPage.evaluate(() => window.__featuredResponses.length), responsesBeforeStale,
+      'A stale raw response cannot be dispatched to an external Tags integration');
     await requestPage.close();
     const progressPage = await context.newPage();
     namespace = 'loyaltyId'; profileLoyaltyId = 'automatic-member'; optedIn = true;
