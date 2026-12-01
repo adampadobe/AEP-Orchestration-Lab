@@ -46,9 +46,14 @@ async function main() {
             { path: 'person.name.firstName', value: 'Alex', valueType: 'string' },
             { path: 'testProfile', value: true, valueType: 'boolean' },
             { path: '_demoemea.identification.core.loyaltyId', value: 'jet2-member-fixture', valueType: 'string' },
+            ...(url.searchParams.get('identifier') === 'qatar-fixture@example.invalid' ? [
+              { path: '_demoemea.loyalty.tier', value: 'Platinum', valueType: 'string' },
+              { path: '_demoemea.loyalty.points', value: 3000, valueType: 'number' },
+            ] : []),
           ] };
       } else if (url.pathname === '/api/profile/consent') {
-        data = { found: true, firstName: 'Alex', email: 'jet2-fixture@example.invalid',
+        data = { found: true, firstName: 'Alex', email: url.searchParams.get('identifier'),
+          loyaltyStatus: url.searchParams.get('identifier') === 'qatar-fixture@example.invalid' ? 'Platinum' : null,
           ecid: '12345678901234567890123456789012345678', channels: { email: 'out', sms: null, push: null } };
       } else if (url.pathname === '/api/ajo-loyalty') {
         const action = url.searchParams.get('action');
@@ -69,6 +74,9 @@ async function main() {
           ] } };
         }
       } else if (url.pathname === '/api/env-bar-config') data = { config: null };
+      else if (url.pathname === '/api/generic-profile-connection') data = { record: { streaming: {
+        url: 'https://example.invalid/offline-profile-stream', flowId: 'offline-profile-flow',
+      } } };
       else if (url.pathname === '/api/events/generator-targets') data = { targets: [] };
       else if (url.pathname === '/api/profile/events') data = { events: [] };
       else if (url.pathname === '/api/events/config') data = { record: { datastreamId: 'jet2-offline-stream', schemaId: 'fixture-schema' } };
@@ -358,8 +366,9 @@ async function main() {
           return { propositions: [{
             id: 'qatar-featured-proposition', scope: options.personalization.surfaces[0],
             scopeDetails: { decisionProvider: 'AJO', correlationID: 'qatar-featured-correlation' },
-            items: [{ id: 'qatar-featured-wrapper', schema: 'https://ns.adobe.com/personalization/json-content-item',
-              data: { content: { title: 'Claim fixture upgrade', image: '', text: 'Fixture business upgrade',
+            items: [{ id: window.__qatarOfferText ? 'qatar-gold-featured-wrapper' : 'qatar-featured-wrapper',
+              schema: 'https://ns.adobe.com/personalization/json-content-item',
+              data: { content: { title: 'Claim fixture upgrade', image: '', text: window.__qatarOfferText || 'Fixture business upgrade',
                 url: 'https://example.invalid/fixture-offer' } } }],
           }] };
         }
@@ -438,6 +447,61 @@ async function main() {
     assert.equal(qatarFeaturedOffer.propositionItemId, 'qatar-featured-wrapper');
     assert.equal(qatarFeaturedOffer.cta, 'Claim fixture upgrade');
     assert.equal(qatarFeaturedOffer.url, 'https://example.invalid/fixture-offer');
+    const profileUpdates = [];
+    await page.route('**/api/profile/update', async route => {
+      profileUpdates.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ok: true } });
+    });
+    await page.evaluate(() => {
+      const toggle = document.getElementById('siteCloneDecisioningEnabledToggle');
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    for (const width of [1500, 390]) {
+      await page.setViewportSize({ width, height: 1100 });
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(value => document.documentElement.setAttribute('data-aep-theme', value), theme);
+        assert.equal(await page.locator('#dpmPanelTrigger').isVisible(), true,
+          'Qatar restores the Decisioning trigger at ' + width + 'px in ' + theme + ' mode');
+        await page.locator('#dpmPanelTrigger').click();
+        await page.locator('#dpmPanelShell.is-open').waitFor({ state: 'visible' });
+        await page.waitForFunction(() => document.getElementById('cdMicroProfileTierValue')?.textContent === 'Platinum');
+        assert.equal(await page.locator('#cdMicroProfileTier').isEnabled(), true);
+        await page.locator('#dpmPanelClose').click();
+      }
+    }
+    await page.setViewportSize({ width: 1500, height: 1100 });
+    assert.deepEqual(profileUpdates, [], 'Opening the editor never applies profile changes');
+    await page.locator('#dpmPanelTrigger').click();
+    const featuredRequestCount = () => page.evaluate(() => window.__qatarSdkEvents.filter(options =>
+      options.personalization?.surfaces?.[0]?.endsWith('#featured-offers')).length);
+    const beforeProfileEdit = await featuredRequestCount();
+    await page.locator('#cdMicroProfileTier').fill('2');
+    await page.locator('#cdMicroProfileApply').click();
+    await page.waitForFunction(() => !document.getElementById('cdMicroProfileApply').disabled);
+    assert.match(await page.locator('#cdMicroProfileStatus').textContent(), /^Updated\./);
+    assert.equal(profileUpdates.length, 1);
+    assert.equal(profileUpdates[0].email, 'qatar-fixture@example.invalid');
+    assert.equal(profileUpdates[0].ecid, '12345678901234567890123456789012345678');
+    assert.equal(profileUpdates[0].sandbox, 'apalmer');
+    assert.deepEqual(profileUpdates[0].updates, [
+      { path: 'loyalty.tier', value: 'Gold' }, { path: 'loyaltyDetails.level', value: 'Gold' },
+    ]);
+    assert.equal(await featuredRequestCount(), beforeProfileEdit, 'Apply does not automatically re-evaluate offers');
+    await page.evaluate(() => { window.__qatarOfferText = 'Fixture Gold offer'; });
+    await page.locator('#cdMicroProfileRunBtn').click();
+    await page.waitForFunction(() => document.querySelector('.loyalty-featured-body h4')?.textContent === 'Fixture Gold offer' &&
+      !document.getElementById('queryProfileBtn').disabled);
+    assert.equal(await featuredRequestCount(), beforeProfileEdit + 1,
+      'Panel Run explicitly re-requests Featured Offers for the same person after an attribute edit');
+    assert.equal(await page.locator('#ContentCardContainerLoyalty article').count(), 2);
+    await page.locator('#dpmPanelClose').click();
+    await page.evaluate(() => {
+      const toggle = document.getElementById('siteCloneDecisioningEnabledToggle');
+      toggle.checked = false;
+      toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    assert.equal(await page.locator('#dpmPanelTrigger').isVisible(), false, 'The Enable control still hides the editor');
     await page.locator('#loyaltyFeaturedOffers article').first().click();
     assert.match(await page.locator('#loyaltyDecisionOfferSheet').textContent(), /Claim fixture upgrade/);
     await page.locator('#loyaltyDecisionOfferSheet [aria-label="Close offer"]').click();

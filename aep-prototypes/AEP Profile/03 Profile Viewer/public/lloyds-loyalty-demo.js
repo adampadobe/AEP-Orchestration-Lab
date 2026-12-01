@@ -2869,7 +2869,7 @@
     $('loyaltyRun').addEventListener('click', () => { scrollPhoneSection('loyaltyPromotionTitle'); void work(refreshContentAndOffers); });
     $('loyaltyAbandon').addEventListener('click', () => { closeConfiguration(); void work(sendRewardsInterest); });
     document.addEventListener('click', event => {
-      if (event.target.closest('#cdMicroProfileRunBtn')) { event.preventDefault(); event.stopImmediatePropagation(); if (loaded) void work(run); }
+      if (event.target.closest('#cdMicroProfileRunBtn')) { event.preventDefault(); event.stopImmediatePropagation(); if (loaded) void work(refreshContentAndOffers); }
     }, true);
     const anchor = document.querySelector('.mod-demo-top-anchor'), actions = document.querySelector('.tui-live-actions');
     const layout = () => {
