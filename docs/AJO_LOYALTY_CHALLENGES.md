@@ -240,12 +240,13 @@ immediately below that banner, before the featured-offer carousel. Switching
 tabs preserves the delivered card, subscription, signup receipt and task state
 without sending any new events. The carousel supports native touch scrolling,
 mouse dragging, previous/next controls, pagination dots and keyboard arrows /
-Home / End. Featured offers arrive from the Data Collection rule's
-`CustomEvent("ajo:featured-offers", { detail: { offers, propositionId,
-propositionScope, propositionScopeDetails } })`, after it processes the AJO
+Home / End. Featured offers are rendered from JSON content in the AJO
 Code-based Experience at location **`featured-offers`**. This is the Adobe
 personalization location, not a replacement DOM ID: the existing carousel
-and `renderFeaturedOffers(items)` remain the presentation layer.
+and `renderFeaturedOffers(items)` remain the presentation layer. The page also
+accepts externally dispatched
+`CustomEvent("ajo:featured-offers", { detail: { offers, propositionId,
+propositionScope, propositionScopeDetails } })` events.
 
 `requestFeaturedOffers()` now explicitly requests that experience through the
 configured Web SDK: `sendEvent` with `renderDecisions: false` and
@@ -262,13 +263,23 @@ until that setup finishes. If SDK injection happens later, the existing
 profile setup, non-test profiles, changed context and mismatched ECIDs block
 dispatch. No offer ranking or eligibility logic is added.
 
-Immediately after a successful SDK response, the function dispatches
-`CustomEvent("ajo:featured-offers-response", { detail: result })` with the raw
-result for a Data Collection Core Custom Event rule, and logs that dispatch.
-The function also logs the complete SDK response and `result.propositions`
-separately, but never renders them or dispatches the offers event itself.
-Data Collection processes that raw response and dispatches `ajo:featured-offers`; no received
-event means no live carousel result, even if the SDK request succeeded.
+After a successful SDK response, the page selects the proposition for the exact
+Featured Offers surface and parses JSON item content (an offer object, an
+`offers` array or an `offer` object). Valid items must contain string `id`,
+`merchant` and `title`; each keeps the original proposition, scope, scope details
+and item ID for attribution. The page dispatches those items through its
+existing `ajo:featured-offers` renderer, so a separate Data Collection rule is
+not required to populate the carousel. A single Adobe JSON-content item with
+`title`, `text`, `image` and `url` is also rendered: its `text` is the offer
+heading, `title` is the CTA label, and the original wrapper item ID identifies
+the card. The generic "Adobe offer" label is not a merchant claim. Since this
+content does not contain a catalog offer ID, the page does not send an offer
+display notification for it; the wrapper ID is never reported as the catalog
+ID. It also dispatches
+`CustomEvent("ajo:featured-offers-response", { detail: result })` with the
+unmodified SDK response for optional Data Collection integrations. If the
+response has no matching JSON offers or required fields, the page logs a
+diagnostic and reports the missing fields instead of showing a fabricated card.
 `window.requestFeaturedOffers()` exposes the same guarded request for console
 testing. Repeated calls/loads coalesce while busy and suppress duplicate
 submissions for the same selected profile, browser identity, SDK instance,
@@ -278,16 +289,18 @@ sandbox or visitor change resets that reservation; a new SDK/datastream context
 also permits a new request. The console entry point obeys the same protection.
 
 The existing event listener accepts non-empty object entries with string
-`id`, `merchant` and `title`, keeps the first five valid offers in strategy order,
-and replaces the cards through `renderFeaturedOffers(items)`. Media uses the
+`id`, `merchant` and `title`, keeps every valid offer in strategy order, and
+replaces the cards through `renderFeaturedOffers(items)`. Media uses the
 HTTP(S) URL and CSS URL guards; copy remains text. Complete offer objects,
 including `detailTitle`, `detailSubtitle`, `detailDescription`, `image`, `cta`,
 `endDate`, `propositionId`, `propositionScope`, `propositionScopeDetails` and
 `propositionItemId` and `sku`, remain available to the detail popup and purchase
 action. Missing per-item proposition ID/scope/scope-details inherit
 the event-level values; explicit item metadata takes precedence. The AJO CTA is
-shown in the detail popup. Featured-offer display/interaction tracking is
-deliberately not added yet; existing challenge Content Card tracking remains.
+shown in the detail popup. Display tracking applies only to an actual Adobe
+offer on the settled primary card after the visibility check; detail clicks do
+not send offer-interaction events. Challenge Content Card tracking remains
+separate.
 The listener is registered before app initialization and retains an early response.
 Repeated AJO ID/order signatures preserve the existing cards and scroll position;
 changed IDs or order rerender. The carousel initially shows **Loading personalised
@@ -317,19 +330,35 @@ Context changes clear purchase-row state. Prize-draw and banking placeholders
 explicitly perform no real action.
 Identity/sandbox changes also clear the prior personalised carousel result and
 restart its wait, so another profile does not inherit the previous result.
-The rule still owns request/identity correlation because its event contract has
-no profile or sandbox token.
+The page's guarded request owns profile/identity correlation. External
+`ajo:featured-offers` events have no profile or sandbox token, so their
+integrations must handle correlation themselves. The raw-response event remains
+available to integrations but is not required for rendering.
 
 **Refresh card & offers** uses the existing button to refresh the challenge
 Content Card, then explicitly re-request Featured Offers for the same loaded
 profile. Both run under the existing busy/context guard. Explicit refresh bypasses
 only the automatic Featured Offers same-profile request reservation; profile/SDK
 ready notifications and the console function remain deduplicated. The current
-carousel stays visible while waiting and the raw response still goes through
-Data Collection and `ajo:featured-offers`. Switching profile, enrolment and
+carousel stays visible while waiting; valid JSON offers are rendered directly
+from Adobe's response and the raw response remains available to Data Collection.
+Switching profile, enrolment and
 purchase state are not reset. An unchanged ordered-ID response retains the
 existing cards; a changed result replaces them. Refresh does not force audience
 qualification, and an error is shown without automatically retrying either request.
+
+On the Qatar page, the shared **Decisioning** profile panel is available from the
+right-side Decisioning icon when **Decisioning → Enable** is checked in
+configuration. Look up the person in the top bar, open the panel, adjust attributes
+such as **Loyalty tier**, and click **Apply** to submit through the existing
+profile-update helper using the selected identity and sandbox. Apply does not
+automatically evaluate offers. **Run content decision** in the panel uses the
+same guarded, explicit card-and-offers refresh described above, so it requests
+Featured Offers again for the loaded person. A successful update is not proof
+that AEP/Edge has propagated the new attributes or changed eligibility; allow for
+propagation and explicitly run again if the previous offer is still returned.
+This restores only Qatar's panel visibility; the other Loyalty pages retain
+their existing presentation.
 
 An explicit Content Card refresh with an empty proposition array removes the
 previous card instead of leaving obsolete content visible. A newer ruleset
