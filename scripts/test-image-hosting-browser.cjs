@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '../web');
 const screenshotDir = process.env.IMAGE_HOSTING_SCREENSHOTS;
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII=', 'base64');
 
-async function fixture(browser, { theme = 'light', width = 1280, anonymous = false, signedOut = false, noWorkspace = false, nearExpiry = false, fileActions = false, legacyDisplayName = '', backupState = null, clockTime = null, folderHierarchy = false } = {}) {
+async function fixture(browser, { theme = 'light', width = 1280, anonymous = false, signedOut = false, noWorkspace = false, nearExpiry = false, fileActions = false, legacyDisplayName = '', backupState = null, clockTime = null, folderHierarchy = false, backupHierarchy = false, emptyBackup = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 1000 } });
   const calls = [];
   let polls = 0;
@@ -170,6 +170,17 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
           { sandbox: 'demo', relPath: 'logo/logo.png', size: 12000, contentType: 'image/png', previewUrl: 'https://images.test/logo.png' },
           { sandbox: 'demo', relPath: 'hero.png', size: 22000, contentType: 'image/png', previewUrl: 'https://images.test/hero.png' }
         ];
+        if (backupHierarchy) {
+          result.items = url.searchParams.has('cursor') ? [
+            { sandbox: 'demo', relPath: 'loyalty/cards/member.png', size: 12000, contentType: 'image/png', previewUrl: 'https://images.test/member.png' },
+            { sandbox: 'demo', relPath: 'mobile/app.png', size: 12000, contentType: 'image/png', previewUrl: 'https://images.test/app.png' }
+          ] : result.items;
+          if (!url.searchParams.has('cursor')) {
+            result.folders = ['demo', 'demo/empty', 'demo/empty/nested', 'demo/logo', 'demo/loyalty', 'demo/loyalty/cards', 'demo/mobile'];
+            result.nextCursor = 'backup-page-two';
+          }
+        }
+        if (emptyBackup) Object.assign(result, { items: [], folders: ['demo'], nextCursor: null });
       } else if (url.pathname.endsWith('/restore/preview')) {
         result.items = [
           { sandbox: 'demo', relPath: 'logo/logo.png', action: 'overwrite' },
@@ -354,7 +365,11 @@ async function fileActionChecks(browser, theme) {
   await settled(page);
   await page.locator('.ih-backup-title').click();
   await settled(page);
-  await page.locator('#ihItems .ih-file-open').first().click();
+  await page.locator('#ihItems').getByRole('button', { name: 'demo', exact: true }).click();
+  await settled(page);
+  await page.locator('#ihItems').getByRole('button', { name: 'logo', exact: true }).click();
+  await settled(page);
+  await page.locator('#ihItems').getByRole('button', { name: 'logo.png', exact: true }).click();
   assert.equal(await details.getByRole('button', { name: 'Rename', exact: true }).count(), 0);
   assert.equal(await details.getByRole('button', { name: 'Duplicate', exact: true }).count(), 0);
   await page.locator('#ihRestore').click();
@@ -586,6 +601,77 @@ async function wholeRestoreChecks(browser, theme) {
   await page.close();
 }
 
+async function backupFolderChecks(browser, theme, emptyBackup = false) {
+  const { page, calls, errors } = await fixture(browser, {
+    theme, width: theme === 'dark' ? 390 : 1280, backupHierarchy: true, emptyBackup,
+  });
+  const items = page.locator('#ihItems');
+  const tree = page.locator('#ihTree');
+  async function openFolder(name) {
+    await items.getByRole('button', { name, exact: true }).click();
+    await settled(page);
+  }
+  await ready(page);
+  await tree.getByRole('button', { name: 'Backups', exact: true }).click();
+  await settled(page);
+  await page.locator('.ih-backup-title').click();
+  await settled(page);
+  assert.deepEqual(await items.locator('.ih-file-open').allTextContents(), ['demo'], 'snapshot opens at its saved workspace root, not a flat image list');
+  assert.equal(await items.getByRole('checkbox', { name: 'Select demo', exact: true }).isEnabled(), false, 'saved folders cannot initiate a selected-image restore');
+  assert.equal(await page.locator('#ihUpload').isEnabled(), false);
+  assert.equal(await page.locator('#ihNewFolder').isEnabled(), false);
+  await openFolder('demo');
+  if (emptyBackup) {
+    assert.match(await items.innerText(), /saved folder is empty/);
+    assert.equal(await tree.locator('[title="demo"]').getAttribute('aria-current'), 'location');
+  } else {
+    assert.deepEqual(await items.locator('.ih-file-open').allTextContents(), ['empty', 'logo', 'loyalty', 'mobile', 'hero.png']);
+    assert.ok(calls.some(call => call.path.endsWith('/files') && call.query.get('cursor') === 'backup-page-two'));
+    const indent = path => tree.locator(`[title="${path}"]`).evaluate(button => parseFloat(getComputedStyle(button).paddingInlineStart));
+    assert.ok(await indent('demo/logo') > await indent('demo'), 'backup folders are indented under the saved workspace');
+    assert.ok(await indent('demo/loyalty/cards') > await indent('demo/loyalty'), 'nested backup folders retain their depth');
+    for (const mode of ['Grid', 'List', 'Waterfall']) {
+      await page.locator('#ih' + mode + 'View').click();
+      assert.equal(await items.getByRole('button', { name: 'mobile', exact: true }).count(), 1);
+      assert.equal(await items.getByRole('img', { name: 'Folder' }).count(), 4);
+    }
+    if (screenshotDir) {
+      await fs.mkdir(screenshotDir, { recursive: true });
+      await page.screenshot({ path: path.join(screenshotDir, `backup-folders-${theme}.png`) });
+    }
+    await openFolder('loyalty');
+    await openFolder('cards');
+    assert.match(await page.locator('#ihBreadcrumb').innerText(), /demo\s*\/\s*loyalty\s*\/\s*cards/);
+    assert.deepEqual(await items.locator('.ih-file-open').allTextContents(), ['member.png']);
+    await items.getByRole('button', { name: 'member.png', exact: true }).click();
+    assert.match(await page.locator('#ihDetails').innerText(), /demo\/loyalty\/cards\/member.png/);
+    assert.equal(await page.getByRole('checkbox', { name: 'Select demo/loyalty/cards/member.png', exact: true }).isChecked(), true);
+    assert.equal(await page.locator('#ihDetails').getByRole('button', { name: 'Rename', exact: true }).count(), 0);
+    await page.locator('#ihDetails').getByRole('button', { name: 'Restore this file…', exact: true }).click();
+    await page.locator('#ihRestoreDialog').waitFor({ state: 'visible' });
+    assert.deepEqual(calls.filter(call => call.path.endsWith('/restore/preview')).at(-1).body,
+      { mode: 'selected', paths: ['demo/loyalty/cards/member.png'] }, 'folder navigation preserves full selected-restore paths');
+    await page.locator('#ihRestoreClose').click();
+    await tree.locator('[title="demo/empty/nested"]').click();
+    await settled(page);
+    assert.match(await items.innerText(), /saved folder is empty/);
+    assert.equal(await page.locator('#ihSelection').isVisible(), false, 'navigation clears the previous file selection');
+    assert.match(await page.locator('#ihBreadcrumb').innerText(), /demo\s*\/\s*empty\s*\/\s*nested/);
+    await page.locator('#ihBreadcrumb').getByRole('button', { name: 'demo', exact: true }).click();
+    await settled(page);
+    assert.equal(await items.getByRole('button', { name: 'hero.png', exact: true }).count(), 1);
+    await tree.locator('[title="demo/logo"]').click();
+    await settled(page);
+    assert.deepEqual(await items.locator('.ih-file-open').allTextContents(), ['logo.png'], 'backup tree navigation does not jump into the live library');
+    await page.locator('#ihBreadcrumb button').nth(1).click();
+    await settled(page);
+    assert.deepEqual(await items.locator('.ih-file-open').allTextContents(), ['demo'], 'backup breadcrumb returns to the snapshot root');
+  }
+  assert.equal(calls.filter(call => call.method !== 'GET' && !call.path.endsWith('/restore/preview')).length, 0, 'browsing a full snapshot never changes active data or creates another backup');
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE_PATH ? { executablePath: process.env.CHROME_EXECUTABLE_PATH } : {}) });
   try {
@@ -595,6 +681,8 @@ async function main() {
       await folderDragChecks(browser, theme);
       await folderHierarchyChecks(browser, theme);
       await wholeRestoreChecks(browser, theme);
+      await backupFolderChecks(browser, theme);
+      await backupFolderChecks(browser, theme, true);
     }
     const { page, calls, errors, setFailure, setFolderEntries, setUploadConflict } = await fixture(browser);
     await ready(page);

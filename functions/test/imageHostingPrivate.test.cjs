@@ -493,6 +493,8 @@ test('empty whole-folder backups restore an empty active library after explicit 
   const deps = harness();
   const { backupId } = await backups.create('alice', ['retail'], deps);
   await backups.process('alice', backupId, deps);
+  const listing = await backups.files('alice', backupId, null, deps);
+  assert.deepEqual(listing, { items: [], folders: ['retail'], nextCursor: null });
   await deps.active.file('retail/library/extra.png').save('extra', { contentType: 'image/png' });
   const { preview, request, options } = await replacement(deps, backupId);
   assert.deepEqual(preview.counts, { add: 0, overwrite: 0, delete: 1, unchanged: 0 });
@@ -740,9 +742,10 @@ test('backup copy failure is recorded and never reported as complete', async () 
 test('backup files paginate without exposing other users and sandbox discovery counts only library images', async () => {
   const deps = harness();
   for (let i = 0; i < 105; i += 1) {
-    await deps.active.file(`retail/library/${String(i).padStart(3, '0')}.png`).save('x', { contentType: 'image/png' });
+    await deps.active.file(`retail/library/${i === 104 ? 'later/deep/' : ''}${String(i).padStart(3, '0')}.png`).save('x', { contentType: 'image/png' });
   }
   await deps.active.file('retail/library/.aep-library-folder').save('{}');
+  await deps.active.file('retail/library/empty/nested/.aep-library-folder').save('{}');
   await deps.active.file('scrape-cache-images/retail/scrape/not-library.png').save('x');
   assert.deepEqual((await backups.sandboxesUsed('retail', deps)).sandboxes, [{ name: 'retail', fileCount: 105 }]);
   assert.deepEqual((await backups.sandboxesUsed('other', deps)).sandboxes, [{ name: 'other', fileCount: 0 }]);
@@ -754,6 +757,11 @@ test('backup files paginate without exposing other users and sandbox discovery c
   assert.equal(second.nextCursor, null);
   assert.equal(first.items.length + second.items.length, 105);
   assert.ok(first.items.every((item) => item.previewUrl.includes('users/alice/')));
+  assert.deepEqual(first.folders, ['retail', 'retail/empty', 'retail/empty/nested', 'retail/later', 'retail/later/deep'],
+    'the first page includes empty folders and ancestors of images on later pages');
+  assert.deepEqual(second.folders, [], 'folder inventory is sent once, not repeated for each image page');
+  assert.ok([...first.items, ...second.items].every(item => !item.relPath.includes('.aep-library-folder')),
+    'internal folder markers are not exposed as downloadable image files');
   await assert.rejects(backups.files('bob', backupId, null, deps), { status: 404 });
 });
 
