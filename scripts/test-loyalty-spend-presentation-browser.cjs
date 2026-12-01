@@ -350,6 +350,7 @@ async function main() {
           const proposition = event.detail.propositions?.[0];
           if (!proposition || proposition.id !== __featuredFixture.id) return;
           const item = proposition.items[0];
+          if (!Array.isArray(item.data.content)) return;
           window.__emitFeatured = () => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
             offers: item.data.content.map(offer => ({ ...offer, propositionId: proposition.id, propositionItemId: item.id,
               propositionScope: proposition.scope, propositionScopeDetails: proposition.scopeDetails })),
@@ -435,6 +436,22 @@ async function main() {
       } })));
       await page.waitForFunction(() => LoyaltyDemoFeaturedDisplayDebug.getLatest()?.error?.includes('attribution is missing'));
       assert.equal(await page.evaluate(() => __featuredDisplays.length), 4, 'Invented IDs and stale wrapper attribution never send');
+      await page.evaluate(async () => {
+        window.__eventStream = 'wrapper-content-fixture-stream';
+        window.__featuredFixture = {
+          id: 'fixture-wrapper-proposition',
+          scope: 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers',
+          scopeDetails: { decisionProvider: 'AJO', correlationID: 'fixture-correlation' },
+          items: [{ id: 'fixture-wrapper-id', schema: 'https://ns.adobe.com/personalization/json-content-item',
+            data: { content: { title: 'Claim fixture', text: 'Fixture offer', image: '', url: 'https://example.invalid/offer' } } }],
+        };
+        await window.requestFeaturedOffers();
+      });
+      await page.waitForFunction(() => document.querySelector('.loyalty-featured-body h4')?.textContent === 'Fixture offer');
+      await page.locator('#loyaltyOfferCarousel').evaluate(element => element.scrollIntoView({ block: 'center' }));
+      await page.waitForFunction(() => LoyaltyDemoFeaturedDisplayDebug.getLatest()?.error?.includes('no verifiable catalog offer ID'));
+      assert.equal(await page.evaluate(() => __featuredDisplays.length), 4,
+        'A wrapper-only ID renders content but is never reported as a catalog offer impression');
       assert.deepEqual(await page.evaluate(() => ({ tracking: __tracking.length, purchases: __purchases.length, interactions: __interactions.length })),
         nativeBeforeFeatured, 'Featured displays do not add Content Card events, purchases or interactions');
       assert.deepEqual(writes, []);

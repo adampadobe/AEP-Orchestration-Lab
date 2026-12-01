@@ -269,7 +269,13 @@ Featured Offers surface and parses JSON item content (an offer object, an
 `merchant` and `title`; each keeps the original proposition, scope, scope details
 and item ID for attribution. The page dispatches those items through its
 existing `ajo:featured-offers` renderer, so a separate Data Collection rule is
-not required to populate the carousel. It also dispatches
+not required to populate the carousel. A single Adobe JSON-content item with
+`title`, `text`, `image` and `url` is also rendered: its `text` is the offer
+heading, `title` is the CTA label, and the original wrapper item ID identifies
+the card. The generic "Adobe offer" label is not a merchant claim. Since this
+content does not contain a catalog offer ID, the page does not send an offer
+display notification for it; the wrapper ID is never reported as the catalog
+ID. It also dispatches
 `CustomEvent("ajo:featured-offers-response", { detail: result })` with the
 unmodified SDK response for optional Data Collection integrations. If the
 response has no matching JSON offers or required fields, the page logs a
