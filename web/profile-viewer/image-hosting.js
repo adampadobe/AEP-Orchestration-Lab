@@ -217,10 +217,12 @@
   function renderTree() {
     var tree = byId('ihTree');
     tree.replaceChildren();
-    function entry(label, source, path, sandbox, backupId, nested) {
+    function entry(label, source, path, sandbox, backupId, depth) {
       var button = action(label, function () {
         return source === 'backup' ? openBackup(backupId) : navigateExplorer(source, path, sandbox, backupId);
-      }, nested ? 'ih-tree-child' : 'ih-tree-root');
+      }, depth ? 'ih-tree-child' : 'ih-tree-root');
+      button.style.setProperty('--ih-tree-depth', depth || 0);
+      if (path) button.title = path;
       if (explorer.source === source && explorer.path === (path || '') &&
         (!sandbox || explorer.sandbox === sandbox) && (!backupId || explorer.backupId === backupId)) button.setAttribute('aria-current', 'location');
       wireExplorerFolderDrop(button, source, path || '', sandbox);
@@ -228,20 +230,20 @@
     }
     entry('Published library', 'published', '', explorer.sandbox || explorer.sandboxes[0]);
     explorer.sandboxes.forEach(function (sandbox) {
-      entry(sandbox, 'published', '', sandbox, '', true);
+      entry(sandbox, 'published', '', sandbox, '', 1);
       if (sandbox === explorer.sandbox) {
         sortedFolderPaths(collectFolderPaths(lastLibraryItems)).filter(Boolean).forEach(function (path) {
-          entry(path, 'published', path, sandbox, '', true);
+          entry(path.split('/').pop(), 'published', path, sandbox, '', path.split('/').length + 1);
         });
       }
     });
     entry('My drive', 'drive', '');
     Array.from(explorer.driveFolders).filter(Boolean).sort().forEach(function (path) {
-      entry(path, 'drive', path, '', '', true);
+      entry(path.split('/').pop(), 'drive', path, '', '', path.split('/').length);
     });
     entry('Backups', 'backups', '');
     explorer.backups.forEach(function (backup) {
-      entry(backupLabel(backup), 'backup', '', '', backup.id, true);
+      entry(backupLabel(backup), 'backup', '', '', backup.id, 1);
     });
   }
   function locationName() {
@@ -276,7 +278,7 @@
       published: 'Click an image to select it and open its file actions. Rename changes its filename and CDN URL; existing links stop working. Drag onto a folder to move it.',
       drive: 'Private to your account; no published CDN URL. Drag an image onto a folder to move it. Upload up to 20 files, 8 MiB each. Folder operations are limited to 200 entries.',
       backups: 'Private snapshots kept until you delete them. Total storage: ' + (formatBytesShort(explorer.totalBytes) || '0 B') + '.',
-      backup: 'Read-only snapshot. Restore your workspace files after reviewing a diff.'
+      backup: 'Read-only snapshot. Restore selected images here, or replace the whole active library using Restore on the Backups list.'
     }[explorer.source];
   }
   function selectedItems() {
@@ -823,23 +825,41 @@
   }
   async function previewRestore(paths) {
     var id = explorer.backupId;
-    var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id) + '/restore/preview', 'POST', paths ? { paths: paths } : {});
+    var replace = !paths;
+    var request = paths ? { mode: 'selected', paths: paths } : { mode: 'replace' };
+    var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id) + '/restore/preview', 'POST', request);
     if (!Array.isArray(result.items)) throw new Error('The server did not return a restore diff.');
-    explorer.restore = { id: id, paths: paths, items: result.items };
+    if (replace && (result.mode !== 'replace' || !result.workspace || !/^[a-f0-9]{64}$/.test(result.previewToken || ''))) {
+      throw new Error('The server did not return a whole-folder replacement preview. Refresh before trying again.');
+    }
+    explorer.restore = { id: id, paths: paths, items: result.items, replace: replace,
+      workspace: result.workspace, previewToken: result.previewToken };
+    byId('ihRestoreTitle').textContent = replace ? 'Replace ' + result.workspace + ' from backup' : 'Restore selected images';
+    byId('ihRestoreDescription').textContent = replace
+      ? 'Replace the entire active ' + result.workspace + ' library with this backup. Files and folders absent from the backup will be deleted. A recovery backup of the current contents is saved first.'
+        + (result.snapshotVersion < 2 ? ' This older backup did not record empty folders; only its saved image paths can be restored.' : '')
+      : 'Restore only the selected image paths. Other active files and folders will not be deleted.';
+    byId('ihRestoreConfirmLabel').textContent = replace
+      ? 'I approve replacing all of ' + result.workspace + ', including the deletions shown below.'
+      : 'I approve these additions and overwrites to the selected published images.';
+    byId('ihRestoreAll').parentElement.hidden = replace;
     var host = byId('ihRestoreDiff'); host.replaceChildren();
     var counts = result.counts || {};
-    byId('ihRestoreCounts').textContent = ['add', 'overwrite', 'unchanged'].map(function (key) { return (counts[key] || 0) + ' ' + key; }).join(' · ');
+    byId('ihRestoreCounts').textContent = (replace ? ['add', 'overwrite', 'delete', 'unchanged'] : ['add', 'overwrite', 'unchanged'])
+      .map(function (key) { return (counts[key] || 0) + ' ' + key; }).join(' · ');
     result.items.forEach(function (item) {
       var label = node('label', null, 'ih-diff-row'), checkbox = node('input');
       checkbox.type = 'checkbox'; checkbox.value = item.sandbox + '/' + item.relPath; checkbox.checked = item.action !== 'unchanged'; checkbox.disabled = true;
       checkbox.addEventListener('change', updateRestoreApply);
-      label.append(checkbox, node('span', item.action, 'ih-diff-action'), node('span', checkbox.value)); host.append(label);
+      label.append(checkbox, node('span', item.action, 'ih-diff-action'),
+        node('span', item.kind === 'folder' ? checkbox.value.replace(/\/?\.aep-library-folder$/, '/') + ' (folder)' : checkbox.value));
+      host.append(label);
     });
     byId('ihRestoreAll').checked = true; byId('ihRestoreConfirm').checked = false;
     updateRestoreApply(); byId('ihRestoreDialog').showModal();
   }
   function updateRestoreApply() {
-    var all = byId('ihRestoreAll').checked;
+    var all = explorer.restore.replace || byId('ihRestoreAll').checked;
     byId('ihRestoreDiff').querySelectorAll('input').forEach(function (input) {
       var item = explorer.restore.items.find(function (item) { return item.sandbox + '/' + item.relPath === input.value; });
       input.disabled = all || item.action === 'unchanged';
@@ -1001,11 +1021,17 @@
     var paths = byId('ihRestoreAll').checked ? restore.paths :
       Array.from(byId('ihRestoreDiff').querySelectorAll('input:checked:not(:disabled)')).map(function (input) { return input.value; });
     try {
-      var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(restore.id) + '/restore', 'POST', paths ? { paths: paths } : {});
-      if (!Number.isInteger(result.restored) || !Number.isInteger(result.skipped)) {
+      var body = restore.replace
+        ? { mode: 'replace', previewToken: restore.previewToken, confirmedWorkspace: restore.workspace }
+        : { mode: 'selected', paths: paths };
+      var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(restore.id) + '/restore', 'POST', body);
+      if (!Number.isInteger(result.restored) || !Number.isInteger(result.skipped) ||
+        (restore.replace && (result.mode !== 'replace' || !Number.isInteger(result.deleted)))) {
         throw new Error('Restore returned no valid receipt.');
       }
-      setStatus('Restored ' + result.restored + ' files; skipped ' + result.skipped + '.', 'ok');
+      setStatus(restore.replace
+        ? 'Replaced ' + restore.workspace + ' from backup: ' + result.restored + ' restored, ' + result.deleted + ' deleted, ' + result.skipped + ' unchanged. Recovery snapshot is in Backups.'
+        : 'Restored ' + result.restored + ' files; skipped ' + result.skipped + '.', 'ok');
       byId('ihRestoreDialog').close();
       await navigateExplorer(explorer.source, explorer.path, explorer.sandbox, explorer.backupId);
     } catch (error) {
@@ -1565,7 +1591,6 @@
       if (it.isFolderMarker) {
         var fp = folderPathFromMarkerRel(it.relPath);
         if (fp != null) set[fp] = true;
-        return;
       }
       var rp = String(it.relPath || '');
       var i = rp.lastIndexOf('/');

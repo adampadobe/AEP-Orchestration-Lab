@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css?v=20260514-customer-demos-nav">
   <link rel="stylesheet" href="brand-scraper.css?v=20260420a">
-  <link rel="stylesheet" href="image-hosting.css?v=20261130-backup-progress">
+  <link rel="stylesheet" href="image-hosting.css?v=20261201-exact-restore">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260416c">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
 </head>
@@ -264,8 +264,8 @@
   </div>
 
   <dialog id="ihBackupDialog" class="ih-dialog" aria-labelledby="ihBackupTitle">
-    <h2 id="ihBackupTitle">Back up published libraries</h2>
-    <p>Choose up to 100 sandboxes to duplicate into your private backups. Published files are not changed. Brand-scrape images are excluded.</p>
+    <h2 id="ihBackupTitle">Back up the whole workspace folder</h2>
+    <p>Save the entire published workspace library, including all images, subfolders and empty folders, into a private backup. Published files are not changed. Brand-scrape images and My drive are separate and excluded.</p>
     <label class="ih-backup-name" for="ihBackupName">Backup name
       <input id="ihBackupName" type="text" maxlength="100" placeholder="e.g. customer-images-flydubai" autocomplete="off">
     </label>
@@ -289,11 +289,11 @@
   </dialog>
   <dialog id="ihRestoreDialog" class="ih-dialog" aria-labelledby="ihRestoreTitle">
     <h2 id="ihRestoreTitle">Review restore</h2>
-    <p>Review the exact published paths below. Overwrites change the images at existing CDN URLs. Unchanged files are skipped.</p>
+    <p id="ihRestoreDescription"></p>
     <p id="ihRestoreCounts"></p>
     <label><input id="ihRestoreAll" type="checkbox" checked> Restore everything in this preview</label>
     <div id="ihRestoreDiff"></div>
-    <label><input id="ihRestoreConfirm" type="checkbox"> I approve these additions and overwrites to the published libraries.</label>
+    <label><input id="ihRestoreConfirm" type="checkbox"> <span id="ihRestoreConfirmLabel"></span></label>
     <div class="ih-dialog-actions">
       <button id="ihRestoreApply" type="button" class="dashboard-btn-primary" disabled>Confirm restore</button>
       <button id="ihRestoreClose" type="button" class="dashboard-btn-outline">Cancel</button>
@@ -428,7 +428,7 @@
       </div>
     </div>
   </dialog>
-  <script src="image-hosting.js?v=20261130-backup-progress"></script>
+  <script src="image-hosting.js?v=20261201-exact-restore"></script>
   <script src="image-hosting-customers.js?v=20261122-explorer"></script>
 </body>
 </html>

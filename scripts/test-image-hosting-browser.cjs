@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '../web');
 const screenshotDir = process.env.IMAGE_HOSTING_SCREENSHOTS;
 const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII=', 'base64');
 
-async function fixture(browser, { theme = 'light', width = 1280, anonymous = false, signedOut = false, noWorkspace = false, nearExpiry = false, fileActions = false, legacyDisplayName = '', backupState = null, clockTime = null } = {}) {
+async function fixture(browser, { theme = 'light', width = 1280, anonymous = false, signedOut = false, noWorkspace = false, nearExpiry = false, fileActions = false, legacyDisplayName = '', backupState = null, clockTime = null, folderHierarchy = false } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 1000 } });
   const calls = [];
   let polls = 0;
@@ -16,6 +16,7 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
   let uploadConflict = false;
   let downloadFailure = false;
   let backupPollFailure = false;
+  let restoreFailure = false;
   const displayNames = new Map(legacyDisplayName ? [['hero.png', legacyDisplayName]] : []);
   const publishedCopies = [];
   const publishedMoves = new Map();
@@ -83,6 +84,11 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
             { relPath: 'logo/logo.png', file: 'logo.png', folder: 'logo', size: 12000, contentType: 'image/png', cdnUrl: '/cdn/demo/logo/logo.png', ...logoChange },
             { relPath: 'logo/old.png', file: 'old.png', folder: 'logo', changeType: 'new', changedAt: new Date(Date.now() - 86401000).toISOString() }
           ];
+        if (folderHierarchy && !url.searchParams.has('cursor')) {
+          for (const relPath of ['logo/deep/banner.png', 'loyalty/card.png', 'mobile/app.png', 'empty/nested/.aep-library-folder']) {
+            result.items.push({ relPath, contentType: relPath.endsWith('.aep-library-folder') ? 'application/json' : 'image/png', size: image.length });
+          }
+        }
         if (!url.searchParams.has('cursor')) result.nextCursor = 'page-two';
         else result.items.push(...publishedCopies.map(item => ({ ...item })));
         result.items.forEach(item => {
@@ -171,7 +177,16 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
           { sandbox: 'demo', relPath: 'unchanged.png', action: 'unchanged' }
         ];
         result.counts = { add: 1, overwrite: 1, unchanged: 1 };
-      } else if (url.pathname.endsWith('/restore')) Object.assign(result, { restored: 1, skipped: 1 });
+        if (request.postDataJSON().mode === 'replace') {
+          result.items.push({ sandbox: 'demo', relPath: 'newer.png', action: 'delete' });
+          Object.assign(result, { mode: 'replace', workspace: 'demo', snapshotVersion: 2, previewToken: 'a'.repeat(64) });
+          result.counts.delete = 1;
+        }
+      } else if (url.pathname.endsWith('/restore')) {
+        if (restoreFailure) return route.fulfill({ status: 409, json: { ok: false, error: 'The active folder changed. Review a new restore preview.' } });
+        Object.assign(result, { restored: 1, skipped: 1 });
+        if (request.postDataJSON().mode === 'replace') Object.assign(result, { mode: 'replace', deleted: 1, recoveryBackupId: 'recovery-snapshot' });
+      }
       else if (url.pathname.endsWith('/download')) result.url = 'https://images.test/backup.zip';
       else if (url.pathname.endsWith('/scrapes')) result.items = [{ scrapeId: 'scrape', brandName: 'Demo' }];
       else if (url.pathname.endsWith('/scrapes/scrape')) result = { scrapeId: 'scrape', brandName: 'Demo', crawlSummary: { assets: { images: [{}], imagesV2: [] } } };
@@ -205,6 +220,7 @@ async function fixture(browser, { theme = 'light', width = 1280, anonymous = fal
     setDownloadFailure: value => { downloadFailure = value; },
     setBackupState: value => { backupState = value; },
     setBackupPollFailure: value => { backupPollFailure = value; },
+    setRestoreFailure: value => { restoreFailure = value; },
     setMoveConflict: value => { moveConflict = value; },
     setUploadConflict: value => { uploadConflict = value; }
   };
@@ -341,6 +357,17 @@ async function fileActionChecks(browser, theme) {
   await page.locator('#ihItems .ih-file-open').first().click();
   assert.equal(await details.getByRole('button', { name: 'Rename', exact: true }).count(), 0);
   assert.equal(await details.getByRole('button', { name: 'Duplicate', exact: true }).count(), 0);
+  await page.locator('#ihRestore').click();
+  await page.locator('#ihRestoreDialog').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#ihRestoreTitle').innerText(), 'Restore selected images');
+  assert.match(await page.locator('#ihRestoreDescription').innerText(), /will not be deleted/);
+  assert.equal(await page.locator('#ihRestoreAll').isVisible(), true);
+  await page.locator('#ihRestoreAll').uncheck();
+  await page.locator('#ihRestoreDiff input').nth(1).uncheck();
+  await page.locator('#ihRestoreConfirm').check();
+  await page.locator('#ihRestoreApply').click();
+  await page.locator('#ihRestoreDialog').waitFor({ state: 'hidden' });
+  assert.deepEqual(calls.find(call => call.path.endsWith('/restore')).body, { mode: 'selected', paths: ['demo/logo/logo.png'] });
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -488,6 +515,77 @@ async function backupProgressChecks(browser, theme) {
   await page.close();
 }
 
+async function folderHierarchyChecks(browser, theme) {
+  const { page, errors } = await fixture(browser, { theme, width: theme === 'dark' ? 390 : 1280, folderHierarchy: true });
+  await ready(page);
+  const tree = page.locator('#ihTree');
+  const indent = name => tree.getByRole('button', { name, exact: true })
+    .evaluate(button => parseFloat(getComputedStyle(button).paddingInlineStart));
+  const rootIndent = await indent('Published library');
+  const workspaceIndent = await indent('demo');
+  const folderIndent = await indent('logo');
+  assert.ok(workspaceIndent > rootIndent, 'workspace is indented under Published library');
+  assert.ok(folderIndent > workspaceIndent, 'published folders are indented under their workspace');
+  for (const name of ['loyalty', 'mobile']) {
+    assert.equal(await indent(name), folderIndent, 'sibling folders use the same indentation');
+  }
+  assert.ok(await indent('deep') > folderIndent, 'deeper folders are indented under their parent folder');
+  assert.equal(await indent('empty'), folderIndent, 'empty nested folders retain their parent in the tree');
+  assert.ok(await indent('nested') > await indent('empty'), 'empty nested folders use their actual hierarchy');
+  await tree.getByRole('button', { name: 'deep', exact: true }).click();
+  await settled(page);
+  assert.equal(await tree.getByRole('button', { name: 'deep', exact: true }).getAttribute('aria-current'), 'location');
+  assert.match(await page.locator('#ihBreadcrumb').innerText(), /logo\s*\/\s*deep/);
+  assert.equal(await page.locator('#ihItems').getByRole('button', { name: 'banner.png', exact: true }).count(), 1);
+  await tree.getByRole('button', { name: 'Backups', exact: true }).click();
+  await settled(page);
+  assert.ok(await indent('logo') > await indent('demo'), 'published hierarchy remains visible while viewing backups');
+  if (screenshotDir) {
+    await fs.mkdir(screenshotDir, { recursive: true });
+    await page.screenshot({ path: path.join(screenshotDir, `folder-hierarchy-${theme}.png`) });
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function wholeRestoreChecks(browser, theme) {
+  const { page, calls, errors, setRestoreFailure } = await fixture(browser, { theme, width: theme === 'dark' ? 390 : 1280 });
+  await ready(page);
+  await page.locator('#ihTree').getByRole('button', { name: 'Backups', exact: true }).click();
+  await settled(page);
+  await page.getByRole('button', { name: 'Restore…', exact: true }).click();
+  await page.locator('#ihRestoreDialog').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#ihRestoreTitle').innerText(), 'Replace demo from backup');
+  assert.match(await page.locator('#ihRestoreDescription').innerText(), /entire active demo.*will be deleted.*recovery backup/);
+  assert.match(await page.locator('#ihRestoreCounts').innerText(), /1 delete/);
+  assert.match(await page.locator('#ihRestoreConfirmLabel').innerText(), /replacing all of demo.*deletions/);
+  assert.equal(await page.locator('#ihRestoreAll').isVisible(), false, 'exact restore cannot be reduced to an accidental partial replacement');
+  assert.equal(await page.locator('#ihRestoreApply').isEnabled(), false);
+  assert.equal(calls.filter(call => call.path.endsWith('/restore')).length, 0, 'preview does not mutate active files');
+  if (screenshotDir) {
+    await fs.mkdir(screenshotDir, { recursive: true });
+    await page.screenshot({ path: path.join(screenshotDir, `whole-restore-${theme}.png`) });
+  }
+  await page.locator('#ihRestoreConfirm').check();
+  setRestoreFailure(true);
+  await page.locator('#ihRestoreApply').click();
+  await page.waitForFunction(() => document.getElementById('imageHostingStatus').textContent.includes('Review a new restore preview'));
+  assert.equal(await page.locator('#ihRestoreConfirm').isChecked(), false, 'failed replacement clears destructive confirmation');
+  await page.locator('#ihRestoreClose').click();
+  setRestoreFailure(false);
+  await page.getByRole('button', { name: 'Restore…', exact: true }).click();
+  await page.locator('#ihRestoreDialog').waitFor({ state: 'visible' });
+  await page.locator('#ihRestoreConfirm').check();
+  await page.locator('#ihRestoreApply').click();
+  await page.locator('#ihRestoreDialog').waitFor({ state: 'hidden' });
+  assert.deepEqual(calls.filter(call => call.path.endsWith('/restore')).at(-1).body, {
+    mode: 'replace', confirmedWorkspace: 'demo', previewToken: 'a'.repeat(64),
+  });
+  assert.match(await page.locator('#imageHostingStatus').innerText(), /Replaced demo.*1 deleted/);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function main() {
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_EXECUTABLE_PATH ? { executablePath: process.env.CHROME_EXECUTABLE_PATH } : {}) });
   try {
@@ -495,6 +593,8 @@ async function main() {
       await fileActionChecks(browser, theme);
       await backupProgressChecks(browser, theme);
       await folderDragChecks(browser, theme);
+      await folderHierarchyChecks(browser, theme);
+      await wholeRestoreChecks(browser, theme);
     }
     const { page, calls, errors, setFailure, setFolderEntries, setUploadConflict } = await fixture(browser);
     await ready(page);
@@ -632,14 +732,13 @@ async function main() {
     await page.locator('#ihBackupClose').click();
     await page.getByRole('button', { name: 'Restore…', exact: true }).click();
     await page.locator('#ihRestoreDialog').waitFor({ state: 'visible' });
-    assert.match(await page.locator('#ihRestoreCounts').innerText(), /1 add · 1 overwrite · 1 unchanged/);
+    assert.match(await page.locator('#ihRestoreCounts').innerText(), /1 add · 1 overwrite · 1 delete · 1 unchanged/);
     assert.equal(await page.locator('#ihRestoreApply').isEnabled(), false, 'restore is gated by confirmation');
-    await page.locator('#ihRestoreAll').uncheck();
-    await page.locator('#ihRestoreDiff input').nth(1).uncheck();
     await page.locator('#ihRestoreConfirm').check();
     await page.locator('#ihRestoreApply').click();
     await page.locator('#ihRestoreDialog').waitFor({ state: 'hidden' });
-    assert.deepEqual(calls.find(call => call.path.endsWith('/restore')).body.paths, ['demo/logo/logo.png']);
+    assert.deepEqual(calls.find(call => call.path.endsWith('/restore')).body,
+      { mode: 'replace', confirmedWorkspace: 'demo', previewToken: 'a'.repeat(64) });
     await settled(page);
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download ZIP', exact: true }).click();
