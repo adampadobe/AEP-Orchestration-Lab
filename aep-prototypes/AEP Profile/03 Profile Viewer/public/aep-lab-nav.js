@@ -699,6 +699,8 @@
               demoMeta: { owners: ['apalmer'], sandboxes: ['apalmer'] }, ico: '\u2606' },
             { label: 'Loyalty concept', href: 'qatar-loyalty-concept/index.html', navHideKey: 'qatarLoyaltyConcept',
               demoMeta: { owners: ['apalmer'], sandboxes: ['apalmer'] }, ico: '\u2726' },
+            { label: 'Qatar Airways - Coworker', href: 'qatar-loyalty-concept/qatar-airways-coworker.html', navHideKey: 'qatarCoworkerDemo',
+              demoMeta: { owners: ['apalmer'], sandboxes: ['apalmer'] }, ico: '\u25A3' },
           ],
         },
         {
