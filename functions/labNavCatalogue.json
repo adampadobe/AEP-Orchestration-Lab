@@ -354,6 +354,15 @@
       "tracked": false
     },
     {
+      "route": "/profile-viewer/qatar-loyalty-concept/qatar-airways-coworker.html",
+      "label": "Qatar Airways - Coworker",
+      "navGroup": "Demos",
+      "navGroupId": "demos",
+      "subgroup": "Qatar Airways",
+      "inNav": true,
+      "tracked": false
+    },
+    {
       "route": "/profile-viewer/jet2-loyalty-demo.html",
       "label": "Jet2 – Loyalty",
       "navGroup": "Demos",
