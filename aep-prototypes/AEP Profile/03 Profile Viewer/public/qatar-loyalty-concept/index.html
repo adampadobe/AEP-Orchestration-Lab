@@ -86,7 +86,7 @@
     <section class="device" aria-label="Qatar Airways customer experience">
       <div class="phone-status" aria-hidden="true"><span>9:41</span><span class="phone-island"></span><span>5G &#9646;&#9646;&#9646;</span></div>
       <div class="customer-scroll" id="customer-scroll">
-        <header class="customer-header">
+        <header class="customer-header" id="customer-header">
           <div class="brand-text" aria-label="Qatar Airways">QATAR<span>AIRWAYS</span></div>
           <nav class="desktop-nav" aria-label="Website navigation">
             <button type="button" data-page="home">Your journey</button>
@@ -160,7 +160,13 @@
             <p class="customer-disclaimer">Concept experience. All challenges, eligibility, prices and rewards are illustrative, not Qatar Airways promotions. No real payment or Avios issuance.</p>
           </div>
         </section>
-        <footer class="customer-footer"><span>QATAR AIRWAYS <span aria-hidden="true">&middot;</span> GOING PLACES TOGETHER</span><button type="button" data-credits>Photo credits &amp; demo information</button></footer>
+        <section id="phone-detail-view" class="phone-detail-view" aria-labelledby="dialog-title" hidden>
+          <div class="phone-detail-nav">
+            <button id="back-detail" type="button" aria-label="Back to rewards"><span aria-hidden="true">&#8592;</span> Back</button>
+          </div>
+          <div id="dialog-body"></div>
+        </section>
+        <footer class="customer-footer" id="customer-footer"><span>QATAR AIRWAYS <span aria-hidden="true">&middot;</span> GOING PLACES TOGETHER</span><button type="button" data-credits>Photo credits &amp; demo information</button></footer>
       </div>
       <nav class="mobile-nav" aria-label="App navigation">
         <button type="button" data-page="home" aria-current="page"><span aria-hidden="true">&#8962;</span>Home</button>
@@ -173,7 +179,7 @@
 
   <dialog id="detail-dialog" aria-labelledby="dialog-title">
     <div class="dialog-top"><button class="close-button" id="close-dialog" type="button" aria-label="Close details">&#215;</button></div>
-    <div id="dialog-body"></div>
+    <div id="web-detail-mount"></div>
   </dialog>
   <div id="announcement" class="toast" role="status" aria-live="polite"></div>
   <noscript><p class="warning">Enable JavaScript to walk through this local simulation. No live services are used.</p></noscript>

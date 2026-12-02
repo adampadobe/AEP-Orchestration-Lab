@@ -26,6 +26,35 @@ async function main() {
   const expectText = async (selector, text) => assert.ok((await page.locator(selector).innerText()).includes(text), selector + ' includes ' + text);
   const click = async selector => { await page.locator(selector).click(); };
   const rewards = () => click('nav:visible [data-page="rewards"]');
+  const back = async () => {
+    const channel = await page.locator('body').getAttribute('data-channel');
+    await click(channel === 'mobile' ? '#back-detail' : '#close-dialog');
+  };
+  const assertMobileDetail = async () => {
+    assert.equal(await page.locator('#phone-detail-view').isVisible(), true, 'Details are an in-phone screen');
+    assert.equal(await page.locator('#phone-detail-view #dialog-body').count(), 1);
+    assert.equal(await page.locator('#detail-dialog').evaluate(dialog => dialog.open), false, 'Mobile details do not open a page modal');
+    assert.equal(await page.locator('.mobile-nav').isVisible(), true, 'App navigation remains visible');
+    const contained = await page.evaluate(() => {
+      const device = document.querySelector('.device').getBoundingClientRect();
+      const viewport = document.querySelector('.customer-scroll').getBoundingClientRect();
+      const screen = document.querySelector('#phone-detail-view').getBoundingClientRect();
+      const top = document.querySelector('.phone-detail-nav').getBoundingClientRect();
+      const view = document.querySelector('#phone-detail-view');
+      return screen.left >= device.left && screen.right <= device.right &&
+        top.top >= viewport.top && top.bottom <= viewport.bottom &&
+        view.scrollWidth <= view.clientWidth + 1;
+    });
+    assert.equal(contained, true, 'The detail screen and its navigation fit within the phone');
+  };
+  const assertPhoneActionVisible = async selector => {
+    const visible = await page.locator(selector).evaluate(button => {
+      const viewport = document.querySelector('.customer-scroll').getBoundingClientRect();
+      const action = button.getBoundingClientRect();
+      return action.top >= viewport.top && action.bottom <= viewport.bottom;
+    });
+    assert.equal(visible, true, 'The primary action is visible inside the phone without scrolling');
+  };
   const reset = async () => {
     if (await page.locator('body').evaluate(body => body.classList.contains('clean'))) await click('#clean-view');
     await click('#reset');
@@ -38,7 +67,7 @@ async function main() {
   const join = async (id = 'extras') => {
     await challenge(id);
     await click('[data-join="' + id + '"]');
-    await click('#close-dialog');
+    await back();
   };
   const buy = async (id = 'seat', confirm = true) => {
     const alreadyPurchased = (await saved()).purchases.some(purchase => purchase.offerId === id);
@@ -65,20 +94,41 @@ async function main() {
     assert.equal(await page.locator('.mobile-nav [aria-current="page"]').textContent(), '⌂Home');
     await screenshot('mobile-home');
     await click('.rewards-invitation');
+    await page.locator('#challenge-track [data-challenge="extras"]').evaluate(button => {
+      button.addEventListener('click', () => {
+        window.detailOriginScroll = document.getElementById('customer-scroll').scrollTop;
+      }, { once: true });
+    });
     await challenge();
+    await assertMobileDetail();
+    assert.equal(await page.locator('#rewards-view').isVisible(), false);
+    assert.equal(await page.locator('#back-detail').getAttribute('aria-label'), 'Back to rewards');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'dialog-title', 'Detail title receives focus');
+    await assertPhoneActionVisible('[data-join="extras"]');
     await expectText('#dialog-body', '1,000 bonus Avios');
-    await click('#close-dialog');
+    await screenshot('mobile-challenge-in-app');
+    await back();
+    assert.equal(await page.locator('#rewards-view').isVisible(), true);
+    assert.equal(await page.evaluate(() => document.activeElement.matches('#challenge-track [data-challenge="extras"]')), true,
+      'Back returns focus to the challenge');
+    assert.ok(await page.evaluate(() => Math.abs(document.getElementById('customer-scroll').scrollTop - window.detailOriginScroll) <= 1),
+      'Back restores the previous phone scroll position');
     assert.deepEqual((await saved()).joined, [], 'Browsing alone does not enrol');
     assert.deepEqual((await saved()).purchases, [], 'Browsing alone does not purchase');
     await join();
+    assert.equal(await page.evaluate(() => document.activeElement.matches('#challenge-track [data-challenge="extras"]')), true,
+      'Back restores focus after the joined card is re-rendered');
     await expectText('[data-card="extras"]', '£0 of £50');
     assert.deepEqual((await saved()).joined, ['extras']);
     await challenge();
     assert.equal(await page.locator('[data-join]').count(), 0, 'Joined challenge cannot be joined twice');
     await click('[data-action="extras"]');
     await buy('seat', false);
+    await assertMobileDetail();
+    await assertPhoneActionVisible('[data-buy="seat"]');
     assert.equal((await saved()).purchases.length, 0, 'Viewing an order is not a purchase');
     await click('[data-buy="seat"]');
+    await assertMobileDetail();
     await expectText('#dialog-body', '1,000 bonus Avios pending (simulated)');
     assert.equal((await saved()).purchases.length, 1);
     assert.equal(await page.locator('[data-buy]').count(), 0, 'Receipt has no repeat-confirmation control');
@@ -90,7 +140,7 @@ async function main() {
     await buy('seat');
     await expectText('#dialog-body', 'DEMO-001');
     assert.equal((await saved()).purchases.length, 1, 'Reopening a purchased offer returns its receipt');
-    await click('#close-dialog');
+    await back();
     await click('button[data-channel="web"]');
     await expectText('#achievement', 'Challenge completed');
     await expectText('#pending-summary', '1,000 bonus Avios pending (simulated)');
@@ -111,23 +161,23 @@ async function main() {
     await rewards();
     await buy('baggage');
     await expectText('#dialog-body', 'did not contribute');
-    await click('#close-dialog');
+    await back();
     await join();
     await expectText('[data-card="extras"]', '£0 of £50');
     assert.deepEqual((await saved()).purchases[0].challengeIds, [], 'Pre-join purchase is never retroactively credited');
     await buy('lounge');
-    await click('#close-dialog');
+    await back();
     await expectText('[data-card="extras"]', '£0 of £50');
     assert.equal(await page.locator('#achievement').isVisible(), false);
 
     await reset(); await rewards();
     await join('extras'); await join('bundle'); await join('return');
-    await buy('baggage'); await click('#close-dialog');
+    await buy('baggage'); await back();
     await expectText('[data-card="extras"]', '£30 of £50');
     await expectText('[data-card="bundle"]', '1 of 2 extras');
     await expectText('[data-card="return"]', '0 of 1 new booking');
     assert.equal(await page.locator('#achievement').isVisible(), false, 'Partial progress is not completion');
-    await buy('seat'); await click('#close-dialog');
+    await buy('seat'); await back();
     await expectText('[data-card="extras"]', '£80 of £50');
     assert.equal(await page.locator('[data-card="extras"] progress').getAttribute('value'), '50', 'Progress meter is capped');
     await expectText('[data-card="bundle"]', 'Completed');
@@ -161,6 +211,35 @@ async function main() {
     await page.locator('#challenge-carousel').evaluate(element => { element.scrollLeft = 0; });
     await page.locator('#challenge-count').filter({ hasText: '01 / 03' }).waitFor();
 
+    await challenge();
+    await assertMobileDetail();
+    await click('#theme');
+    assert.equal(await page.locator('#phone-detail-view').isVisible(), true, 'Changing theme keeps the phone screen open');
+    await click('#theme');
+    await click('button[data-channel="web"]');
+    assert.equal(await page.locator('#phone-detail-view').isVisible(), false, 'Changing channels closes the phone screen');
+    assert.equal(await page.locator('#rewards-view').isVisible(), true);
+    await challenge();
+    assert.equal(await page.locator('#detail-dialog').evaluate(dialog => dialog.open), true, 'Website retains its detail modal');
+    assert.equal(await page.locator('#detail-dialog #dialog-body').count(), 1);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#detail-dialog').evaluate(dialog => dialog.open), false);
+    await click('button[data-channel="mobile"]');
+    await challenge();
+    await page.locator('.mobile-nav [data-page="home"]').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#rewards-view').isVisible(), true, 'Escape works from the app navigation');
+    await challenge();
+    await click('.mobile-nav [data-page="home"]');
+    assert.equal(await page.locator('#phone-detail-view').isVisible(), false);
+    assert.equal(await page.locator('#home-view').isVisible(), true, 'App navigation exits the detail screen');
+    await click('.mobile-nav [data-trip]');
+    await assertMobileDetail();
+    assert.equal(await page.locator('#back-detail').getAttribute('aria-label'), 'Back to your journey');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#home-view').isVisible(), true, 'Escape returns from the phone screen');
+    await rewards();
+
     for (const width of [1500, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       for (const channel of ['mobile', 'web']) {
@@ -173,11 +252,42 @@ async function main() {
           assert.equal(await page.locator('.simulation-label').count(), 0, 'Simulation banner stays removed');
           assert.equal(await page.locator('img').evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)), true);
           if (width === 1500) await screenshot(channel + (dark ? '-dark' : '-light'));
+          await challenge();
+          if (channel === 'mobile') {
+            await assertMobileDetail();
+            await assertPhoneActionVisible('[data-join="extras"]');
+            if (width === 1500 && dark) await screenshot('mobile-challenge-dark');
+          }
+          else assert.equal(await page.locator('#detail-dialog').evaluate(dialog => dialog.open), true);
+          await back();
         }
       }
     }
 
     await page.setViewportSize({ width: 1500, height: 1100 });
+    await reset(); await click('button[data-channel="web"]'); await rewards();
+    await join(); await challenge(); await click('[data-action="extras"]');
+    await buy('seat', false);
+    assert.equal(await page.locator('#detail-dialog').evaluate(dialog => dialog.open), true);
+    await click('[data-buy="seat"]');
+    await expectText('#dialog-body', '1,000 bonus Avios pending (simulated)');
+    await click('[data-action="achievement"]');
+    await click('button[data-channel="mobile"]');
+    await expectText('#achievement', 'Challenge completed');
+    await challenge();
+    await assertMobileDetail();
+    await expectText('#dialog-body', 'Challenge completed');
+    await back();
+
+    await reset(); await rewards(); await buy('seat', false);
+    await click('#dialog-body [data-challenge="extras"]');
+    await assertMobileDetail();
+    await expectText('#dialog-body', '1,000 bonus Avios');
+    await click('[data-join="extras"]');
+    await back();
+    assert.equal(await page.evaluate(() => document.activeElement.matches('#offer-track [data-offer="seat"]')), true,
+      'Back returns to the original offer after viewing the challenge');
+
     await click('button[data-channel="mobile"]');
     await reset(); await rewards();
     await page.context().setOffline(true);

@@ -49,7 +49,7 @@
   ];
   const initial = () => ({ version: 1, channel: 'mobile', page: 'home', theme: 'light', clean: false,
     joined: [], purchases: [], challengeIndex: 0, offerIndex: 0 });
-  let state = initial(), toastTimer, dialogFocus = null;
+  let state = initial(), toastTimer, detailFocus = null, detailScrollTop = 0, detailOpen = false;
   const warning = message => {
     $('storage-warning').hidden = false;
     $('storage-warning').textContent = message;
@@ -151,14 +151,21 @@
     const left = cards[state[carouselIndex(kind)]].offsetLeft - cards[0].offsetLeft;
     viewport.scrollTo({ left, behavior: instant || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }
+  function renderCustomerView() {
+    const showDetail = detailOpen && state.channel === 'mobile';
+    $('customer-header').hidden = showDetail;
+    $('home-view').hidden = showDetail || state.page !== 'home';
+    $('rewards-view').hidden = showDetail || state.page !== 'rewards';
+    $('customer-footer').hidden = showDetail;
+    $('phone-detail-view').hidden = !showDetail;
+  }
   function render() {
     document.body.dataset.channel = state.channel;
     document.body.dataset.page = state.page;
     document.body.classList.toggle('clean', state.clean);
     document.documentElement.toggleAttribute('data-aep-theme', state.theme === 'dark');
     if (state.theme === 'dark') document.documentElement.setAttribute('data-aep-theme', 'dark');
-    $('home-view').hidden = state.page !== 'home';
-    $('rewards-view').hidden = state.page !== 'rewards';
+    renderCustomerView();
     $('theme').setAttribute('aria-pressed', String(state.theme === 'dark'));
     $('theme').textContent = state.theme === 'dark' ? 'Light mode' : 'Dark mode';
     $('clean-view').setAttribute('aria-checked', String(state.clean));
@@ -199,21 +206,51 @@
     }).join('');
   }
   function showPage(page) {
+    closeDetail(false);
     state.page = page;
     save(); render();
     $('customer-scroll').scrollTop = 0;
     if (page === 'rewards') $('rewards-title').focus({ preventScroll: true });
   }
-  function openDialog(markup, focusKey) {
-    dialogFocus = focusKey;
-    $('dialog-body').innerHTML = markup;
-    if (!$('detail-dialog').open) $('detail-dialog').showModal();
-    $('detail-dialog').scrollTop = 0;
+  function openDetail(markup, focusKey) {
+    if (!detailOpen) {
+      detailFocus = { element: document.activeElement, selector: focusKey };
+      detailScrollTop = $('customer-scroll').scrollTop;
+    }
+    detailOpen = true;
+    const body = $('dialog-body');
+    (state.channel === 'mobile' ? $('phone-detail-view') : $('web-detail-mount')).appendChild(body);
+    body.innerHTML = markup;
+    renderCustomerView();
+    if (state.channel === 'mobile') {
+      $('back-detail').setAttribute('aria-label', state.page === 'home' ? 'Back to your journey' : 'Back to rewards');
+      $('customer-scroll').scrollTop = 0;
+      $('dialog-title').tabIndex = -1;
+      $('dialog-title').focus({ preventScroll: true });
+    } else {
+      if (!$('detail-dialog').open) $('detail-dialog').showModal();
+      $('detail-dialog').scrollTop = 0;
+    }
   }
-  function challengeDialog(id) {
+  function closeDetail(restoreFocus = true) {
+    if (!detailOpen) return;
+    detailOpen = false;
+    if ($('detail-dialog').open) $('detail-dialog').close();
+    renderCustomerView();
+    if (restoreFocus && detailFocus) {
+      if (state.channel === 'mobile') $('customer-scroll').scrollTop = detailScrollTop;
+      const original = detailFocus.element;
+      const target = original && original.isConnected && original.getClientRects().length ? original :
+        [...document.querySelectorAll(detailFocus.selector)].find(element => element.getClientRects().length);
+      target?.focus({ preventScroll: true });
+    }
+    detailFocus = null;
+    $('dialog-body').replaceChildren();
+  }
+  function challengeDetail(id) {
     const challenge = challenges.find(item => item.id === id);
     const joined = state.joined.includes(id), { complete } = progress(challenge);
-    openDialog('<img class="dialog-photo" src="assets/' + challenge.image + '" alt="' + challenge.alt +
+    openDetail('<img class="dialog-photo" src="assets/' + challenge.image + '" alt="' + challenge.alt +
       '"><div class="dialog-content"><p class="eyebrow">' + (complete ? 'YOUR ACHIEVEMENT' : joined ? 'YOUR CHALLENGE' : 'CHOSEN FOR YOU') +
       '</p><h2 id="dialog-title">' + (complete ? 'Challenge completed' : challenge.name) + '</h2><p>' + challenge.description +
       '</p>' + (joined ? progressMarkup(challenge) : '') + '<div class="reward-line">' + number(challenge.reward) +
@@ -228,16 +265,16 @@
     if (state.joined.includes(id)) return;
     state.joined.push(id);
     save(); render();
-    challengeDialog(id);
+    challengeDetail(id);
     announce('You joined the challenge in this local simulation.');
   }
-  function productDialog(id) {
+  function productDetail(id) {
     const offer = offers.find(item => item.id === id), purchased = state.purchases.find(p => p.offerId === id);
-    if (purchased) return receiptDialog(purchased);
+    if (purchased) return receiptDetail(purchased);
     const contribution = !offer.eligible ? 'This lounge visit does not qualify for the flight-extras challenges.' :
       state.joined.includes('extras') ? money(offer.price) + ' counts towards your joined £50 flight-extras challenge.' :
         'You have not joined the £50 challenge. This purchase will not count unless you join before confirming.';
-    openDialog('<img class="dialog-photo" src="assets/' + offer.image + '" alt="' + offer.alt +
+    openDetail('<img class="dialog-photo" src="assets/' + offer.image + '" alt="' + offer.alt +
       '"><div class="dialog-content"><p class="eyebrow">YOUR JOURNEY, YOUR WAY</p><h2 id="dialog-title">' + offer.short +
       '</h2><p>' + offer.detail + '</p><div class="order-summary"><div><span>Traveller</span><strong>Alex Morgan</strong></div>' +
       '<div><span>Booking</span><strong>DEMOQR · LHR–DOH</strong></div><div><span>' + offer.short + '</span><strong>' +
@@ -250,23 +287,23 @@
   function purchase(id) {
     // Capture participation at checkout; later enrolment must never credit an earlier purchase.
     const existing = state.purchases.find(item => item.offerId === id);
-    if (existing) return receiptDialog(existing);
+    if (existing) return receiptDetail(existing);
     const purchase = { offerId: id, challengeIds: [...state.joined] };
     const wasComplete = progress(challenges[0]).complete;
     state.purchases.push(purchase);
     save(); render();
-    receiptDialog(purchase);
+    receiptDetail(purchase);
     if (!wasComplete && progress(challenges[0]).complete) $('achievement').classList.add('reveal');
     announce('Demo purchase confirmed. No payment taken.');
   }
-  function receiptDialog(purchase) {
+  function receiptDetail(purchase) {
     const offer = offers.find(item => item.id === purchase.offerId);
     const complete = progress(challenges[0]).complete;
     const contributed = purchase.challengeIds.includes('extras') && offer.eligible;
     const outcome = contributed ? complete ? 'Challenge completed — 1,000 bonus Avios pending (simulated).' :
       money(progress(challenges[0]).value) + ' of £50. Your next eligible extra can bring the reward closer.' :
       'This purchase did not contribute to the £50 challenge. Only eligible extras bought after joining count.';
-    openDialog('<div class="dialog-content"><span class="receipt-seal" aria-hidden="true">&#10003;</span><p class="eyebrow">YOUR DEMO RECEIPT</p>' +
+    openDetail('<div class="dialog-content"><span class="receipt-seal" aria-hidden="true">&#10003;</span><p class="eyebrow">YOUR DEMO RECEIPT</p>' +
       '<h2 id="dialog-title">A little more to look forward to.</h2><p>' + offer.short + ' added to your illustrative journey.</p>' +
       '<div class="order-summary"><div><span>' + offer.short + '</span><strong>' + money(offer.price) +
       '</strong></div><div><span>Receipt</span><strong>DEMO-' + String(state.purchases.indexOf(purchase) + 1).padStart(3, '0') +
@@ -275,8 +312,8 @@
       '<button class="primary-button" type="button" data-action="' + (complete ? 'achievement' : 'back-rewards') + '">' +
       (complete ? 'View your achievement' : 'Back to your rewards') + '</button></div>', '[data-offer="' + offer.id + '"]');
   }
-  function tripDialog() {
-    openDialog('<img class="dialog-photo" src="assets/qatar-aircraft.jpg" alt="Qatar Airways A350"><div class="dialog-content">' +
+  function tripDetail() {
+    openDetail('<img class="dialog-photo" src="assets/qatar-aircraft.jpg" alt="Qatar Airways A350"><div class="dialog-content">' +
       '<p class="eyebrow">YOUR UPCOMING JOURNEY</p><h2 id="dialog-title">London to Doha</h2><p>18 December · Economy · Alex Morgan</p>' +
       '<div class="order-summary"><div><span>Booking</span><strong>DEMOQR</strong></div><div><span>Flight</span><strong>LHR → DOH · non-stop</strong></div>' +
       '<div><span>Journey extras</span><strong>' + state.purchases.length + ' demo add-ons</strong></div></div>' +
@@ -284,7 +321,7 @@
       '<button class="primary-button" type="button" data-action="extras">Explore flight extras</button></div>', '[data-trip]');
   }
   function returnToRewards(target) {
-    $('detail-dialog').close();
+    closeDetail(false);
     showPage('rewards');
     requestAnimationFrame(() => {
       const element = $(target);
@@ -297,12 +334,13 @@
     const button = event.target.closest('button');
     if (!button || button.disabled) return;
     if (button.dataset.channel) {
+      if (state.channel !== button.dataset.channel) closeDetail(false);
       state.channel = button.dataset.channel; save(); render();
     } else if (button.dataset.page) showPage(button.dataset.page);
-    else if (button.hasAttribute('data-trip')) tripDialog();
-    else if (button.dataset.challenge) challengeDialog(button.dataset.challenge);
+    else if (button.hasAttribute('data-trip')) { closeDetail(false); tripDetail(); }
+    else if (button.dataset.challenge) challengeDetail(button.dataset.challenge);
     else if (button.dataset.join) join(button.dataset.join);
-    else if (button.dataset.offer) productDialog(button.dataset.offer);
+    else if (button.dataset.offer) productDetail(button.dataset.offer);
     else if (button.dataset.buy) {
       button.disabled = true;
       purchase(button.dataset.buy);
@@ -314,10 +352,11 @@
     } else if (button.dataset.action) {
       returnToRewards(button.dataset.action === 'achievement' ? 'achievement' :
         button.dataset.action === 'extras' ? 'offer-carousel' : 'rewards-title');
-    } else if (button.id === 'close-dialog') $('detail-dialog').close();
+    } else if (button.id === 'close-dialog' || button.id === 'back-detail') closeDetail();
     else if (button.id === 'theme') { state.theme = state.theme === 'dark' ? 'light' : 'dark'; save(); render(); }
     else if (button.id === 'clean-view') { state.clean = !state.clean; $('presenter-notes').hidden = true; save(); render(); }
     else if (button.id === 'reset') {
+      closeDetail(false);
       state = initial();
       $('storage-warning').hidden = true;
       $('presenter-notes').hidden = true;
@@ -336,11 +375,16 @@
   $('detail-dialog').addEventListener('click', event => {
     if (event.target !== $('detail-dialog')) return;
     const rect = event.target.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) event.target.close();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeDetail();
   });
-  $('detail-dialog').addEventListener('close', () => {
-    if (dialogFocus) document.querySelector(dialogFocus)?.focus({ preventScroll: true });
-    dialogFocus = null;
+  $('detail-dialog').addEventListener('cancel', event => {
+    event.preventDefault();
+    closeDetail();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !detailOpen || state.channel !== 'mobile') return;
+    event.preventDefault();
+    closeDetail();
   });
   for (const kind of ['challenge', 'offer']) {
     const viewport = $(kind + '-carousel');
