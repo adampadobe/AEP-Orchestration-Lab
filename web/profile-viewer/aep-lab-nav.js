@@ -697,6 +697,8 @@
           items: [
             { label: 'Loyalty', href: 'qatar-loyalty-demo.html', navHideKey: 'qatarLoyaltyDemo',
               demoMeta: { owners: ['apalmer'], sandboxes: ['apalmer'] }, ico: '\u2606' },
+            { label: 'Loyalty concept', href: 'qatar-loyalty-concept/index.html', navHideKey: 'qatarLoyaltyConcept',
+              demoMeta: { owners: ['apalmer'], sandboxes: ['apalmer'] }, ico: '\u2726' },
           ],
         },
         {

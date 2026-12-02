@@ -345,6 +345,15 @@
       "tracked": true
     },
     {
+      "route": "/profile-viewer/qatar-loyalty-concept/index.html",
+      "label": "Qatar Airways – Loyalty concept",
+      "navGroup": "Demos",
+      "navGroupId": "demos",
+      "subgroup": "Qatar Airways",
+      "inNav": true,
+      "tracked": false
+    },
+    {
       "route": "/profile-viewer/jet2-loyalty-demo.html",
       "label": "Jet2 – Loyalty",
       "navGroup": "Demos",
