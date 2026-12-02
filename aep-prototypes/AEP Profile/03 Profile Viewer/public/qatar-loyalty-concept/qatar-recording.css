@@ -91,6 +91,8 @@ summary { cursor: pointer; color: var(--dash-accent); }
 .phone-island { background: var(--dash-dark); border-radius: 2rem; width: 6rem; height: 1.3rem; }
 .customer-scroll { height: min(690px, calc(100dvh - 230px)); min-height: 440px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .customer-header { padding: 1rem 1.25rem; background: var(--dash-surface); display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.customer-brand { flex: 0 1 9rem; min-width: 0; }
+.customer-brand img { display: block; width: 100%; height: auto; max-height: 3.5rem; padding: .25rem; object-fit: contain; background: var(--dash-white); border-radius: var(--dash-radius-sm); }
 .brand-text { font-size: 1.5rem; font-family: Georgia, "Times New Roman", serif; letter-spacing: .04em; line-height: 1; color: var(--dash-accent); }
 .brand-text span { display: block; font: 8px/1.7 Inter, -apple-system, sans-serif; letter-spacing: .5em; text-align: center; margin-left: .4em; }
 .member-chip { display: flex; gap: .5rem; align-items: center; font-size: .58rem; color: var(--dash-muted); }

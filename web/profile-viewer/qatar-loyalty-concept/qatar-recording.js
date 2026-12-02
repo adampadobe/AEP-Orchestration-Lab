@@ -437,10 +437,20 @@
     }, true);
     new ResizeObserver(() => moveCarousel(kind, state[carouselIndex(kind)], true)).observe(viewport);
   }
-  document.addEventListener('error', event => {
-    if (event.target.tagName !== 'IMG') return;
+  function reportImageError(image) {
     $('asset-warning').hidden = false;
-    $('asset-warning').textContent = 'A bundled photograph is missing or unreadable. Copy the complete assets folder alongside index.html before recording.';
+    if (image.id === 'customer-logo') {
+      image.hidden = true;
+      $('brand-fallback').hidden = false;
+      $('asset-warning').textContent = 'The shared customer logo could not be loaded. Check your connection before recording.';
+    } else {
+      $('asset-warning').textContent = 'A bundled photograph is missing or unreadable. Copy the complete assets folder alongside index.html before recording.';
+    }
+  }
+  document.addEventListener('error', event => {
+    if (event.target.tagName === 'IMG') reportImageError(event.target);
   }, true);
+  const logo = $('customer-logo');
+  if (logo.complete && !logo.naturalWidth) reportImageError(logo);
   render();
 })();

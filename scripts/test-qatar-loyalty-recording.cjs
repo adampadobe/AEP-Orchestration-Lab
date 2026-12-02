@@ -7,13 +7,18 @@ const { chromium } = require('playwright');
 
 const root = path.resolve(__dirname, '../web/profile-viewer/qatar-loyalty-concept');
 const key = 'qatarLoyaltyRecording.v1';
+const logoUrl = 'https://aep-orchestration-lab.web.app/cdn/apalmer/logo/logo.png';
 
 async function main() {
   const browser = await chromium.launch({ headless: true });
   let copied;
-  const errors = [], external = [];
+  const errors = [], external = [], logoRequests = [];
   const context = await browser.newContext({ viewport: { width: 1500, height: 1100 }, reducedMotion: 'reduce' });
   await context.route(/^https?:/, route => {
+    if (route.request().url() === logoUrl) {
+      logoRequests.push(logoUrl);
+      return route.fulfill({ path: path.join(root, 'assets/qatar-aircraft.jpg'), contentType: 'image/jpeg' });
+    }
     external.push(route.request().url());
     return route.abort();
   });
@@ -84,6 +89,11 @@ async function main() {
   try {
     await page.goto(pathToFileURL(path.join(root, 'index.html')).href);
     await page.waitForSelector('.challenge-card', { state: 'attached' });
+    await page.waitForFunction(() => document.getElementById('customer-logo').naturalWidth > 0);
+    assert.equal(await page.locator('#customer-logo').getAttribute('src'), logoUrl);
+    assert.equal(await page.locator('#customer-logo').getAttribute('alt'), 'Qatar Airways');
+    assert.equal(await page.locator('#brand-fallback').isVisible(), false);
+    assert.ok(logoRequests.length > 0, 'Shared customer logo is requested');
     assert.equal(await page.title(), 'Qatar Airways — A more rewarding journey | Simulation');
     assert.equal(await page.locator('#storage-warning').isVisible(), false);
     assert.equal(await page.locator('#asset-warning').isVisible(), false);
@@ -249,6 +259,13 @@ async function main() {
           await page.waitForTimeout(100);
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'No page overflow at ' + width + '/' + channel);
           assert.equal(await page.locator('.customer-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, 'No customer overflow');
+          const logoFits = await page.locator('#customer-logo').evaluate(logo => {
+            const image = logo.getBoundingClientRect();
+            const header = document.querySelector('#customer-header').getBoundingClientRect();
+            return image.left >= header.left && image.right <= header.right &&
+              image.top >= header.top && image.bottom <= header.bottom;
+          });
+          assert.equal(logoFits, true, 'The logo fits within the customer header');
           assert.equal(await page.locator('.simulation-label').count(), 0, 'Simulation banner stays removed');
           assert.equal(await page.locator('img').evaluateAll(images => images.every(img => img.complete && img.naturalWidth > 0)), true);
           if (width === 1500) await screenshot(channel + (dark ? '-dark' : '-light'));
@@ -332,6 +349,9 @@ async function main() {
     await portable.close();
 
     const broken = await browser.newContext();
+    await broken.route(logoUrl, route => route.fulfill({
+      path: path.join(root, 'assets/qatar-aircraft.jpg'), contentType: 'image/jpeg',
+    }));
     await broken.addInitScript(() => {
       Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('Storage denied', 'SecurityError'); } });
     });
@@ -350,14 +370,23 @@ async function main() {
     await restricted.close();
     await broken.close();
 
+    const unavailableLogo = await browser.newContext();
+    await unavailableLogo.route(logoUrl, route => route.abort());
+    const offlineLogoPage = await unavailableLogo.newPage();
+    await offlineLogoPage.goto(pathToFileURL(path.join(root, 'index.html')).href);
+    await offlineLogoPage.locator('#brand-fallback').waitFor({ state: 'visible' });
+    assert.equal(await offlineLogoPage.locator('#customer-logo').isVisible(), false);
+    assert.ok((await offlineLogoPage.locator('#asset-warning').innerText()).includes('shared customer logo could not be loaded'));
+    await unavailableLogo.close();
+
     await page.evaluate(storageKey => { sessionStorage.setItem('unrelatedLabPreference', 'keep'); sessionStorage.setItem(storageKey, '{bad-json'); }, key);
     await page.reload();
     assert.equal(await page.locator('#storage-warning').isVisible(), true, 'Corrupt storage is not silently accepted');
     await reset();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('unrelatedLabPreference')), 'keep', 'Reset preserves unrelated storage');
     assert.deepEqual(errors, [], 'No runtime or CSP console errors');
-    assert.deepEqual(external, [], 'No external requests, including analytics or Adobe');
-    console.log('Qatar local recording: flow, guards, carousels, layouts, offline operation, portability and storage recovery passed.');
+    assert.deepEqual(external, [], 'No unexpected external requests');
+    console.log('Qatar local recording: flow, logo, guards, carousels, layouts, offline operation, portability and storage recovery passed.');
   } catch (error) {
     await screenshot('failure');
     console.error('Recording state at failure:', await saved());
