@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>Qatar Airways &mdash; A more rewarding journey | Simulation</title>
+  <link rel="icon" href="assets/qatar-aircraft.jpg">
+  <link rel="stylesheet" href="qatar-recording.css">
+  <script src="qatar-recording.js" defer></script>
+</head>
+<body class="home-dashboard-concierge" data-channel="mobile" data-page="home">
+  <header class="presenter-bar" aria-label="Recording controls">
+    <a class="recording-name" href="#experience">THE REWARDING JOURNEY <span>Qatar Airways concept</span></a>
+    <div class="presenter-actions">
+      <div class="channel-switch" role="group" aria-label="Preview channel">
+        <button data-channel="mobile" aria-pressed="true" type="button">Mobile app</button>
+        <button data-channel="web" aria-pressed="false" type="button">Website</button>
+      </div>
+      <button id="theme" class="quiet-button" type="button" aria-pressed="false">Dark mode</button>
+      <button id="reset" class="quiet-button" type="button">Reset demo</button>
+      <button id="notes-toggle" class="quiet-button" type="button" aria-expanded="false" aria-controls="presenter-notes">Presenter notes</button>
+    </div>
+  </header>
+  <div class="recording-strip">
+    <button id="clean-view" type="button" role="switch" aria-label="Hide recording controls" aria-checked="false" title="Hide recording controls"></button>
+  </div>
+  <p id="storage-warning" class="warning" role="alert" hidden></p>
+  <p id="asset-warning" class="warning" role="alert" hidden></p>
+
+  <aside id="presenter-notes" class="presenter-notes" aria-label="Presenter notes" hidden>
+    <h2>One booking. A reason to engage again.</h2>
+    <p><strong>Record:</strong> Home &rarr; Discover your challenges &rarr; View challenge &rarr; Join challenge &rarr;
+      Enhance your flight &rarr; Extra legroom &rarr; Confirm demo purchase &rarr; View your achievement.
+      Switch to Website to show the same progress. Reset demo restores the opening scene.</p>
+    <p><strong>Why gamification:</strong> a relevant invitation makes the next action clear; explicit enrolment creates
+      commitment; visible progress and a concrete reward motivate a flight-extra purchase. A second-booking challenge
+      gives the traveller a reason to return. These are business hypotheses, not measured uplift.</p>
+    <p><strong>Adobe story:</strong> challenge lifecycle content illustrates AJO Content Cards; the independent flight-extra
+      carousel illustrates Experience Decisioning. Production needs configured Loyalty challenges, member identity,
+      qualifying events, journey content and a reward provider. The repository documents Loyalty Challenges as private beta;
+      availability and entitlement require verification. This page runs no Adobe SDK and proves no live capability,
+      qualification, delivery, timing or reward fulfilment.</p>
+    <p><strong>Fixtures:</strong> Alex Morgan is fictional. Booking DEMOQR, dates, balance, offers, availability, GBP prices,
+      challenge rules and pending Avios are invented. The cabin photograph illustrates Economy, not a particular extra-legroom
+      seat. Lounge dining photography is from Doha; it does not prove access is included in this booking.</p>
+    <p><strong>Portable:</strong> open this folder's <code>index.html</code> in a modern browser. Copy the whole folder,
+      including <code>assets/</code>, to move it. No build, login or connection is needed. Progress is kept in this tab's
+      session storage only; another tab/copy starts independently. Some browsers restrict file-URL storage; any restriction
+      appears above the experience. Reset touches only this simulation's storage key.</p>
+    <details>
+      <summary>Photography credits &amp; recording attribution</summary>
+      <p>Real photographs, independently licensed on Wikimedia Commons, not Qatar-supplied campaign artwork.
+        No endorsement by Qatar Airways, Adobe or the photographers is implied. Qatar Airways and Avios are their
+        respective owners' marks. Display the credits in your recording or include them with the distributed video.</p>
+      <ul class="credits">
+        <li><a href="https://commons.wikimedia.org/wiki/File:Qatar_Airways,_A7-ANJ,_Airbus_A350-1041_(49597227227).jpg" target="_blank" rel="noreferrer">Qatar Airways A7-ANJ, Airbus A350-1041</a>
+          &mdash; Anna Zvereva, <a href="https://creativecommons.org/licenses/by-sa/2.0/" target="_blank" rel="noreferrer">CC BY-SA 2.0</a>.
+          Original file retained; displayed crops/overlays are adaptations under the same licence.</li>
+        <li><a href="https://commons.wikimedia.org/wiki/File:03-JUL-2022_-_QR832_DOH-BKK_(B777-300ER_-_A7-BAI)_(02).jpg" target="_blank" rel="noreferrer">Qatar Airways Economy cabin, QR832</a>
+          &mdash; Simply Aviation, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.
+          Original file retained; displayed crop.</li>
+        <li><a href="https://commons.wikimedia.org/wiki/File:Doha_Skyline_26.jpg" target="_blank" rel="noreferrer">Doha Skyline 26</a>
+          &mdash; Zairon, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.
+          Resized to 1920 pixels; displayed crops/overlays.</li>
+        <li><a href="https://commons.wikimedia.org/wiki/File:Qatar_Airways_Doha_Garden_Lounge_Sushi.jpg" target="_blank" rel="noreferrer">Qatar Airways Doha Garden Lounge Sushi</a>
+          &mdash; Jpatokal, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>.
+          Resized to 1600 pixels; resized photograph and displayed adaptations remain CC BY-SA 4.0.</li>
+      </ul>
+    </details>
+  </aside>
+
+  <main class="recording-stage" id="experience">
+    <aside class="story-rail" aria-label="Recording story">
+      <p class="eyebrow">PRIVILEGE, MADE PERSONAL</p>
+      <h1>A little extra.<br>A lot more<br><em>rewarding.</em></h1>
+      <p class="story-copy">Give a traveller who has just booked a relevant reason to return, personalise their flight and earn towards their next adventure.</p>
+      <ol class="story-steps">
+        <li data-step="booked"><span>01</span><div><strong>The journey begins</strong><small>Recognise the booking and the traveller's next need.</small></div></li>
+        <li data-step="joined"><span>02</span><div><strong>A challenge worth joining</strong><small>Make the goal clear and the reward relevant.</small></div></li>
+        <li data-step="complete"><span>03</span><div><strong>Make the next move rewarding</strong><small>Connect a useful flight extra to the next journey.</small></div></li>
+      </ol>
+    </aside>
+
+    <section class="device" aria-label="Qatar Airways customer experience">
+      <div class="phone-status" aria-hidden="true"><span>9:41</span><span class="phone-island"></span><span>5G &#9646;&#9646;&#9646;</span></div>
+      <div class="customer-scroll" id="customer-scroll">
+        <header class="customer-header">
+          <div class="brand-text" aria-label="Qatar Airways">QATAR<span>AIRWAYS</span></div>
+          <nav class="desktop-nav" aria-label="Website navigation">
+            <button type="button" data-page="home">Your journey</button>
+            <button type="button" data-page="rewards">Privilege Club</button>
+            <button type="button" data-trip>Manage booking</button>
+          </nav>
+          <div class="member-chip"><span class="avatar" aria-hidden="true">AM</span><span>Welcome back,<strong>Alex</strong></span></div>
+        </header>
+
+        <section id="home-view" aria-labelledby="home-title">
+          <div class="home-hero">
+            <img src="assets/doha.jpeg" alt="The distinctive towers of Doha's West Bay skyline" width="1920" height="1348">
+            <div class="hero-copy"><p class="eyebrow">YOUR NEXT CHAPTER</p><h2 id="home-title">Doha is calling.</h2><p>Your flight is booked.<br>Make the journey yours.</p></div>
+            <span class="hero-destination">DOHA, QATAR <span aria-hidden="true">&#8599;</span></span>
+          </div>
+          <div class="home-content">
+            <section class="booking-ticket" id="booking" aria-label="Illustrative confirmed flight booking">
+              <div class="ticket-top"><span class="eyebrow">YOUR UPCOMING FLIGHT</span><span class="status-tag">Confirmed</span></div>
+              <div class="flight-route"><div><strong>LHR</strong><span>London Heathrow</span></div><div class="route-line"><span aria-hidden="true">&#9992;</span><small>NON-STOP</small></div><div><strong>DOH</strong><span>Doha</span></div></div>
+              <div class="ticket-bottom"><span>18 Dec <span aria-hidden="true">&middot;</span> Economy<br><small>Illustrative booking &middot; DEMOQR</small></span><button type="button" data-trip class="text-button">View trip <span aria-hidden="true">&#8594;</span></button></div>
+            </section>
+            <div class="home-bottom-grid">
+              <section class="member-card" aria-label="Illustrative Privilege Club membership">
+                <p class="eyebrow">YOUR PRIVILEGE CLUB</p><div><strong>12,450 <small>Avios</small></strong><span class="tier">BURGUNDY</span></div>
+                <p>A world of possibilities, waiting for you.</p><small>Illustrative balance &middot; no live account</small>
+              </section>
+              <button type="button" class="rewards-invitation" data-page="rewards">
+                <span class="invitation-star" aria-hidden="true">&#10023;</span><span><small>CHOSEN FOR YOUR JOURNEY</small><strong>A little extra.<br>A more rewarding journey.</strong><em>Discover your challenges <span aria-hidden="true">&#8594;</span></em></span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section id="rewards-view" aria-labelledby="rewards-title" hidden>
+          <div class="rewards-hero">
+            <div><p class="eyebrow">PRIVILEGE CLUB <span aria-hidden="true">/</span> YOUR REWARDS</p><h2 id="rewards-title" tabindex="-1">Every journey.<br><em>More rewarding.</em></h2><p>Thoughtful extras. Meaningful rewards. Chosen for you, Alex.</p></div>
+            <div class="rewards-balance"><span>Your Avios</span><strong>12,450</strong><small>Illustrative balance</small><span id="pending-summary">Your next reward starts here.</span></div>
+          </div>
+          <div class="rewards-content">
+            <section class="achievement" id="achievement" hidden aria-labelledby="achievement-title">
+              <span class="achievement-icon" aria-hidden="true">&#10003;</span>
+              <div><p class="eyebrow">A LITTLE EXTRA. A GOAL ACHIEVED.</p><h3 id="achievement-title" tabindex="-1">Challenge completed</h3><p>1,000 bonus Avios pending (simulated)</p><small>Your extra-legroom seat is just the beginning of your next adventure.</small></div>
+              <button type="button" class="text-button" data-challenge="return">What's next? <span aria-hidden="true">&#8594;</span></button>
+            </section>
+
+            <section class="carousel-section" aria-labelledby="challenge-heading">
+              <div class="section-heading"><div><p class="eyebrow">SMALL STEPS. EXTRA POSSIBILITIES.</p><h3 id="challenge-heading">Your challenges</h3><p id="challenge-subtitle">Three ways to make more of your journey.</p></div><span class="section-count" id="challenge-count">01 / 03</span></div>
+              <div id="challenge-carousel" class="carousel" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Your challenges">
+                <div id="challenge-track" class="carousel-track"></div>
+              </div>
+              <div class="carousel-controls" data-carousel="challenge">
+                <button type="button" data-direction="-1" aria-label="Previous challenge">&#8592;</button>
+                <div class="carousel-dots" id="challenge-dots" role="group" aria-label="Choose a challenge"></div>
+                <button type="button" data-direction="1" aria-label="Next challenge">&#8594;</button>
+              </div>
+            </section>
+
+            <section class="carousel-section offers-section" aria-labelledby="offer-heading">
+              <div class="section-heading"><div><p class="eyebrow">THE FINISHING TOUCHES</p><h3 id="offer-heading">Enhance your flight</h3><p id="offer-subtitle">A little more comfort. A little more you.</p></div><span class="section-count" id="offer-count">01 / 03</span></div>
+              <div id="offer-carousel" class="carousel" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Flight extra offers">
+                <div id="offer-track" class="carousel-track"></div>
+              </div>
+              <div class="carousel-controls" data-carousel="offer">
+                <button type="button" data-direction="-1" aria-label="Previous offer">&#8592;</button>
+                <div class="carousel-dots" id="offer-dots" role="group" aria-label="Choose an offer"></div>
+                <button type="button" data-direction="1" aria-label="Next offer">&#8594;</button>
+              </div>
+            </section>
+            <section id="receipts-section" class="receipts-section" hidden aria-labelledby="receipts-heading"><h3 id="receipts-heading">Your journey extras</h3><div id="receipts"></div></section>
+            <div class="next-journey"><span aria-hidden="true">&#10023;</span><div><h3>Your next adventure deserves a head start.</h3><p>Discover a challenge that brings your next journey closer.</p></div><button class="text-button" type="button" data-challenge="return">Explore <span aria-hidden="true">&#8594;</span></button></div>
+            <p class="customer-disclaimer">Concept experience. All challenges, eligibility, prices and rewards are illustrative, not Qatar Airways promotions. No real payment or Avios issuance.</p>
+          </div>
+        </section>
+        <footer class="customer-footer"><span>QATAR AIRWAYS <span aria-hidden="true">&middot;</span> GOING PLACES TOGETHER</span><button type="button" data-credits>Photo credits &amp; demo information</button></footer>
+      </div>
+      <nav class="mobile-nav" aria-label="App navigation">
+        <button type="button" data-page="home" aria-current="page"><span aria-hidden="true">&#8962;</span>Home</button>
+        <button type="button" data-trip><span aria-hidden="true">&#9992;</span>My trip</button>
+        <button type="button" data-page="rewards"><span aria-hidden="true">&#10023;</span>Rewards</button>
+      </nav>
+      <div class="phone-home-indicator" aria-hidden="true"></div>
+    </section>
+  </main>
+
+  <dialog id="detail-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-top"><button class="close-button" id="close-dialog" type="button" aria-label="Close details">&#215;</button></div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="announcement" class="toast" role="status" aria-live="polite"></div>
+  <noscript><p class="warning">Enable JavaScript to walk through this local simulation. No live services are used.</p></noscript>
+</body>
+</html>
