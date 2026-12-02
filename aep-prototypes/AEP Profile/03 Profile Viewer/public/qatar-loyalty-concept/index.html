@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://aep-orchestration-lab.web.app; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
   <title>Qatar Airways &mdash; A more rewarding journey | Simulation</title>
   <link rel="icon" href="assets/qatar-aircraft.jpg">
@@ -46,7 +46,8 @@
       challenge rules and pending Avios are invented. The cabin photograph illustrates Economy, not a particular extra-legroom
       seat. Lounge dining photography is from Doha; it does not prove access is included in this booking.</p>
     <p><strong>Portable:</strong> open this folder's <code>index.html</code> in a modern browser. Copy the whole folder,
-      including <code>assets/</code>, to move it. No build, login or connection is needed. Progress is kept in this tab's
+      including <code>assets/</code>, to move it. No build or login is needed. The shared customer logo requires a connection;
+      the header falls back to text if it is unavailable. Progress is kept in this tab's
       session storage only; another tab/copy starts independently. Some browsers restrict file-URL storage; any restriction
       appears above the experience. Reset touches only this simulation's storage key.</p>
     <details>
@@ -87,7 +88,10 @@
       <div class="phone-status" aria-hidden="true"><span>9:41</span><span class="phone-island"></span><span>5G &#9646;&#9646;&#9646;</span></div>
       <div class="customer-scroll" id="customer-scroll">
         <header class="customer-header" id="customer-header">
-          <div class="brand-text" aria-label="Qatar Airways">QATAR<span>AIRWAYS</span></div>
+          <div class="customer-brand">
+            <img id="customer-logo" src="https://aep-orchestration-lab.web.app/cdn/apalmer/logo/logo.png" alt="Qatar Airways" width="1280" height="448">
+            <div id="brand-fallback" class="brand-text" aria-label="Qatar Airways" hidden>QATAR<span>AIRWAYS</span></div>
+          </div>
           <nav class="desktop-nav" aria-label="Website navigation">
             <button type="button" data-page="home">Your journey</button>
             <button type="button" data-page="rewards">Privilege Club</button>
