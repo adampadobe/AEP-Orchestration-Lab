@@ -200,13 +200,14 @@ test('only one plan and writer survive duplicate and concurrent ticks', async ()
   assert.equal(JSON.stringify(f.logs).includes(settings.expectedMobilePhone), false);
 });
 
-test('future non-travel scheduled seeds use recent activity while travel keeps ongoing history', async () => {
+test('scheduled seeds use recent activity for every industry', async () => {
   for (const industry of INDUSTRIES) {
     const f = fixture({ snowflake: {
       async generate(input) {
         assert.equal(input.industry, industry);
-        assert.equal(input.eventTimeMode, industry === 'travel' ? 'historical' : 'recent');
+        assert.equal(input.eventTimeMode, 'recent');
         assert.equal(input.samplingMode, 'ongoing');
+        assert.equal(input.travelJourneyMode, industry === 'travel' ? 'audience' : undefined);
         await input.onPrepared({
           profiles: Array.from({ length: input.count }, (_, index) => ({
             email: `demo+11112026-${index + 1}@example.test`,

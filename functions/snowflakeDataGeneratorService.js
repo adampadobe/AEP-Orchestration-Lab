@@ -517,7 +517,7 @@ async function handleGenerateBaseProfiles(input) {
  * email/mobile/context values pin a reviewed plan; allocation gaps are never retried.
  * onPrepared receives identities only and must durably persist them before returning.
  *
- * @param {{ labUser: string, sandbox: string, industry?: string, count?: number, batchSize?: number, prepareTables?: boolean, onPrepared?: function }} input
+ * @param {{ labUser: string, sandbox: string, industry?: string, count?: number, batchSize?: number, prepareTables?: boolean, samplingMode?: 'ongoing', eventTimeMode?: 'historical'|'recent', travelJourneyMode?: 'audience', onPrepared?: function }} input
  */
 async function handleGenerateIndustryProfiles(input) {
   const eventTimeMode = resolveEventTimeMode(input);
@@ -529,6 +529,10 @@ async function handleGenerateIndustryProfiles(input) {
   if (input.onPrepared != null && typeof input.onPrepared !== 'function') throw new Error('onPrepared must be a function');
   if (input.prepareTables != null && typeof input.prepareTables !== 'boolean') throw new Error('prepareTables must be a boolean');
   if (input.samplingMode != null && input.samplingMode !== 'ongoing') throw new Error('Unsupported samplingMode');
+  if (input.travelJourneyMode != null
+    && (industry !== 'travel' || input.travelJourneyMode !== 'audience' || eventTimeMode !== 'recent')) {
+    throw new Error('travelJourneyMode audience requires industry travel and eventTimeMode recent');
+  }
 
   const config = getIndustryProfileConfig(industry);
   if (!config) {
@@ -659,7 +663,7 @@ async function handleGenerateIndustryProfiles(input) {
       if (generationPrefs.mobilePhone) generated.rowObject.PHONENUMBER = generationPrefs.mobilePhone;
       const record = buildSeedRecord(industry, generated.rowObject, {
         index: i, asOfDate: runStamp.slice(0, 10), runStamp, samplingMode: input.samplingMode,
-        eventTimeMode,
+        eventTimeMode, travelJourneyMode: input.travelJourneyMode,
       });
       records.push(record);
       profiles.push({
@@ -713,6 +717,7 @@ WHERE ECID IN (${selected.map(() => '?').join(', ')})`, selected.map(({ ecid }) 
       recipientRowcount: records.length,
       recipientTable: qualifiedRecipientTable(cfg.database, cfg.schema),
       tableRowcounts,
+      ...(input.travelJourneyMode ? { travelJourneyMode: input.travelJourneyMode } : {}),
       relationalRefresh: industry === 'travel' ? 'immediate' : 'dynamic tables refresh asynchronously (target lag: 1 minute)',
       batchSize,
       startIndex,

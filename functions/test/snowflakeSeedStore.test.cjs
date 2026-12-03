@@ -23,7 +23,7 @@ function allocationResponse(sql) {
   return [];
 }
 
-function record(industry, index = 0, eventTimeMode) {
+function record(industry, index = 0, eventTimeMode, travelJourneyMode) {
   const input = {
     idx: 1000 + index, crmId: `CRM${1000 + index}`, ecid: `ecid-${index}`,
     email: `demo${index}@example.com`, runStamp: STAMP,
@@ -31,7 +31,7 @@ function record(industry, index = 0, eventTimeMode) {
   const generated = industry === 'travel'
     ? generateTravelProfileRow(input) : generateIndustryProfileRow(industry, input);
   return buildSeedRecord(industry, generated.rowObject, {
-    index, asOfDate: '2026-10-15', runStamp: STAMP, eventTimeMode,
+    index, asOfDate: '2026-10-15', runStamp: STAMP, eventTimeMode, travelJourneyMode,
   });
 }
 
@@ -146,6 +146,21 @@ describe('Snowflake-first shared base seeding', () => {
     assert.equal(calls.includes('COMMIT'), false);
   });
 
+  it('writes Travel website behavior without inventing a reservation for no-booking cohorts', async () => {
+    const item = Array.from({ length: 100 }, (_, index) =>
+      record('travel', index, 'recent', 'audience')).find(({ trip }) => trip.journeyCohort !== 'booking_completed');
+    assert.ok(item);
+    assert.equal(item.profile.UPCOMINGHOLIDAYDATE, null);
+    assert.equal(item.profile.UPCOMINGHOLIDAYDESTINATION, null);
+    const db = snowflakeMemoryFixture();
+    const counts = await writeSeedRecords(db.execute, CFG, 'travel', [item]);
+    assert.ok(counts['DEMO_DB.CUSTOM_SCHEMA.AGENTIC_TRAVEL_EVENT_WEBSITE'] > 0);
+    assert.equal(counts['DEMO_DB.CUSTOM_SCHEMA.AGENTIC_TRAVEL_EVENT_BOOKING'], 0);
+    assert.equal(counts['DEMO_DB.REL.REL_TRAVEL_RESERVATION'], 0);
+    assert.ok(db.rows('DEMO_DB.CUSTOM_SCHEMA.AGENTIC_TRAVEL_EVENT_WEBSITE').length > 0);
+    assert.equal(db.rows('DEMO_DB.CUSTOM_SCHEMA.AGENTIC_TRAVEL_EVENT_BOOKING').length, 0);
+  });
+
   it('persists loan products and merchandise SKUs without duplicating their replay', async () => {
     const db = snowflakeMemoryFixture();
     const fsi = buildSeedRecord('fsi', { ...record('fsi').profile, TOTALACCOUNTS: 7 }, {
@@ -230,9 +245,10 @@ describe('Snowflake-first shared base seeding', () => {
 
   it('fits generated travel events to existing source columns, BOOLEAN types, and VARCHAR limits', () => {
     for (let index = 0; index < 10; index += 1) {
-      const { trip } = record('travel', index);
+      const { trip } = record('travel', index, 'recent', 'audience');
       for (const [table, rows] of [
-        ['AGENTIC_TRAVEL_EVENT_BOOKING', [trip.bookingEvent]],
+        ['AGENTIC_TRAVEL_EVENT_WEBSITE', trip.websiteEvents],
+        ['AGENTIC_TRAVEL_EVENT_BOOKING', [trip.bookingEvent].filter(Boolean)],
         ['AGENTIC_TRAVEL_EVENT_DISRUPTION', trip.disruptionEvents],
       ]) {
         const ddl = travelDefinitions.find((definition) => definition.table === table).columnDdl;
