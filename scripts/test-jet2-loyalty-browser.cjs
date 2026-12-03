@@ -481,10 +481,22 @@ async function main() {
     await page.setViewportSize({ width: 1500, height: 1100 });
     assert.deepEqual(profileUpdates, [], 'Opening the editor never applies profile changes');
     await page.locator('#dpmPanelTrigger').click();
+    await page.locator('#dpmPanelShell.is-open').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.getElementById('cdMicroProfileTierValue')?.textContent === 'Platinum');
     const featuredRequestCount = () => page.evaluate(() => window.__qatarSdkEvents.filter(options =>
       options.personalization?.surfaces?.[0]?.endsWith('#featured-offers')).length);
     const beforeProfileEdit = await featuredRequestCount();
     await page.locator('#cdMicroProfileTier').fill('2');
+    await page.evaluate(() => new Promise(resolve => {
+      window.addEventListener('decisioning-profile-updated', function settled(event) {
+        if (event.detail?.loading || !event.detail?.ok) return;
+        window.removeEventListener('decisioning-profile-updated', settled);
+        resolve();
+      });
+      window.dispatchEvent(new CustomEvent('aep-profile-drawer-loaded', { detail: { found: true } }));
+    }));
+    assert.equal(await page.locator('#cdMicroProfileTier').inputValue(), '2',
+      'A background re-read of the same profile keeps unsaved panel edits');
     await page.locator('#cdMicroProfileApply').click();
     await page.waitForFunction(() => !document.getElementById('cdMicroProfileApply').disabled);
     assert.match(await page.locator('#cdMicroProfileStatus').textContent(), /^Updated\./);
@@ -575,6 +587,10 @@ async function main() {
     spend = 30;
     await page.waitForFunction(() => window.LoyaltyDemoSpendDebug.getLatest()?.poll?.stopReason
       ?.startsWith('Adobe returned updated Spend: 30.'));
+    // The accepted purchase schedules background Content Card reads that replace the status text and
+    // ignore clicks while busy; let them finish so the state reads below are deterministic.
+    await page.waitForFunction(() => window.LoyaltyDemoContentCardDebug.getRefresh()?.status === 'stopped',
+      null, { timeout: 45000 });
     const refreshQatarState = async () => {
       const before = stateReads.length;
       await page.locator('#loyaltyRefresh').click();
