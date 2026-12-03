@@ -240,11 +240,12 @@ td small { color: #756e78; }
 .composer.is-typing #next-prompt:after { background: #60446f; }
 .controls { color: #786e7e; }
 .controls #click-hint, .controls .keyboard-hint { display: none; }
-.dock:has(.is-typing) .controls { visibility: hidden; }
+.dock:has(.is-typing, .is-returning) .controls { visibility: hidden; }
 .workspace::after { content: ""; position: absolute; inset: 0; z-index: 12; background: rgb(255 255 255 / 84%); opacity: 0; pointer-events: none; transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1); }
 .workspace.is-composing::after { opacity: 1; }
 .workspace.is-composing .dock { background: transparent; border-color: transparent; }
-.workspace:has(.composer.is-typing) .dock { position: relative; z-index: 13; }
+.workspace:has(.composer.is-typing, .composer.is-returning) .dock { position: relative; z-index: 13; }
+.composer.is-returning { overflow: hidden; }
 .is-composing-first .home-prompt { visibility: hidden; }
 .composer.is-typing { box-shadow: 0 0 0 4px #fcf8fd, 0 18px 55px #3a25451a; }
 .composer.is-typing #next-prompt { max-height: none; font-size: 26px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -2259,7 +2260,7 @@ function centerTypingComposer(animateMotion=false){
   const transform=`translateY(${area.top+area.height/2-box.top-box.height/2}px)`;
   composer.style.transform=transform;
   if(animateMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-    composerAnimation=composer.animate([{transform:'none'},{transform}],{duration:240,easing:'cubic-bezier(0.77, 0, 0.175, 1)'});
+    composerAnimation=composer.animate([{transform:'none'},{transform}],{duration:420,easing:'cubic-bezier(0.22, 1, 0.36, 1)'});
   }
 }
 window.addEventListener('resize',()=>centerTypingComposer());
@@ -2270,14 +2271,14 @@ function cancelPending(){
   document.querySelector('.composer').style.transform='';
   document.querySelector('.workspace').classList.remove('is-composing');
   $('thread').setAttribute('aria-busy','false');
-  document.querySelector('.composer').classList.remove('is-typing','is-thinking');
+  document.querySelector('.composer').classList.remove('is-typing','is-thinking','is-returning');
   document.querySelector('.home-prompt').classList.remove('is-typing');
   document.querySelector('.home-input p').textContent='Ask Coworker anything';
   document.querySelector('.home-prompt').setAttribute('aria-label','Begin Qatar Airways clickthrough');
   document.querySelector('.workspace').classList.remove('is-composing-first');
 }
-function render(){
-  const started=state.index>=0&&!state.viewHome,phase=started?scenes[state.index].phase:0;
+function render(preserveThread=false,index=state.index){
+  const started=index>=0&&!state.viewHome,phase=started?scenes[index].phase:0;
   document.querySelector('.workspace').classList.toggle('is-home',!started);
   $('thread').hidden=!started;
   document.querySelector('[data-action="home"]').classList.toggle('selected',!started);
@@ -2285,16 +2286,18 @@ function render(){
   $('home').hidden=started;$('dock').hidden=!started;
   $('phase-subtitle').textContent=phases[phase][2];
   $('phase-nav').innerHTML=phases.map(([label,product],i)=>`<button data-phase="${i}" ${started&&phase===i?'aria-current="step"':''} class="${i<phase?'done':''}" title="${esc(product)}"><span>${i<phase?'✓':i+1}</span><b>${label}</b></button>`).join('');
-  let html='',last=-1;
-  for(let i=0;i<=state.index;i++){
-    const scene=scenes[i];
-    if(scene.phase!==last){html+=`<div class="phase-divider">Phase ${scene.phase+1} · ${esc(phases[scene.phase][0])} / ${esc(phases[scene.phase][1])}</div>`;last=scene.phase;}
-    html+=exchange(scene,i);
+  if(!preserveThread){
+    let html='',last=-1;
+    for(let i=0;i<=index;i++){
+      const scene=scenes[i];
+      if(scene.phase!==last){html+=`<div class="phase-divider">Phase ${scene.phase+1} · ${esc(phases[scene.phase][0])} / ${esc(phases[scene.phase][1])}</div>`;last=scene.phase;}
+      html+=exchange(scene,i);
+    }
+    $('thread').innerHTML=html;
+    mountPagePreviews($('thread'));
   }
-  $('thread').innerHTML=html;
-  mountPagePreviews($('thread'));
   if(started){
-    const scene=scenes[state.index],next=scenes[state.index+1],button=$('next-button');
+    const scene=scenes[index],next=scenes[index+1],button=$('next-button');
     $('next-prompt').textContent=next?'Ask Coworker anything':'Next campaign planning awaits your instruction';
     const actionLabel=next?'Send message':'Walkthrough complete · Awaiting a new planning instruction';
     button.textContent=next?'↑':'✓';
@@ -2302,7 +2305,7 @@ function render(){
     button.classList.remove('gate');
     $('click-hint').textContent=next?'Click to play Adam’s next message':'End of walkthrough · No new campaign created';
     button.disabled=!next||(['Find approved assets','Prepare channel renditions'].includes(scene.title)&&state.selected.size===0);
-    $('step-count').textContent=`${state.index+1} / ${scenes.length}`;
+    $('step-count').textContent=`${index+1} / ${scenes.length}`;
     $('back-button').disabled=false;
   }
 }
@@ -2312,25 +2315,49 @@ function scrollLatest(){
   if(latest)scroll.scrollTo({top:latest.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop-20,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
 }
 function finish(){
-  if(state.pending===null)return;
+  if(state.pending===null||state.stage!=='thinking')return;
   const index=state.pending;
-  cancelPending();state.index=index;render();scrollLatest();
+  const latest=$('thread').querySelector('.exchange:last-child');
+  cancelPending();state.index=index;
+  const response=new DOMParser().parseFromString(exchange(scenes[index],index),'text/html').querySelector('.response');
+  latest.querySelector('.thinking').replaceWith(response);
+  mountPagePreviews(latest);
+  render(true);
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    response.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:360,easing:'ease-out'});
+  }
   $('live-status').textContent=index===scenes.length-1?'Walkthrough complete. Awaiting a new planning instruction.':`${scenes[index].title}. Ready for Adam’s next message.`;
 }
 function sendTypedPrompt(animateMotion=true){
   if(state.pending===null||state.stage!=='typing')return;
   if(state.timer!==null)clearTimeout(state.timer);
   state.timer=null;
-  const composer=document.querySelector('.composer');
+  const composer=document.querySelector('.composer'),prompt=$('next-prompt');
+  prompt.textContent=scenes[state.pending].prompt;
+  centerTypingComposer();
+  const from=composer.getBoundingClientRect();
+  const fromShadow=getComputedStyle(composer).boxShadow;
   composerAnimation?.cancel();
-  const transform=getComputedStyle(composer).transform;
+  state.stage='returning';
+  composer.classList.add('is-returning');
+  composer.classList.remove('is-typing');
   document.querySelector('.workspace').classList.remove('is-composing');
   composer.style.transform='';
+  prompt.textContent='Ask Coworker anything';
+  $('next-button').disabled=true;
+  const to=composer.getBoundingClientRect();
+  const toShadow=getComputedStyle(composer).boxShadow;
   const move=animateMotion&&state.composerMotion&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(move&&transform!=='none'){
+  if(move){
     const pending=state.pending;
-    state.stage='returning';
-    composerAnimation=composer.animate([{transform},{transform:'none'}],{duration:240,easing:'cubic-bezier(0.77, 0, 0.175, 1)'});
+    // Measure the docked layout at the centred height so the first frame aligns exactly.
+    composer.style.height=`${from.height}px`;
+    const startTop=composer.getBoundingClientRect().top;
+    composer.style.height='';
+    composerAnimation=composer.animate([
+      {transform:`translateY(${from.top-startTop}px)`,height:`${from.height}px`,boxShadow:fromShadow},
+      {transform:'none',height:`${to.height}px`,boxShadow:toShadow}
+    ],{duration:480,easing:'cubic-bezier(0.22, 1, 0.36, 1)'});
     composerAnimation.onfinish=()=>{if(state.pending===pending&&state.stage==='returning')beginThinking();};
   }else beginThinking();
 }
@@ -2338,6 +2365,7 @@ function beginThinking(){
   if(state.pending===null)return;
   const index=state.pending,scene=scenes[index];
   state.stage='thinking';
+  render(true,index);
   $('thread').setAttribute('aria-busy','true');
   $('live-status').textContent='Thinking…';
   document.querySelector('.workspace').classList.remove('is-home','is-composing-first');
@@ -2347,11 +2375,12 @@ function beginThinking(){
   document.querySelector('.home-prompt').classList.remove('is-typing');
   document.querySelector('.home-input p').textContent='Ask Coworker anything';
   document.querySelector('.home-prompt').setAttribute('aria-label','Begin Qatar Airways clickthrough');
-  document.querySelector('.composer').classList.remove('is-typing');
+  document.querySelector('.composer').classList.remove('is-typing','is-returning');
   document.querySelector('.composer').classList.add('is-thinking');
   $('next-prompt').textContent='Ask Coworker anything';
   if(index===0||scene.phase!==scenes[index-1].phase)$('thread').insertAdjacentHTML('beforeend',`<div class="phase-divider">Phase ${scene.phase+1} · ${esc(phases[scene.phase][0])} / ${esc(phases[scene.phase][1])}</div>`);
   $('thread').insertAdjacentHTML('beforeend',exchange(scene,index,true));
+  $('next-button').disabled=false;
   $('next-button').textContent='■';$('next-button').setAttribute('aria-label','Show response');$('next-button').title='Show response';scrollLatest();
   if(index===0&&$('home').contains(document.activeElement))$('next-button').focus({preventScroll:true});
   $('click-hint').textContent='';
@@ -2381,8 +2410,7 @@ function advance(animateTyping=true){
   if(!animateTyping||matchMedia('(prefers-reduced-motion: reduce)').matches){
     prompt.textContent=scene.prompt;
     centerTypingComposer();
-    if(first)$('live-status').textContent='First message ready. Select Send or press Enter to open the conversation.';
-    else sendTypedPrompt(false);
+    $('live-status').textContent='Message ready. Select Send or press Enter when you are ready.';
     return;
   }
   let position=0,composerHeight=composer.offsetHeight;
@@ -2391,8 +2419,7 @@ function advance(animateTyping=true){
     position++;prompt.textContent=scene.prompt.slice(0,position);prompt.scrollTop=prompt.scrollHeight;
     if(composer.offsetHeight!==composerHeight){composerHeight=composer.offsetHeight;centerTypingComposer();}
     if(position===scene.prompt.length){
-      if(first){state.timer=null;$('live-status').textContent='First message ready. Select Send or press Enter to open the conversation.';}
-      else state.timer=setTimeout(sendTypedPrompt,450);
+      state.timer=null;$('live-status').textContent='Message ready. Select Send or press Enter when you are ready.';
       return;
     }
     const character=scene.prompt[position-1];
@@ -2454,7 +2481,7 @@ function showMethodology(){
 }
 function advanceFromCanvas(animateTyping=true){
   if($('modal').open)return;
-  if(state.pending===0&&state.stage==='typing')return;
+  if(state.stage==='typing')return;
   advance(animateTyping);
 }
 document.addEventListener('click',event=>{
@@ -2562,7 +2589,7 @@ document.addEventListener('click',event=>{
     case 'context':openModal('Experience Context · Qatar Airways',details([['Campaign','Qatar Grand Prix 2027'],['Practitioner','Adam Palmer · Campaign marketer'],['Source material','Seven reviewed campaign phases, the supplied brand-review video and the official Qatar Airways Formula 1 sponsorship page.'],['Connected applications','Workfront, Adobe Firefly Foundry, Adobe Brand Intelligence, AEM Assets, AEM Sites with Preflight, Adobe Brand Visibility, Journey Optimizer and Customer Journey Analytics.'],['Data foundation','AEP-connected, consented first-party planning and booking signals.'],['Demo boundary','All integrations, approval metadata, campaign actions and performance figures are illustrative.']]));
       break;
     case 'artifacts':openModal('Campaign artifacts',`<div class="help-list">${[['Campaign evidence and draft brief',0],['Reviewed plan and execution project',1],['Campaign creative and brand review',2],['Campaign collection and official source imagery',3],['Planning page, Preflight and Brand Visibility',4],['Campaign recommendations, timing and planning cases',5],['Email journey, tests and activation record',6],['CJA findings, Workfront retrospective and next-cycle brief',7]].map(([label,phase])=>`<button class="button" data-phase="${phase}" style="justify-content:flex-start">${label} ↗</button>`).join('')}</div>`);break;
-    case 'next':advance(event.detail!==0);break;
+    case 'next':advance();break;
     case 'back':back();break;
     case 'restart':restart();break;
     case 'close':closeModal();break;
@@ -2599,7 +2626,7 @@ document.addEventListener('click',event=>{
     case 'overview':openModal('Qatar Grand Prix · Eight connected phases',`<div class="help-list">${phases.map(([name,product,sub],i)=>`<button class="button" data-phase="${i}" style="justify-content:flex-start;text-align:left">${i+1}. ${name} · ${product}<br>${sub}</button>`).join('')}</div>${note('AEP is the connected data foundation throughout. All project records, approvals, rights metadata, actions and performance figures in this offline demo are illustrative.')}`);break;
     case 'help':openModal('Presenting this clickthrough',`<div class="help-list">
       <p>Click the canvas background to play Adam’s next typed message; click again while Coworker is preparing to reveal the response. The composer retains its ordinary send arrow. Publication and approval requests appear in Adam’s messages, not custom Coworker confirmation choices.</p>
-      <p>During scripted typing, the same composer moves to the centre of the workspace and the conversation is dimmed. It returns to the bottom in 240ms before Thinking begins; no duplicate prompt panel is added. The first message still waits for Send or Enter. Keyboard and reduced-motion paths skip positional animation. Navigation cancels pending typing or return motion cleanly.</p>
+      <p>During scripted typing, the same composer moves to the centre of the workspace and the conversation is dimmed. Every message waits there while you explain the prompt; select Send or press Enter when ready. Canvas clicks do not send a centred prompt. Sending early uses the complete scripted question. The composer smoothly returns and shrinks to the bottom chat bar before Thinking begins, then the response fades in without rebuilding previous exchanges. Reduced-motion mode skips animation but still waits for Send. Navigation cancels pending typing or return motion cleanly.</p>
       <p>The communications scene traces an AEM travel-essentials Content Fragment from the English master to a German language copy, then to AJO field mapping. The English title/body are shared with the web page; both language copies feed both email previews. A separate translated team-interest fragment supplies the optional follow-up module. These are draft source snapshots and mapping previews. Production needs the configured translation provider, human review, published locale copies, AEM access and organization/sandbox tags. AJO does not translate at send time. Favourite-team selection uses a permitted declared AEP value and a generic default, with no inference from browsing. It changes neither eligibility nor ticket entitlement.</p>
       <p>Eight phases cover 35 exchanges. Recommendations precede activation: CJA supports the campaign rationale, AEP supplies eligibility signals, and AJO journey STO selects individual engagement timing when enabled and ready. The 09:00 profile-local initial action uses Clicks-based STO within 8 hours; the follow-up uses the approved fixed-time policy. Tests include eligibility changes during delays and cutoff handling. Hold release if model readiness, region, history or time zones are unconfirmed.</p>
       <p>The communications scene includes English and German versions of both emails, selected with presentation controls. German copy, including subject, CTA, image descriptions and ticket exclusions, requires language and commercial review. A reviewed profile language preference governs proposed selection; location alone does not determine language. Campaign and message identifiers stay unchanged, with locale proposed as an additional reporting field. The landing-page preview is still English; a German destination and its tracking require separate localisation checks before production release. No live multilingual journey, review or destination configuration is claimed.</p>
@@ -2645,7 +2672,7 @@ document.addEventListener('keydown',event=>{
   if(event.key==='ArrowLeft'){event.preventDefault();back();return;}
   if(event.key==='ArrowRight'||event.key===' '||event.key==='Enter'){
     event.preventDefault();
-    if(event.key==='Enter'&&state.pending===0&&state.stage==='typing')advance(false);
+    if(event.key==='Enter'&&state.stage==='typing')advance();
     else advanceFromCanvas(false);
   }
 });
