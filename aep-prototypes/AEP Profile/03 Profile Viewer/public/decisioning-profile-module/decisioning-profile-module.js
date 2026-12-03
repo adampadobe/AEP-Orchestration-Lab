@@ -750,8 +750,51 @@
       };
     }
 
+    var MICRO_EDITABLE_IDS = [
+      'cdMicroProfileTier',
+      'cdMicroProfilePoints',
+      'cdMicroProfileChannel',
+      'cdMicroProfilePropensity',
+      'cdMicroProfileChurn',
+      'cdMicroProfileOrderValue',
+      'cdMicroProfileNps',
+      'cdMicroProfileLanguage',
+    ];
+    var microBaselineInputs = null;
+    var microBaselineKey = '';
+
+    function readMicroInputs() {
+      var out = {};
+      MICRO_EDITABLE_IDS.forEach(function (id) {
+        var el = $(id);
+        if (el) out[id] = el.value;
+      });
+      return out;
+    }
+
+    function microProfileKey() {
+      return [getSandboxName(), getNamespace(), getIdentifierValue()]
+        .map(function (v) {
+          return String(v || '').trim().toLowerCase();
+        })
+        .join('|');
+    }
+
     function setMicroBaselineFromDom() {
       microBaseline = snapshotMicroForm();
+      microBaselineInputs = readMicroInputs();
+      microBaselineKey = microProfileKey();
+    }
+
+    /** Controls the user changed since the last baseline, when the same profile is still selected. */
+    function pendingMicroEdits() {
+      if (!microBaselineInputs || microBaselineKey !== microProfileKey()) return null;
+      var current = readMicroInputs();
+      var edits = null;
+      Object.keys(current).forEach(function (id) {
+        if (current[id] !== microBaselineInputs[id]) (edits || (edits = {}))[id] = current[id];
+      });
+      return edits;
     }
 
     function stripUpsInjectedOptions(select) {
@@ -942,6 +985,8 @@
     }
 
     function hydrateFromProfile() {
+      // A background re-read of the same profile must not discard unsaved panel edits.
+      var pendingEdits = pendingMicroEdits();
       var drawer = getDrawerProfile();
       var entity = null;
       if (typeof profileApi.getLastUpsClientData === 'function') {
@@ -1028,6 +1073,15 @@
         }
       }
 
+      setMicroBaselineFromDom();
+      if (pendingEdits) {
+        Object.keys(pendingEdits).forEach(function (id) {
+          var el = $(id);
+          if (!el || el.disabled) return;
+          el.value = pendingEdits[id];
+        });
+      }
+
       dispatchRangeRefresh('cdMicroProfileTier');
       dispatchRangeRefresh('cdMicroProfilePoints');
       dispatchRangeRefresh('cdMicroProfilePropensity');
@@ -1035,7 +1089,6 @@
       dispatchRangeRefresh('cdMicroProfileOrderValue');
       dispatchRangeRefresh('cdMicroProfileNps');
 
-      setMicroBaselineFromDom();
       refreshStateDot();
     }
 
