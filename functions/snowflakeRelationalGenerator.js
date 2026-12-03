@@ -28,11 +28,35 @@ const HERO_PROFILE_NAMES = Object.freeze([
 ]);
 
 const ROUTES = Object.freeze([
-  { origin: 'LHR', destination: 'CDG', city: 'Paris' },
-  { origin: 'LGW', destination: 'BCN', city: 'Barcelona' },
-  { origin: 'MAN', destination: 'AMS', city: 'Amsterdam' },
-  { origin: 'LHR', destination: 'JFK', city: 'New York' },
-  { origin: 'EDI', destination: 'MAD', city: 'Madrid' },
+  { origin: 'LHR', destination: 'CDG', city: 'Paris', country: 'France' },
+  { origin: 'LGW', destination: 'BCN', city: 'Barcelona', country: 'Spain' },
+  { origin: 'MAN', destination: 'AMS', city: 'Amsterdam', country: 'Netherlands' },
+  { origin: 'LHR', destination: 'JFK', city: 'New York', country: 'United States' },
+  { origin: 'EDI', destination: 'MAD', city: 'Madrid', country: 'Spain' },
+]);
+
+const WEBSITE_DESTINATIONS = Object.freeze([
+  { origin: 'LHR', destination: 'WAW', city: 'Warsaw', country: 'Poland' },
+  { origin: 'LHR', destination: 'JFK', city: 'New York', country: 'United States' },
+  { origin: 'LHR', destination: 'CDG', city: 'Paris', country: 'France' },
+  { origin: 'MAN', destination: 'AMS', city: 'Amsterdam', country: 'Netherlands' },
+  { origin: 'LHR', destination: 'PRG', city: 'Prague', country: 'Czechia' },
+  { origin: 'LHR', destination: 'DXB', city: 'Dubai', country: 'United Arab Emirates' },
+  { origin: 'LHR', destination: 'LAX', city: 'Los Angeles', country: 'United States' },
+  { origin: 'MAN', destination: 'LHR', city: 'London', country: 'United Kingdom' },
+  { origin: 'LGW', destination: 'CUN', city: 'Cancun', country: 'Mexico' },
+  { origin: 'LGW', destination: 'MBJ', city: 'Montego Bay', country: 'Jamaica' },
+  { origin: 'LHR', destination: 'HND', city: 'Tokyo', country: 'Japan' },
+  { origin: 'LHR', destination: 'DEL', city: 'Delhi', country: 'India' },
+  { origin: 'LGW', destination: 'BCN', city: 'Barcelona', country: 'Spain' },
+  { origin: 'EDI', destination: 'MAD', city: 'Madrid', country: 'Spain' },
+]);
+
+const TRAVEL_JOURNEY_COHORTS = Object.freeze([
+  'destination_browse',
+  'flight_search',
+  'booking_abandoned',
+  'booking_completed',
 ]);
 
 function hashNumber(seed) {
@@ -72,6 +96,104 @@ function chooseScenario(index) {
     'upgraded_cabin', 'disrupted'][index % 10];
 }
 
+function buildWebsiteJourneyEvents({
+  recipientId, identity, route, journeyCohort, now, runStamp, departureUtc, returnDate,
+  passengerCount, cabin, flightNumber, fare,
+}) {
+  const stepsByCohort = {
+    destination_browse: [
+      { eventType: 'destination.viewed', pageName: `Destination: ${route.country}`, pageType: 'destination',
+        pagePath: `/destinations/${route.country.toLowerCase().replaceAll(' ', '-')}`, action: 'view',
+        element: null, funnelStep: 'destination_view' },
+    ],
+    flight_search: [
+      { eventType: 'flight.search', pageName: 'Flight search results', pageType: 'search_results',
+        pagePath: '/flights/search', action: 'search', element: 'search_flights',
+        funnelStep: 'flight_search' },
+    ],
+    booking_abandoned: [
+      { eventType: 'flight.search', pageName: 'Flight search results', pageType: 'search_results',
+        pagePath: '/flights/search', action: 'search', element: 'search_flights',
+        funnelStep: 'flight_search' },
+      { eventType: 'flight.selected', pageName: `Flight details: ${route.city}`, pageType: 'flight_selection',
+        pagePath: '/flights/select', action: 'select', element: 'flight_result',
+        funnelStep: 'flight_selection' },
+      { eventType: 'flight.booking_started', pageName: 'Passenger details', pageType: 'booking',
+        pagePath: '/flights/passenger-details', action: 'continue', element: 'continue_booking',
+        funnelStep: 'booking_started' },
+      { eventType: 'flight.abandoned', pageName: 'Passenger details', pageType: 'booking',
+        pagePath: '/flights/passenger-details', action: 'abandon', element: 'close_booking',
+        funnelStep: 'booking_abandoned' },
+    ],
+    booking_completed: [
+      { eventType: 'flight.search', pageName: 'Flight search results', pageType: 'search_results',
+        pagePath: '/flights/search', action: 'search', element: 'search_flights',
+        funnelStep: 'flight_search' },
+      { eventType: 'flight.selected', pageName: `Flight details: ${route.city}`, pageType: 'flight_selection',
+        pagePath: '/flights/select', action: 'select', element: 'flight_result',
+        funnelStep: 'flight_selection' },
+      { eventType: 'flight.booking_started', pageName: 'Passenger details', pageType: 'booking',
+        pagePath: '/flights/passenger-details', action: 'continue', element: 'continue_booking',
+        funnelStep: 'booking_started' },
+    ],
+  };
+  const steps = stepsByCohort[journeyCohort];
+  if (!steps) throw new Error(`Unsupported Travel journey cohort "${journeyCohort}"`);
+
+  const firstAgeMs = 5 * 60_000 + hashNumber(`${recipientId}:website-time`) % (2 * 60 * 60_000);
+  const journeyStart = now.getTime() - firstAgeMs;
+  const bookingDate = journeyCohort === 'booking_completed'
+    ? new Date(journeyStart + steps.length * 60_000)
+    : null;
+  const completionStatus = journeyCohort === 'booking_completed' ? 'completed'
+    : journeyCohort === 'booking_abandoned' ? 'abandoned' : 'in_progress';
+  return {
+    bookingDate,
+    events: steps.map((step, index) => {
+      const timestamp = new Date(journeyStart + index * 60_000);
+      const selected = step.funnelStep === 'flight_selection' || step.funnelStep === 'booking_started';
+      const finalAbandonment = step.eventType === 'flight.abandoned';
+      return {
+        ...identity,
+        _ID: `${recipientId}-WEB-${String(index + 1).padStart(3, '0')}`,
+        TIMESTAMP: timestamp.toISOString(),
+        EVENTTYPE: step.eventType,
+        PAGEURL: `https://www.ba.com${step.pagePath}`,
+        PAGENAME: step.pageName,
+        PAGETYPE: step.pageType,
+        REFERRER: index ? `https://www.ba.com${steps[index - 1].pagePath}` : 'https://www.ba.com/',
+        SEARCHTERM: journeyCohort === 'destination_browse' ? null : `flights to ${route.city}`,
+        ORIGINAIRPORT: journeyCohort === 'destination_browse' ? null : route.origin,
+        DESTINATIONAIRPORT: journeyCohort === 'destination_browse' ? null : route.destination,
+        DEPARTUREDATE: departureUtc.slice(0, 10),
+        RETURNDATE: returnDate ? ymd(returnDate) : null,
+        PASSENGERCOUNT: passengerCount,
+        CABINCLASS: cabin,
+        RESULTSCOUNT: journeyCohort === 'destination_browse' ? null : 50 + hashNumber(`${recipientId}:results`) % 151,
+        FLIGHTNUMBER: selected ? flightNumber : null,
+        FLIGHTORIGIN: selected ? route.origin : null,
+        FLIGHTDESTINATION: selected ? route.destination : null,
+        FLIGHTDEPARTURETIME: selected ? departureUtc : null,
+        FLIGHTPRICE: selected ? fare : null,
+        FLIGHTCURRENCY: selected ? 'GBP' : null,
+        ACTION: step.action,
+        ELEMENTCLICKED: step.element,
+        TIMEONPAGE: 20 + hashNumber(`${recipientId}:page-time:${index}`) % 241,
+        SESSIONID: `${recipientId}-WEB-SESSION`,
+        DEVICETYPE: hashNumber(`${recipientId}:device`) % 2 ? 'desktop' : 'mobile',
+        BROWSER: hashNumber(`${recipientId}:browser`) % 2 ? 'Chrome' : 'Safari',
+        OPERATINGSYSTEM: hashNumber(`${recipientId}:os`) % 2 ? 'Windows' : 'iOS',
+        _RECORDCREATEDTIMESTAMP: runStamp,
+        FUNNEL_NAME: 'flight_booking',
+        FUNNEL_STEP: step.funnelStep,
+        FUNNEL_STEP_NUMBER: index + 1,
+        FUNNEL_COMPLETION_STATUS: finalAbandonment ? 'abandoned' : completionStatus,
+        CHANNEL: 'web',
+      };
+    }),
+  };
+}
+
 function chooseOutboundOffset(index, hero) {
   if (hero) return 170;
   const bucket = index % 10;
@@ -89,6 +211,7 @@ function generateTravelRelationalRecords({
   hero = false,
   samplingMode,
   eventTimeMode,
+  travelJourneyMode,
 } = {}) {
   if (!recipient || !recipient.recipientId) throw new Error('recipient is required');
   if (!profile || !profile.CRMID || !profile.ECID) throw new Error('profile CRMID and ECID are required');
@@ -104,6 +227,15 @@ function generateTravelRelationalRecords({
   const scenario = hero ? 'seat_not_selected'
     : chooseScenario(ongoing ? hashNumber(`${recipientId}:scenario`) : Number(index) || 0);
   const route = ROUTES[hashNumber(`${recipientId}:route`) % ROUTES.length];
+  const journeyCohort = travelJourneyMode === 'audience'
+    ? TRAVEL_JOURNEY_COHORTS[hashNumber(`${recipientId}:website-cohort`) % TRAVEL_JOURNEY_COHORTS.length]
+    : null;
+  if (travelJourneyMode != null && travelJourneyMode !== 'audience') {
+    throw new Error('travelJourneyMode must be audience when provided');
+  }
+  if (journeyCohort && !recent) {
+    throw new Error('Travel audience journeys require eventTimeMode recent');
+  }
   const outboundOffset = ongoing
     ? scenario === 'disrupted' ? 0 : 1 + hashNumber(`${recipientId}:departure`) % 90
     : chooseOutboundOffset(Number(index) || 0, hero);
@@ -112,12 +244,37 @@ function generateTravelRelationalRecords({
   const arrivalUtc = new Date(
     new Date(departureUtc).getTime() + (2 + (hashNumber(`${recipientId}:duration`) % 9)) * 3600000,
   ).toISOString();
-  const bookingDate = recent
+  const websiteRoute = journeyCohort && journeyCohort !== 'booking_completed'
+    ? WEBSITE_DESTINATIONS[hashNumber(`${recipientId}:website-destination`) % WEBSITE_DESTINATIONS.length]
+    : route;
+  const returnTrip = hashNumber(`${recipientId}:trip-type`) % 4 !== 0;
+  const returnDate = returnTrip ? dateAt(asOfDate, outboundOffset + 7) : null;
+  const journey = journeyCohort ? buildWebsiteJourneyEvents({
+    recipientId,
+    identity: {
+      CRMID: profile.CRMID,
+      ECID: profile.ECID,
+      EMAIL: profile.EMAIL,
+      EMAILIDSHA256: profile.EMAILIDSHA256,
+      GAID: profile.GAID,
+      LOYALTYID: profile.LOYALTYID,
+      PASSPORTID: profile.PASSPORTID,
+      PHONENUMBER: profile.PHONENUMBER,
+      PUSHTOKENS: profile.PUSHTOKENS,
+      STACKCHATID: profile.STACKCHATID,
+    },
+    route: websiteRoute, journeyCohort, now, runStamp, departureUtc, returnDate,
+    passengerCount: 1 + hashNumber(`${recipientId}:companions`) % 3,
+    cabin: 'economy',
+    flightNumber: `BA${100 + (hashNumber(`${recipientId}:flight`) % 900)}`,
+    fare: 420 + (hashNumber(`${recipientId}:fare`) % 160000) / 100,
+  }) : { bookingDate: null, events: [] };
+  const bookingDate = journey.bookingDate || (recent
     ? new Date(now.getTime() - 60_000 - hashNumber(`${recipientId}:booking`) % (RECENT_EVENT_WINDOW_MS - 60_000))
-    : dateAt(asOfDate, -(ongoing ? 1 : 0) - (hashNumber(`${recipientId}:booking`) % 31));
+    : dateAt(asOfDate, -(ongoing ? 1 : 0) - (hashNumber(`${recipientId}:booking`) % 31)));
+  const hasBooking = !journeyCohort || journeyCohort === 'booking_completed';
   const reservationId = `${recipientId}-RES-001`;
   const pnrLocator = hashNumber(`${recipientId}:pnr`).toString(36).toUpperCase().padStart(6, '0').slice(-6);
-  const returnTrip = hashNumber(`${recipientId}:trip-type`) % 4 !== 0;
   const cabin = scenario === 'upgraded_cabin' ? 'business' : 'economy';
   const flightNumber = `BA${100 + (hashNumber(`${recipientId}:flight`) % 900)}`;
   const testProfile = profile.TESTPROFILE !== false;
@@ -152,7 +309,6 @@ function generateTravelRelationalRecords({
   };
   const segments = [withMetadata(outbound, 'travel', runStamp, testProfile)];
   if (returnTrip) {
-    const returnDate = dateAt(asOfDate, outboundOffset + 7);
     const returnArrival = new Date(returnDate.getTime() + 3 * 3600000);
     segments.push(withMetadata({
       segment_id: `${reservationId}-SEG-002`,
@@ -301,18 +457,20 @@ function generateTravelRelationalRecords({
 
   return {
     scenario,
-    reservation,
-    segments,
-    passengers,
-    ancillaries,
-    bookingEvent,
-    disruptionEvents,
+    journeyCohort,
+    reservation: hasBooking ? reservation : null,
+    segments: hasBooking ? segments : [],
+    passengers: hasBooking ? passengers : [],
+    ancillaries: hasBooking ? ancillaries : [],
+    bookingEvent: hasBooking ? bookingEvent : null,
+    disruptionEvents: hasBooking ? disruptionEvents : [],
+    websiteEvents: journey.events,
     catalog: TRAVEL_PRODUCT_CATALOG.map((product) => withMetadata({
       ...product,
       price_from: product.price_from,
     }, 'travel', runStamp, true)),
-    upcomingTripDate: ymd(depart),
-    upcomingDestination: route.city,
+    upcomingTripDate: journeyCohort && journeyCohort !== 'booking_completed' ? null : ymd(depart),
+    upcomingDestination: journeyCohort && journeyCohort !== 'booking_completed' ? null : route.city,
   };
 }
 

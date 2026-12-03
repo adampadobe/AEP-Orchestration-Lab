@@ -337,7 +337,8 @@ function createProfileSeedScheduleService({
       stage = SLOT_FAILURE_STAGES.preparation;
       const result = await snowflake.generate({
         uid: owner.uid, industry: slot.industry, count: slot.count, samplingMode: 'ongoing',
-        eventTimeMode: slot.industry === 'travel' ? 'historical' : 'recent',
+        eventTimeMode: 'recent',
+        ...(slot.industry === 'travel' ? { travelJourneyMode: 'audience' } : {}),
         expectedBaseEmail: config.expectedBaseEmail, expectedMobilePhone: config.expectedMobilePhone,
         onPrepared: async (plan) => {
           stage = SLOT_FAILURE_STAGES.validateIdentities;
