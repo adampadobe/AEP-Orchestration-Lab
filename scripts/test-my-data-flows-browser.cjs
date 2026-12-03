@@ -187,6 +187,7 @@ async function main() {
           if (['aepXdm', 'aepRel'].includes(stage.id)) { stage.state = 'unavailable'; stage.verification = 'manual'; }
           if (stage.id === 'aepProfile') stage.state = 'unavailable';
         });
+        if (options.stale && window.fixtureTraceRun) window.fixtureTraceRun.createdAt = new Date(Date.now() - 21 * 86400000).toISOString();
         if (options.uncertain && window.fixtureTraceRun) {
           window.fixtureTraceRun.state = 'needs_attention';
           window.fixtureTraceRun.generation = { state: 'unknown', detail: 'Creation outcome is not confirmed.' };
@@ -877,6 +878,50 @@ async function main() {
     assert.equal(await uncertainRun.page.evaluate(() => window.traceRequests.filter(request => request.method === 'POST').length), 0);
     await uncertainRun.context.close();
 
+    const staleRun = await open(owner, { run: true, manual: true, stale: true });
+    await staleRun.page.waitForFunction(() => document.getElementById('flowsTraceIdentity').textContent.includes('CRM0042'));
+    await staleRun.page.locator('#flowsTraceMode').click();
+    assert.match(await staleRun.page.locator('#flowsTraceStatus').textContent(), /past its 30-minute watch window/);
+    assert.match(await staleRun.page.locator('#flowsTraceElapsed').textContent(), /created 21 days ago/);
+    assert.ok(await staleRun.page.locator('#flowsTraceNew').isHidden(), 'A finished run needs no extra step before a new profile');
+    assert.ok(await staleRun.page.locator('#flowsTraceIndustry').isEnabled(), 'A finished run leaves the industry selectable');
+    assert.ok(await staleRun.page.locator('#flowsTraceCreate').isDisabled(), 'A new profile after a finished run still requires consent');
+    await staleRun.page.evaluate(() => { window.delayTraceResponse = true; });
+    await staleRun.page.locator('#flowsTraceCheck').click();
+    await staleRun.page.waitForFunction(() => !!window.releaseTraceResponse);
+    assert.equal(await staleRun.page.locator('#flowsTraceCheck').textContent(), 'Checking…', 'A slow check shows visible progress');
+    assert.match(await staleRun.page.locator('#flowsTraceStatus').textContent(), /Checking Snowflake and AEP/);
+    await staleRun.page.evaluate(() => { window.delayTraceResponse = false; window.releaseTraceResponse(); });
+    await staleRun.page.waitForFunction(() => document.getElementById('flowsTraceCheck').textContent === 'Check now');
+    assert.match(await staleRun.page.locator('#flowsTraceStatus').textContent(), /Checked just now/);
+    await staleRun.page.locator('#flowsTraceConfirm').check();
+    assert.ok(await staleRun.page.locator('#flowsTraceCreate').isEnabled(), 'Consent unlocks a new profile after a finished run');
+    await staleRun.page.locator('#flowsTraceCreate').click();
+    await staleRun.page.waitForFunction(() => window.traceRequests.some(request => request.method === 'POST'));
+    assert.equal(await staleRun.page.evaluate(() => window.traceRequests.filter(request => request.method === 'POST').length), 1);
+    await staleRun.context.close();
+    const staleUncertain = await open(owner, { run: true, uncertain: true, stale: true });
+    await staleUncertain.page.waitForFunction(() => document.getElementById('flowsTraceIdentity').textContent.includes('CRM0042'));
+    await staleUncertain.page.locator('#flowsTraceMode').click();
+    assert.ok(await staleUncertain.page.locator('#flowsTraceCreate').isDisabled(), 'An old uncertain creation still blocks a new profile');
+    assert.ok(await staleUncertain.page.locator('#flowsTraceIndustry').isDisabled());
+    assert.ok(await staleUncertain.page.locator('#flowsTraceClear').isHidden(), 'An uncertain creation cannot be cleared');
+    await staleUncertain.context.close();
+    const cleared = await open(owner, { run: true, manual: true, stale: true });
+    await cleared.page.waitForFunction(() => document.getElementById('flowsTraceIdentity').textContent.includes('CRM0042'));
+    await cleared.page.locator('#flowsTraceMode').click();
+    await cleared.page.locator('#flowsTraceClear').click();
+    assert.ok(await cleared.page.locator('#flowsTraceIdentity').isHidden(), 'Clear removes the last profile from the panel');
+    assert.ok(await cleared.page.locator('#flowsTraceClear').isHidden());
+    assert.match(await cleared.page.locator('#flowsTraceStatus').textContent(), /stay in AEP/);
+    assert.ok(await cleared.page.locator('#flowsTraceIndustry').isEnabled());
+    assert.equal(await cleared.page.evaluate(() => window.traceRequests.filter(request => request.method !== 'GET').length), 0, 'Clear never deletes or creates');
+    await cleared.page.reload();
+    await cleared.page.locator('#flowsTraceMode').click();
+    await cleared.page.waitForFunction(() => /Ready/.test(document.getElementById('flowsTraceStatus').textContent));
+    assert.ok(await cleared.page.locator('#flowsTraceIdentity').isHidden(), 'A cleared run stays cleared after reload');
+    await cleared.context.close();
+
     const trace = await open();
     await trace.page.locator('#flowsResults').waitFor();
     await trace.page.waitForFunction(() => window.traceRequests.length === 1);
@@ -988,8 +1033,8 @@ async function main() {
     await resumed.page.clock.runFor(65000);
     assert.equal(await resumed.page.evaluate(() => window.traceRequests.length), boundedCount, 'Thirty-minute limit must stop timers');
     assert.equal(await resumed.page.evaluate(() => window.traceRequests.filter(request => request.method === 'POST').length), 0);
-    assert.ok(await resumed.page.locator('#flowsTraceNew').isEnabled(), 'An older committed run can start a separate profile run');
-    await resumed.page.locator('#flowsTraceNew').click();
+    assert.ok(await resumed.page.locator('#flowsTraceNew').isHidden(), 'A run past its watch window opens the new-profile form directly');
+    assert.match(await resumed.page.locator('#flowsTraceElapsed').textContent(), /Previous run created/);
     await resumed.page.locator('#flowsTraceIndustry').selectOption('retail');
     await resumed.page.locator('#flowsTraceConfirm').check();
     assert.ok(await resumed.page.locator('#flowsTraceCreate').isEnabled());

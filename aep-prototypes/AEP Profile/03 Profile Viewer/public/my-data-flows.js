@@ -636,11 +636,32 @@
     });
     return details;
   }
+  function traceCommittedRun() {
+    return traceRun?.state === 'watching' && (!traceRun.generation || traceRun.generation.state === 'committed');
+  }
+  function traceFinishedRun() {
+    var createdAt = Date.parse(traceRun?.createdAt);
+    return traceCommittedRun() && Number.isFinite(createdAt) && Date.now() - createdAt >= 30 * 60 * 1000;
+  }
+  function traceAge(ms) {
+    var minutes = Math.floor(Math.max(0, ms) / 60000);
+    if (minutes < 60) return minutes + 'm ' + Math.floor(Math.max(0, ms) / 1000 % 60) + 's';
+    if (minutes < 48 * 60) return Math.floor(minutes / 60) + 'h ' + (minutes % 60) + 'm';
+    return Math.floor(minutes / 1440) + ' days';
+  }
+  function traceTime(value) {
+    var parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : text(value);
+  }
+  function dismissedTraceRun() {
+    try { return localStorage.getItem('aepDataFlowsClearedRun'); } catch { return null; }
+  }
   function traceButtons() {
-    var committedRun = traceRun?.state === 'watching' && (!traceRun.generation || traceRun.generation.state === 'committed');
+    var committedRun = traceCommittedRun(), finishedRun = traceFinishedRun();
+    var openForNew = !traceRun || traceNewRun || (finishedRun && !traceWatching);
     var createdAt = Date.parse(traceRun?.createdAt);
     var cooldown = Number.isFinite(createdAt) ? Math.max(0, 65000 - (Date.now() - createdAt)) : 0;
-    el('flowsTraceNew').hidden = !committedRun;
+    el('flowsTraceNew').hidden = !committedRun || (finishedRun && !traceNewRun && !traceWatching);
     el('flowsTraceNew').disabled = traceBusy || traceDenied || !!tracePendingId || (!traceNewRun && cooldown > 0);
     el('flowsTraceNew').textContent = traceNewRun ? 'Cancel new profile' : 'Start another profile';
     el('flowsTraceNew').title = !traceNewRun && cooldown > 0 ? 'Wait at least one minute after the last profile creation.' : '';
@@ -648,17 +669,21 @@
     if (committedRun && !traceNewRun && cooldown > 0) {
       traceCooldownTimer = setTimeout(function () { traceCooldownTimer = null; traceButtons(); }, cooldown + 1);
     }
-    el('flowsTraceCreate').disabled = traceBusy || traceDenied || !tracePrefs?.ready || !!tracePendingId || (!!traceRun && !traceNewRun) || traceWatching || !el('flowsTraceConfirm').checked;
-    el('flowsTraceIndustry').disabled = traceBusy || !!tracePendingId || (!!traceRun && !traceNewRun) || traceWatching;
-    el('flowsTraceConfirm').disabled = traceBusy || !!tracePendingId || (!!traceRun && !traceNewRun) || traceDenied;
+    el('flowsTraceCreate').disabled = traceBusy || traceDenied || !tracePrefs?.ready || !!tracePendingId || !openForNew || traceWatching || !el('flowsTraceConfirm').checked;
+    el('flowsTraceIndustry').disabled = traceBusy || !!tracePendingId || !openForNew || traceWatching;
+    el('flowsTraceConfirm').disabled = traceBusy || !!tracePendingId || !openForNew || traceDenied;
+    el('flowsTraceClear').hidden = !committedRun || traceWatching || traceNewRun;
+    el('flowsTraceClear').disabled = traceBusy || traceDenied || !!tracePendingId;
     el('flowsTraceCheck').disabled = traceBusy || traceDenied || (!traceRun && !tracePendingId);
+    el('flowsTraceCheck').textContent = traceBusy && !tracePendingId && traceRun ? 'Checking…' : 'Check now';
+    el('flowsTracePanel').setAttribute('aria-busy', String(traceBusy));
     el('flowsTraceWatch').disabled = traceDenied || traceNewRun || (!traceWatching && (traceBusy || !traceRun || !!tracePendingId));
     el('flowsTraceWatch').textContent = traceWatching ? 'Stop watching' : 'Resume watching';
   }
   function updateTraceClock() {
     var created = Date.parse(traceRun?.createdAt);
     el('flowsTraceElapsed').textContent = Number.isFinite(created)
-      ? 'Elapsed since creation: ' + Math.floor(Math.max(0, Date.now() - created) / 60000) + 'm ' + Math.floor(Math.max(0, Date.now() - created) / 1000 % 60) + 's'
+      ? (traceFinishedRun() ? 'Previous run created ' + traceAge(Date.now() - created) + ' ago' : 'Elapsed since creation: ' + traceAge(Date.now() - created))
       : '';
   }
   function renderTrace() {
@@ -753,6 +778,7 @@
         el('flowsTraceSettingsLink').href = href || 'profile-generation.html';
         el('flowsTraceSettings').hidden = data.prefs.ready === true;
       }
+      if (data.run && !requestId && data.run.id === dismissedTraceRun()) data.run = null;
       if (data.run) {
         if (traceRun?.id === data.run.id && !data.run.identity && traceRun.identity) data.run.identity = traceRun.identity;
         traceRun = data.run; tracePendingId = null; traceNewRun = false;
@@ -776,6 +802,7 @@
   async function readTrace(refresh) {
     if (traceBusy || traceDenied || !allowed(auth.currentUser)) return;
     clearTimeout(tracePoll); tracePoll = null;
+    if (refresh && traceRun && !tracePendingId) traceMessage('Checking Snowflake and AEP for this run… this can take up to 15 seconds.');
     var data = await traceRequest('GET', tracePendingId || traceRun?.id, refresh);
     if (!data) return;
     if (tracePendingId) traceMessage('Creation outcome is unknown. No automatic retry. Check now recovers the same receipt.');
@@ -783,7 +810,10 @@
       stopWatching();
       traceMessage('Receipt not found. Displayed evidence is from the last successful read; Check now reads the same run.');
     }
-    else if (traceRun) traceMessage('Same run loaded · ' + text(traceRun.state).replaceAll('_', ' ') + '. Last receipt update: ' + text(traceRun.updatedAt));
+    else if (traceRun && traceFinishedRun() && !traceWatching && !traceNewRun) traceMessage((refresh ? 'Checked just now. ' : '')
+      + 'Your last profile run (' + text(traceRun.identity?.email || traceRun.id) + ', created ' + traceTime(traceRun.createdAt)
+      + ') is past its 30-minute watch window. Choose an industry and confirm to create a new profile; the previous evidence stays below.');
+    else if (traceRun) traceMessage((refresh ? 'Checked just now · ' : 'Same run loaded · ') + text(traceRun.state).replaceAll('_', ' ') + '. Last receipt update: ' + traceTime(traceRun.updatedAt));
     else traceMessage(tracePrefs?.ready ? 'Ready. Choose an industry and confirm the one-profile write.' : 'Set up profile generation before creating a test profile.');
     scheduleTrace();
   }
@@ -1738,6 +1768,16 @@
     traceMessage(traceNewRun
       ? 'The previous profile receipt remains saved. ' + (wasWatching ? 'Watching is paused. ' : '') + 'Choose an industry and confirm to create a separate run.'
       : 'New profile cancelled. The previous run remains selected.');
+  });
+  el('flowsTraceClear').addEventListener('click', function () {
+    if (el('flowsTraceClear').disabled || !traceRun) return;
+    var cleared = traceRun.identity?.email || traceRun.id;
+    try { localStorage.setItem('aepDataFlowsClearedRun', traceRun.id); } catch { console.warn('Cleared run could not be remembered after reload.'); }
+    stopWatching();
+    traceRun = null; traceNewRun = false; el('flowsTraceConfirm').checked = false;
+    renderTrace();
+    traceMessage('Cleared ' + text(cleared) + ' from this page. The test profile and its data stay in AEP. '
+      + (tracePrefs?.ready ? 'Choose an industry and confirm to create a new profile.' : 'Set up profile generation before creating a test profile.'));
   });
   el('flowsTraceCreate').addEventListener('click', createTrace);
   el('flowsTraceCheck').addEventListener('click', function () { readTrace(true); });
