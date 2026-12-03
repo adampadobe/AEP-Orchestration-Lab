@@ -246,9 +246,8 @@ td small { color: #756e78; }
 .workspace.is-composing .dock { background: transparent; border-color: transparent; }
 .workspace:has(.composer.is-typing) .dock { position: relative; z-index: 13; }
 .is-composing-first .home-prompt { visibility: hidden; }
-.composer.is-typing { height: clamp(300px, 44vh, 460px); box-shadow: 0 0 0 4px #fcf8fd, 0 18px 55px #3a25451a; }
-.composer.is-typing .composer-input { height: calc(100% - 48px); }
-.composer.is-typing #next-prompt { max-height: 100%; font-size: 26px; line-height: 1.5; overflow-wrap: anywhere; }
+.composer.is-typing { box-shadow: 0 0 0 4px #fcf8fd, 0 18px 55px #3a25451a; }
+.composer.is-typing #next-prompt { max-height: none; font-size: 26px; line-height: 1.5; overflow-wrap: anywhere; }
 .fragment-handoff { margin-bottom: 28px; }
 .fragment-handoff > h4 { font-size: 21px; margin: 10px 0 18px; }
 .fragment-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-bottom: 20px; }
@@ -261,8 +260,7 @@ td small { color: #756e78; }
 [data-email-preview] [data-action="email-team"][aria-pressed=true] { background: #f1eaf6; border-color: #a58cb5; color: #563568; }
 @media (max-width: 700px) {
   .fragment-flow { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .composer.is-typing { height: min(400px, 60dvh); }
-  .composer.is-typing #next-prompt { font-size: 20px; max-height: 100%; }
+  .composer.is-typing #next-prompt { font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .workspace::after { transition: none; }
@@ -1135,7 +1133,7 @@ dialog.product-modal { width: min(1500px, 98vw); }
   .composer p { min-width: 0; font-size: 13px; }
   .composer-tools { font-size: 10px; gap: 10px; }
   .composer-tools > span:nth-child(4), .composer-tools > span:nth-child(5) { display: none; }
-  .composer.is-typing #next-prompt { max-height: 100%; }
+  .composer.is-typing #next-prompt { max-height: none; }
   #click-hint { font-size: 9px; }
   .keyboard-hint { display: none; }
 }
@@ -2382,14 +2380,16 @@ function advance(animateTyping=true){
   if(first&&$('home').contains(document.activeElement))$('next-button').focus({preventScroll:true});
   if(!animateTyping||matchMedia('(prefers-reduced-motion: reduce)').matches){
     prompt.textContent=scene.prompt;
+    centerTypingComposer();
     if(first)$('live-status').textContent='First message ready. Select Send or press Enter to open the conversation.';
     else sendTypedPrompt(false);
     return;
   }
-  let position=0;
+  let position=0,composerHeight=composer.offsetHeight;
   const tick=()=>{
     if(state.stage!=='typing'||state.pending!==index)return;
     position++;prompt.textContent=scene.prompt.slice(0,position);prompt.scrollTop=prompt.scrollHeight;
+    if(composer.offsetHeight!==composerHeight){composerHeight=composer.offsetHeight;centerTypingComposer();}
     if(position===scene.prompt.length){
       if(first){state.timer=null;$('live-status').textContent='First message ready. Select Send or press Enter to open the conversation.';}
       else state.timer=setTimeout(sendTypedPrompt,450);
