@@ -485,6 +485,8 @@ async function main() {
     await page.waitForFunction(() => document.getElementById('cdMicroProfileTierValue')?.textContent === 'Platinum');
     const featuredRequestCount = () => page.evaluate(() => window.__qatarSdkEvents.filter(options =>
       options.personalization?.surfaces?.[0]?.endsWith('#featured-offers')).length);
+    await page.locator('#dpmPanelShell.is-open').waitFor({ state: 'visible' });
+    await page.waitForFunction(() => document.getElementById('cdMicroProfileTierValue')?.textContent === 'Platinum');
     const beforeProfileEdit = await featuredRequestCount();
     await page.locator('#cdMicroProfileTier').fill('2');
     await page.evaluate(() => new Promise(resolve => {

@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: validate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -158,7 +162,7 @@ jobs:
           print(f"OK: {len(paths)} JSON files")
           PY
 
-  demo-browser:
+  browser-setup:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -167,34 +171,46 @@ jobs:
           node-version-file: ".nvmrc"
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
-      - name: Exercise demo workspace with local fixtures (no production data)
-        run: npm run test:demo-workspace-e2e
-      - name: Exercise shared environment bar across customer demos (local fixtures)
-        run: npm run test:demo-env-bar
-      - name: Exercise sandbox selector fallback (local fixtures)
-        run: node --test scripts/test-sandbox-selector-browser.cjs
-      - name: Exercise home workflows and theme layouts (local fixtures)
-        run: node scripts/test-home-new-polish.cjs
-      - name: Exercise lab authFetch and grant-denied notice (local fixtures)
-        run: node --test scripts/test-lab-auth-fetch-browser.cjs
-      - name: Exercise home onboarding transitions (local fixtures)
-        run: node scripts/test-home-onboarding-workflows.cjs
-      - name: Exercise private data-flow walkthroughs (local fixtures)
-        run: node scripts/test-my-data-flows-browser.cjs
-      - name: Exercise image hosting drive, backups and restore (local fixtures)
-        run: node scripts/test-image-hosting-browser.cjs
-      - name: Exercise Riyadh browsing, identity and booking journeys (local fixtures)
-        run: npm run test:riyadh-air
-      - name: Exercise CP decisioning, attribution and profile refresh (local fixtures)
-        run: node scripts/test-cp-decisioning-browser.cjs
-      - name: Exercise shared profile identifiers and clipboard (local fixtures)
-        run: node scripts/test-profile-drawer-identifiers-browser.cjs
-      - name: Exercise Lloyds Loyalty mobile journey and task state (local fixtures)
-        run: npm run test:lloyds-loyalty
-      - name: Exercise Jet2 Loyalty branding and shared Adobe contracts (local fixtures)
-        run: npm run test:jet2-loyalty
-      - name: Exercise shared customer Spend progress and preview layout (local fixtures)
-        run: npm run test:loyalty-spend-presentation
-      - name: Exercise Vuse Italia shell, identity and event contracts (local fixtures)
-        run: npm run test:vuse-italia
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install chromium
+
+  browser-tests:
+    needs: browser-setup
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [core, journeys, loyalty]
+    name: Browser tests (${{ matrix.shard }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Restore Playwright browsers
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install chromium
+      - name: Exercise browser tests for this shard (local fixtures)
+        run: node scripts/run-demo-browser-shard.cjs "${{ matrix.shard }}"
+
+  demo-browser:
+    needs: [browser-setup, browser-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all browser shards to pass
+        env:
+          SETUP_RESULT: ${{ needs.browser-setup.result }}
+          SHARDS_RESULT: ${{ needs.browser-tests.result }}
+        run: |
+          test "$SETUP_RESULT" = "success"
+          test "$SHARDS_RESULT" = "success"
