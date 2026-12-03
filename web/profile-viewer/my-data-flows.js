@@ -100,7 +100,9 @@
       'flowsIndustries', 'flowsLiveStatus', 'flowsLiveResults', 'flowsEvidence', 'flowsNotes', 'flowsMotionNote',
       'flowsOverview', 'flowsMobileStages', 'flowsMonitorSummary', 'flowsScheduleResults', 'flowsSubsystemName'].forEach(function (id) { el(id).replaceChildren(); });
     el('flowsScheduleStatus').textContent = 'No scheduler read requested. Refresh is owner-only and on demand.';
-    el('flowsSchedule').disabled = false;
+    el('flowsSchedule').disabled = el('flowsHealthRefresh').disabled = false;
+    el('flowsHealthBar').dataset.busy = 'false';
+    renderHealthBar();
     el('flowsScheduledProfilesStatus').textContent = 'No scheduled profiles read. Choose a day and read explicitly.';
     el('flowsScheduledProfilesRead').disabled = false;
     el('flowsGraph').dataset.expanded = 'false';
@@ -816,9 +818,134 @@
     }
     return { state: 'unknown', label: run ? 'Run state: ' + text(run.state) : 'No run observation' };
   }
+  var slotTones = {
+    committed: 'good', success: 'good',
+    needs_attention: 'bad', breaker_open: 'bad',
+    skipped: 'warn', skipped_prewrite: 'warn', waiting_flow_health: 'warn', unavailable: 'warn',
+    pending: 'pending', idle: 'pending', manual: 'pending',
+  };
+  function slotTone(state) { return slotTones[state] || 'muted'; }
+  function committedCount(day) {
+    return (Array.isArray(day?.slots) ? day.slots : []).reduce(function (total, slot) {
+      return slot.state === 'committed' && Number.isInteger(slot.count) && slot.count >= 0 ? total + slot.count : total;
+    }, 0);
+  }
+  function sortedDays(diagnostic) {
+    return (Array.isArray(diagnostic?.days) ? diagnostic.days.slice() : []).sort(function (a, b) {
+      return String(a.day).localeCompare(String(b.day));
+    });
+  }
+  function clockTime(value) {
+    var parsed = value ? new Date(value) : null;
+    return parsed && Number.isFinite(parsed.getTime())
+      ? parsed.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+      : text(value);
+  }
+  function hour(value) { return Number.isInteger(value) ? String(value).padStart(2, '0') : '??'; }
+  function slotBar(slots, label) {
+    var bar = node('span', undefined, 'flows-slot-bar');
+    bar.setAttribute('role', 'img');
+    var counts = {};
+    (slots || []).forEach(function (slot) {
+      var segment = node('span', undefined, 'flows-slot-bar__segment');
+      segment.dataset.tone = slotTone(slot.state);
+      segment.title = text(slot.industry) + ' · slot ' + text(slot.id) + ' · ' + text(slot.state);
+      counts[slot.state] = (counts[slot.state] || 0) + 1;
+      bar.appendChild(segment);
+    });
+    bar.setAttribute('aria-label', label + ': ' + (Object.keys(counts).map(function (state) {
+      return counts[state] + ' ' + state.replace(/_/g, ' ');
+    }).join(', ') || 'no slots'));
+    return bar;
+  }
+  function sparkline(values) {
+    var width = 100, height = 28, max = Math.max.apply(null, values.concat([1]));
+    var chart = svg('svg', { viewBox: '0 0 ' + width + ' ' + height, class: 'flows-sparkline', 'aria-hidden': 'true', preserveAspectRatio: 'none' });
+    var step = values.length > 1 ? width / (values.length - 1) : width;
+    var points = values.map(function (value, index) {
+      return (values.length > 1 ? index * step : width / 2).toFixed(1) + ',' + (height - 3 - (value / max) * (height - 6)).toFixed(1);
+    });
+    if (values.length > 1) chart.appendChild(svg('polygon', { points: '0,' + height + ' ' + points.join(' ') + ' ' + width + ',' + height, class: 'flows-sparkline__area' }));
+    chart.appendChild(svg('polyline', { points: points.join(' '), class: 'flows-sparkline__line' }));
+    return chart;
+  }
+  function healthStat(label, value, tone, detail, extra) {
+    var item = node('li', undefined, 'flows-health-stat');
+    item.dataset.tone = tone;
+    item.append(node('span', label, 'flows-health-stat__label'), node('span', value, 'flows-health-stat__value'));
+    if (detail) item.appendChild(node('span', detail, 'flows-health-stat__detail'));
+    if (extra) item.appendChild(extra);
+    return item;
+  }
+  function renderHealthBar() {
+    var bar = el('flowsHealthBar'), stats = el('flowsHealthStats'), diagnostic = schedulerSnapshot;
+    stats.replaceChildren();
+    bar.dataset.stale = String(!!(schedulerFailed && diagnostic));
+    el('flowsHealthRefresh').textContent = diagnostic ? 'Refresh' : 'Check health';
+    if (!diagnostic) {
+      bar.dataset.tone = schedulerFailed ? 'bad' : 'idle';
+      el('flowsHealthHeadline').textContent = schedulerFailed ? 'Health read failed · no snapshot available' : 'Not checked yet';
+      el('flowsHealthObserved').textContent = 'On-demand · owner-only';
+      return;
+    }
+    el('flowsHealthObserved').textContent = (schedulerFailed ? 'Stale · last good read ' : 'Observed ') + clockTime(diagnostic.observedAt);
+    if (diagnostic.configured !== true) {
+      bar.dataset.tone = 'idle';
+      el('flowsHealthHeadline').textContent = 'No profile-seeding schedule configured';
+      return;
+    }
+    var schedule = diagnostic.schedule || {}, dispatcher = diagnostic.dispatcher || {}, breaker = dispatcher.breaker;
+    var health = diagnostic.focus?.liveFlowHealth, days = sortedDays(diagnostic), latest = days[days.length - 1];
+    var latestSlots = Array.isArray(latest?.slots) ? latest.slots : [];
+    var latestAttention = latestSlots.filter(function (slot) { return slotTone(slot.state) === 'bad'; }).length;
+    var tone = 'good', headline = 'Scheduling healthy · seeding on plan';
+    if (schedule.enabled !== true) { tone = 'idle'; headline = 'Schedule paused'; }
+    if (latestAttention || health?.healthy !== true || health?.complete === false) {
+      tone = 'warn';
+      headline = latestAttention ? latestAttention + ' slot' + (latestAttention === 1 ? '' : 's') + ' need attention on ' + text(latest.day)
+        : health?.healthy === false ? 'AEP flow health needs attention' : 'AEP flow health not confirmed';
+    }
+    if (breaker?.open) { tone = 'bad'; headline = 'Prewrite circuit breaker open until ' + clockTime(breaker.openUntil); }
+    if (dispatcher.blocked) {
+      tone = 'bad';
+      headline = 'Dispatcher blocked' + (dispatcher.attention ? ' at ' + text(dispatcher.attention.day) + ' / slot ' + text(dispatcher.attention.id) : '');
+    }
+    bar.dataset.tone = tone;
+    el('flowsHealthHeadline').textContent = headline;
+    stats.append(
+      healthStat('Schedule', schedule.enabled ? 'On · ' + hour(schedule.startHour) + '–' + hour(schedule.endHour) : 'Off',
+        schedule.enabled ? 'good' : 'idle', text(schedule.timeZone)),
+      healthStat('Dispatcher', dispatcher.blocked ? 'Blocked' : dispatcher.active ? 'Running' : 'Ready',
+        dispatcher.blocked ? 'bad' : 'good', dispatcher.blocked && dispatcher.attention
+          ? text(dispatcher.attention.day) + ' · slot ' + text(dispatcher.attention.id)
+          : dispatcher.active ? 'Slot ' + text(dispatcher.active.id) : 'No blocking slot'),
+      healthStat('Circuit breaker', breaker ? (breaker.open ? 'Open' : 'Closed') : 'Not reported',
+        breaker ? (breaker.open ? 'bad' : breaker.consecutivePrewriteFailures > 0 ? 'warn' : 'good') : 'idle',
+        breaker ? text(breaker.consecutivePrewriteFailures) + ' / ' + text(breaker.threshold) + ' prewrite failures' : null),
+      healthStat('AEP flows', health ? (health.healthy === true ? 'Healthy' : health.healthy === false ? 'Needs attention' : 'Unknown') : 'Unknown',
+        health?.healthy === true && health.complete !== false ? 'good' : health?.healthy === false ? 'bad' : 'warn',
+        health ? text(health.flowCount) + ' flows · ' + (health.complete === true ? 'complete' : 'partial') : 'No focused health read'),
+      healthStat('Latest day', latest ? committedCount(latest) + ' committed' : 'No plan',
+        latestAttention ? 'warn' : latest ? 'good' : 'idle',
+        latest ? text(latest.day) + ' · ' + text(latest.attemptedCount) + ' of ' + text(latest.plannedCount) + ' slots run' : null,
+        latest ? slotBar(latestSlots, 'Slot outcomes for ' + latest.day) : null),
+      healthStat(days.length === 1 ? 'Days reported' : 'Last ' + (days.length || 7) + ' days', days.reduce(function (total, day) { return total + committedCount(day); }, 0) + ' committed',
+        days.length ? 'good' : 'idle', 'Snowflake source commits',
+        days.length > 1 ? sparkline(days.map(committedCount)) : null)
+    );
+  }
+  function selectScheduleDay(day) {
+    var input = el('flowsScheduledProfilesDay');
+    input.value = day;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    renderScheduler(schedulerSnapshot);
+    el('flowsScheduledProfiles').scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+    input.focus({ preventScroll: true });
+  }
   function renderScheduler(diagnostic) {
     var target = el('flowsScheduleResults');
     target.replaceChildren();
+    renderHealthBar();
     if (!diagnostic) {
       target.appendChild(node('p', schedulerFailed
         ? 'No previous scheduler snapshot is available.'
@@ -834,12 +961,86 @@
     var breaker = dispatcher.breaker;
     var focus = diagnostic.focus;
     var health = focus?.liveFlowHealth;
+    var days = sortedDays(diagnostic);
+
+    var attentionSlots = days.slice().reverse().flatMap(function (day) {
+      return (day.slots || []).filter(function (slot) {
+        return slot.state === 'needs_attention' || !!slot.errorCode;
+      }).map(function (slot) { return { day: day.day, slot: slot }; });
+    });
+    if (attentionSlots.length) {
+      var failures = node('section', undefined, 'flows-scheduler-failures');
+      failures.appendChild(node('h4', 'Needs attention (' + attentionSlots.length + ')'));
+      var cards = node('div', undefined, 'flows-attention-cards');
+      attentionSlots.forEach(function (entry, index) {
+        var slot = entry.slot, details = node('details', undefined, 'flows-scheduler-failure flows-attention-card');
+        details.dataset.tone = slotTone(slot.state) === 'bad' ? 'bad' : 'warn';
+        details.open = index === 0;
+        var summary = node('summary');
+        summary.append(node('span', text(slot.errorCode || slot.state), 'flows-attention-card__title'),
+          node('span', entry.day + ' · ' + text(slot.industry) + ' · slot ' + text(slot.id), 'flows-attention-card__meta'));
+        details.appendChild(summary);
+        fields(details, [
+          ['State', slot.state + (slot.reason ? ' (' + slot.reason + ')' : '')], ['Failure stage', slot.failureStage],
+          ['Scheduled count', slot.count],
+          ['Prepared identities', slot.preparedIdentityCount],
+          ['Source / ingestion status', slot.ingestion],
+          ['Failure-snapshot reasons', (slot.flowHealthAtFailure?.issues || []).map(function (issue) { return issue.code; }).join(', ') || 'None recorded'],
+        ]);
+        cards.appendChild(details);
+      });
+      failures.appendChild(cards);
+      target.appendChild(failures);
+    } else {
+      target.appendChild(node('p', 'No slots are marked as needing attention in the displayed plans.', 'flows-empty flows-all-clear'));
+    }
+
+    if (days.length) {
+      var strip = node('section', undefined, 'flows-day-strip');
+      strip.appendChild(node('h4', 'Recent schedule days'));
+      strip.appendChild(node('p', 'Choose a day to load it into Scheduled profiles below. Selecting a day does not read anything.', 'flows-muted'));
+      var dayList = node('div', undefined, 'flows-day-strip__days');
+      var selectedDay = el('flowsScheduledProfilesDay').value;
+      var maxCommitted = Math.max.apply(null, days.map(committedCount).concat([1]));
+      days.forEach(function (day) {
+        var slots = Array.isArray(day.slots) ? day.slots : [], committed = committedCount(day);
+        var issues = slots.filter(function (slot) { return slotTone(slot.state) === 'bad'; }).length;
+        var button = node('button', undefined, 'flows-day');
+        button.type = 'button';
+        button.setAttribute('aria-pressed', String(day.day === selectedDay));
+        button.dataset.tone = issues ? 'bad' : committed ? 'good' : 'idle';
+        var parsed = new Date(day.day + 'T00:00:00Z');
+        var weekday = Number.isFinite(parsed.getTime()) ? parsed.toLocaleDateString([], { weekday: 'short', timeZone: 'UTC' }) : '';
+        var meter = node('span', undefined, 'flows-day__meter');
+        var fill = node('span', undefined, 'flows-day__fill');
+        fill.style.height = Math.round((committed / maxCommitted) * 100) + '%';
+        meter.appendChild(fill);
+        button.append(node('span', weekday + ' ' + text(day.day).slice(5), 'flows-day__date'), meter,
+          node('span', committed + ' committed', 'flows-day__count'), slotBar(slots, 'Slot outcomes for ' + day.day),
+          node('span', issues ? issues + ' need attention' : text(day.attemptedCount) + '/' + text(day.plannedCount) + ' slots', 'flows-day__note'));
+        if (validScheduledProfileDay(day.day)) {
+          button.addEventListener('click', function () { selectScheduleDay(day.day); });
+        } else {
+          button.disabled = true;
+          button.title = 'Outside the seven-day scheduled-profile window';
+        }
+        dayList.appendChild(button);
+      });
+      strip.appendChild(dayList);
+      var legend = node('p', undefined, 'flows-slot-legend');
+      [['good', 'Committed'], ['pending', 'Pending'], ['warn', 'Skipped / waiting'], ['bad', 'Needs attention'], ['muted', 'Other']].forEach(function (entry) {
+        var chip = node('span', entry[1], 'flows-chip'); chip.dataset.tone = entry[0]; legend.appendChild(chip);
+      });
+      strip.appendChild(legend);
+      target.appendChild(strip);
+    }
+
     var healthSummary = health
       ? (health.healthy === true ? 'Healthy' : health.healthy === false ? 'Needs attention' : 'Unknown')
         + ' · ' + (health.complete === true ? 'complete' : 'partial')
         + ' · ' + text(health.flowCount) + ' flows · observed ' + text(health.observedAt)
       : 'No focused live flow health was available.';
-    var summary = node('dl', undefined, 'flows-scheduler-summary');
+    var summary = node('div', undefined, 'flows-scheduler-summary');
     fields(summary, [
       ['Dispatcher', dispatcher.blocked
         ? 'Blocked' + (dispatcher.attention ? ' at ' + text(dispatcher.attention.day) + ' / slot ' + text(dispatcher.attention.id) : '')
@@ -861,10 +1062,31 @@
     ]);
     target.appendChild(summary);
 
-    var days = Array.isArray(diagnostic.days) ? diagnostic.days : [];
+    var events = Array.isArray(dispatcher.recentEvents) ? dispatcher.recentEvents : [];
+    if (events.length) {
+      var history = node('section', undefined, 'flows-event-timeline');
+      history.appendChild(node('h4', 'Recent dispatcher events (' + events.length + ', newest first)'));
+      var timeline = node('ol');
+      events.forEach(function (event) {
+        var item = node('li');
+        item.dataset.tone = ({ breaker_opened: 'bad', needs_attention: 'bad', prewrite_skipped: 'warn', breaker_reset: 'good' })[event.type] || 'muted';
+        item.append(node('time', clockTime(event.at)), node('strong', text(event.type).replace(/_/g, ' ')),
+          node('span', [event.day ? event.day + ' / slot ' + text(event.id) : '', event.industry || '',
+            event.errorCode ? event.errorCode + (event.failureStage ? ' at ' + event.failureStage : '') : '',
+            event.consecutivePrewriteFailures != null ? 'streak ' + event.consecutivePrewriteFailures : '',
+            event.openUntil ? 'cooldown until ' + event.openUntil : ''].filter(Boolean).join(' · ') || 'No further detail'));
+        item.querySelector('time').dateTime = event.at || '';
+        timeline.appendChild(item);
+      });
+      history.appendChild(timeline);
+      target.appendChild(history);
+    }
+
     if (!days.length) {
       target.appendChild(node('p', 'No saved schedule-day plans were found in the recent window.', 'flows-empty'));
     } else {
+      var tableDetails = node('details', undefined, 'flows-table-details');
+      tableDetails.appendChild(node('summary', 'Detailed day table'));
       var wrap = node('div', undefined, 'flows-run-table-wrap'), table = node('table', undefined, 'flows-run-table');
       table.appendChild(node('caption', 'Recent schedule-day outcomes. Committed counts are source-side Snowflake commits, not AEP arrival counts.'));
       var head = node('thead'), heading = node('tr');
@@ -873,68 +1095,24 @@
       });
       head.appendChild(heading); table.appendChild(head);
       var body = node('tbody');
-      days.forEach(function (day) {
+      days.slice().reverse().forEach(function (day) {
         var slots = Array.isArray(day.slots) ? day.slots : [];
         var industryCounts = new Map();
-        var committed = slots.reduce(function (total, slot) {
-          if (slot.state !== 'committed' || !Number.isInteger(slot.count) || slot.count < 0) return total;
+        slots.forEach(function (slot) {
+          if (slot.state !== 'committed' || !Number.isInteger(slot.count) || slot.count < 0) return;
           industryCounts.set(slot.industry, (industryCounts.get(slot.industry) || 0) + slot.count);
-          return total + slot.count;
-        }, 0);
+        });
         var byIndustry = Array.from(industryCounts.entries()).map(function (entry) {
           return entry[0] + ' ' + entry[1];
         }).join(', ') || 'None';
         var tr = node('tr');
-        tr.append(node('td', day.day), node('td', slots.length), node('td', committed), node('td', byIndustry),
+        tr.append(node('td', day.day), node('td', slots.length), node('td', committedCount(day)), node('td', byIndustry),
           node('td', slots.filter(function (slot) { return slot.state === 'needs_attention'; }).length),
           node('td', slots.filter(function (slot) { return slot.state === 'skipped'; }).length),
           node('td', slots.filter(function (slot) { return slot.state === 'pending'; }).length));
         body.appendChild(tr);
       });
-      table.appendChild(body); wrap.appendChild(table); target.appendChild(wrap);
-    }
-
-    var attentionSlots = days.flatMap(function (day) {
-      return (day.slots || []).filter(function (slot) {
-        return slot.state === 'needs_attention' || !!slot.errorCode;
-      }).map(function (slot) { return { day: day.day, slot: slot }; });
-    });
-    if (attentionSlots.length) {
-      var failures = node('section', undefined, 'flows-scheduler-failures');
-      failures.appendChild(node('h4', 'Slots requiring attention'));
-      attentionSlots.forEach(function (entry) {
-        var slot = entry.slot, details = node('details', undefined, 'flows-scheduler-failure');
-        details.appendChild(node('summary', entry.day + ' · ' + slot.industry + ' · slot ' + slot.id
-          + ' · ' + text(slot.errorCode || slot.state)));
-        fields(details, [
-          ['State', slot.state + (slot.reason ? ' (' + slot.reason + ')' : '')], ['Failure stage', slot.failureStage],
-          ['Scheduled count', slot.count],
-          ['Prepared identities', slot.preparedIdentityCount],
-          ['Source / ingestion status', slot.ingestion],
-          ['Failure-snapshot reasons', (slot.flowHealthAtFailure?.issues || []).map(function (issue) { return issue.code; }).join(', ') || 'None recorded'],
-        ]);
-        failures.appendChild(details);
-      });
-      target.appendChild(failures);
-    } else {
-      target.appendChild(node('p', 'No slots are marked as needing attention in the displayed plans.', 'flows-empty'));
-    }
-    var events = Array.isArray(dispatcher.recentEvents) ? dispatcher.recentEvents : [];
-    if (events.length) {
-      var history = node('details', undefined, 'flows-scheduler-failure');
-      history.appendChild(node('summary', 'Recent dispatcher events (' + events.length + ', newest first)'));
-      var list = node('ul');
-      events.forEach(function (event) {
-        list.appendChild(node('li', text(event.at) + ' · ' + text(event.type)
-          + (event.day ? ' · ' + event.day + ' / slot ' + text(event.id) : '')
-          + (event.industry ? ' · ' + event.industry : '')
-          + (event.errorCode ? ' · ' + event.errorCode : '')
-          + (event.failureStage ? ' at ' + event.failureStage : '')
-          + (event.consecutivePrewriteFailures != null ? ' · streak ' + event.consecutivePrewriteFailures : '')
-          + (event.openUntil ? ' · cooldown until ' + event.openUntil : '')));
-      });
-      history.appendChild(list);
-      target.appendChild(history);
+      table.appendChild(body); wrap.appendChild(table); tableDetails.appendChild(wrap); target.appendChild(tableDetails);
     }
     target.appendChild(node('p', 'This read does not expose saved profile identities and does not verify AEP Profile or REL storage. A healthy flow check is not a record-level delivery receipt.', 'flows-muted'));
   }
@@ -946,7 +1124,8 @@
     if (schedulerController) schedulerController.abort();
     var requestController = schedulerController = new AbortController();
     var timeout = setTimeout(function () { requestController.abort(); }, 30000);
-    el('flowsSchedule').disabled = true;
+    el('flowsSchedule').disabled = el('flowsHealthRefresh').disabled = true;
+    el('flowsHealthBar').dataset.busy = 'true';
     el('flowsScheduleStatus').textContent = 'Reading recent schedule outcomes and live flow health…';
     try {
       var token = await user.getIdToken();
@@ -984,7 +1163,8 @@
       clearTimeout(timeout);
       if (schedulerGeneration === requestId && current(user, epoch)) {
         schedulerController = null;
-        el('flowsSchedule').disabled = false;
+        el('flowsSchedule').disabled = el('flowsHealthRefresh').disabled = false;
+        el('flowsHealthBar').dataset.busy = 'false';
       }
     }
   }
@@ -1521,6 +1701,7 @@
   el('flowsReload').addEventListener('click', function () { load(false); });
   el('flowsLive').addEventListener('click', function () { load(true); });
   el('flowsSchedule').addEventListener('click', loadScheduler);
+  el('flowsHealthRefresh').addEventListener('click', loadScheduler);
   el('flowsScheduledProfilesRead').addEventListener('click', loadScheduledProfiles);
   el('flowsScheduledProfilesDay').addEventListener('change', renderScheduledProfiles);
   el('flowsSimulationMode').addEventListener('click', function () { setTraceMode(false); });

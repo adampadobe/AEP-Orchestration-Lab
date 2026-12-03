@@ -295,6 +295,8 @@ async function main() {
     assert.deepEqual(requests[0], { url: '/api/architecture/my-data-flows?sandbox=apalmer', method: 'GET',
       credentials: 'omit', cache: 'no-store', authorization: 'Bearer owner-fixture-token', hasSignal: true });
     assert.equal(requests.length, 1, 'No automatic live request or polling');
+    assert.equal(await page.locator('#flowsHealthBar').getAttribute('data-tone'), 'idle', 'Health bar waits for an explicit check');
+    assert.match(await page.locator('#flowsHealthHeadline').textContent(), /Not checked yet/);
     const firstNode = page.locator('.flows-node').first();
     await firstNode.focus(); await page.keyboard.press('Enter');
     assert.match(await page.locator('#flowsInspect').textContent(), /Protected explanation for lab/);
@@ -358,6 +360,13 @@ async function main() {
     assert.match(schedulerText, /does not verify AEP Profile or REL storage/);
     assert.equal((await page.evaluate(() => window.requests))[2].url, '/api/architecture/my-data-flows?sandbox=apalmer&scheduler=true');
     assert.equal((await page.evaluate(() => window.requests))[2].method, 'GET', 'Scheduler health performs no mutation');
+    assert.equal(await page.locator('#flowsHealthBar').getAttribute('data-tone'), 'bad');
+    assert.match(await page.locator('#flowsHealthHeadline').textContent(), /Dispatcher blocked/);
+    const healthStats = await page.locator('#flowsHealthStats').textContent();
+    assert.match(healthStats, /Blocked/);
+    assert.match(healthStats, /13 flows/);
+    assert.match(schedulerText, /Needs attention \(1\)/);
+    assert.equal(await page.locator('#flowsHealthRefresh').textContent(), 'Refresh');
     await page.locator('#flowsReload').click();
     await page.waitForFunction(() => document.getElementById('flowsLiveStatus').textContent.includes('not been requested'));
     assert.equal(await page.locator('#flowsMonitorMode').getAttribute('aria-pressed'), 'true', 'The task preference survives a reference reload');
