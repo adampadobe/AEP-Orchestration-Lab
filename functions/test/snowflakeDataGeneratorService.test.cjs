@@ -146,6 +146,27 @@ describe('Snowflake seed API offline integration', () => {
     }), /Unsupported samplingMode/);
   });
 
+  it('passes the scheduled Travel audience mode into the transactional seed and rejects unsafe combinations early', async () => {
+    const fixture = serviceWithConnection();
+    const result = await fixture.service.handleGenerateIndustryProfiles({
+      labUser: 'offline', sandbox: 'apalmer', industry: 'travel', count: 1, prepareTables: false,
+      eventTimeMode: 'recent', travelJourneyMode: 'audience',
+    });
+    assert.equal(result.ok, true, JSON.stringify(result.error));
+    assert.equal(result.travelJourneyMode, 'audience');
+    assert.ok(fixture.records[0].trip.websiteEvents.length);
+    const invalid = serviceWithConnection();
+    await assert.rejects(invalid.service.handleGenerateIndustryProfiles({
+      labUser: 'offline', sandbox: 'apalmer', industry: 'retail', travelJourneyMode: 'audience',
+    }), /travelJourneyMode audience requires industry travel and eventTimeMode recent/);
+    await assert.rejects(invalid.service.handleGenerateIndustryProfiles({
+      labUser: 'offline', sandbox: 'apalmer', industry: 'travel', eventTimeMode: 'historical',
+      travelJourneyMode: 'audience',
+    }), /travelJourneyMode audience requires industry travel and eventTimeMode recent/);
+    assert.equal(invalid.reservedEmailCount(), 0);
+    assert.equal(invalid.calls.length, 0);
+  });
+
   it('prepares safe identities durably before any row writes, without provisioning when opted out', async () => {
     const fixture = serviceWithConnection();
     let prepared;
