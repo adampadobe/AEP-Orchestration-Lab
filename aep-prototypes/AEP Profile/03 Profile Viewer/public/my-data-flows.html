@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="my-data-flows.css?v=20261119-scheduled-profiles">
+  <link rel="stylesheet" href="my-data-flows.css?v=20261120-health-bar">
   <link rel="stylesheet" href="home.css?v=20260515-rtdb-lab-disclosure">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260416c">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
@@ -36,6 +36,20 @@
         </div>
         <div id="flowsResults" hidden>
           <div class="flows-context-line"><h2 id="flowsReferenceTitle"></h2><p id="flowsAsOf" class="flows-muted"></p></div>
+          <section id="flowsHealthBar" class="flows-health-bar" aria-labelledby="flowsHealthHeading" data-tone="idle">
+            <div class="flows-health-bar__intro">
+              <span class="flows-health-bar__pulse" aria-hidden="true"></span>
+              <div>
+                <h2 id="flowsHealthHeading">Scheduling health</h2>
+                <p id="flowsHealthHeadline" class="flows-health-bar__headline">Not checked yet</p>
+              </div>
+            </div>
+            <ul id="flowsHealthStats" class="flows-health-bar__stats" aria-label="Scheduling health summary"></ul>
+            <div class="flows-health-bar__actions">
+              <span id="flowsHealthObserved" class="flows-health-bar__observed">On-demand · owner-only</span>
+              <button type="button" id="flowsHealthRefresh" class="flows-health-bar__refresh">Check health</button>
+            </div>
+          </section>
           <div class="flows-modes" role="group" aria-label="Workspace task">
             <button type="button" id="flowsSimulationMode" aria-pressed="true">Understand <span>Follow the story</span></button>
             <button type="button" id="flowsMonitorMode" aria-pressed="false">Monitor <span>Inspect reviewed flows</span></button>
@@ -68,7 +82,6 @@
                 <button type="button" id="flowsClearSelection">Clear component filter</button>
               </div>
               <p id="flowsMonitorSummary" role="status" aria-live="polite">No live status requested.</p>
-              <p class="flows-muted">A run observation is not proof that a particular record arrived. No automatic refresh or pipeline repair.</p>
               <section class="flows-scheduler" aria-labelledby="flowsSchedulerHeading">
                 <div class="flows-toolbar">
                   <h3 id="flowsSchedulerHeading">Scheduled profile seeding</h3>
@@ -76,8 +89,14 @@
                 </div>
                 <p id="flowsScheduleStatus" role="status" aria-live="polite">No scheduler read requested. Refresh is owner-only and on demand.</p>
                 <div id="flowsScheduleResults"></div>
-                <p class="flows-muted">Committed counts mean the scheduler recorded its Snowflake source transaction. This summary does not verify AEP Profile or REL arrival; use a profile-specific trace and readback for that.</p>
               </section>
+              <details class="flows-caveats">
+                <summary>What these observations prove</summary>
+                <ul>
+                  <li>A run observation is not proof that a particular record arrived. There is no automatic refresh or pipeline repair.</li>
+                  <li>Committed counts mean the scheduler recorded its Snowflake source transaction. They do not verify AEP Profile or REL arrival; use a profile-specific trace and readback for that.</li>
+                </ul>
+              </details>
               <section id="flowsScheduledProfiles" class="flows-scheduled-profiles" aria-labelledby="flowsScheduledProfilesHeading">
                 <h3 id="flowsScheduledProfilesHeading">Scheduled profiles</h3>
                 <p class="flows-muted">Read one of the last seven Asia/Riyadh calendar days on demand. Listed identities may be prepared without a committed source write. Each verification is a separate read; no profiles are generated or changed.</p>
@@ -196,6 +215,6 @@
   <script defer src="aep-theme.js?v=20260421-fs-helper"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261123-qatar-loyalty"></script>
-  <script defer src="my-data-flows.js?v=20261119-scheduled-profiles"></script>
+  <script defer src="my-data-flows.js?v=20261120-health-bar"></script>
 </body>
 </html>
