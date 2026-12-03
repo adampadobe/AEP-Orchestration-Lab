@@ -118,7 +118,7 @@ If `npm install` prints **`EBADENGINE`** under **`functions/`** because your glo
 
 ### Continuous integration
 
-The **Validate** workflow (`.github/workflows/validate.yml`) installs Node from **`.nvmrc`** and runs **`npm ci`** in **`functions/`** on pull requests so dependencies install cleanly on the pinned version. It also runs **`npm run verify:profile-viewer-routes`** so preserved Decisioning pages (see [Preserved Decisioning Profile Viewer routes](#preserved-decisioning-profile-viewer-routes)) are not accidentally removed.
+The **Validate** workflow (`.github/workflows/validate.yml`) installs Node from **`.nvmrc`** and runs **`npm ci`** in **`functions/`** on pull requests so dependencies install cleanly on the pinned version. Browser tests run in three parallel shards via `scripts/run-demo-browser-shard.cjs`; add each new browser test to exactly one shard. The `demo-browser` aggregate job remains the required status check and fails if browser setup or any shard fails. Chromium is cached by the lockfile version, and newer commits cancel superseded validation runs for the same pull request or branch. The workflow also runs **`npm run verify:profile-viewer-routes`** so preserved Decisioning pages (see [Preserved Decisioning Profile Viewer routes](#preserved-decisioning-profile-viewer-routes)) are not accidentally removed.
 
 ### Profile Viewer UI — canonical path
 
