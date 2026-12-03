@@ -128,6 +128,18 @@ Firebase Hosting serves static files from **`web/`**. The lab nav, themes, and a
 
 `my-data-flows.html` keeps one protected topology across **Understand**, **Monitor**, and **Trace a profile**. The aggregate overview and readable mobile stage list are the default. **Fit to view** scales the selected diagram below 100% when needed; **100%** restores readable component labels and internal scrolling. Manual zoom is retained during resizing. **Hide details / Show details** slides the story and inspector away without resetting playback or selection; selecting a component reopens its details. Fullscreen allocates the remaining viewport to the map and scrolls details independently. The selected task is remembered locally, but reopening never starts playback, status refresh, watching, or profile creation.
 
+The connected overview groups declared components into parallel XDM and REL lanes,
+with an HTTP/Edge bypass and separate dataset-inspection links. Aggregate arrows
+come only from reference connections; they are not observed record transfers.
+Component buttons highlight immediate upstream/downstream context and open the
+existing inspector without reading data. Choosing a story in Overview clears
+manual component focus. **Explore** opens a system's detailed components; **All components** retains
+the complete reference topology. Card rows size to their content and orthogonal
+connectors route around cards. The overview keeps readable labels with internal
+horizontal scrolling on smaller desktop panels; phones default to the stage list.
+Monitor keeps a compact reported-slot ribbon above the canvas and detailed reads
+below it. Slot segments represent outcomes, not elapsed time or arrival estimates.
+
 Presentation packets are illustrative and run only during explicit playback. Monitor reads reviewed bindings on demand; evidence over five minutes old is labelled stale (a UI freshness threshold, not an ingestion SLA). Failed refreshes retain explicitly marked prior observations, while authentication denial clears private data. Unknown counters must remain unknown, and successful zero-input runs are distinct from populated runs.
 
 Flow-to-component associations are declared in `functions/myDataFlowsRegistry.js`, not inferred from returned flow names or schema naming. Streaming configuration does not prove event delivery. Each trace receipt retains create-once recovery and identity-specific evidence. After a confirmed committed run, the page allows a separately consented profile run after the one-minute creation cooldown; uncertain outcomes must be recovered from their original receipt and cannot be replaced. Destination storage stages marked `verification: 'manual'` require unexecuted Query Service templates, unlike temporary unavailable reads. Query Service is inspection, not a mandatory downstream processing step.

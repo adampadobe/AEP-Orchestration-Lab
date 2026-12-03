@@ -172,27 +172,62 @@
 .my-data-flows-page .flows-inspect dl { font-size: .8rem; }
 .my-data-flows-page .flows-inspect dt { margin-top: .6rem; color: var(--dash-text-secondary); }
 .my-data-flows-page .flows-inspect dd { margin: .2rem 0; }
-.my-data-flows-page .flows-overview-systems { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
-.my-data-flows-page .flows-system { min-width: 0; padding: 1rem; border: 1px solid var(--dash-border); background: var(--dash-surface-alt); }
-.my-data-flows-page .flows-system h3 { display: flex; gap: .5rem; align-items: center; font-size: 1rem; margin: 0 0 .75rem; }
+.my-data-flows-page .flows-overview { overflow: auto; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); }
+.my-data-flows-page .flows-map-board { position: relative; width: max(100%, 65rem); box-sizing: border-box; padding: 1.25rem; }
+.my-data-flows-page .flows-overview-systems { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2.5rem; pointer-events: none; }
+.my-data-flows-page .flows-system { min-width: 0; }
+.my-data-flows-page .flows-system h3 { display: flex; gap: .4rem; align-items: center; font-size: .9rem; margin: 0; }
 .my-data-flows-page .flows-system-icon { width: 1.7rem; height: 1.7rem; color: var(--dash-blue); flex-shrink: 0; }
-.my-data-flows-page .flows-system p { font-size: .875rem; margin: .5rem 0; }
-.my-data-flows-page .flows-system ul { font-size: .875rem; line-height: 1.8; padding-left: 1.15rem; }
-.my-data-flows-page .flows-system button { margin-top: .5rem; font-size: .8rem; }
-.my-data-flows-page .flows-system[data-active="true"] { border-color: var(--dash-blue); }
-.my-data-flows-page .flows-system[data-selected="true"] { outline: 2px solid var(--dash-blue); outline-offset: 2px; }
-.my-data-flows-page .flows-route { --flow-route: var(--dash-blue); border-left: 3px solid var(--flow-route); padding: .7rem .85rem; background: var(--dash-surface-alt); margin-top: .6rem; }
+.my-data-flows-page .flows-system .flows-system-open { display: grid; gap: .3rem; padding: .4rem 0 .9rem; margin: 0 0 1.5rem; width: 100%; font: inherit; text-align: left; background: var(--dash-surface-alt); border: 0; border-bottom: 1px solid var(--dash-border); border-radius: 0; pointer-events: auto; }
+.my-data-flows-page .flows-system-open > span:first-child { display: flex; align-items: center; gap: .4rem; padding: 0; font-size: inherit; color: var(--dash-text); }
+.my-data-flows-page .flows-system-open > span { padding-left: 2.1rem; font-size: .7rem; color: var(--dash-text-secondary); }
+.my-data-flows-page .flows-system-nodes { display: grid; grid-template-rows: var(--flows-row-1, 12rem) var(--flows-row-2, 12rem) var(--flows-row-3, 12rem) var(--flows-row-4, 10rem); gap: 2rem; }
+.my-data-flows-page .flows-map-card { --flow-route: var(--dash-blue); min-width: 0; align-self: start; box-sizing: border-box; padding: .85rem .75rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); background: var(--dash-surface); box-shadow: var(--dash-shadow); pointer-events: auto; }
+.my-data-flows-page .flows-map-card[data-group="person"] { border: 2px solid var(--dash-blue); border-radius: var(--dash-radius); background: var(--dash-info-bg); }
+.my-data-flows-page .flows-map-kind { display: block; font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--flow-route); }
+.my-data-flows-page .flows-map-card h4 { font-size: 1rem; line-height: 1.25; letter-spacing: -.025em; margin: .45rem 0 .3rem; }
+.my-data-flows-page .flows-map-card p { color: var(--dash-text-secondary); font-size: .75rem; line-height: 1.4; margin: 0 0 .65rem; }
+.my-data-flows-page .flows-map-members { display: grid; gap: .25rem; }
+.my-data-flows-page .flows-map-members button { width: 100%; padding: .25rem .4rem; font-size: .7rem; line-height: 1.4; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: var(--dash-surface-alt); border-color: var(--dash-border); border-radius: 5px; }
+.my-data-flows-page .flows-map-state { display: block; padding-top: .6rem; margin-top: .65rem; border-top: 1px solid var(--dash-border); color: var(--dash-text-secondary); font-size: .7rem; line-height: 1.4; overflow-wrap: anywhere; }
+.my-data-flows-page .flows-map-state[data-tone="good"] { color: var(--dash-success-text); }
+.my-data-flows-page .flows-map-state[data-tone="bad"] { color: var(--dash-error-text); }
+.my-data-flows-page .flows-map-state[data-tone="warn"] { color: var(--dash-warning-text); }
+.my-data-flows-page .flows-map-card[data-active="true"] { border-color: var(--flow-route); }
+.my-data-flows-page .flows-map-card[data-selected="true"] { outline: 2px solid var(--dash-blue); outline-offset: 3px; }
+.my-data-flows-page .flows-map-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.my-data-flows-page .flows-map-connection { --flow-route: var(--dash-blue); }
+.my-data-flows-page .flows-map-connection path { fill: none; stroke: var(--flow-route); stroke-width: 2; stroke-linejoin: round; }
+.my-data-flows-page .flows-map-connection[data-route="inspect"] path { stroke-dasharray: 4 5; }
+.my-data-flows-page [data-story-playing="true"] .flows-map-connection[data-active="true"]:not([data-route="inspect"]) path { stroke-dasharray: 5 8; animation: flows-map-playback var(--flows-pace, 2.2s) linear infinite; }
+@keyframes flows-map-playback { to { stroke-dashoffset: -39; } }
+.my-data-flows-page .flows-map-card[data-context="true"],
+.my-data-flows-page .flows-map-connection[data-context="true"] { opacity: .4; }
+.my-data-flows-page .flows-map-card:focus-within,
+.my-data-flows-page .flows-map-card:hover { opacity: 1; }
+.my-data-flows-page [data-overview="true"] .flows-workspace-body { grid-template-columns: minmax(0, 1fr); }
+.my-data-flows-page [data-overview="true"] .flows-inspector-column { max-height: 22rem; }
+.my-data-flows-page [data-overview="true"] .flows-inspector-content { width: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+.my-data-flows-page [data-overview="true"] #flowsNarration[hidden] + .flows-inspect { grid-column: 1 / -1; }
+.my-data-flows-page [data-overview="true"][data-details-open="false"] .flows-inspector-column { grid-template-rows: 0fr; max-height: 0; transform: translateY(.5rem); }
+.my-data-flows-page .flows-connected-list { display: grid; gap: .5rem; list-style: none; padding: 0; }
+.my-data-flows-page .flows-connected-list button { width: 100%; text-align: left; font-size: .8rem; padding: .4rem .5rem; }
+.my-data-flows-page .flows-connected-list small { display: block; color: var(--dash-text-secondary); margin-top: .25rem; }
+.my-data-flows-page .flows-node { --flow-route: var(--dash-blue); }
+.my-data-flows-page .flows-node .flows-node-icon { fill: none; stroke: var(--flow-route); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.my-data-flows-page .flows-node text.flows-node-kind { fill: var(--flow-route); font-size: 14px; font-weight: 600; }
+.my-data-flows-page .flows-node text.flows-node-title { font-size: 15px; font-weight: 600; }
+.my-data-flows-page .flows-node text.flows-node-role { fill: var(--dash-text-secondary); font-size: 14px; }
+.my-data-flows-page .flows-node[data-node-id="profile"] rect { fill: var(--dash-info-bg); }
+.my-data-flows-page .flows-node[data-node-id="profile"][data-live-state=""][data-monitor-state=""] rect { stroke: var(--dash-blue); }
+.my-data-flows-page .flows-node[aria-pressed="true"] rect { stroke: var(--dash-blue); stroke-width: 4; }
+.my-data-flows-page .flows-node[data-stale="true"] text.flows-node-status { fill: var(--dash-warning-text); }
+.my-data-flows-page .flows-node[data-live-state="verified"] text.flows-node-status { fill: var(--dash-success-text); }
+.my-data-flows-page .flows-node[data-live-state="failed"] text.flows-node-status,
+.my-data-flows-page .flows-node[data-monitor-state="failed"] text.flows-node-status { fill: var(--dash-error-text); }
 .my-data-flows-page [data-route="rel"] { --flow-route: var(--dash-purple); }
 .my-data-flows-page [data-route="direct"] { --flow-route: var(--dash-text-secondary); }
 .my-data-flows-page [data-route="inspect"] { --flow-route: var(--dash-muted); }
-.my-data-flows-page .flows-route h3 { font-size: .875rem; margin: 0 0 .4rem; }
-.my-data-flows-page .flows-route p { font-size: .875rem; margin: 0; }
-.my-data-flows-page .flows-route-motion { display: flex; align-items: center; gap: .75rem; margin-top: .4rem; color: var(--flow-route); }
-.my-data-flows-page .flows-route-track { position: relative; flex: 1; height: 2px; background: var(--dash-border); }
-.my-data-flows-page .flows-route-track::after { content: ""; position: absolute; right: 0; top: -3px; border-left: 6px solid var(--flow-route); border-block: 4px solid transparent; }
-.my-data-flows-page .flows-route-packet { position: absolute; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--flow-route); opacity: 0; }
-.my-data-flows-page [data-story-playing="true"] .flows-route[data-active="true"] .flows-route-packet { animation: flows-packet var(--flows-pace, 2.2s) linear infinite; }
-@keyframes flows-packet { from { left: 0; opacity: 1; } to { left: calc(100% - 8px); opacity: 1; } }
 .my-data-flows-page .flows-packet { fill: var(--flow-route, var(--dash-blue)); pointer-events: none; }
 .my-data-flows-page .flows-packet-label { fill: var(--dash-text); stroke: var(--dash-surface-alt); stroke-width: 4px; paint-order: stroke; font-size: 14px; pointer-events: none; }
 .my-data-flows-page .flows-legend { --flow-route: var(--dash-blue); display: flex; flex-wrap: wrap; gap: .5rem 1rem; font-size: .75rem; margin-top: .75rem; }
@@ -228,6 +263,12 @@
 .my-data-flows-page .flows-dialog .flows-overview { flex: 1; min-height: 0; overflow: auto; }
 .my-data-flows-page .flows-dialog .flows-inspector-column { max-height: none; }
 .my-data-flows-page .flows-dialog :is(#flowsMonitorPanel, #flowsTraceCheckpoints) { max-height: 25dvh; overflow: auto; }
+.my-data-flows-page .flows-dialog #flowsMonitorDiagnostics { max-height: 25dvh; overflow: auto; }
+.my-data-flows-page .flows-schedule-ribbon { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin: 0 0 .75rem; padding: .65rem .85rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); background: var(--dash-surface-alt); font-size: .75rem; }
+.my-data-flows-page .flows-schedule-ribbon strong { color: var(--dash-text); }
+.my-data-flows-page .flows-schedule-ribbon .flows-slot-bar { flex: 1 1 6rem; max-width: 12rem; margin: 0; }
+.my-data-flows-page .flows-schedule-ribbon button { margin-left: auto; padding: .35rem .5rem; font-size: .75rem; }
+.my-data-flows-page .flows-schedule-ribbon small { width: 100%; color: var(--dash-text-secondary); }
 @media (max-width: 1150px) {
   .my-data-flows-page .flows-workspace .flows-workspace-body { grid-template-columns: minmax(0, 1fr); }
   .my-data-flows-page .flows-inspector-column { max-height: none; }
@@ -238,6 +279,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .my-data-flows-page :is(.flows-workspace-body, .flows-inspector-column) { transition: none; }
+  .my-data-flows-page [data-story-playing="true"] .flows-map-connection[data-active="true"] path { animation: none; }
 }
 @media (max-width: 600px) {
   .my-data-flows-page .flows-scheduler-summary { grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr); }
@@ -256,7 +298,7 @@
   .my-data-flows-page [data-mobile-map="true"] .flows-overview:not([hidden]),
   .my-data-flows-page [data-mobile-map="true"] .flows-graph:not([hidden]) { display: block; }
   .my-data-flows-page [data-mobile-map="true"] .flows-mobile-stages { display: none; }
-  .my-data-flows-page .flows-overview-systems { grid-template-columns: minmax(0, 1fr); }
+  .my-data-flows-page [data-overview="true"] .flows-inspector-content { grid-template-columns: minmax(0, 1fr); }
 }
 .my-data-flows-page :where(.dashboard-main, .flows-dialog) [hidden] { display: none !important; }
 
