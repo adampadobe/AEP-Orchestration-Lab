@@ -1,5 +1,5 @@
 .my-data-flows-page .dashboard-main-wrap { min-width: 0; }
-.my-data-flows-page .app-page { max-width: 100%; }
+.my-data-flows-page .app-page { --app-page-max-width: 100%; max-width: 100%; }
 .my-data-flows-page .flows-panel,
 .my-data-flows-page .flows-dialog {
   color: var(--dash-text);
@@ -306,7 +306,7 @@
 .my-data-flows-page .flows-health-bar {
   --health-tone: var(--dash-text-secondary);
   --health-tone-bg: var(--dash-surface-alt);
-  display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr) auto; align-items: center; gap: 1rem;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; min-width: 0;
   margin: .75rem 0 1rem; padding: .85rem 1rem;
   color: var(--dash-text); background: var(--dash-surface);
   border: 1px solid var(--dash-border); border-left: 4px solid var(--health-tone);
@@ -321,21 +321,21 @@
 .my-data-flows-page .flows-health-bar__pulse { flex-shrink: 0; width: .8rem; height: .8rem; border-radius: 50%; background: var(--health-tone); box-shadow: 0 0 0 .3rem var(--health-tone-bg); }
 .my-data-flows-page .flows-health-bar[data-busy="true"] .flows-health-bar__pulse { animation: flows-health-pulse 1.1s ease-in-out infinite; }
 @keyframes flows-health-pulse { 50% { opacity: .35; } }
-.my-data-flows-page .flows-health-bar__stats { display: flex; gap: .6rem; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.my-data-flows-page .flows-health-bar__stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .6rem; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .my-data-flows-page .flows-health-bar__stats:empty { display: none; }
 .my-data-flows-page .flows-health-stat {
   --stat-tone: var(--dash-text-secondary);
-  display: flex; flex-direction: column; gap: .15rem; flex: 1 0 8.5rem; min-width: 8.5rem; padding: .55rem .75rem;
+  display: flex; flex-direction: column; gap: .15rem; min-width: 0; padding: .55rem .75rem; overflow-wrap: anywhere;
   background: var(--dash-surface-alt); border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm);
 }
 .my-data-flows-page .flows-health-stat[data-tone="good"] { --stat-tone: var(--dash-success-text); }
 .my-data-flows-page .flows-health-stat[data-tone="warn"] { --stat-tone: var(--dash-warning-text); }
 .my-data-flows-page .flows-health-stat[data-tone="bad"] { --stat-tone: var(--dash-error-text); border-color: var(--dash-error-border); background: var(--dash-error-bg); }
 .my-data-flows-page .flows-health-stat__label { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dash-text-secondary); }
-.my-data-flows-page .flows-health-stat__value { display: flex; align-items: center; gap: .4rem; font-size: .95rem; font-weight: 700; white-space: nowrap; }
+.my-data-flows-page .flows-health-stat__value { display: flex; align-items: center; gap: .4rem; font-size: .95rem; font-weight: 700; }
 .my-data-flows-page .flows-health-stat__value::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--stat-tone); flex-shrink: 0; }
-.my-data-flows-page .flows-health-stat__detail { font-size: .75rem; color: var(--dash-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.my-data-flows-page .flows-health-bar__actions { display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; }
+.my-data-flows-page .flows-health-stat__detail { font-size: .75rem; color: var(--dash-text-secondary); }
+.my-data-flows-page .flows-health-bar__actions { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; }
 .my-data-flows-page .flows-health-bar__observed { font-size: .75rem; color: var(--dash-text-secondary); white-space: nowrap; }
 .my-data-flows-page .flows-health-bar[data-stale="true"] .flows-health-bar__observed { color: var(--dash-error-text); font-weight: 600; }
 .my-data-flows-page .flows-health-bar__refresh { background: var(--dash-blue); color: var(--dash-on-accent); border-color: var(--dash-blue); border-radius: var(--dash-radius-chip, 999px); white-space: nowrap; }
@@ -423,16 +423,12 @@
 .my-data-flows-page .flows-modes button[aria-pressed="true"] { background: var(--dash-surface); box-shadow: var(--dash-shadow); color: var(--dash-blue); }
 .my-data-flows-page .flows-canvas { background-image: radial-gradient(var(--dash-border) 1px, transparent 1.2px); background-size: 18px 18px; border-radius: var(--dash-radius-sm); }
 
-@media (max-width: 1100px) {
-  .my-data-flows-page .flows-health-bar { grid-template-columns: minmax(0, 1fr) auto; }
-  .my-data-flows-page .flows-health-bar__stats { grid-column: 1 / -1; grid-row: 2; }
-}
 @media (max-width: 600px) {
   .my-data-flows-page .flows-health-bar { grid-template-columns: minmax(0, 1fr); padding: .75rem; }
   .my-data-flows-page .flows-health-bar__stats { grid-row: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
   .my-data-flows-page .flows-health-stat { min-width: 0; }
   .my-data-flows-page .flows-health-stat__value { white-space: normal; }
-  .my-data-flows-page .flows-health-bar__actions { flex-direction: row; align-items: center; justify-content: space-between; }
+  .my-data-flows-page .flows-health-bar__actions { grid-column: auto; grid-row: auto; flex-direction: row; align-items: center; justify-content: space-between; }
   .my-data-flows-page .flows-event-timeline li { grid-template-columns: minmax(0, 1fr); }
   .my-data-flows-page .flows-scheduler-summary > dl,
   .my-data-flows-page .flows-attention-card dl { grid-template-columns: minmax(0, 1fr); gap: 0; }

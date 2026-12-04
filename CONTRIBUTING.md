@@ -126,6 +126,8 @@ Firebase Hosting serves static files from **`web/`**. The lab nav, themes, and a
 
 ### My data flows workspace
 
+The scheduling-health summary uses a full-width responsive tile grid below its heading and refresh control. All status tiles remain visible without internal scrolling; tiles wrap on smaller screens and expand with the available viewport width.
+
 `my-data-flows.html` keeps one protected topology across **Understand**, **Monitor**, and **Trace a profile**. The aggregate overview and readable mobile stage list are the default. **Fit to view** scales the selected diagram below 100% when needed; **100%** restores readable component labels and internal scrolling. Manual zoom is retained during resizing. **Hide details / Show details** slides the story and inspector away without resetting playback or selection; selecting a component reopens its details. Fullscreen allocates the remaining viewport to the map and scrolls details independently. The selected task is remembered locally, but reopening never starts playback, status refresh, watching, or profile creation.
 
 The connected overview groups declared components into parallel XDM and REL lanes,

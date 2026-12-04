@@ -376,6 +376,36 @@ async function main() {
     const healthStats = await page.locator('#flowsHealthStats').textContent();
     assert.match(healthStats, /Blocked/);
     assert.match(healthStats, /13 flows/);
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => document.documentElement.setAttribute('data-aep-theme', value), theme);
+      let previousWidth = 0;
+      for (const width of [390, 768, 1100, 1440, 2000, 2560]) {
+        await page.setViewportSize({ width, height: 1100 });
+        await page.evaluate(async () => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          await Promise.all(document.querySelector('.dashboard-sidebar').getAnimations().map(animation => animation.finished));
+        });
+        const layout = await page.locator('#flowsHealthBar').evaluate(bar => {
+          const stats = bar.querySelector('.flows-health-bar__stats');
+          const bounds = stats.getBoundingClientRect();
+          const tiles = Array.from(stats.children);
+          return {
+            width: bar.getBoundingClientRect().width,
+            noScroll: stats.scrollWidth <= stats.clientWidth + 1 && bar.scrollWidth <= bar.clientWidth + 1,
+            allVisible: tiles.length > 0 && tiles.every(tile => {
+              const rect = tile.getBoundingClientRect();
+              return rect.width > 0 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+                && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1
+                && tile.scrollWidth <= tile.clientWidth + 1 && tile.scrollHeight <= tile.clientHeight + 1;
+            }),
+          };
+        });
+        assert.ok(layout.noScroll && layout.allVisible, `Every scheduling status fits without scrolling at ${width}px in ${theme}: ${JSON.stringify(layout)}`);
+        assert.ok(layout.width > previousWidth, 'The scheduling health box expands with the viewport');
+        previousWidth = layout.width;
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     assert.match(schedulerText, /Needs attention \(1\)/);
     assert.equal(await page.locator('#flowsHealthRefresh').textContent(), 'Refresh');
     await page.locator('#flowsReload').click();
