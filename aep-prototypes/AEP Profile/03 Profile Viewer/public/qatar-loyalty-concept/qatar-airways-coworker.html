@@ -1142,7 +1142,7 @@ dialog.product-modal { width: min(1500px, 98vw); }
   .keyboard-hint { display: none; }
 }
 /* Presenter value notes */
-.value-toggle { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; border: 1px solid var(--line); background: var(--canvas); color: var(--text); border-radius: 20px; padding: 4px 10px 4px 6px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.value-toggle { display: inline-flex; align-items: center; margin-left: auto; border: 1px solid var(--line); background: var(--canvas); color: var(--text); border-radius: 20px; padding: 4px; font: inherit; cursor: pointer; }
 .value-toggle:hover { border-color: var(--muted); }
 .value-toggle:focus-visible, .value-note button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .value-toggle .track { position: relative; width: 26px; height: 15px; border-radius: 10px; background: var(--line); transition: background 160ms ease; }
@@ -1169,8 +1169,6 @@ dialog.product-modal { width: min(1500px, 98vw); }
 .value-note .vn-pill { border: 0; background: transparent; color: var(--burgundy); font: inherit; font-size: 12px; font-weight: 700; padding: 6px 12px; cursor: pointer; }
 .workspace.is-composing .value-note { display: none; }
 @media (max-width: 700px) {
-  .value-toggle .vt-label { display: none; }
-  .value-toggle { padding: 4px; }
   .value-note { left: 10px; right: 10px; width: auto; bottom: calc(100% + 8px); font-size: 12px; padding: 10px 12px; }
   .value-note .vn-value { font-size: 13px; }
   .value-note.collapsed { left: auto; }
@@ -1199,7 +1197,7 @@ dialog.product-modal { width: min(1500px, 98vw); }
     <button class="account" data-action="account" aria-label="Adam Palmer account details"><span class="avatar" aria-hidden="true">AP</span><span class="account-copy"><strong>Adam Palmer</strong><small>Qatar Airways · Demo workspace</small></span><span class="account-more" aria-hidden="true">···</span></button>
   </aside>
   <main class="workspace is-home">
-    <div class="workspace-head"><span class="campaign-dot" aria-hidden="true">GP</span><div><h1>Qatar Grand Prix campaign</h1><p id="phase-subtitle">A better plan starts with last year's evidence</p></div><button type="button" class="value-toggle" id="value-toggle" data-action="value-notes" role="switch" aria-checked="true" title="Show or hide presenter demo points (V)"><span class="track" aria-hidden="true"></span><span class="vt-label">Demo points</span></button><span class="demo-label">Illustrative demo · No live actions</span></div>
+    <div class="workspace-head"><span class="campaign-dot" aria-hidden="true">GP</span><div><h1>Qatar Grand Prix campaign</h1><p id="phase-subtitle">A better plan starts with last year's evidence</p></div><button type="button" class="value-toggle" id="value-toggle" data-action="value-notes" role="switch" aria-checked="true" aria-label="Show presenter notes"><span class="track" aria-hidden="true"></span></button><span class="demo-label">Illustrative demo · No live actions</span></div>
     <nav class="phase-nav" aria-label="Campaign phases" id="phase-nav"></nav>
     <div class="scroll" id="scroll">
       <section class="home" id="home">
@@ -1215,7 +1213,7 @@ dialog.product-modal { width: min(1500px, 98vw); }
       <div class="thread" id="thread" aria-label="Scripted Coworker conversation"></div>
     </div>
     <footer class="dock" id="dock" hidden>
-      <aside class="value-note" id="value-note" aria-label="Presenter demo point" hidden><div class="vn-head"><span class="vn-eyebrow" id="vn-eyebrow"></span><button type="button" class="vn-close" data-action="value-note-collapse" aria-label="Minimise demo point" title="Minimise">×</button></div><p class="vn-value" id="vn-value"></p><p class="vn-proof" id="vn-proof"></p><p class="vn-qr" id="vn-qr"></p><div class="vn-chips" id="vn-chips"></div><button type="button" class="vn-pill" data-action="value-note-expand" aria-label="Show demo point">✦ Demo point</button></aside>
+      <aside class="value-note" id="value-note" aria-label="Presenter note" hidden><div class="vn-head"><span class="vn-eyebrow" id="vn-eyebrow"></span><button type="button" class="vn-close" data-action="value-note-collapse" aria-label="Minimise presenter note" title="Minimise">×</button></div><p class="vn-value" id="vn-value"></p><p class="vn-proof" id="vn-proof"></p><p class="vn-qr" id="vn-qr"></p><div class="vn-chips" id="vn-chips"></div><button type="button" class="vn-pill" data-action="value-note-expand" aria-label="Show presenter note">✦ Notes</button></aside>
       <div class="dock-inner">
         <div class="composer"><div class="composer-input"><span class="spark" aria-hidden="true">✦</span><p id="next-prompt"></p></div><div class="composer-toolbar"><div class="composer-tools" aria-hidden="true"><span>＋</span><span>☷ &nbsp; Plan mode</span><span class="balanced">◌ &nbsp; Balanced</span><span>▤ &nbsp; Model</span><span>‹/› &nbsp; Metadata</span></div><span class="microphone" aria-hidden="true"></span><button class="primary" data-action="next" id="next-button" aria-label="Send message" title="Send message">↑</button></div></div>
         <div class="controls"><button class="button" data-action="back" id="back-button">← Back</button><button class="button" data-action="restart">Restart</button><span id="click-hint">Click anywhere to continue</span><span class="keyboard-hint">· → / Space: next · R: restart</span><span class="step-count" id="step-count"></span></div>
@@ -2162,7 +2160,7 @@ function renderValueNote(){
   toggle.setAttribute('aria-checked',String(valueNotesOn));
   const started=state.index>=0&&!state.viewHome,scene=started?scenes[state.index]:null,note=scene&&valueNotes[scene.title];
   if(!valueNotesOn||!note||state.busy){box.hidden=true;valueNoteShownFor=null;return;}
-  $('vn-eyebrow').textContent=`${scene.phase+1} · ${phases[scene.phase][0]} · Demo point`;
+  $('vn-eyebrow').textContent=phases[scene.phase][0];
   $('vn-value').textContent=note[0];
   $('vn-proof').textContent=note[1];
   $('vn-qr').textContent=note[2];

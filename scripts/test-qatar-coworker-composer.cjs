@@ -115,6 +115,8 @@ async function main() {
     }
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const notes = await open({ viewport });
+      assert.equal(await notes.locator('#value-toggle').textContent(), '', 'The presenter switch has no visible label');
+      assert.equal(await notes.getByRole('switch', { name: 'Show presenter notes' }).count(), 1);
       assert.equal(await notes.evaluate(() => scenes.filter(s => valueNotes[s.title]).length),
         Object.keys(await notes.evaluate(() => valueNotes)).length, 'Every value note must match a scene title');
       assert.equal(await notes.evaluate(() => $('value-note').hidden), true, 'No value note on home');
@@ -125,6 +127,7 @@ async function main() {
       await notes.waitForFunction(() => state.stage === 'thinking');
       assert.equal(await notes.evaluate(() => $('value-note').hidden), true, 'Hidden while thinking');
       await notes.waitForFunction(() => state.index === 0 && !state.busy);
+      assert.equal(await notes.locator('#vn-eyebrow').textContent(), await notes.evaluate(() => phases[scenes[0].phase][0]));
       assert.equal(await notes.evaluate(() => $('vn-value').textContent), await notes.evaluate(() => valueNotes[scenes[0].title][0]));
       await notes.locator('#value-note .vn-value').click();
       assert.deepEqual(await notes.evaluate(() => [state.index, state.busy]), [0, false], 'Note clicks must not advance');
