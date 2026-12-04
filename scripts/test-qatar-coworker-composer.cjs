@@ -113,8 +113,42 @@ async function main() {
       }
       await reduced.close();
     }
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const notes = await open({ viewport });
+      assert.equal(await notes.evaluate(() => scenes.filter(s => valueNotes[s.title]).length),
+        Object.keys(await notes.evaluate(() => valueNotes)).length, 'Every value note must match a scene title');
+      assert.equal(await notes.evaluate(() => $('value-note').hidden), true, 'No value note on home');
+      await notes.evaluate(() => advance(true));
+      await notes.waitForFunction(() => $('next-prompt').textContent === scenes[0].prompt);
+      assert.equal(await notes.evaluate(() => $('value-note').hidden), true, 'Hidden while typing');
+      await notes.locator('#next-button').click();
+      await notes.waitForFunction(() => state.stage === 'thinking');
+      assert.equal(await notes.evaluate(() => $('value-note').hidden), true, 'Hidden while thinking');
+      await notes.waitForFunction(() => state.index === 0 && !state.busy);
+      assert.equal(await notes.evaluate(() => $('vn-value').textContent), await notes.evaluate(() => valueNotes[scenes[0].title][0]));
+      await notes.locator('#value-note .vn-value').click();
+      assert.deepEqual(await notes.evaluate(() => [state.index, state.busy]), [0, false], 'Note clicks must not advance');
+      await notes.locator('#value-note .vn-close').click();
+      assert.equal(await notes.evaluate(() => $('value-note').classList.contains('collapsed')), true);
+      await notes.locator('#value-note .vn-pill').click();
+      assert.equal(await notes.evaluate(() => $('value-note').classList.contains('collapsed')), false);
+      await notes.locator('#value-toggle').click();
+      assert.deepEqual(await notes.evaluate(() => [$('value-note').hidden, state.index, state.busy,
+        $('value-toggle').getAttribute('aria-checked')]), [true, 0, false, 'false'], 'Toggle hides without advancing');
+      await notes.reload();
+      await notes.evaluate(() => jump(7));
+      assert.equal(await notes.evaluate(() => $('value-note').hidden), true, 'Off state persists');
+      await notes.keyboard.press('v');
+      assert.equal(await notes.evaluate(() => $('vn-value').textContent), await notes.evaluate(() => valueNotes[scenes[state.index].title][0]), 'V re-enables the landed scene note');
+      const box = await notes.evaluate(() => { const r = $('value-note').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0; });
+      assert.equal(box, true, 'Value note stays inside the viewport');
+      await notes.evaluate(() => { state.index = scenes.findIndex(s => !valueNotes[s.title]); render(); });
+      assert.equal(await notes.evaluate(() => $('value-note').hidden), true, 'Unannotated scenes show no note');
+      await notes.evaluate(() => localStorage.removeItem('qrCoworkerValueNotes'));
+      await notes.close();
+    }
     assert.deepEqual(errors, [], 'The walkthrough must not emit browser errors');
-    console.log('Qatar composer: manual send, full prompts, smooth return, stable responses, cancellation and reduced motion passed.');
+    console.log('Qatar composer: manual send, full prompts, smooth return, stable responses, cancellation, reduced motion and value notes passed.');
   } finally {
     await browser.close();
   }
