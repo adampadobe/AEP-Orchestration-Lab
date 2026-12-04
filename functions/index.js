@@ -105,6 +105,7 @@ const { registerAudienceManagementRoutes } = require('./audienceManagementRoutes
 const { registerPlatformCleanupRoutes } = require('./platformCleanupRoutes');
 const { registerAjoCleanupRoutes } = require('./ajoCleanupRoutes');
 const { registerAjoOcDatasetRoutes } = require('./ajoOcDatasetRoutes');
+const { registerAjoChannelConfigRoutes } = require('./ajoChannelConfigRoutes');
 const { createAjoLoyaltyHandler } = require('./ajoLoyaltyRoutes');
 const { createAjoLoyaltyService } = require('./ajoLoyaltyService');
 const { registerAepIngestionDiagnosticsRoutes } = require('./aepIngestionDiagnosticsRoutes');
@@ -217,6 +218,8 @@ const platformCleanupStore = lazyRequireMod('./platformCleanupStore');
 const ajoCleanupService = lazyRequireMod('./ajoCleanupService');
 const { createAjoOcDatasetService } = require('./ajoOcDatasetService');
 const ajoOcDatasetStore = lazyRequireMod('./ajoOcDatasetStore');
+const { createAjoChannelConfigService } = require('./ajoChannelConfigService');
+const ajoChannelConfigStore = lazyRequireMod('./ajoChannelConfigStore');
 const WEBHOOK_LISTENER_ALLOWED_HOST = 'webhooklistener-pscg5c4cja-uc.a.run.app';
 const DEFAULT_WEBHOOK_LISTENER_URL = 'https://webhooklistener-pscg5c4cja-uc.a.run.app/';
 
@@ -1467,6 +1470,15 @@ Object.assign(
     mcpApiKeyStore,
     ajoOcDatasetService: createAjoOcDatasetService(),
     ajoOcDatasetStore,
+  })
+);
+
+Object.assign(
+  exports,
+  registerAjoChannelConfigRoutes({
+    sandboxGrantGuard, onRequest, profileFnOpts, setCors, getAdobeAccessToken,
+    ADOBE_CLIENT_ID, ADOBE_IMS_ORG, mcpApiKeyStore,
+    ajoChannelConfigService: createAjoChannelConfigService(), ajoChannelConfigStore,
   })
 );
 

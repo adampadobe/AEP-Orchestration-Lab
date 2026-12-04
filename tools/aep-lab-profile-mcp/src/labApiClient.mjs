@@ -1102,6 +1102,18 @@ export async function ajoOcDatasetJobStatus({ sandbox, batch_job_id, job_ids }) 
   });
 }
 
+/** Scoped AJO Web channel configuration reads and guarded draft creation. */
+export async function ajoChannelConfig(action, params) {
+  const isPost = action === 'preview' || action === 'apply';
+  return labApiRequest('/ajoChannelConfigProxy', {
+    origin: getLabFunctionsOrigin(),
+    ...(isPost ? { method: 'POST', body: { ...params, action } } : { query: { ...params, action } }),
+    headers: principalAuthHeaders(),
+    retries: 0,
+    timeoutMs: 150_000,
+  });
+}
+
 function generationPrefsAuthHeaders() {
   const ims = getRequestImsAuthHeaders();
   if (ims) return ims;

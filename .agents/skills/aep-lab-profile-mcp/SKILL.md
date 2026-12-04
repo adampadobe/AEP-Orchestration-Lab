@@ -75,6 +75,21 @@ Use `/mcp/ajo-oc-datasets` for read-only inventory/status, Adobe eligibility val
 
 Preview the exact dataset IDs and review each eligibility result, existing-data warning, preflight ID, and generated confirmation phrase. Show the exact scope and phrase to the colleague; only explicit confirmation of that preview authorizes apply. Apply re-reads Catalog metadata and reruns validation before each write. Stop on failure or an uncertain submission; never retry automatically or infer that a request succeeded. Track returned batch/job IDs to completion. This changes dataset extension enablement only; it does not create dataflows, load data, or prove AJO campaign readiness.
 
+## Governed AJO Web channel drafts
+
+After both the Firebase Function and General MCP releases and a client catalog
+refresh, use `lab_ajo_web_channel_preview` with the exact sandbox, name and
+HTTPS page URL. Show the preview and confirmation phrase, then call
+`lab_ajo_web_channel_apply` only after explicit confirmation. The scoped
+receipt expires after 15 minutes and is single-use. The created configuration
+is a draft; these tools do not publish or activate it.
+
+Use `lab_ajo_web_channel_status` with the original operation ID after an
+uncertain or unverified submission and reconcile with Adobe; never replay the
+write automatically. `lab_ajo_web_channel_list` returns Web entries from the
+first inventory page only, and reports when more exist. Other channel types
+are not supported by this workflow.
+
 ## Framework knowledge (server-side — no manual retraining)
 
 ### Profile creation target (Snowflake-first)
