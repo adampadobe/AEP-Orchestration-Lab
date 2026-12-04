@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 // tests exercise — mirrors imsAuth.test.mjs's setup.
 process.env.AEP_LAB_MCP_API_KEY = process.env.AEP_LAB_MCP_API_KEY || 'server-held-test-key';
 
-import { registerDecisioningTools } from '../src/tools/decisioningTools.mjs';
+import { buildAudienceEligibilityRule, registerDecisioningTools } from '../src/tools/decisioningTools.mjs';
 
 function registerAll() {
   const tools = new Map();
@@ -113,6 +113,61 @@ describe('decisioning MCP tools', () => {
     assert.deepEqual(tagSchema.tags.parse(['moment:spring', 'moment:loyalty:milestone']), [
       'moment:spring', 'moment:loyalty:milestone',
     ]);
+  });
+
+  it('builds the RT-CDP eligibility condition with the inSegment PQL form', () => {
+    assert.deepEqual(buildAudienceEligibilityRule({
+      id: '7a8ddb16-591f-43b8-8ab2-a39733167b96',
+      name: 'FSI | Customer - Profile',
+    }), {
+      name: 'Audience: FSI | Customer - Profile',
+      description: 'Auto-generated to gate eligibility on RT-CDP audience "FSI | Customer - Profile" (7a8ddb16-591f-43b8-8ab2-a39733167b96). Reused by name on repeat calls.',
+      condition: {
+        type: 'PQL',
+        format: 'pql/text',
+        value: 'inSegment("7a8ddb16-591f-43b8-8ab2-a39733167b96")',
+      },
+    });
+    assert.throws(() => buildAudienceEligibilityRule({ id: 'audience-id' }), /id and name are required/);
+  });
+
+  it('preserves the canonical _demoemea.content offer-item payload locally', () => {
+    const item = {
+      name: 'Savings Boost',
+      _demoemea: {
+        content: {
+          textContent: {
+            fullTitle: 'Savings Boost',
+            bannerTitle: 'Savings Boost',
+            compactTitle: 'Savings Boost',
+            fullDescription: 'Open a Savings Boost account and earn a bonus rate for 6 months.',
+            fullCTA: 'Start saving',
+            bannerCTA: 'Start saving',
+          },
+          mediaAssets: {
+            imageHighRes: {
+              sourceURL: 'https://example.test/savings.png',
+              destinationURL: 'https://example.test/savings.png',
+              type: 'Image',
+              repository: 'web',
+              trackedURL: 'https://example.test/click/high-res',
+              edgePath: '/ee/v1/click?placement=high-res',
+            },
+            thumbnail: {
+              sourceURL: 'https://example.test/savings.png',
+              destinationURL: 'https://example.test/savings.png',
+              type: 'Image',
+              repository: 'web',
+              trackedURL: 'https://example.test/click/thumbnail',
+              edgePath: '/ee/v1/click?placement=thumbnail',
+            },
+          },
+          navigation: { webUrl: 'https://example.test/?offer=savings-boost' },
+        },
+      },
+    };
+    const createSchema = registerAll().get('lab_decisioning_catalog_change_preview').definition.inputSchema;
+    assert.deepEqual(createSchema.item.parse(item), item);
   });
 
   it('get/delete_audit/delete_apply accept a display name, not just an exact id', () => {
