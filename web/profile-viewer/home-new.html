@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="home.css?v=20260519a">
   <link rel="stylesheet" href="home-spectrum-dark-tokens.css?v=20260711a">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
-  <link rel="stylesheet" href="home-new.css?v=20261122-paths">
+  <link rel="stylesheet" href="home-new.css?v=20261204-releases">
   <link rel="stylesheet" href="marauders-map-egg.css?v=20260419">
   <link rel="stylesheet" href="aep-theme.css?v=20261122-sidebar">
   <noscript><style>.dashboard-shell { visibility: hidden; }</style></noscript>
@@ -133,18 +133,16 @@
                 <svg class="home-release-collapse-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
               </button>
               <div>
-              <p class="home-release-panel__eyebrow">Adobe Experience Cloud · <span id="homeReleasePeriod">Latest</span></p>
+              <p class="home-release-panel__eyebrow">Adobe CX Enterprise · <span id="homeReleasePeriod">Current month</span></p>
               <h3 class="home-release-panel__title" id="homeReleaseHeading">
-                Experience Cloud — <span class="home-release-panel__title-accent">Latest releases</span>
+                Product releases — <span class="home-release-panel__title-accent">Current and upcoming</span>
               </h3>
-              <p class="home-release-panel__meta">
-                CDP · AJO-J · AJO-C · Decisioning · AJO · CJA · Campaign v8 Web UI · Concierge · Visibility · Target
-              </p>
+              <p class="home-release-panel__meta" id="homeReleaseCoverage">Official product release notes · AJO grouped by capability</p>
               </div>
             </div>
             <div class="home-release-panel__actions">
               <label class="home-release-period-select-wrap">
-                <span class="home-release-period-select-label">Release</span>
+                <span class="home-release-period-select-label">Month</span>
                 <select id="homeReleasePeriodSelect" class="home-release-period-select" aria-label="Release period"></select>
               </label>
               <span class="home-release-timestamp" id="homeReleaseTimestamp"></span>
@@ -159,10 +157,12 @@
 
           <div id="homeReleaseCollapsible" class="home-release-collapsible">
           <div class="home-release-inline-alert" id="homeReleaseAlert" hidden role="alert"></div>
+          <p class="home-release-health" id="homeReleaseHealth" role="status"></p>
 
           <div class="home-release-sp-tabs" id="homeReleaseTabs" role="tablist" aria-label="Product release notes"></div>
 
           <div class="home-release-panel__body" id="homeReleasePanelBody">
+            <p class="home-release-product-meta" id="homeReleaseProductMeta"></p>
             <div class="home-release-card-grid" id="homeReleaseGrid" aria-live="polite"></div>
           </div>
 
@@ -369,8 +369,8 @@
   <script defer src="aep-theme.js?v=20260421-fs-helper"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-ldap-slug.js"></script>
-  <script defer src="home-release-summary-catalog.js?v=20261121-live"></script>
-  <script defer src="home-release-summary.js?v=20261122-polish"></script>
+  <script defer src="home-release-summary-catalog.js?v=20261204-releases"></script>
+  <script defer src="home-release-summary.js?v=20261204-releases"></script>
   <script defer src="home-new-greeting.js?v=20261122-polish"></script>
   <script defer src="home-new-pulse.js?v=20261122-votes"></script>
   <script defer src="home-new-lab-updates.js?v=20261122-polish"></script>

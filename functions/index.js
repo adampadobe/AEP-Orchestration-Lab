@@ -4787,7 +4787,7 @@ exports.releaseNotesSummary = onRequest(
   }
 );
 
-/** Weekly force-refresh of the release-notes cache so it self-heals instead of only refreshing lazily on next request. */
+/** Retained weekly safety refresh; the daily Adobe feed also refreshes this snapshot. */
 exports.releaseNotesSummaryWeeklyRefresh = onSchedule(
   {
     schedule: 'every monday 06:00',
@@ -4796,7 +4796,7 @@ exports.releaseNotesSummaryWeeklyRefresh = onSchedule(
     memory: '512MiB',
   },
   async () => {
-    await releaseNotesSummaryService.resolveSummary({ forceRefresh: true });
+    await releaseNotesSummaryService.refreshScheduled();
   },
 );
 
@@ -4833,7 +4833,14 @@ exports.labTechNewsRefresh = onSchedule(
 
 exports.labAdobeReleasesRefresh = onSchedule(
   { schedule: 'every 24 hours', region: REGION, timeoutSeconds: 540, memory: '512MiB' },
-  async () => getLabFeedsService().refresh('adobe-releases'),
+  async () => {
+    const results = await Promise.allSettled([
+      releaseNotesSummaryService.refreshScheduled(),
+      getLabFeedsService().refresh('adobe-releases'),
+    ]);
+    const failures = results.filter((result) => result.status === 'rejected');
+    if (failures.length) throw new AggregateError(failures.map((result) => result.reason), 'Adobe release refresh failed');
+  },
 );
 
 /**
