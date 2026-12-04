@@ -98,6 +98,23 @@ describe('decisioning MCP tools', () => {
     assert.match(JSON.stringify(missingPatches), /patches is required/);
   });
 
+  it('preserves nested full offer-item content and supports moment-prefixed tag names', () => {
+    const tools = registerAll();
+    const createSchema = tools.get('lab_decisioning_catalog_change_preview').definition.inputSchema;
+    const item = {
+      name: 'Spring loyalty offer',
+      status: 'approved',
+      characteristics: { rank: 1, priority: 10 },
+      tags: ['moment:spring'],
+      content: { representations: [{ components: [{ type: 'html', content: '<p>Welcome back</p>' }] }] },
+    };
+    assert.deepEqual(createSchema.item.parse(item), item);
+    const tagSchema = tools.get('lab_decisioning_tag_bulk_preview').definition.inputSchema;
+    assert.deepEqual(tagSchema.tags.parse(['moment:spring', 'moment:loyalty:milestone']), [
+      'moment:spring', 'moment:loyalty:milestone',
+    ]);
+  });
+
   it('get/delete_audit/delete_apply accept a display name, not just an exact id', () => {
     const tools = registerAll();
     for (const name of ['lab_decisioning_catalog_get', 'lab_decisioning_catalog_delete_audit', 'lab_decisioning_catalog_delete_apply']) {

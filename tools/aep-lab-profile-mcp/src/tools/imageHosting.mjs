@@ -17,6 +17,16 @@ export function registerImageHostingTools(server) {
     preview_id: id.optional(), preview_token: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     confirmed: z.boolean().optional(), confirmed_workspace: z.string().optional(), idempotency_key: requestKey.optional(),
   };
+  const publishBatchItems = z.array(z.object({
+    stage_id: id,
+    filename: z.string().min(1).max(240).optional(),
+    folder,
+    on_conflict: z.enum(['error', 'version']).optional(),
+  })).min(1).max(20);
+  const publishBatchReceipts = z.array(z.object({
+    preview_id: id,
+    preview_token: z.string().regex(/^[a-f0-9]{64}$/),
+  })).min(1).max(20);
   function register(name, title, description, inputSchema, action) {
     server.registerTool(name, { title, description, inputSchema: { sandbox: z.string(), ...inputSchema } }, async ({ sandbox, ...input }) => {
       const access = assertSandboxAllowed(sandbox);
@@ -47,6 +57,10 @@ export function registerImageHostingTools(server) {
     'DESTRUCTIVE when confirmed. First omit confirmed and supply exact backup_id to preview complete workspace replacement, including extra-file/folder deletion. Follow preview pages with preview_id/cursor. Show counts, warnings and exact workspace/backup to the colleague; legacy backups cannot restore empty folders never recorded. Only after explicit confirmation submit the returned preview_id, preview_token, confirmed:true, confirmed_workspace and a fresh idempotency_key. Worker rechecks generations, saves a verified recovery backup before active writes, then restores/prunes/verifies. Branding is untouched. Queued is not complete; inspect lab_image_operation_status using the original ID/key after a timeout. Never automatically replay uncertain work.',
     { backup_id: id.optional(), preview_id: id.optional(), preview_token: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       confirmed: z.boolean().optional(), confirmed_workspace: z.string().optional(), idempotency_key: requestKey.optional(), ...paging }, 'image-backup-restore');
+  register('lab_image_folder_create', 'Preview or create a published workspace folder',
+    'First supply the exact lowercase library-relative folder path and review the workspace/path preview. After explicit confirmation, repeat with confirmed:true, the exact confirmation phrase and confirmed_workspace. Folder names allow lowercase letters, numbers, dots, underscores and hyphens; create parent folders first. This creates a public empty-folder marker, not a file. Existing folders are not overwritten.',
+    { folder: z.string().min(1).max(700), confirmed: z.boolean().optional(),
+      confirmation: z.string().max(500).optional(), confirmed_workspace: z.string().optional() }, 'image-folder-create');
   register('lab_image_operation_status', 'Inspect a durable Image Hosting operation',
     'Read the original restore/publish/replace/rename operation by exact operation_id or original idempotency_key. Does not replay, resume or restart writes. Queued/running/uncertain are not complete. Inspect recoveryBackupId and the active library on uncertainty; completion verification is historical at completedAt, not a claim about later edits.',
     { operation_id: z.string().regex(/^[a-f0-9]{64}$/).optional(), idempotency_key: requestKey.optional() }, 'image-operation-status');
@@ -60,6 +74,13 @@ export function registerImageHostingTools(server) {
     'First supply stage_id and optional filename, existing folder (empty string=root), and on_conflict:error|version. Previews the UI-derived/sanitized filename, actual output type/bytes and CDN URL, with no active writes. PNG conversion is selected at upload. Publication is create-only: existing logo variants are not deleted, and exact collisions require version/name choice or separate replacement. Auto-derived folders may be created by the new file. Show preview to the colleague. After explicit publication confirmation send ONLY preview_id, preview_token, confirmed:true, confirmed_workspace and a fresh idempotency_key. Inspect lab_image_operation_status until verified complete; never replay an uncertain write. Branding is untouched.',
     { stage_id: id.optional(), filename: z.string().min(1).max(240).optional(), folder,
       on_conflict: z.enum(['error', 'version']).optional(), ...confirmation }, 'image-publish');
+  register('lab_image_publish_batch_preview', 'Preview a batch of staged file publications',
+    'Creates hash-bound, create-only previews for 1-20 staged files and returns every destination, CDN URL and exact batch confirmation phrase. This does not publish active files. If any item fails, no batch confirmation is issued; fix the listed items and preview a fresh batch.',
+    { items: publishBatchItems }, 'image-publish-batch-preview');
+  register('lab_image_publish_batch_apply', 'Publish a confirmed batch of staged files',
+    'Queues each item from one unchanged batch preview as an independent durable Image Hosting operation. Requires the exact batch_id, every preview_id/token, exact confirmation phrase and confirmed_workspace. Partial results are possible; inspect every operation. If the response is uncertain, repeat only with the same batch_id and exact preview list so completed submissions are not duplicated.',
+    { batch_id: id, items: publishBatchReceipts, confirmation: z.string().min(1).max(100),
+      confirmed: z.literal(true), confirmed_workspace: z.string() }, 'image-publish-batch-apply');
   register('lab_image_replace', 'Preview or replace bytes without changing the CDN URL',
     'First supply exact existing rel_path and private stage_id. Prefer convert_to_png:false while staging a replacement unless a resized/converted upload is intended. Previews conversion into the target image format; rejects animation loss. Non-image replacement retains extension/type. Binds target generation/metadata and staged hash. A full workspace recovery backup is verified before replacement, then Storage and public CDN bytes/type/cache/inline delivery are checked. After explicit confirmation send ONLY preview_id, preview_token, confirmed:true, confirmed_workspace and a fresh idempotency_key. CDN path remains identical, but external consumer caches can lag. Status/recovery uses lab_image_operation_status; never replay uncertain work. No branding or other active file changes.',
     { stage_id: id.optional(), rel_path: z.string().max(700).optional(), ...confirmation }, 'image-replace');

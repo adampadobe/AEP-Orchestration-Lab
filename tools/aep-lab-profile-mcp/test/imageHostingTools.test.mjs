@@ -34,6 +34,23 @@ test('Image Hosting schemas distinguish read-only folder/backup browsing from co
     assert.equal(annotationsForTool(name).readOnlyHint, false);
   }
   assert.equal(annotationsForTool('lab_image_publish').destructiveHint, false);
+  const folderCreate = z.object(registered.get('lab_image_folder_create').inputSchema);
+  assert.equal(folderCreate.safeParse({ sandbox: 'demo', folder: 'brand/logo' }).success, true);
+  assert.equal(folderCreate.safeParse({ sandbox: 'demo', folder: '' }).success, false);
+  assert.equal(annotationsForTool('lab_image_folder_create').readOnlyHint, false);
+  const batchPreview = z.object(registered.get('lab_image_publish_batch_preview').inputSchema);
+  const batchItem = { stage_id: '00000000-0000-4000-8000-000000000001' };
+  assert.equal(batchPreview.safeParse({ sandbox: 'demo', items: [batchItem] }).success, true);
+  assert.equal(batchPreview.safeParse({ sandbox: 'demo', items: [] }).success, false);
+  assert.equal(batchPreview.safeParse({ sandbox: 'demo', items: new Array(21).fill(batchItem) }).success, false);
+  const batchApply = z.object(registered.get('lab_image_publish_batch_apply').inputSchema);
+  assert.equal(batchApply.safeParse({
+    sandbox: 'demo', batch_id: '00000000-0000-4000-8000-000000000002',
+    items: [{ preview_id: '00000000-0000-4000-8000-000000000003', preview_token: 'a'.repeat(64) }],
+    confirmation: 'PUBLISH IMAGE BATCH ABCDEF012345', confirmed: true, confirmed_workspace: 'demo',
+  }).success, true);
+  assert.equal(annotationsForTool('lab_image_publish_batch_apply').idempotentHint, true);
+  assert.equal(annotationsForTool('lab_image_publish_batch_apply').readOnlyHint, false);
   const upload = z.object(registered.get('lab_image_upload').inputSchema);
   assert.equal(upload.safeParse({ sandbox: 'demo', files: [{ name: 'deck.pdf', base64: 'ZGVjaw==', content_type: 'application/pdf' }], keep_filename: true }).success, true);
   assert.equal(upload.safeParse({ sandbox: 'demo', file_name: 'deck.pdf', size: 20 * 1024 * 1024, sha256: 'a'.repeat(64), keep_filename: true }).success, true);

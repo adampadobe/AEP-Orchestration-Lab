@@ -160,6 +160,43 @@ test('audio/video job status accepts the Adobe status host and extracts its outp
   assert.deepEqual(status.output_urls, ['https://demo.storage.googleapis.com/speech.wav']);
 });
 
+test('downloads only bounded image outputs from trusted HTTPS storage hosts', async () => {
+  const requests = [];
+  const bytes = Buffer.from('firefly image bytes');
+  const client = createFireflyApiClient({
+    env,
+    fetchImpl: async (url, options = {}) => {
+      requests.push({ url: String(url), options });
+      if (String(url).includes('/ims/token/v3')) return jsonResponse({ access_token: 'token', expires_in: 3600 });
+      return new Response(bytes, { headers: { 'content-type': 'image/png; charset=binary', 'content-length': String(bytes.length) } });
+    },
+  });
+  const output = await client.downloadImageOutput('https://demo.storage.googleapis.com/result.png?signature=redacted');
+  assert.deepEqual(output.bytes, bytes);
+  assert.equal(output.content_type, 'image/png');
+  assert.equal(output.size, bytes.length);
+  assert.equal(requests.at(-1).options.redirect, 'error');
+  await assert.rejects(() => client.downloadImageOutput('http://demo.storage.googleapis.com/result.png'), /Adobe-supported storage domain/);
+  await assert.rejects(() => client.downloadImageOutput('https://attacker.example/result.png'), /Adobe-supported storage domain/);
+});
+
+test('rejects non-image and oversized Firefly output responses', async () => {
+  let mode = 'type';
+  const client = createFireflyApiClient({
+    env,
+    fetchImpl: async (url) => {
+      if (String(url).includes('/ims/token/v3')) return jsonResponse({ access_token: 'token', expires_in: 3600 });
+      if (mode === 'type') return new Response('not image', { headers: { 'content-type': 'text/html' } });
+      return new Response('too large', {
+        headers: { 'content-type': 'image/png', 'content-length': String(32 * 1024 * 1024 + 1) },
+      });
+    },
+  });
+  await assert.rejects(() => client.downloadImageOutput('https://demo.storage.googleapis.com/result'), /not an image/);
+  mode = 'size';
+  await assert.rejects(() => client.downloadImageOutput('https://demo.storage.googleapis.com/result'), /32 MiB/);
+});
+
 test('submits an official Firefly Video v3 request with controls and keyframes', async () => {
   const requests = [];
   const client = createFireflyApiClient({
