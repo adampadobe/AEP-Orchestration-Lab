@@ -1151,13 +1151,16 @@ dialog.product-modal { width: min(1500px, 98vw); }
 .value-toggle[aria-checked="true"] .track::after { transform: translateX(11px); }
 .value-toggle + .demo-label { margin-left: 0; }
 #dock { position: relative; }
-.value-note { position: absolute; right: 28px; bottom: calc(100% + 12px); z-index: 14; width: min(390px, calc(100% - 56px)); background: var(--canvas); color: var(--text); border: 1px solid var(--line); border-left: 4px solid var(--burgundy); border-radius: 14px; box-shadow: 0 10px 28px rgb(0 0 0 / 14%); padding: 12px 14px 12px 14px; font-size: 13px; line-height: 1.4; cursor: default; }
+.value-note { position: absolute; right: 28px; bottom: calc(100% + 12px); z-index: 14; width: min(420px, calc(100% - 56px)); background: var(--canvas); color: var(--text); border: 1px solid var(--line); border-left: 4px solid var(--burgundy); border-radius: 14px; box-shadow: 0 10px 28px rgb(0 0 0 / 14%); padding: 12px 14px 12px 14px; font-size: 13px; line-height: 1.4; cursor: default; }
 .value-note[hidden] { display: none; }
 .value-note .vn-head { display: flex; align-items: flex-start; gap: 8px; }
 .value-note .vn-eyebrow { flex: 1; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--burgundy); }
 .value-note .vn-close { border: 0; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer; }
 .value-note .vn-value { margin: 4px 0 0; font-weight: 700; font-size: 14px; }
 .value-note .vn-proof { margin: 5px 0 0; color: var(--muted); }
+.value-note .vn-proof::before { content: "On screen · "; font-weight: 700; color: var(--text); }
+.value-note .vn-qr { margin: 5px 0 0; }
+.value-note .vn-qr::before { content: "For Qatar Airways · "; font-weight: 700; color: var(--burgundy); }
 .value-note .vn-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .value-note .vn-chips span { font-size: 10px; font-weight: 600; border: 1px solid var(--line); border-radius: 10px; padding: 1px 7px; color: var(--text); background: var(--layer); }
 .value-note.collapsed { width: auto; padding: 0; border-left-width: 1px; border-radius: 18px; }
@@ -1196,7 +1199,7 @@ dialog.product-modal { width: min(1500px, 98vw); }
     <button class="account" data-action="account" aria-label="Adam Palmer account details"><span class="avatar" aria-hidden="true">AP</span><span class="account-copy"><strong>Adam Palmer</strong><small>Qatar Airways · Demo workspace</small></span><span class="account-more" aria-hidden="true">···</span></button>
   </aside>
   <main class="workspace is-home">
-    <div class="workspace-head"><span class="campaign-dot" aria-hidden="true">GP</span><div><h1>Qatar Grand Prix campaign</h1><p id="phase-subtitle">A better plan starts with last year's evidence</p></div><button type="button" class="value-toggle" id="value-toggle" data-action="value-notes" role="switch" aria-checked="true" title="Show or hide presenter value notes (V)"><span class="track" aria-hidden="true"></span><span class="vt-label">Value notes</span></button><span class="demo-label">Illustrative demo · No live actions</span></div>
+    <div class="workspace-head"><span class="campaign-dot" aria-hidden="true">GP</span><div><h1>Qatar Grand Prix campaign</h1><p id="phase-subtitle">A better plan starts with last year's evidence</p></div><button type="button" class="value-toggle" id="value-toggle" data-action="value-notes" role="switch" aria-checked="true" title="Show or hide presenter demo points (V)"><span class="track" aria-hidden="true"></span><span class="vt-label">Demo points</span></button><span class="demo-label">Illustrative demo · No live actions</span></div>
     <nav class="phase-nav" aria-label="Campaign phases" id="phase-nav"></nav>
     <div class="scroll" id="scroll">
       <section class="home" id="home">
@@ -1212,7 +1215,7 @@ dialog.product-modal { width: min(1500px, 98vw); }
       <div class="thread" id="thread" aria-label="Scripted Coworker conversation"></div>
     </div>
     <footer class="dock" id="dock" hidden>
-      <aside class="value-note" id="value-note" aria-label="Presenter value note" hidden><div class="vn-head"><span class="vn-eyebrow" id="vn-eyebrow"></span><button type="button" class="vn-close" data-action="value-note-collapse" aria-label="Minimise value note" title="Minimise">×</button></div><p class="vn-value" id="vn-value"></p><p class="vn-proof" id="vn-proof"></p><div class="vn-chips" id="vn-chips"></div><button type="button" class="vn-pill" data-action="value-note-expand" aria-label="Show value note">✦ Value</button></aside>
+      <aside class="value-note" id="value-note" aria-label="Presenter demo point" hidden><div class="vn-head"><span class="vn-eyebrow" id="vn-eyebrow"></span><button type="button" class="vn-close" data-action="value-note-collapse" aria-label="Minimise demo point" title="Minimise">×</button></div><p class="vn-value" id="vn-value"></p><p class="vn-proof" id="vn-proof"></p><p class="vn-qr" id="vn-qr"></p><div class="vn-chips" id="vn-chips"></div><button type="button" class="vn-pill" data-action="value-note-expand" aria-label="Show demo point">✦ Demo point</button></aside>
       <div class="dock-inner">
         <div class="composer"><div class="composer-input"><span class="spark" aria-hidden="true">✦</span><p id="next-prompt"></p></div><div class="composer-toolbar"><div class="composer-tools" aria-hidden="true"><span>＋</span><span>☷ &nbsp; Plan mode</span><span class="balanced">◌ &nbsp; Balanced</span><span>▤ &nbsp; Model</span><span>‹/› &nbsp; Metadata</span></div><span class="microphone" aria-hidden="true"></span><button class="primary" data-action="next" id="next-button" aria-label="Send message" title="Send message">↑</button></div></div>
         <div class="controls"><button class="button" data-action="back" id="back-button">← Back</button><button class="button" data-action="restart">Restart</button><span id="click-hint">Click anywhere to continue</span><span class="keyboard-hint">· → / Space: next · R: restart</span><span class="step-count" id="step-count"></span></div>
@@ -2123,32 +2126,41 @@ const scenes=[
 ];
 function sources(items=[]){return items.length?`<div class="source-row">${items.map(s=>`<span class="chip">${esc(s)}</span>`).join('')}</div>`:'';}
 const valueNotes={
-  'See the campaign calendar':['Every programme in one view before dates are committed','Grand Prix sits alongside competing Qatar Airways work, so capacity conflicts surface early.',['Workfront Planning']],
-  'Read the evidence':['Start from last year’s evidence, not opinion','63,000 visits · 2,520 bookings · 4.0% · 2,340 net · launch two weeks late.',['Customer Journey Analytics','Workfront']],
-  'Draft the brief':['Earlier launch with readiness built in','Offer, rights, budget and capacity checks each have a named owner.',['Coworker','Workfront']],
-  'Right-size the plan':['Scope that the team can actually deliver','UK and Germany · QAR 180,000 envelope · reuse existing F1 artwork.',['Workfront Planning']],
-  'Draft the execution project':['From template to a deliverable plan in one step','Six work packages · 104 planned hours · owners, dependencies and approval milestones.',['Workfront']],
-  'Create the execution project':['Coworker prepares, Adam decides','The project is created only on Adam’s explicit request, after the CRM gap is resolved.',['Workfront']],
-  'Check the brand treatment':['Brand compliance caught before review','Large red F1 mark at the rear flagged; reviewed treatment uses a small white mark near the nose.',['Brand Intelligence','Firefly Foundry']],
-  'Correct and recheck the aircraft visual':['Machine checks speed review, humans decide','The recheck passes, but Nadia’s usage decision remains a separate human review.',['Brand Intelligence','Workfront']],
-  'Find approved assets':['Approved assets with clear provenance','Website artwork and circuit photos; aircraft frame kept at native 490 × 220.',['AEM Assets']],
-  'Prepare channel renditions':['One source, every channel','Modelled 2× derivatives with Nadia’s fidelity review and Dynamic Media delivery settings.',['Firefly Services','Dynamic Media']],
-  'Draft the campaign page':['Answer the traveller, not just sell','Flights and Doha stays; race tickets included only when explicitly listed.',['AEM Sites']],
-  'Review copy and run Preflight':['Quality checks before anyone publishes','Four opportunities across two audits: title, meta description, hero alt text, link contrast.',['AEM Sites Optimizer']],
-  'Check the page against traveller questions':['Close the gap between page and real questions','Hotel location, the journey back from Lusail and transfer inclusions (sample evidence).',['Brand Visibility']],
-  'Authorised publication':['Speed without losing control','Samira separately authorises page publication.',['AEM Sites','Workfront']],
-  'Preview the AI-agent response at the CDN':['Ready for AI agents as well as people','An agent-readable summary of the same approved answers; the human page is unchanged.',['Brand Visibility','CDN optimisation']],
-  'Recommend the campaign approach':['Target who is most likely to book','Prioritise eligible race-week planners; keep a separate stopover message.',['Customer Journey Analytics','Experience Platform']],
-  'Recommend when to email':['Send when each person is likely to engage','09:00 profile-local entry, STO within eight hours, subject to enablement and checks.',['Journey Optimizer','Send-Time Optimization']],
-  'Review plausible performance cases':['Transparent sensitivity, not a black-box forecast','1.2M deliveries → 2,100 / 3,024 / 4,050 bookings · reusable skill proposed, not saved.',['Coworker','Customer Journey Analytics']],
-  'Draft the email journey':['Only the right people, at the right moment','Eligible, opted-in planners with booking exclusions, suppression, delay and exit rules.',['Journey Optimizer']],
-  'Reuse, translate and personalise the emails':['Create once, reuse and personalise everywhere','Content Fragment reuse, German copy and permitted BWT Alpine team-interest personalisation.',['AEM Content Fragments','Journey Optimizer']],
-  'Test the journey':['Catch errors before customers do','UTC vs profile-local timing and a missing follow-up message ID found in test.',['Journey Optimizer']],
-  'Revise and retest':['Fixed, proven and recorded','All eight sample scenarios pass the retest; owner confirmations logged in Workfront.',['Journey Optimizer','Workfront']],
-  'Publish the reviewed journey':['Humans stay in control of activation','The journey stays in Draft until Adam asks; publication is simulated.',['Journey Optimizer']],
-  'Learn from the campaign outcomes':['Measured improvement, honestly attributed','86,400 visits · 4,320 bookings · 5.0% · 4,080 net · no attribution to STO or content.',['Customer Journey Analytics']],
-  'Learn from the delivery process':['Operational learning, not just marketing results','110 actual vs 104 planned hours · launch on the planned date.',['Workfront']],
-  'Prepare the next planning cycle':['Every campaign makes the next one faster','Campaign and delivery learning combined; a reusable review skill is proposed. Nothing created until Adam asks.',['Coworker']]
+  'See the campaign calendar':['One agent across the whole marketing stack','Coworker reads the live Workfront Planning calendar through its Workfront connection, then sees Grand Prix alongside every competing programme before a date is committed.','QR plans F1 activity with real capacity in view, not in a separate spreadsheet.',['Coworker','Workfront Planning']],
+  'Read the evidence':['Conversational analytics on governed data','Coworker queries CJA through its data-insights capability and joins it with Workfront delivery history, so performance and the two-week launch slip appear in one answer.','QR marketers get analyst-grade evidence in minutes, using the same governed data views the analytics team trusts.',['Coworker','Customer Journey Analytics','Workfront']],
+  'Draft the brief':['From evidence to an actionable brief','Coworker turns the findings into an earlier-launch brief with explicit checks for offer readiness, rights, budget and capacity, each linked back to its source.','Briefs start from evidence and readiness gates, cutting the rework that delayed last year’s launch.',['Coworker']],
+  'Right-size the plan':['Planning grounded in constraints','Coworker scopes the work to the UK and Germany inside the QAR 180,000 envelope and favours reusing the existing F1 artwork over net-new production.','QR spends budget on markets and assets with the best evidence, not on rebuilding what already exists.',['Coworker','Workfront Planning']],
+  'Ask the marketing lead':['Collaboration inside the system of record','Maya’s changes land on the existing Workfront campaign record and Adam is tagged to review, so there are no side channels or copied spreadsheets.','Teams across Doha and the markets work from one record, with a visible audit trail.',['Workfront']],
+  'Draft the execution project':['Templates become a ready project','Coworker instantiates the seasonal Workfront template as a draft with six work packages, owners, dependencies and approval milestones.','Project set-up time collapses, and every campaign follows QR’s proven delivery pattern.',['Coworker','Workfront']],
+  'Confirm the missing allocation':['Gaps surfaced before they become delays','Coworker flags the missing CRM allocation so Adam can resolve it with Lina before anything is created.','The kind of dependency that slipped last year is caught at planning, not at launch.',['Coworker','Workfront']],
+  'Create the execution project':['Agentic action, human authority','Coworker writes the project into Workfront only when Adam explicitly asks; preparation is automated, the commitment is not.','QR gets automation speed with clear accountability for every system change.',['Coworker','Workfront']],
+  'Create the supporting aircraft visual':['On-brand generative content from QR’s own assets','The Firefly Foundry sequence works from frames of the supplied aircraft video, producing a supporting treatment rather than a generic stock-style image.','Commercially safe generative AI shaped around QR’s fleet and brand, ready for review.',['Firefly Foundry','Coworker']],
+  'Check the brand treatment':['Automated brand governance','Brand Intelligence checks the visual against brand rules and flags the large red F1 mark at the rear of the aircraft before any human review time is spent.','Brand errors are caught in seconds, protecting a premium brand across every market variant.',['Brand Intelligence']],
+  'Correct and recheck the aircraft visual':['Machine checks accelerate, people decide','The corrected treatment is rechecked automatically, then routed to Nadia’s separate usage review in Workfront.','Reviewers focus on judgement calls instead of hunting for rule violations.',['Brand Intelligence','Workfront']],
+  'Find approved assets':['Content discovery with provenance','Coworker finds approved AEM Assets, including website artwork and circuit photographs, and carries source and resolution limits with each one.','QR reuses cleared assets confidently, with no guesswork about rights or quality.',['AEM Assets','Coworker']],
+  'Prepare channel renditions':['Create once, deliver everywhere','The demo models Firefly Services 2× derivatives, a fidelity review and Dynamic Media delivery settings for every channel size.','One approved master scales to web, email and app without manual resizing.',['Firefly Services','Dynamic Media']],
+  'Confirm the asset collection':['A clean handoff between teams','The approved collection, including the reviewed aircraft frame, is handed from creative to web and CRM in AEM.','Every channel draws from the same approved set, keeping the campaign consistent.',['AEM Assets']],
+  'Draft the campaign page':['Pages assembled from governed content','Coworker drafts the AEM page from approved assets and reviewed offer wording, keeping the ticket-inclusion conditions exactly as approved.','Faster pages that stay commercially accurate in every market.',['AEM Sites','Coworker']],
+  'Review copy and run Preflight':['Built-in quality assurance','AEM Sites Optimizer Preflight audits the draft and finds four opportunities: title, meta description, hero alt text and link contrast.','SEO and accessibility issues are fixed before launch, not after customers find them.',['AEM Sites Optimizer']],
+  'Correct and rerun':['Fix, verify and move on','The team corrects the four findings and Preflight is rerun to confirm them.','Quality is proven, not assumed, before anyone asks for publication.',['AEM Sites Optimizer']],
+  'Check the page against traveller questions':['Listening to what travellers actually ask','Brand Visibility analysis of cited Reddit discussions and YouTube comments surfaces hotel location, the return from Lusail and transfer inclusions.','QR content answers real F1 traveller concerns, which builds trust and supports conversion.',['Brand Visibility']],
+  'Use the brief to improve the human page':['Evidence-led content improvement','Coworker turns the traveller-concern brief into page edits and matching FAQs, while Omar and Samira verify offer and transport facts.','Content improves on evidence, with no unverified 2027 promises.',['Coworker','AEM Sites']],
+  'Authorised publication':['Speed without losing control','Samira separately authorises page publication; Coworker prepares the change but does not publish it.','Governance that QR’s legal and brand teams can sign off.',['AEM Sites','Workfront']],
+  'Preview the AI-agent response at the CDN':['Ready for the AI-answer era','Coworker previews an agent-readable summary of the same approved answers, served at the edge while the human page stays unchanged.','QR stays visible and accurate when travellers ask ChatGPT or other assistants about Grand Prix trips.',['Brand Visibility','CDN optimisation']],
+  'Record authorised edge deployment':['Every change has an owner','The simulated edge deployment is recorded against Samira’s separate authorisation.','AI-facing content is governed as strictly as the website.',['Brand Visibility','Workfront']],
+  'Recommend the campaign approach':['Decisions joined across analytics and profiles','Coworker combines CJA history with AEP profile signals, consent and eligibility to prioritise race-week planners and keep a distinct stopover message.','Privilege Club and prospect marketing targets intent, not just broad lists, while respecting consent.',['Customer Journey Analytics','Experience Platform','Coworker']],
+  'Recommend when to email':['AI-driven send-time optimisation','Coworker proposes 09:00 profile-local entry with AJO Send-Time Optimization within eight hours, after checking enablement, history, time zones and cutoffs.','Each traveller hears from QR when they are most likely to engage, in their own time zone.',['Journey Optimizer','Send-Time Optimization']],
+  'Review plausible performance cases':['Transparent reasoning, reusable as a skill','Coworker shows the scenario arithmetic openly and proposes saving the workflow as a reusable skill with fresh inputs each run.','QR leaders see how a recommendation was reached, and the team can repeat it next campaign.',['Coworker','Customer Journey Analytics']],
+  'Draft the email journey':['Journeys drafted from a conversation','Coworker hands the reviewed decisions to AJO, drafting the journey with eligibility, opt-in, booking exclusions, suppression, delay and exit rules.','CRM builds that took days start as a reviewed draft, with consent built in.',['Journey Optimizer','Coworker']],
+  'Reuse, translate and personalise the emails':['Content once, personalised everywhere','AEM Content Fragment fields feed web and email, a German language copy flows into AJO, and permitted BWT Alpine team interest personalises the follow-up.','QR localises and personalises at scale without rewriting content per market.',['AEM Content Fragments','Journey Optimizer','Experience Platform']],
+  'Test the journey':['Automated test coverage','Test profiles exercise consent, bookings, timing, repeat entry, links and tracking, and catch a UTC timing issue and a missing message identifier.','Mistakes are found by tests, not by customers.',['Journey Optimizer']],
+  'Revise and retest':['Fixed, proven and recorded','Both defects are corrected and all eight sample scenarios pass the retest.','Launch confidence comes from evidence the whole team can see.',['Journey Optimizer','Coworker']],
+  'Record owner confirmations':['Audit-ready approvals','Owner confirmations are recorded in Workfront against the project.','Compliance and post-campaign review have a complete record.',['Workfront']],
+  'Publish the reviewed journey':['Humans stay in control of activation','The journey stays in Draft until Adam explicitly requests publication; publication here is simulated.','AI accelerates the build, while QR people decide what reaches customers.',['Journey Optimizer']],
+  'Monitor and hand off':['Continuous oversight','Coworker sets up monitoring and a clear handoff, so live performance is watched without someone rebuilding reports.','Teams react quickly during race week.',['Coworker','Customer Journey Analytics']],
+  'Learn from the campaign outcomes':['Honest, explainable measurement','Coworker uses CJA to compare outcomes with matched prior-year lead times, highlights weaker mobile progression and refuses to over-attribute the result.','QR invests in what demonstrably works and investigates the rest.',['Customer Journey Analytics','Coworker']],
+  'Learn from the delivery process':['Operational learning, not just marketing results','Coworker compares Workfront planned and actual effort and dates, showing where page and CRM work slipped.','Every campaign makes delivery estimates and dependencies more accurate.',['Workfront','Coworker']],
+  'Prepare the next planning cycle':['A compounding learning loop','Coworker combines campaign and delivery learning into a next-cycle brief and proposes a reusable review skill, creating nothing until Adam asks.','Each QR campaign starts smarter than the last.',['Coworker']]
 };
 const VALUE_NOTES_KEY='qrCoworkerValueNotes';
 let valueNotesOn=true,valueNoteCollapsedFor=null,valueNoteShownFor=null;
@@ -2158,10 +2170,11 @@ function renderValueNote(){
   toggle.setAttribute('aria-checked',String(valueNotesOn));
   const started=state.index>=0&&!state.viewHome,scene=started?scenes[state.index]:null,note=scene&&valueNotes[scene.title];
   if(!valueNotesOn||!note||state.busy){box.hidden=true;valueNoteShownFor=null;return;}
-  $('vn-eyebrow').textContent=`${scene.phase+1} · ${phases[scene.phase][0]} · Value`;
+  $('vn-eyebrow').textContent=`${scene.phase+1} · ${phases[scene.phase][0]} · Demo point`;
   $('vn-value').textContent=note[0];
   $('vn-proof').textContent=note[1];
-  $('vn-chips').innerHTML=note[2].map(chip=>`<span>${esc(chip)}</span>`).join('');
+  $('vn-qr').textContent=note[2];
+  $('vn-chips').innerHTML=note[3].map(chip=>`<span>${esc(chip)}</span>`).join('');
   box.classList.toggle('collapsed',valueNoteCollapsedFor===state.index);
   box.dataset.scene=String(state.index);
   const entering=box.hidden||valueNoteShownFor!==state.index;
