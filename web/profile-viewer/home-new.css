@@ -178,13 +178,14 @@ body.home-new-page .dashboard-info-banner {
   gap: var(--s-sp-100);
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
 }
 
 .home-release-timestamp {
   font-size: var(--s-text-size-75);
   color: var(--rs-dim);
   font-family: var(--s-font-mono);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .home-release-sp-btn {
@@ -322,6 +323,38 @@ body.home-new-page .dashboard-info-banner {
   background: var(--rs-bg);
 }
 
+.home-release-health,
+.home-release-product-meta {
+  color: var(--dash-text-secondary);
+  font-size: var(--s-text-size-75);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.home-release-health {
+  margin: var(--s-sp-150) var(--s-sp-300);
+}
+
+.home-release-health[data-health="warning"] {
+  color: var(--dash-text);
+  font-weight: 600;
+}
+
+.home-release-product-meta {
+  margin: 0 0 var(--s-sp-150);
+}
+
+.home-release-source-link {
+  color: var(--dash-blue);
+  text-underline-offset: 3px;
+}
+
+.home-release-item-date {
+  margin-top: auto;
+  color: var(--dash-text-secondary);
+  font-size: var(--s-text-size-50);
+}
+
 .home-release-card-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -426,6 +459,7 @@ body.home-new-page .dashboard-info-banner {
 
 .home-release-panel__foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--s-sp-150);
@@ -673,6 +707,8 @@ body.home-new-page .dashboard-nav-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--s-sp-75);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .home-release-period-select-label {
@@ -685,6 +721,8 @@ body.home-new-page .dashboard-nav-pill {
 
 .home-release-period-select {
   appearance: none;
+  min-width: 0;
+  max-width: 100%;
   padding: 6px 28px 6px 10px;
   border-radius: var(--s-sp-75);
   border: 1px solid var(--rs-border);
@@ -839,6 +877,12 @@ body.home-new-page .dashboard-nav-pill {
   min-width: 0;
   align-items: flex-start;
   gap: 10px;
+  max-width: 100%;
+}
+
+.home-release-panel__head-main > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .home-release-collapse-btn {
