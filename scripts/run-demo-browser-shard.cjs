@@ -9,6 +9,7 @@ const shards = {
     ['npm', ['run', 'test:demo-env-bar']],
     [process.execPath, ['--test', 'scripts/test-sandbox-selector-browser.cjs']],
     [process.execPath, ['scripts/test-home-new-polish.cjs']],
+    [process.execPath, ['scripts/test-home-release-summary-browser.cjs']],
     [process.execPath, ['--test', 'scripts/test-lab-auth-fetch-browser.cjs']],
     [process.execPath, ['scripts/test-home-onboarding-workflows.cjs']],
   ],

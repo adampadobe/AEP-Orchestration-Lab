@@ -351,7 +351,7 @@
       id: 'brandVisibility',
       name: 'Brand Visibility',
       shortName: 'Visibility',
-      releaseNotesUrl: 'https://experienceleague.adobe.com/en/docs/llm-optimizer/using/release-notes',
+      releaseNotesUrl: 'https://abv.adobe.com/articles/release-notes',
       highlights: [
         { title: 'Google Analytics Integration', body: 'Connect GA data to measure brand presence in AI surfaces.', badge: 'GA' },
         { title: 'Brand Presence Enhancements', body: 'Richer visibility scoring across generative answer engines.', badge: 'GA' },

@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { DOMParser } = require('@xmldom/xmldom');
+const { SOURCES: RELEASE_SOURCES } = require('./releaseNotesProducts');
 
 const WATCHLIST = ['Salesforce', 'Oracle', 'SAP', 'Braze', 'Twilio Segment', 'Bloomreach',
   'Optimizely', 'Contentsquare', 'HubSpot', 'Microsoft', 'Google'];
@@ -16,12 +17,10 @@ const SOURCES = {
   google: { type: 'rss', url: 'https://blog.google/rss/' },
   adobeBlog: { type: 'caas', url: 'https://www.adobe.com/chimera-api/collection?originSelection=adobe-blog&language=en&country=us&size=5000', host: 'blog.adobe.com' },
   adobeNewsroom: { type: 'caas', url: 'https://www.adobe.com/chimera-api/collection?originSelection=news&language=en&country=us&size=5000', host: 'news.adobe.com' },
-  aep: { type: 'markdown', url: 'https://raw.githubusercontent.com/AdobeDocs/experience-platform.en/main/help/release-notes/latest/latest.md', link: 'https://experienceleague.adobe.com/en/docs/experience-platform/release-notes/latest', product: 'AEP' },
-  ajo: { type: 'markdown', url: 'https://raw.githubusercontent.com/AdobeDocs/journey-optimizer.en/main/help/using/rn/release-notes.md', link: 'https://experienceleague.adobe.com/en/docs/journey-optimizer/using/whats-new/release-notes', product: 'AJO' },
-  cja: { type: 'markdown', url: 'https://raw.githubusercontent.com/AdobeDocs/analytics-platform.en/main/help/release-notes/latest.md', link: 'https://experienceleague.adobe.com/en/docs/analytics-platform/using/releases/latest', product: 'CJA' },
-  target: { type: 'markdown', url: 'https://raw.githubusercontent.com/AdobeDocs/target.en/main/help/main/r-release-notes/release-notes.md', link: 'https://experienceleague.adobe.com/en/docs/target/using/release-notes/release-notes', product: 'Target' },
-  aem: { type: 'markdown', url: 'https://raw.githubusercontent.com/AdobeDocs/experience-manager-cloud-service.en/main/help/release-notes/release-notes-cloud/release-notes-current.md', link: 'https://experienceleague.adobe.com/en/docs/experience-manager-cloud-service/content/release-notes/release-notes-cloud/release-notes-current', product: 'AEM' },
-  genstudio: { type: 'markdown', url: 'https://raw.githubusercontent.com/AdobeDocs/genstudio-for-performance-marketing.en/main/help/user-guide/release-notes.md', link: 'https://experienceleague.adobe.com/en/docs/genstudio-for-performance-marketing/user-guide/release-notes', product: 'GenStudio' },
+  ...Object.fromEntries(['aep', 'ajo', 'cja', 'target', 'aem', 'genstudio'].map((id) => [id, {
+    type: 'markdown', url: RELEASE_SOURCES[id].raw, link: RELEASE_SOURCES[id].experienceLeague,
+    product: { aep: 'AEP', ajo: 'AJO', cja: 'CJA', target: 'Target', aem: 'AEM', genstudio: 'GenStudio' }[id],
+  }])),
 };
 const DEFAULTS = {
   'tech-news': { sources: ['techcrunch', 'verge', 'cmswire', 'sap', 'salesforce', 'microsoft', 'google'], watchlist: WATCHLIST, threshold: 0.6, promptVersion: '1', dailyCap: 100 },

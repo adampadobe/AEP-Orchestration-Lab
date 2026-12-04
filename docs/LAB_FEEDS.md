@@ -109,9 +109,59 @@ also block or rate-limit fetches.
 `expiresAt` field deletes expired items; the read endpoint also filters them. Latest run
 counts, source status, errors, budget, and lease state are stored in
 `labFeeds/{feedId}`; each run replaces `lastRun` whole, so per-source entries
-from earlier runs do not linger. Existing `/api/release-notes/summary` fallback responses
-remain explicitly labelled `fallback`; live responses no longer blend in
-bundled product highlights.
+from earlier runs do not linger.
+
+## Homepage product releases
+
+`GET /api/release-notes/summary` is the structured product panel, not the AI-classified
+news feed. Product names, source URLs and ordering are defined in
+`functions/releaseNotesProducts.js`; the daily feed shares its release-source URLs.
+Coverage includes AEP, Real-Time CDP, AJO (Journeys, Orchestrated Campaigns,
+Decisioning and non-duplicated other updates), CJA, Campaign v8 Web UI, Brand
+Concierge, Brand Visibility, Target, AEM as a Cloud Service, and GenStudio for
+Performance Marketing. Brand Visibility reads its official `abv.adobe.com` changelog.
+
+The existing daily `labAdobeReleasesRefresh` schedule refreshes both the structured
+snapshot and the AI feed independently; a failure in one does not prevent the other
+from running. `releaseNotesSummaryWeeklyRefresh` is retained as a safety job. A
+partial or failed structured refresh persists its health and then fails the scheduled
+invocation visibly. No new scheduler or model is required. Deploying Hosting alone
+does not enable these backend changes: the affected functions are
+`releaseNotesSummary`, `releaseNotesSummaryWeeklyRefresh`, `labAdobeReleasesRefresh`,
+and `labFeeds` (the latter shares the corrected source registry).
+
+Structured snapshots live in `releaseNotesSummaryCache/current-v3`. Each product
+has independently dated `releases`, a `status` (`current`, `stale`, or `unavailable`),
+and `lastSuccessAt`. A source's dated release is not the time it was fetched.
+`meta` exposes `lastAttemptAt`, `lastSuccessAt` (the last fully successful check),
+`lastScheduledAt`, `lastRunStatus`, per-source errors, and an estimated
+`nextRefreshAt`. `overdue` means a check or recorded background run is over 48 hours
+old. Before the first background run, its state is explicitly unverified rather
+than reported as healthy. A manual check does not reset background-run age.
+
+Failed or unparseable sources retain last-known-good releases without borrowing
+bundled highlights. A failed source without a prior snapshot is `unavailable`, with
+an unknown count, not zero. Storage errors return 502 rather than a successful
+fallback. Normal requests use a 24-hour snapshot cache; an expired/missing cache or
+`?refresh=1` refreshes the official sources. The browser checks the endpoint every
+30 minutes while visible and retains an explicit warning after a failed request.
+
+The default view follows the current UTC month, including year rollover. Each
+product shows that month's entries or clearly labelled latest-known older entries;
+an older source is never relabelled as current-month release content. Multiple
+dated entries within a month are combined. Exact future availability dates and
+explicit coming-soon entries are marked **Upcoming**, never GA. A month-only date
+does not invent a release day. Historical source snapshots are retained (up to 24
+dated entries per product); the bundled May/June snapshots remain separate,
+explicitly archived views. Historical coverage can be incomplete.
+
+Focused checks:
+
+```bash
+node --test functions/test/releaseNotesMarkdownParser.test.cjs functions/test/releaseNotesSummaryService.test.cjs functions/test/labFeedsService.test.cjs
+node scripts/test-home-release-summary-browser.cjs
+npm run verify:profile-viewer-routes
+```
 
 ## Feedback
 

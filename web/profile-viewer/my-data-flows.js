@@ -14,6 +14,20 @@
     { id: 'storage', label: 'AEP storage', icon: 'M5 8c0-6 22-6 22 0s-22 6-22 0v16c0 6 22 6 22 0V8 M5 16c0 6 22 6 22 0', nodes: ['xdm-profile', 'xdm-events', 'rel-datasets', 'query', 'event'], description: 'Person, activity and relational datasets remain distinct. Query Service inspects stored data.' },
     { id: 'consumers', label: 'Consumers', icon: 'M5 5h9v9H5z M19 5h9v9h-9z M5 19h9v9H5z M19 19h9v9h-9z', nodes: ['profile', 'oc', 'activation'], description: 'Merged Profile and relational campaign readiness are separate capabilities, not equivalent proofs.' },
   ];
+  var mapGroups = [
+    { id: 'origin', system: 'lab', row: 2, title: 'One shared identity', role: 'Generate or update', route: 'xdm', nodes: ['lab'] },
+    { id: 'warehouse', system: 'snowflake', row: 2, title: 'Source records', role: 'Shared person + activity', route: 'xdm', nodes: ['base', 'crm', 'snowflake'] },
+    { id: 'projections', system: 'snowflake', row: 3, title: 'Relational layer', role: 'Linked operational records', route: 'rel', nodes: ['rel'] },
+    { id: 'bypass', system: 'ingestion', row: 1, title: 'HTTP + Edge', role: 'Direct · bypasses Snowflake', route: 'direct', nodes: ['http', 'edge'] },
+    { id: 'xdm-source', system: 'ingestion', row: 2, title: 'XDM source flows', role: 'Independent source schedule', route: 'xdm', nodes: ['xdm-flow', 'aep'] },
+    { id: 'rel-source', system: 'ingestion', row: 3, title: 'REL CDC flows', role: 'Independent source schedule', route: 'rel', nodes: ['rel-flow'] },
+    { id: 'xdm-store', system: 'storage', row: 2, title: 'Person + activity', role: 'Separate XDM datasets', route: 'xdm', nodes: ['xdm-profile', 'xdm-events', 'event'] },
+    { id: 'rel-store', system: 'storage', row: 3, title: 'Relational datasets', role: 'Records, not merged Profile', route: 'rel', nodes: ['rel-datasets'] },
+    { id: 'inspection', system: 'storage', row: 4, title: 'Inspect stored data', role: 'Read-only · not a flow stage', route: 'inspect', nodes: ['query'] },
+    { id: 'person', system: 'consumers', row: 2, title: 'Customer Profile', role: 'Stitched identity + eligible use', route: 'xdm', nodes: ['profile', 'activation'] },
+    { id: 'campaign', system: 'consumers', row: 3, title: 'Campaign layer', role: 'Readiness checked separately', route: 'rel', nodes: ['oc'] },
+  ];
+  var routeNames = { xdm: 'XDM', rel: 'REL', direct: 'Direct', inspect: 'Inspection' };
   var fullArchitecture = false, graphPositions = new Map(), fullGraphWidth = 1000, fullGraphHeight = 600;
   var revealedLiveNodes = new Set(['lab']), revealedRunId = null;
   var traceRun = null, tracePrefs = null, tracePendingId = null, traceBusy = false, traceDenied = false;
@@ -140,6 +154,24 @@
       });
       renderLive(snapshot?.live);
     }
+    var connections = (snapshot?.reference.edges || []).filter(function (edge) { return edge.from === value.id || edge.to === value.id; });
+    if (connections.length) {
+      el('flowsInspect').appendChild(node('h4', 'Connected components'));
+      var links = node('ul', undefined, 'flows-connected-list');
+      connections.forEach(function (edge) {
+        var upstream = edge.to === value.id;
+        var adjacent = snapshot.reference.nodes.find(function (item) { return item.id === (upstream ? edge.from : edge.to); });
+        if (!adjacent) return;
+        var button = node('button', (upstream ? 'From ' : 'To ') + adjacent.label);
+        button.type = 'button';
+        button.addEventListener('click', function () { inspect(adjacent); });
+        var item = node('li');
+        item.append(button, node('small', edge.label));
+        links.appendChild(item);
+      });
+      el('flowsInspect').appendChild(links);
+    }
+    paintTraceNodes();
   }
   function applyZoom(value, fitting) {
     var viewport = el('flowsGraph');
@@ -188,20 +220,43 @@
     if (monitorMode) renderLive(snapshot?.live);
   }
   function renderOverview() {
+    var board = node('div', undefined, 'flows-map-board');
+    var paths = svg('svg', { class: 'flows-map-links', 'aria-hidden': 'true' });
+    var defs = svg('defs'), marker = svg('marker', { id: 'flowsMapArrow', viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '6', markerHeight: '6', orient: 'auto-start-reverse' });
+    marker.appendChild(svg('path', { d: 'M 0 0 L 10 5 L 0 10 z', class: 'flows-arrow' }));
+    defs.appendChild(marker); paths.appendChild(defs); board.appendChild(paths);
     var container = node('div', undefined, 'flows-overview-systems');
     systems.forEach(function (system) {
       var values = groupNodes(system);
       if (!values.length) return;
-      var card = node('article', undefined, 'flows-system'); card.dataset.system = system.id;
-      var title = node('h3'); title.append(icon(system), document.createTextNode(system.label));
-      card.append(title, node('p', system.description));
-      card.appendChild(node('p', values.length + (values.length === 1 ? ' component' : ' components'), 'flows-muted'));
-      var observation = node('button', undefined, 'flows-observation'); observation.type = 'button';
-      observation.addEventListener('click', function () { inspectSystem(system, true); });
-      card.appendChild(observation);
-      var open = node('button', 'Explore ' + system.label); open.type = 'button';
+      var region = node('section', undefined, 'flows-system'); region.dataset.system = system.id;
+      var title = node('h3'), name = node('span');
+      name.append(icon(system), document.createTextNode(system.label));
+      var open = node('button', undefined, 'flows-system-open'); open.type = 'button';
+      open.setAttribute('aria-label', 'Explore ' + system.label);
+      open.append(name, node('span', 'Explore →'));
       open.addEventListener('click', function () { inspectSystem(system, true); });
-      card.appendChild(open); container.appendChild(card);
+      title.appendChild(open); region.appendChild(title);
+      var cards = node('div', undefined, 'flows-system-nodes');
+      mapGroups.filter(function (group) { return group.system === system.id; }).forEach(function (group) {
+        var members = values.filter(function (value) { return group.nodes.includes(value.id); });
+        if (!members.length) return;
+        var card = node('article', undefined, 'flows-map-card');
+        card.dataset.group = group.id; card.dataset.route = group.route;
+        card.style.gridRow = group.row;
+        card.append(node('span', routeNames[group.route], 'flows-map-kind'), node('h4', group.title), node('p', group.role));
+        var memberList = node('div', undefined, 'flows-map-members');
+        members.forEach(function (value) {
+          var button = node('button', value.label);
+          button.type = 'button'; button.dataset.component = value.id;
+          button.title = value.label;
+          button.addEventListener('click', function () { inspect(value); });
+          memberList.appendChild(button);
+        });
+        card.append(memberList, node('span', 'Reference only', 'flows-map-state'));
+        cards.appendChild(card);
+      });
+      region.appendChild(cards); container.appendChild(region);
       var li = node('li'), button = node('button', system.label); button.type = 'button';
       button.appendChild(node('span', system.description));
       button.appendChild(node('span', undefined, 'flows-mobile-observation'));
@@ -210,21 +265,47 @@
       });
       li.appendChild(button); li.dataset.system = system.id; el('flowsMobileStages').appendChild(li);
     });
-    el('flowsOverview').appendChild(container);
-    [
-      ['xdm', 'Warehouse XDM', 'Shared identity + industry activity → scheduled XDM sources → person / event datasets → eligible Profile data', 'Profile attributes / activity'],
-      ['rel', 'Warehouse relational', 'Shared identity + industry sources → REL views → separate CDC sources → REL datasets → campaign readiness', 'Relational record'],
-      ['direct', 'Direct, without Snowflake', 'Lab HTTP → person datasets · Lab event tooling → Edge / datastream → activity datasets', 'Direct profile / event'],
-    ].forEach(function (route) {
-      var row = node('article', undefined, 'flows-route'); row.dataset.route = route[0];
-      row.append(node('h3', route[1]), node('p', route[2]));
-      var motion = node('div', undefined, 'flows-route-motion'), track = node('span', undefined, 'flows-route-track');
-      track.setAttribute('aria-hidden', 'true'); track.appendChild(node('span', undefined, 'flows-route-packet'));
-      motion.append(track, node('small', route[3])); row.appendChild(motion); el('flowsOverview').appendChild(row);
+    board.appendChild(container); el('flowsOverview').appendChild(board);
+  }
+  function drawOverviewLinks() {
+    var board = el('flowsOverview').querySelector('.flows-map-board');
+    if (!snapshot || !board || !board.offsetWidth || !board.offsetHeight) return;
+    for (var row = 1; row <= 4; row++) {
+      var height = Math.max.apply(null, mapGroups.filter(function (group) { return group.row === row; }).map(function (group) {
+        return board.querySelector('[data-group="' + group.id + '"]')?.offsetHeight || 0;
+      }));
+      board.style.setProperty('--flows-row-' + row, height + 'px');
+    }
+    var root = board.querySelector('.flows-map-links'), bounds = board.getBoundingClientRect(), boxes = new Map(), membership = new Map();
+    root.querySelectorAll('g').forEach(function (group) { group.remove(); });
+    root.setAttribute('viewBox', '0 0 ' + board.offsetWidth + ' ' + board.offsetHeight);
+    mapGroups.forEach(function (group) {
+      var card = board.querySelector('[data-group="' + group.id + '"]');
+      if (!card) return;
+      var rect = card.getBoundingClientRect();
+      boxes.set(group.id, { x: rect.left - bounds.left, y: rect.top - bounds.top, width: rect.width, height: rect.height });
+      group.nodes.forEach(function (id) { membership.set(id, group.id); });
     });
-    el('flowsOverview').appendChild(node('p', 'Parallel routes share identity, not the same destination. Query Service inspects storage; it is not the final step of every route.', 'flows-muted'));
+    var connections = new Map();
+    snapshot.reference.edges.forEach(function (edge) {
+      var from = membership.get(edge.from), to = membership.get(edge.to), route = edgeRoute(edge);
+      if (!from || !to || from === to) return;
+      var key = from + ':' + to + ':' + route;
+      if (!connections.has(key)) connections.set(key, { from: from, to: to, route: route, edges: [] });
+      connections.get(key).edges.push(edge);
+    });
+    connections.forEach(function (connection) {
+      var group = svg('g', { class: 'flows-map-connection' });
+      group.dataset.fromGroup = connection.from; group.dataset.toGroup = connection.to; group.dataset.route = connection.route;
+      var path = svg('path', { d: connectionPath(boxes.get(connection.from), boxes.get(connection.to), boxes).path, 'marker-end': 'url(#flowsMapArrow)' });
+      var title = svg('title');
+      title.textContent = connection.edges.map(function (edge) { return edge.label; }).join(' · ');
+      path.appendChild(title); group.appendChild(path); root.appendChild(group);
+    });
+    updateOverview();
   }
   function updateView() {
+    el('flowsDiagramPanel').dataset.overview = String(overview);
     el('flowsOverview').hidden = !overview;
     el('flowsGraph').hidden = overview;
     el('flowsZoomControls').hidden = overview;
@@ -251,19 +332,106 @@
         var stages = (traceRun?.stages || []).filter(function (stage) { return stage.nodeIds?.some(function (id) { return ids.includes(id); }); });
         label = stages.length ? stages.map(function (stage) { return stage.label + ': ' + stageLabel(stage); }).join(' · ') : 'Not checked';
       }
-      card.querySelector('.flows-observation').textContent = label;
-      card.querySelector('.flows-observation').hidden = !traceMode && !monitorMode;
       var mobile = el('flowsMobileStages').querySelector('[data-system="' + system.id + '"]');
       if (mobile) {
         mobile.dataset.active = card.dataset.active;
         mobile.querySelector('.flows-mobile-observation').textContent = label;
       }
     });
-    el('flowsOverview').querySelectorAll('.flows-route').forEach(function (route) {
-      var ids = route.dataset.route === 'rel' ? ['rel', 'rel-flow', 'rel-datasets', 'oc']
-        : route.dataset.route === 'direct' ? ['http', 'edge'] : ['base', 'crm', 'xdm-flow', 'xdm-profile', 'xdm-events'];
-      route.dataset.active = String(active.some(function (id) { return ids.includes(id); }));
+    var pathIds = new Set((scenario?.steps || []).flatMap(function (step) { return step.nodeIds || []; }));
+    var neighbours = new Set(selectedNode ? [selectedNode] : []);
+    (snapshot?.reference.edges || []).forEach(function (edge) {
+      if (edge.from === selectedNode) neighbours.add(edge.to);
+      if (edge.to === selectedNode) neighbours.add(edge.from);
     });
+    mapGroups.forEach(function (group) {
+      var card = el('flowsOverview').querySelector('[data-group="' + group.id + '"]');
+      if (!card) return;
+      card.dataset.active = String(!monitorMode && !traceMode && group.nodes.some(function (id) { return active.includes(id); }));
+      card.dataset.selected = String(group.nodes.includes(selectedNode));
+      card.dataset.context = String(selectedNode ? !group.nodes.some(function (id) { return neighbours.has(id); })
+        : !monitorMode && !traceMode && !group.nodes.some(function (id) { return pathIds.has(id); }));
+      card.querySelectorAll('[data-component]').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.component === selectedNode)); });
+      var state = card.querySelector('.flows-map-state'), label = 'Reference only', tone = 'idle';
+      if (monitorMode) {
+        var observations = (snapshot?.live?.flows || []).filter(function (flow) { return flow.nodeIds?.some(function (id) { return group.nodes.includes(id); }); });
+        var problems = observations.filter(function (flow) { return flowState(flow).state === 'failed'; }).length;
+        var unknown = observations.filter(function (flow) { return flowState(flow).state === 'unknown'; }).length;
+        var zero = observations.filter(function (flow) { return flowState(flow).state === 'zero'; }).length;
+        label = problems ? problems + ' need attention' : unknown ? unknown + ' unknown / unavailable'
+          : zero ? zero + ' zero-input successes' : observations.length ? observations.length + ' run observations' : 'Not checked';
+        tone = problems ? 'bad' : unknown ? 'muted' : 'idle';
+        if (snapshot?.live && liveStale()) { label = 'Stale · ' + label; tone = 'warn'; }
+      } else if (traceMode) {
+        var stages = (traceRun?.stages || []).filter(function (stage) { return stage.nodeIds?.some(function (id) { return group.nodes.includes(id); }); });
+        label = stages.length ? stages.map(stageLabel).filter(function (value, index, values) { return values.indexOf(value) === index; }).join(' · ') : 'Not checked';
+        tone = stages.some(function (stage) { return stage.state === 'failed'; }) ? 'bad'
+          : stages.some(function (stage) { return stage.verification === 'manual' || ['waiting', 'unavailable'].includes(stage.state); }) ? 'warn'
+            : stages.length && stages.every(function (stage) { return stage.state === 'verified'; }) ? 'good' : 'idle';
+      } else if (card.dataset.active === 'true') label = 'Current story step';
+      state.textContent = label; state.dataset.tone = tone;
+    });
+    el('flowsOverview').querySelectorAll('.flows-map-connection').forEach(function (connection) {
+      var from = mapGroups.find(function (group) { return group.id === connection.dataset.fromGroup; });
+      var to = mapGroups.find(function (group) { return group.id === connection.dataset.toGroup; });
+      var edges = (snapshot?.reference.edges || []).filter(function (edge) { return from.nodes.includes(edge.from) && to.nodes.includes(edge.to) && edgeRoute(edge) === connection.dataset.route; });
+      connection.dataset.active = String(!monitorMode && !traceMode && edges.some(function (edge) { return active.includes(edge.to) && pathIds.has(edge.from); }));
+      connection.dataset.context = String(selectedNode ? !edges.some(function (edge) { return edge.from === selectedNode || edge.to === selectedNode; })
+        : !monitorMode && !traceMode && !edges.some(function (edge) { return pathIds.has(edge.from) && pathIds.has(edge.to); }));
+    });
+  }
+  function liveStale() {
+    var observed = Date.parse(snapshot?.live?.fetchedAt);
+    return liveFailed || !Number.isFinite(observed) || Date.now() - observed > 5 * 60000;
+  }
+  // Route between card ports on a rectilinear grid outside padded card bounds.
+  function connectionPath(from, to, boxes) {
+    var forward = to.x > from.x, sameColumn = to.x === from.x;
+    var start = { x: forward || sameColumn ? from.x + from.width : from.x, y: from.y + from.height / 2 };
+    var end = { x: forward ? to.x : to.x + to.width, y: to.y + to.height / 2 };
+    var a = { x: start.x + (forward || sameColumn ? 18 : -18), y: start.y };
+    var b = { x: end.x + (forward ? -18 : 18), y: end.y };
+    var obstacles = Array.from(boxes.values()).map(function (box) {
+      return { x: box.x - 8, y: box.y - 8, right: box.x + box.width + 8, bottom: box.y + box.height + 8 };
+    });
+    var xs = [a.x, b.x], ys = [a.y, b.y];
+    boxes.forEach(function (box) { xs.push(box.x - 18, box.x + box.width + 18); ys.push(box.y - 18, box.y + box.height + 18); });
+    xs = Array.from(new Set(xs)).sort(function (a, b) { return a - b; });
+    ys = Array.from(new Set(ys)).sort(function (a, b) { return a - b; });
+    function blocked(p, q) {
+      return obstacles.some(function (box) {
+        return p.x === q.x ? p.x > box.x && p.x < box.right && Math.max(p.y, q.y) > box.y && Math.min(p.y, q.y) < box.bottom
+          : p.y > box.y && p.y < box.bottom && Math.max(p.x, q.x) > box.x && Math.min(p.x, q.x) < box.right;
+      });
+    }
+    var first = { x: xs.indexOf(a.x), y: ys.indexOf(a.y), direction: 'h', cost: 0, score: 0, previous: null };
+    var queue = [first], costs = new Map(), result;
+    while (queue.length) {
+      queue.sort(function (a, b) { return b.score - a.score; });
+      var current = queue.pop(), key = current.x + ':' + current.y + ':' + current.direction;
+      if (costs.has(key) && costs.get(key) <= current.cost) continue;
+      costs.set(key, current.cost);
+      var p = { x: xs[current.x], y: ys[current.y] };
+      if (p.x === b.x && p.y === b.y) { result = current; break; }
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (offset) {
+        var x = current.x + offset[0], y = current.y + offset[1];
+        if (x < 0 || y < 0 || x >= xs.length || y >= ys.length) return;
+        var q = { x: xs[x], y: ys[y] };
+        if (blocked(p, q)) return;
+        var direction = offset[0] ? 'h' : 'v';
+        var cost = current.cost + Math.abs(p.x - q.x) + Math.abs(p.y - q.y) + (direction === current.direction ? 0 : 24);
+        queue.push({ x: x, y: y, direction: direction, cost: cost, score: cost + Math.abs(q.x - b.x) + Math.abs(q.y - b.y), previous: current });
+      });
+    }
+    if (!result) throw new Error('Unable to route the data-flow diagram without covering a component.');
+    var points = [end];
+    for (var cursor = result; cursor; cursor = cursor.previous) points.push({ x: xs[cursor.x], y: ys[cursor.y] });
+    points.push(start); points.reverse();
+    points = points.filter(function (point, index) {
+      var previous = points[index - 1], next = points[index + 1];
+      return !previous || !next || !((previous.x === point.x && point.x === next.x) || (previous.y === point.y && point.y === next.y));
+    });
+    return { points: points, path: points.map(function (point, index) { return (index ? 'L' : 'M') + point.x + ',' + point.y; }).join(' ') };
   }
   function edgeRoute(edge) {
     if (edge.to === 'query' || edge.from === 'query') return 'inspect';
@@ -322,24 +490,24 @@
     var columnCount = Math.max(1, ...Array.from(columns.keys()).map(function (value) { return value + 1; }));
     var rowCount = Math.max(1, ...Array.from(columns.values()).map(function (values) { return values.length; }));
     graphWidth = (columnCount - 1) * 390 + 320;
-    graphHeight = Math.max(280, rowCount * 210 + 80);
+    graphHeight = Math.max(320, rowCount * 230 + 80);
     el('flowsGraph').style.setProperty('--flows-aspect-ratio', graphWidth + ' / ' + graphHeight);
     columns.forEach(function (values, column) {
       values.forEach(function (value, index) {
-        positions.set(value.id, { x: 40 + column * 390, y: 40 + (graphHeight - 80) * (index + .5) / values.length - 55 });
+        positions.set(value.id, { x: 40 + column * 390, y: 40 + (graphHeight - 80) * (index + .5) / values.length - 70 });
       });
     });
     if (nodes.some(function (value) { return value.id === 'xdm-flow'; })) {
       var geography = {
-        lab: [40, 350], base: [380, 140], crm: [380, 350], rel: [380, 620],
-        http: [720, 90], edge: [720, 260], 'xdm-flow': [720, 450], 'rel-flow': [720, 660],
-        'xdm-profile': [1060, 90], 'xdm-events': [1060, 280], 'rel-datasets': [1060, 500], query: [1060, 730],
-        profile: [1400, 90], activation: [1400, 300], oc: [1400, 560],
+        lab: [40, 350], base: [380, 240], crm: [380, 450], rel: [380, 720],
+        http: [720, 90], edge: [720, 290], 'xdm-flow': [720, 500], 'rel-flow': [720, 760],
+        'xdm-profile': [1060, 160], 'xdm-events': [1060, 390], 'rel-datasets': [1060, 760], query: [1060, 980],
+        profile: [1400, 240], activation: [1400, 470], oc: [1400, 760],
       };
       nodes.forEach(function (value) {
         if (geography[value.id]) positions.set(value.id, { x: geography[value.id][0], y: geography[value.id][1] });
       });
-      graphWidth = 1680; graphHeight = 900;
+      graphWidth = 1680; graphHeight = 1160;
     }
     graphPositions = positions;
     fullGraphWidth = graphWidth; fullGraphHeight = graphHeight;
@@ -350,30 +518,22 @@
     root.appendChild(defs);
     if (nodes.some(function (value) { return value.id === 'xdm-flow'; })) {
       systems.forEach(function (system, index) {
-        root.appendChild(svg('rect', { x: 20 + index * 340, y: 15, width: 280, height: 865, rx: 12, class: 'flows-system-boundary' }));
+        root.appendChild(svg('rect', { x: 20 + index * 340, y: 15, width: 280, height: 1125, rx: 16, class: 'flows-system-boundary' }));
         var heading = svg('text', { x: 35 + index * 340, y: 47, class: 'flows-system-label' });
         heading.textContent = system.label; root.appendChild(heading);
       });
     }
+    var boxes = new Map();
+    positions.forEach(function (position, id) { boxes.set(id, { ...position, width: 240, height: 140 }); });
     edges.forEach(function (edge) {
       var from = positions.get(edge.from), to = positions.get(edge.to);
       if (!from || !to) return;
-      var x1 = from.x + 240, y1 = from.y + 55, x2 = to.x, y2 = to.y + 55;
-      var bend = x1 + 65;
-      var route = x2 - x1 > 200
-        ? 'M' + x1 + ',' + y1 + ' L' + (x1 + 35) + ',' + y1 + ' L' + (x1 + 35) + ',20 L' + (x2 - 35) + ',20 L' + (x2 - 35) + ',' + y2 + ' L' + x2 + ',' + y2
-        : 'M' + x1 + ',' + y1 + ' C' + bend + ',' + y1 + ' ' + (x2 - 65) + ',' + y2 + ' ' + x2 + ',' + y2;
-      var path = svg('path', { d: route, class: 'flows-edge', 'marker-end': 'url(#flowsArrow)' });
+      var routed = connectionPath(boxes.get(edge.from), boxes.get(edge.to), boxes);
+      var path = svg('path', { d: routed.path, class: 'flows-edge', 'marker-end': 'url(#flowsArrow)' });
       path.dataset.from = edge.from; path.dataset.to = edge.to;
       path.dataset.route = edgeRoute(edge);
       var title = svg('title'); title.textContent = text(edge.label); path.appendChild(title);
       root.appendChild(path);
-      var edgeLabel = svg('text', { x: (x1 + x2) / 2, y: x2 - x1 > 200 ? 14 : (y1 + y2) / 2 - 8, 'text-anchor': 'middle', class: 'flows-edge-label' });
-      edgeLabel.dataset.from = edge.from; edgeLabel.dataset.to = edge.to;
-      var labelText = text(edge.label);
-      edgeLabel.textContent = labelText.length > 38 ? labelText.slice(0, 35) + '…' : labelText;
-      var edgeTitle = svg('title'); edgeTitle.textContent = labelText; edgeLabel.appendChild(edgeTitle);
-      root.appendChild(edgeLabel);
       var fromNode = nodes.find(function (n) { return n.id === edge.from; });
       var toNode = nodes.find(function (n) { return n.id === edge.to; });
       el('flowsEdges').appendChild(node('li', text(fromNode?.label) + ' → ' + text(toNode?.label) + ': ' + text(edge.label)));
@@ -381,19 +541,33 @@
     nodes.forEach(function (value) {
       var p = positions.get(value.id);
       var group = svg('g', { transform: 'translate(' + p.x + ',' + p.y + ')', class: 'flows-node', tabindex: '0', role: 'button', 'aria-label': 'Inspect ' + text(value.label), 'data-node-id': value.id });
-      group.appendChild(svg('rect', { width: '240', height: '110', rx: '12' }));
-      var label = svg('text', { x: '14', y: '29' });
+      var visual = mapGroups.find(function (group) { return group.nodes.includes(value.id); });
+      var system = systems.find(function (system) { return system.nodes.includes(value.id); });
+      group.dataset.route = visual?.route || 'xdm';
+      group.appendChild(svg('rect', { width: '240', height: '140', rx: value.id === 'profile' ? '22' : '12' }));
+      if (system) {
+        var image = svg('g', { transform: 'translate(16,12) scale(.6875)', class: 'flows-node-icon', 'aria-hidden': 'true' });
+        image.appendChild(svg('path', { d: system.icon }));
+        group.appendChild(image);
+      }
+      var kind = svg('text', { x: '48', y: '28', class: 'flows-node-kind' });
+      kind.textContent = routeNames[visual?.route || 'xdm'];
+      group.appendChild(kind);
+      var label = svg('text', { x: '16', y: '57', class: 'flows-node-title' });
       var words = text(value.label).split(/\s+/), lines = [''];
       words.forEach(function (word) {
-        if ((lines[lines.length - 1] + word).length > 26) lines.push('');
+        if ((lines[lines.length - 1] + word).length > 24) lines.push('');
         lines[lines.length - 1] += word + ' ';
       });
-      lines.slice(0, 3).forEach(function (line, i) {
-        var span = svg('tspan', { x: '14', dy: i ? '22' : '0' }); span.textContent = line.trim(); label.appendChild(span);
+      lines.slice(0, 2).forEach(function (line, i) {
+        var span = svg('tspan', { x: '16', dy: i ? '21' : '0' }); span.textContent = line.trim(); label.appendChild(span);
       });
       var title = svg('title'); title.textContent = text(value.label);
       group.append(title, label);
-      var stateText = svg('text', { x: '14', y: '99', class: 'flows-node-status' });
+      var role = svg('text', { x: '16', y: '103', class: 'flows-node-role' });
+      role.textContent = visual?.role || 'Reference component';
+      group.appendChild(role);
+      var stateText = svg('text', { x: '16', y: '125', class: 'flows-node-status' });
       group.appendChild(stateText);
       group.addEventListener('click', function () { inspect(value); });
       group.addEventListener('keydown', function (event) {
@@ -432,6 +606,7 @@
   }
   function selectScenario(value) {
     stop();
+    if (overview) selectedNode = null;
     scenario = value;
     stepIndex = 0;
     el('flowsScenarioDescription').textContent = text(value.description);
@@ -478,7 +653,8 @@
     el('flowsTraceMode').setAttribute('aria-pressed', String(traceMode));
     el('flowsMonitorMode').setAttribute('aria-pressed', String(monitorMode));
     el('flowsTracePanel').hidden = el('flowsTraceCheckpoints').hidden = !traceMode;
-    el('flowsMonitorControls').hidden = el('flowsMonitorPanel').hidden = !monitorMode;
+    el('flowsMonitorControls').hidden = el('flowsMonitorDiagnostics').hidden = el('flowsMonitorPanel').hidden = !monitorMode;
+    el('flowsScheduleRibbon').hidden = !monitorMode;
     el('flowsSimulationPanel').hidden = traceMode || monitorMode;
     el('flowsNarration').hidden = traceMode || monitorMode;
     el('flowsGraphMode').textContent = traceMode ? 'Checkpoint evidence only - no inferred person-level transfers'
@@ -513,13 +689,17 @@
       }, null);
       group.dataset.monitorState = observation?.state || '';
       var stateLabel = traceMode ? manual ? 'Manual verification required' : state ? stageLabel({ state }) : 'Not checked'
-        : monitorMode ? observation?.label || 'No associated observation' : '';
+        : monitorMode ? observation?.label || 'No associated observation' : 'Reference only';
+      group.dataset.stale = String(monitorMode && !!snapshot?.live && liveStale());
+      if (group.dataset.stale === 'true') stateLabel = 'Stale · ' + stateLabel;
       group.querySelector('.flows-node-status').textContent = stateLabel;
+      group.setAttribute('aria-pressed', String(group.dataset.nodeId === selectedNode));
       var label = snapshot?.reference.nodes.find(function (value) { return value.id === group.dataset.nodeId; })?.label;
       group.setAttribute('aria-label', 'Inspect ' + text(label) + (stateLabel ? ' — ' + stateLabel : ''));
     });
     revealGraph();
     updateOverview();
+    if (overview) drawOverviewLinks();
   }
   function revealGraph() {
     if (!snapshot) return;
@@ -556,15 +736,19 @@
     root.querySelectorAll('[data-node-id]').forEach(function (group) {
       var id = group.dataset.nodeId, concealed = (!!subsystem || !fullArchitecture) && !visible.has(id);
       group.classList.toggle('flows-concealed', concealed);
-      group.classList.toggle('flows-context', fullArchitecture && !relevant.has(id));
+      var connected = (snapshot.reference.edges || []).some(function (edge) {
+        return edge.from === selectedNode && edge.to === id || edge.to === selectedNode && edge.from === id;
+      });
+      group.classList.toggle('flows-context', selectedNode ? id !== selectedNode && !connected : fullArchitecture && !relevant.has(id));
       group.setAttribute('tabindex', concealed ? '-1' : '0');
       group.setAttribute('aria-hidden', String(concealed));
     });
     root.querySelectorAll('[data-from]').forEach(function (edge) {
       edge.classList.toggle('flows-concealed', (!!subsystem || !fullArchitecture) && (!visible.has(edge.dataset.from) || !visible.has(edge.dataset.to)));
-      edge.classList.toggle('flows-context', fullArchitecture && (!relevant.has(edge.dataset.from) || !relevant.has(edge.dataset.to)));
+      edge.classList.toggle('flows-context', selectedNode ? edge.dataset.from !== selectedNode && edge.dataset.to !== selectedNode
+        : fullArchitecture && (!relevant.has(edge.dataset.from) || !relevant.has(edge.dataset.to)));
     });
-    el('flowsRevealStatus').textContent = overview ? 'Select a system to explore its components. Route colours identify paths, not success.'
+    el('flowsRevealStatus').textContent = overview ? 'Connections group reference routes, not measured transfers. Select a component to follow its connections, or Explore a system for detail.'
       : subsystem ? 'Subsystem detail. Return to Overview or All components for connected context.'
       : monitorMode ? 'Reviewed flow metadata only. Unassociated systems have not been checked.'
       : fullArchitecture
@@ -576,7 +760,7 @@
       var boxes = [];
       visible.forEach(function (id) {
         var p = graphPositions.get(id);
-        if (p) boxes.push({ x: p.x, y: p.y, width: 240, height: 110 });
+        if (p) boxes.push({ x: p.x, y: p.y, width: 240, height: 140 });
       });
       root.querySelectorAll('[data-from]:not(.flows-concealed)').forEach(function (edge) { boxes.push(edge.getBBox()); });
       if (!boxes.length) return;
@@ -910,6 +1094,7 @@
   function renderHealthBar() {
     var bar = el('flowsHealthBar'), stats = el('flowsHealthStats'), diagnostic = schedulerSnapshot;
     stats.replaceChildren();
+    renderScheduleRibbon();
     bar.dataset.stale = String(!!(schedulerFailed && diagnostic));
     el('flowsHealthRefresh').textContent = diagnostic ? 'Refresh' : 'Check health';
     if (!diagnostic) {
@@ -917,6 +1102,23 @@
       el('flowsHealthHeadline').textContent = schedulerFailed ? 'Health read failed · no snapshot available' : 'Not checked yet';
       el('flowsHealthObserved').textContent = 'On-demand · owner-only';
       return;
+    }
+    function renderScheduleRibbon() {
+      var target = el('flowsScheduleRibbon');
+      target.replaceChildren();
+      var days = sortedDays(schedulerSnapshot), latest = days[days.length - 1];
+      target.dataset.stale = String(!!(schedulerFailed && schedulerSnapshot));
+      var summary = !schedulerSnapshot ? 'Not checked · read on demand'
+        : schedulerSnapshot.configured !== true ? 'Not configured'
+          : latest ? text(latest.day) + ' · ' + committedCount(latest) + ' source commits' : 'No reported slots';
+      target.append(node('strong', 'Seed schedule'), node('span', (schedulerFailed ? 'Read failed · ' : '') + summary));
+      if (latest) target.appendChild(slotBar(latest.slots, 'Reported slot outcomes, not elapsed time'));
+      var inspect = node('button', 'Inspect schedule'); inspect.type = 'button';
+      inspect.addEventListener('click', function () {
+        el('flowsSchedule').scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'center' });
+        el('flowsSchedule').focus({ preventScroll: true });
+      });
+      target.append(inspect, node('small', 'Source commits are not AEP arrival.'));
     }
     el('flowsHealthObserved').textContent = (schedulerFailed ? 'Stale · last good read ' : 'Observed ') + clockTime(diagnostic.observedAt);
     if (diagnostic.configured !== true) {
@@ -1511,11 +1713,12 @@
     if (!live) {
       el('flowsLiveStatus').textContent = 'Live status has not been requested. Use “Read live AEP status” for an on-demand read; no polling is performed.';
       el('flowsMonitorSummary').textContent = liveFailed ? 'Refresh failed. No observation is available; retry explicitly.' : 'Not refreshed. No pipeline status has been read.';
+      updateOverview();
       return;
     }
     var observed = Date.parse(live.fetchedAt), stale = !Number.isFinite(observed) || Date.now() - observed > 5 * 60000;
     clearTimeout(freshnessTimer);
-    if (!stale) freshnessTimer = setTimeout(function () { if (snapshot) renderLive(snapshot.live); }, Math.max(1000, observed + 5 * 60000 - Date.now() + 1));
+    if (!stale) freshnessTimer = setTimeout(function () { if (snapshot) { renderLive(snapshot.live); paintTraceNodes(); } }, Math.max(1000, observed + 5 * 60000 - Date.now() + 1));
     var flows = live.flows || [], attention = flows.filter(function (flow) { return flowState(flow).state === 'failed'; }).length;
     var unknown = flows.filter(function (flow) { return flowState(flow).state === 'unknown'; }).length;
     var zero = flows.filter(function (flow) { return flowState(flow).state === 'zero'; }).length;
@@ -1590,6 +1793,7 @@
     else event.appendChild(node('p', 'Unknown / event status not returned.'));
     target.appendChild(event);
     target.appendChild(node('p', 'Configured schedules, observed run counters and timing targets are different evidence. A successful run does not establish profile availability or end-to-end latency.', 'flows-muted'));
+    updateOverview();
   }
   function render(data) {
     snapshot = data;
@@ -1845,8 +2049,13 @@
   el('flowsDialog').addEventListener('cancel', function (event) {
     event.preventDefault(); closeFullscreen(); el('flowsFullscreen').focus(); fit();
   });
-  var resizeObserver = new ResizeObserver(function () { if (snapshot && autoFit) fit(); });
+  var resizeObserver = new ResizeObserver(function () {
+    if (!snapshot) return;
+    if (autoFit) fit();
+    if (overview) drawOverviewLinks();
+  });
   resizeObserver.observe(el('flowsGraph'));
+  resizeObserver.observe(el('flowsOverview'));
   window.addEventListener('pagehide', function () { generation += 1; if (controller) controller.abort(); clear(); status('Page closed. Reload to check owner access.'); });
   window.addEventListener('pageshow', function (event) { if (event.persisted && auth) load(false); });
   try {
