@@ -65,6 +65,7 @@ test('initial tools/list exposes focused change workflows equally for IMS and ke
         'lab_platform_cleanup_apply', 'lab_platform_cleanup_verify',
         'lab_ajo_oc_dataset_status', 'lab_ajo_oc_dataset_validate', 'lab_ajo_oc_dataset_preview',
         'lab_ajo_oc_dataset_apply', 'lab_ajo_oc_dataset_job_status',
+        'lab_ajo_channel_config_list', 'lab_ajo_channel_config_get',
         'lab_ajo_web_channel_list', 'lab_ajo_web_channel_preview',
         'lab_ajo_web_channel_apply', 'lab_ajo_web_channel_status',
         'lab_profile_seed_schedule_skip_preview', 'lab_profile_seed_schedule_skip_apply',
@@ -204,7 +205,7 @@ test('focused demo-prep endpoint contains scrape, stable assets, RTDB and orches
 
   const full = registrationRecorder();
   registerProfileTools(full.server);
-  assert.equal(full.names.length, 262);
+  assert.equal(full.names.length, 267);
   assert.equal(full.names.some((name) => name.startsWith('lab_command_centre_')), false);
   assert.equal(full.names.includes('lab_profile_seed_schedule_diagnose'), true);
   assert.equal(full.names.includes('lab_profile_seed_schedule_skip_preview'), true);

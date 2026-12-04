@@ -75,20 +75,38 @@ Use `/mcp/ajo-oc-datasets` for read-only inventory/status, Adobe eligibility val
 
 Preview the exact dataset IDs and review each eligibility result, existing-data warning, preflight ID, and generated confirmation phrase. Show the exact scope and phrase to the colleague; only explicit confirmation of that preview authorizes apply. Apply re-reads Catalog metadata and reruns validation before each write. Stop on failure or an uncertain submission; never retry automatically or infer that a request succeeded. Track returned batch/job IDs to completion. This changes dataset extension enablement only; it does not create dataflows, load data, or prove AJO campaign readiness.
 
-## Governed AJO Web channel drafts
+## Governed AJO channel configuration drafts
+
+Use `lab_ajo_channel_config_list` for the first page (up to 100) of all
+configuration types, optionally filtered by an exact lowercase channel ID.
+`lab_ajo_channel_config_get` reads one UUID and returns metadata plus field
+shape only; it omits configuration values and credential-like fields.
+`lab_ajo_web_channel_list` remains a Web-only compatibility tool.
 
 After both the Firebase Function and General MCP releases and a client catalog
-refresh, use `lab_ajo_web_channel_preview` with the exact sandbox, name and
-HTTPS page URL. Show the preview and confirmation phrase, then call
-`lab_ajo_web_channel_apply` only after explicit confirmation. The scoped
-receipt expires after 15 minutes and is single-use. The created configuration
-is a draft; these tools do not publish or activate it.
+refresh, use `lab_ajo_web_channel_preview` for Web, or
+`lab_ajo_channel_config_preview` for In-App (`inapp`), Content Cards
+(`messagefeed`), and Code-Based Experience (`code`). The latter three support
+only the directly tested web-platform payloads: all require an HTTPS page URL;
+Content Cards and Code-Based Experience also require `location`; Code-Based
+Experience additionally requires `format: "json"` (the only enabled format).
+Query parameters
+and fragments are rejected for these three channels. Mobile and `other`
+platform combinations are not supported.
 
-Use `lab_ajo_web_channel_status` with the original operation ID after an
-uncertain or unverified submission and reconcile with Adobe; never replay the
-write automatically. `lab_ajo_web_channel_list` returns Web entries from the
-first inventory page only, and reports when more exist. Other channel types
-are not supported by this workflow.
+Show the exact preview and confirmation phrase. Apply only after explicit
+confirmation with `lab_ajo_web_channel_apply` or
+`lab_ajo_channel_config_apply`, matching the previewed channel. The scoped
+receipt expires after 15 minutes and is single-use. Adobe readback must match
+the requested channel, draft status, name, and configuration before success is
+reported. These tools do not publish or activate configurations.
+
+Use the corresponding Web or general channel status tool with the original
+operation ID after an uncertain or unverified submission; reconcile with Adobe
+and never replay the write automatically. The three non-Web payloads were
+directly tested as drafts with HTTPS `example.com` values and successful
+readback. Publishing, activation, campaign creation, and decision policy
+attachment are unsupported.
 
 ## Framework knowledge (server-side — no manual retraining)
 

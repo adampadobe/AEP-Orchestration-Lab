@@ -29,7 +29,7 @@
       section: 'lab',
       dropdownLabel: 'General demo prep',
       name: 'AEP Lab — General demo preparation',
-      product: 'Complete Lab MCP · 262 tools',
+      product: 'Complete Lab MCP · 267 tools',
       mcpUrl: 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app/mcp',
       summary:
         'The complete, backward-compatible Lab MCP for broad and multi-step demo preparation. Existing connections continue to work unchanged.',
@@ -40,12 +40,13 @@
         'Check sandbox infra and onboard profile pipelines',
         'Diagnose the owner-scoped scheduled profile seeder',
         'Preview and apply audited skip-only scheduler recovery',
-        'List and create confirmation-gated AJO Web channel drafts',
+        'Read AJO channel configuration inventories and inspect bounded metadata',
+        'Create confirmation-gated AJO Web, In-App, Content Cards, and Code-Based Experience drafts (web platform only)',
       ],
       configNotes:
-        'Choose this key-based connection for broad work, first-run setup, infrastructure, Snowflake, or administration. Web channel creation is draft-only and requires preview and explicit confirmation; other channels, publishing, and activation are not supported. The Adobe CX Coworker v2 and GitHub Copilot CLI marketplace plugins also install all eighteen focused integrations.',
+        'Choose this key-based connection for broad work, first-run setup, infrastructure, Snowflake, or administration. AJO channel inventory and inspection are read-only. Web, In-App, Content Cards, and Code-Based Experience drafts require preview and explicit confirmation; the three non-Web types support only directly verified web-platform payloads. Mobile and other-platform variants, publishing, activation, campaigns, and decision policy attachment are unsupported. The Adobe CX Coworker v2 and GitHub Copilot CLI marketplace plugins also install all eighteen focused integrations.',
       connectionKind: 'Complete · backward compatible',
-      toolCount: 262,
+      toolCount: 267,
       docUrl:
         'https://github.com/adampadobe/AEP-Orchestration-Lab/blob/main/tools/aep-lab-profile-mcp/README.md',
       docLabel: 'AEP Orchestration Lab MCP README',
