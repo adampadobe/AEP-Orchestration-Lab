@@ -127,6 +127,7 @@ function normalizeOfferItem(item) {
     id: item.id || null,
     name: di.itemName || itemName(item),
     description: item.description || (item._instance && item._instance['repo:name']) || '',
+    itemCatalogId: di.itemCatalogID || null,
     priority: di.itemPriority != null ? di.itemPriority : null,
     startDate,
     endDate,

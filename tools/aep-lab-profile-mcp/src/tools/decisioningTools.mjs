@@ -36,6 +36,18 @@ import { fromLabApi, jsonResult, toolError } from './helpers.mjs';
 
 const WRITABLE_ENTITY_TYPES = ['offer-items', 'item-collections', 'selection-strategies', 'offer-rules', 'ranking-formulas', 'placements', 'tags'];
 const BULK_MAX = 200;
+const AUDIENCE_RULE_PREFIX = 'Audience: ';
+
+export function buildAudienceEligibilityRule(audience) {
+  const audienceId = String(audience?.id || '').trim();
+  const audienceName = String(audience?.name || '').trim();
+  if (!audienceId || !audienceName) throw new Error('Audience id and name are required to build an eligibility rule.');
+  return {
+    name: `${AUDIENCE_RULE_PREFIX}${audienceName}`,
+    description: `Auto-generated to gate eligibility on RT-CDP audience "${audienceName}" (${audienceId}). Reused by name on repeat calls.`,
+    condition: { type: 'PQL', format: 'pql/text', value: `inSegment(${JSON.stringify(audienceId)})` },
+  };
+}
 
 const idOrNameSchema = z.string().min(1).describe('Exact entity id, or exact display name (auto-resolved; a name matching more than one entity fails with a disambiguation list).');
 
@@ -64,7 +76,7 @@ const offerSelectorSchema = z
   .object({
     ids: z.array(z.string().min(1)).optional().describe('Explicit offer ids or exact names'),
     name_prefix: z.string().optional().describe('Matches offer-items by name prefix, e.g. "BlackFriday-"'),
-    collection: z.string().optional().describe('Item-collection id or name — only works when the collection carries an explicit member-id list, not an opaque predicate'),
+    collection: z.string().optional().describe('Item-collection id or name — supports an explicit member-id list or a single exact itemName IN predicate; other predicates fail closed'),
   })
   .describe('Exactly one of ids, name_prefix, or collection.');
 
@@ -128,7 +140,7 @@ export function registerDecisioningTools(mcpServer) {
           },
           audience_to_eligibility_rule: {
             tools: ['lab_decisioning_attach_offer_eligibility_preview', 'lab_decisioning_selection_strategy_preview'],
-            note: 'audience_id_or_name on either tool auto-wraps an RT-CDP audience into an "Audience: <name>" eligibility rule (PQL segment-membership condition), reusing it by name on repeat calls rather than duplicating. If no such rule exists yet, returns a ready-to-run lab_decisioning_catalog_change_preview payload to create it first — never creates it silently. The PQL shape is Adobe\'s documented pattern, not yet confirmed live in this codebase; verify the created rule. Audience lookup requires the same sandbox-scoped user-generated MCP key or validated Adobe IMS Portal enrollment as lab_audience_list/lab_audience_audit.',
+            note: 'audience_id_or_name on either tool auto-wraps an RT-CDP audience into an "Audience: <name>" eligibility rule using inSegment("<audience id>"), reusing it by name on repeat calls rather than duplicating. If no such rule exists yet, returns a ready-to-run lab_decisioning_catalog_change_preview payload to create it first — never creates it silently. The condition payload is covered by local tests but remains unverified against a live Adobe rule create/read-back. Audience lookup requires the same sandbox-scoped user-generated MCP key or validated Adobe IMS Portal enrollment as lab_audience_list/lab_audience_audit.',
           },
           schema_extend: {
             tools: ['lab_decisioning_schema_extend_preview', 'lab_decisioning_schema_extend_apply'],
@@ -142,7 +154,7 @@ export function registerDecisioningTools(mcpServer) {
           audience_discovery: 'Use lab_audience_list / lab_audience_audit (Audiences context) for RT-CDP audiences — not duplicated here.',
           credentials: 'Server-side Adobe IMS token; never accepted as a tool argument.',
           known_gaps: [
-            'offer_selector.collection only works when the item-collection happens to carry an explicit member-id list — most collections use an opaque predicate instead; use ids or name_prefix in that case.',
+            'offer_selector.collection supports explicit member-id lists and a single exact itemName IN predicate. Other predicate shapes, ambiguous names, or names missing from the first 50-offer catalog page fail closed; use explicit ids or name_prefix instead.',
           ],
         },
       }),
@@ -967,8 +979,6 @@ export function registerDecisioningTools(mcpServer) {
     },
   );
 
-  const AUDIENCE_RULE_PREFIX = 'Audience: ';
-
   /** Id-or-name resolution for RT-CDP audiences, mirroring resolveEntityIdOrName's shape (audiences live behind a separate MCP-key-scoped API, not the sandbox-allowlisted decisioning one). */
   async function resolveAudienceIdOrName(sandbox, idOrName) {
     const direct = await audienceAudit({ sandbox, audience_id: idOrName });
@@ -1003,11 +1013,9 @@ export function registerDecisioningTools(mcpServer) {
    * calls); otherwise returns a ready-to-run change_preview so the caller creates the rule first
    * through the normal governed path — this helper never writes anything itself.
    *
-   * PQL shape note: the segmentMembership condition below (and wrapping it the same
-   * {type:'PQL', format:'pql/text', value} object confirmed live for ranking-formulas'
-   * expression) is Adobe's documented pattern for gating on RT-CDP segment membership, but it has
-   * not been confirmed live against this sandbox for an offer-rule's condition specifically —
-   * verify the created rule with lab_decisioning_catalog_get before relying on it in a demo.
+   * PQL shape note: Adobe's eligibility-rule API example uses inSegment("<segment id>").
+   * The audience-only rule has not been confirmed live in this sandbox; verify a governed
+   * create/read-back before relying on it in a demo.
    */
   async function resolveEligibilityRuleId(sandbox, { eligibilityRuleIdOrName, audienceIdOrName }) {
     if (eligibilityRuleIdOrName && audienceIdOrName) {
@@ -1042,11 +1050,7 @@ export function registerDecisioningTools(mcpServer) {
       return { ok: true, ruleId: matches[0].id };
     }
 
-    const item = {
-      name: ruleName,
-      description: `Auto-generated to gate eligibility on RT-CDP audience "${audience.name}" (${audience.id}). Reused by name on repeat calls.`,
-      condition: { type: 'PQL', format: 'pql/text', value: `segmentMembership.ups["${audience.id}"].status == "existing"` },
-    };
+    const item = buildAudienceEligibilityRule(audience);
     const previewResult = await decisioningCatalogChangePreview({ entity_type: 'offer-rules', action: 'create', item });
     if (!previewResult.ok) return { ok: false, mcpResponse: fromLabApi(previewResult, { sandbox, entity_type: 'offer-rules' }) };
 
@@ -1059,8 +1063,8 @@ export function registerDecisioningTools(mcpServer) {
         audience: { id: audience.id, name: audience.name },
         note:
           `No eligibility rule named "${ruleName}" exists yet. Call lab_decisioning_catalog_change_apply with the ` +
-          'exact item/preflight_id/confirmation below to create it (PQL segment-membership condition — see this ' +
-          'tool\'s description for the confirmed-live caveat), then re-call this tool with the same audience.',
+          'exact item/preflight_id/confirmation below to create it (inSegment PQL condition — live acceptance is ' +
+          'not yet verified), then re-call this tool with the same audience.',
         create: previewResult.data,
         applyTool: 'lab_decisioning_catalog_change_apply',
       }),
@@ -1080,7 +1084,7 @@ export function registerDecisioningTools(mcpServer) {
         '{rank, optionSelection, profileConstraint} payload (confirmed live) from simpler params and returns the same ' +
         'shape as lab_decisioning_catalog_change_preview action=create. Apply with lab_decisioning_catalog_change_apply. ' +
         'audience_id_or_name auto-wraps an RT-CDP audience into a reused-by-name "Audience: <name>" eligibility rule ' +
-        '(PQL segment-membership condition — not yet confirmed live, verify the created rule) instead of requiring a ' +
+        '(inSegment PQL condition — not yet confirmed live, verify the created rule) instead of requiring a ' +
         'manually authored rule; mutually exclusive with eligibility_rule_id_or_name.',
       inputSchema: {
         sandbox: z.string().describe('AEP sandbox name (MCP allowlist)'),
@@ -1163,7 +1167,7 @@ export function registerDecisioningTools(mcpServer) {
         'returns the same shape as lab_decisioning_catalog_change_preview action=update. Apply with ' +
         'lab_decisioning_catalog_change_apply. The referenced rule must have exdRule:true (lab_decisioning_catalog_change_apply ' +
         'defaults this on create). audience_id_or_name auto-wraps an RT-CDP audience into a reused-by-name ' +
-        '"Audience: <name>" eligibility rule (PQL segment-membership condition — not yet confirmed live, verify the ' +
+        '"Audience: <name>" eligibility rule (inSegment PQL condition — not yet confirmed live, verify the ' +
         'created rule) instead of requiring a manually authored rule; mutually exclusive with eligibility_rule_id_or_name.',
       inputSchema: {
         sandbox: z.string().describe('AEP sandbox name (MCP allowlist)'),
@@ -1300,7 +1304,9 @@ export function registerDecisioningTools(mcpServer) {
         'desired state. action=replace overwrites each offer\'s entire tag set to exactly the given tags (unlike ' +
         'attach/detach, which merge with or subtract from the existing set). resolved_tag_format reflects the itemTags ' +
         'write format cached for this sandbox from a prior apply, or null if unresolved — lab_decisioning_tag_bulk_apply ' +
-        'auto-detects it against the real first write in that case. Returns preview_hash for lab_decisioning_tag_bulk_apply.',
+        'auto-detects it against the real first write in that case. Collection selectors support explicit member IDs or ' +
+        'a single exact itemName IN predicate; unsupported or incomplete predicates fail closed. Returns preview_hash for ' +
+        'lab_decisioning_tag_bulk_apply.',
       inputSchema: {
         sandbox: z.string().describe('AEP sandbox name (MCP allowlist)'),
         action: z.enum(['attach', 'detach', 'replace']),
