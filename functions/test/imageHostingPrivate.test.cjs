@@ -408,6 +408,124 @@ test('metadata races during replacement or rename preserve the concurrent edit',
   }
 });
 
+test('folder creation is previewed, workspace-bound, and create-only', async () => {
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const calls = [];
+  const deps = { library: { async createLibraryFolder(...args) { calls.push(args); return { folder: args[1] }; } } };
+  const preview = await imageMcp.handle(context, { action: 'image-folder-create', folder: 'brands/acme' }, deps);
+  assert.equal(preview.status, 'preview');
+  assert.equal(preview.required_confirmation, 'CREATE IMAGE FOLDER brands/acme IN retail');
+  assert.equal(calls.length, 0);
+
+  await assert.rejects(imageMcp.handle(context, {
+    action: 'image-folder-create', folder: 'brands/acme', confirmed: true,
+    confirmed_workspace: 'other', confirmation: preview.required_confirmation,
+  }, deps), { status: 409 });
+  await assert.rejects(imageMcp.handle(context, {
+    action: 'image-folder-create', folder: 'brands/acme', confirmed: true,
+    confirmed_workspace: 'retail', confirmation: 'CREATE IMAGE FOLDER brands/acme IN other',
+  }, deps), { status: 409 });
+  await assert.rejects(imageMcp.handle(context, { action: 'image-folder-create', folder: 'Brands/Acme' }, deps), { status: 400 });
+  await assert.rejects(imageMcp.handle(context, { action: 'image-folder-create', folder: 'brands/.aep-library-folder' }, deps), { status: 400 });
+
+  const created = await imageMcp.handle(context, {
+    action: 'image-folder-create', folder: 'brands/acme', confirmed: true,
+    confirmed_workspace: 'retail', confirmation: preview.required_confirmation,
+  }, deps);
+  assert.deepEqual(created, { ok: true, workspace: 'retail', folder: 'brands/acme' });
+  assert.equal(calls.length, 1);
+});
+
+test('folder marker creation uses a generation precondition to reject concurrent creates', async () => {
+  let saveOptions;
+  const bucket = {
+    file() {
+      return {
+        async exists() { return [false]; },
+        async save(_bytes, options) {
+          saveOptions = options;
+          throw Object.assign(new Error('Generation conflict'), { code: 412 });
+        },
+      };
+    },
+  };
+  await assert.rejects(library.createLibraryFolder('retail', 'brands/acme', { bucket }), { code: 412 });
+  assert.deepEqual(saveOptions.preconditionOpts, { ifGenerationMatch: 0 });
+});
+
+test('batch publication previews all items before issuing confirmation and rejects partial previews', async () => {
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const previewCalls = [];
+  const fileOperations = {
+    async preview(_context, action, item) {
+      previewCalls.push({ action, item });
+      if (item.stage_id === 'stage-fails') throw new Error('stage expired');
+      return {
+        previewId: `preview-${item.stage_id}`,
+        previewToken: 'a'.repeat(64),
+        relPath: item.stage_id,
+        contentType: 'image/png',
+        resultingCdnUrl: `/cdn/retail/${item.stage_id}`,
+      };
+    },
+  };
+  const failed = await imageMcp.handle(context, {
+    action: 'image-publish-batch-preview',
+    items: [{ stage_id: 'stage-ok' }, { stage_id: 'stage-fails' }],
+  }, { fileOperations });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.status, 'partial');
+  assert.equal(failed.batch_id, undefined);
+  assert.match(failed.nextAction, /No files were published/);
+  assert.deepEqual(previewCalls.map((call) => call.action), ['publish', 'publish']);
+});
+
+test('batch publication apply uses per-item idempotency keys and returns partial submission outcomes', async () => {
+  const context = { uid: 'alice', workspaceSlug: 'retail', sandbox: 'retail' };
+  const submissions = [];
+  const operationService = {
+    async submit(_context, request, options) {
+      submissions.push({ request, options });
+      if (request.preview_id === 'preview-stage-fails') throw new Error('operation rejected');
+      return { id: `operation-${request.preview_id}`, status: 'queued' };
+    },
+  };
+  const fileOperations = {
+    async preview(_context, _action, item) {
+      return {
+        previewId: `preview-${item.stage_id}`,
+        previewToken: item.stage_id === 'stage-ok' ? 'a'.repeat(64) : 'b'.repeat(64),
+        relPath: `${item.stage_id}.png`,
+        contentType: 'image/png',
+        resultingCdnUrl: `/cdn/retail/${item.stage_id}.png`,
+      };
+    },
+  };
+  const preview = await imageMcp.handle(context, {
+    action: 'image-publish-batch-preview',
+    items: [{ stage_id: 'stage-ok' }, { stage_id: 'stage-fails' }],
+  }, { fileOperations });
+  const input = {
+    action: 'image-publish-batch-apply',
+    batch_id: preview.batch_id,
+    items: preview.previews.map(({ preview_id, preview_token }) => ({ preview_id, preview_token })),
+    confirmed: true,
+    confirmed_workspace: 'retail',
+    confirmation: preview.required_confirmation,
+  };
+  const first = await imageMcp.handle(context, input, { operations: operationService });
+  const second = await imageMcp.handle(context, input, { operations: operationService });
+  assert.equal(first.status, 'partial');
+  assert.equal(first.results[0].ok, true);
+  assert.equal(first.results[1].ok, false);
+  assert.equal(second.status, 'partial');
+  assert.equal(first.results[0].operation.id, second.results[0].operation.id);
+  assert.equal(submissions.every(({ options }) => options.expectedAction === 'publish'), true);
+  assert.equal(submissions[0].request.idempotency_key, submissions[2].request.idempotency_key);
+  assert.equal(submissions[1].request.idempotency_key, submissions[3].request.idempotency_key);
+  assert.notEqual(submissions[0].request.idempotency_key, submissions[1].request.idempotency_key);
+});
+
 test('temporary upload cleanup removes only expired private staging, not saved backups or active files', async () => {
   const deps = harness();
   await deps.private.file('image-hosting-staging/alice/processed/old').save('old');

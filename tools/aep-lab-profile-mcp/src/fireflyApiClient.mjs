@@ -4,6 +4,8 @@ const DEFAULT_IMS_URL = 'https://ims-na1.adobelogin.com/ims/token/v3';
 const DEFAULT_API_BASE = 'https://firefly-api.adobe.io';
 const AUDIO_VIDEO_API_BASE = 'https://audio-video-api.adobe.io';
 const TOKEN_EXPIRY_BUFFER_MS = 30_000;
+const MAX_IMAGE_OUTPUT_BYTES = 32 * 1024 * 1024;
+const OUTPUT_DOWNLOAD_TIMEOUT_MS = 30_000;
 const VIDEO_MODEL_VERSION = 'video1_standard';
 const VIDEO_SIZES = Object.freeze({
   '1920x1080': Object.freeze({ width: 1920, height: 1080 }),
@@ -369,6 +371,48 @@ export function createFireflyApiClient({ env = process.env, fetchImpl = fetch, n
         output_urls: extractOutputUrls(data),
         adobe: data,
       };
+    },
+
+    async downloadImageOutput(rawUrl) {
+      const url = validateMediaUrl(rawUrl);
+      let response;
+      try {
+        response = await fetchImpl(url, {
+          method: 'GET',
+          redirect: 'error',
+          signal: AbortSignal.timeout(OUTPUT_DOWNLOAD_TIMEOUT_MS),
+        });
+      } catch {
+        throw new FireflyApiError('Firefly image output download failed');
+      }
+      if (!response.ok) throw new FireflyApiError(`Firefly image output download failed (HTTP ${response.status})`);
+      const contentType = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!contentType.startsWith('image/')) throw new FireflyApiError('Firefly output is not an image.');
+      const declaredLength = Number(response.headers.get('content-length'));
+      if (Number.isFinite(declaredLength) && declaredLength > MAX_IMAGE_OUTPUT_BYTES) {
+        throw new FireflyApiError('Firefly image output exceeds the 32 MiB Image Hosting limit.');
+      }
+      if (!response.body) throw new FireflyApiError('Firefly image output response did not contain a body.');
+      const reader = response.body.getReader();
+      const chunks = [];
+      let size = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > MAX_IMAGE_OUTPUT_BYTES) {
+            await reader.cancel();
+            throw new FireflyApiError('Firefly image output exceeds the 32 MiB Image Hosting limit.');
+          }
+          chunks.push(Buffer.from(value));
+        }
+      } catch (error) {
+        if (error instanceof FireflyApiError) throw error;
+        throw new FireflyApiError('Firefly image output download failed');
+      }
+      if (!size) throw new FireflyApiError('Firefly image output is empty.');
+      return { bytes: Buffer.concat(chunks, size), content_type: contentType, size };
     },
 
     async cancelJob(cancelUrl) {

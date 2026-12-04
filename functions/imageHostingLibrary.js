@@ -418,7 +418,7 @@ async function* libraryExportEntries(sandbox) {
  * Create an empty folder by writing a tiny marker object at
  * `<folderPath>/.aep-library-folder`. Each path segment is slug-sanitized.
  */
-async function createLibraryFolder(sandbox, folderPathRaw) {
+async function createLibraryFolder(sandbox, folderPathRaw, dependencies = {}) {
   const raw = String(folderPathRaw || '').trim().replace(/^\/+|\/+$/g, '');
   if (!raw || raw.indexOf('..') !== -1) throw new Error('invalid folder path');
   const parts = raw.split('/').map(p => safeSlug(p, '')).filter(Boolean);
@@ -426,13 +426,14 @@ async function createLibraryFolder(sandbox, folderPathRaw) {
   const folder = parts.join('/');
   const relPath = `${folder}/${LIBRARY_FOLDER_MARKER}`;
   const key = `${libraryRoot(sandbox)}/${relPath}`;
-  const bucket = getBucket();
+  const bucket = dependencies.bucket || dependencies.active || getBucket();
   const [exists] = await bucket.file(key).exists();
   if (exists) throw new Error('folder already exists');
   const body = Buffer.from('{}');
   await bucket.file(key).save(body, {
     contentType: 'application/json',
     resumable: false,
+    preconditionOpts: { ifGenerationMatch: 0 },
     metadata: {
       cacheControl: LIBRARY_CACHE_CONTROL,
       metadata: { sandbox: sandboxPrefix(sandbox), libraryFolderMarker: 'true' },

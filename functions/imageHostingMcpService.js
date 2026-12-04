@@ -1,5 +1,6 @@
 'use strict';
 
+const { createHash, randomUUID } = require('node:crypto');
 const library = require('./imageHostingLibrary');
 const backups = require('./imageHostingBackups');
 const drive = require('./imageHostingDrive');
@@ -8,7 +9,9 @@ const uploads = require('./imageHostingUploads');
 const fileOperations = require('./imageHostingFileOperations');
 
 const ACTIONS = new Set(['image-library-list', 'image-backup-create', 'image-backup-list', 'image-backup-status', 'image-backup-browse',
-  'image-backup-restore', 'image-operation-status', 'image-upload', 'image-publish', 'image-replace', 'image-rename']);
+  'image-backup-restore', 'image-operation-status', 'image-upload', 'image-publish', 'image-replace', 'image-rename',
+  'image-folder-create', 'image-publish-batch-preview', 'image-publish-batch-apply']);
+const MAX_PUBLISH_BATCH = 20;
 
 function assertContext(context) {
   drive.validUid(context.uid);
@@ -75,6 +78,27 @@ function visibleEntry(workspace, item) {
   return { ...item, path: `${workspace}/${item.relPath}`, parent: `${workspace}${drive.parentOf(item.relPath) ? `/${drive.parentOf(item.relPath)}` : ''}` };
 }
 
+function publishBatchConfirmation(context, batchId, items) {
+  const digest = createHash('sha256')
+    .update(JSON.stringify([context.uid, context.workspaceSlug, batchId,
+      items.map(({ preview_id, preview_token }) => [preview_id, preview_token])]))
+    .digest('hex');
+  return `PUBLISH IMAGE BATCH ${digest.slice(0, 12).toUpperCase()}`;
+}
+
+function batchOperationKey(context, batchId, index) {
+  return `image-batch:${createHash('sha256')
+    .update(JSON.stringify([context.uid, context.workspaceSlug, batchId, index]))
+    .digest('hex')}`;
+}
+
+function batchItems(input) {
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > MAX_PUBLISH_BATCH) {
+    throw drive.error(`items must contain 1-${MAX_PUBLISH_BATCH} publish previews.`);
+  }
+  return input.items;
+}
+
 async function handle(context, input, deps = {}) {
   assertContext(context);
   if (!ACTIONS.has(input.action)) throw drive.error('Unknown Image Hosting action.');
@@ -84,6 +108,95 @@ async function handle(context, input, deps = {}) {
   const serviceDeps = deps.services || {};
   const { uid, workspaceSlug: workspace } = context;
   if (input.action === 'image-upload') return (deps.uploads || uploads).stage(context, input, serviceDeps);
+  if (input.action === 'image-folder-create') {
+    if (typeof input.folder !== 'string' || drive.pathOf(input.folder) !== input.folder
+      || input.folder.split('/').includes(library.LIBRARY_FOLDER_MARKER)
+      || input.folder.split('/').some((part) => !/^[a-z0-9][a-z0-9._-]{0,99}$/.test(part))) {
+      throw drive.error('Use a lowercase library-relative folder path with letters, numbers, dots, underscores or hyphens.');
+    }
+    const requiredConfirmation = `CREATE IMAGE FOLDER ${input.folder} IN ${workspace}`;
+    if (input.confirmed !== true) {
+      if (input.confirmed !== undefined && input.confirmed !== false) throw drive.error('confirmed must be a boolean.');
+      return { ok: true, status: 'preview', workspace, folder: input.folder, required_confirmation: requiredConfirmation,
+        warning: 'Creates a public empty-folder marker. No files are created or changed.' };
+    }
+    if (input.confirmed_workspace !== workspace || input.confirmation !== requiredConfirmation) {
+      throw drive.error('Folder confirmation did not match the reviewed path and owned workspace.', 409);
+    }
+    const created = await libraryService.createLibraryFolder(workspace, input.folder, serviceDeps);
+    return { ok: true, workspace, ...created };
+  }
+  if (input.action === 'image-publish-batch-preview') {
+    const items = batchItems(input);
+    const fileOperationService = deps.fileOperations || fileOperations;
+    const previews = [];
+    const errors = [];
+    for (let index = 0; index < items.length; index += 1) {
+      try {
+        const preview = await fileOperationService.preview(context, 'publish', items[index], serviceDeps);
+        previews.push({
+          preview_id: preview.previewId,
+          preview_token: preview.previewToken,
+          rel_path: preview.relPath,
+          content_type: preview.contentType,
+          resulting_cdn_url: preview.resultingCdnUrl,
+          preview_url: preview.previewUrl,
+          output: preview.output,
+        });
+      } catch (error) {
+        errors.push({ index, stage_id: items[index]?.stage_id || null, error: String(error.message || error) });
+      }
+    }
+    if (errors.length) {
+      return { ok: false, status: previews.length ? 'partial' : 'failed', workspace, previews, errors,
+        nextAction: 'Resolve the listed items and create a fresh batch preview. No files were published.' };
+    }
+    const batchId = randomUUID();
+    return {
+      ok: true,
+      status: 'ready',
+      workspace,
+      batch_id: batchId,
+      previews,
+      required_confirmation: publishBatchConfirmation(context, batchId, previews),
+      warning: 'Applying queues each create-only publication independently. Review every destination and confirm the exact batch; existing files are never overwritten.',
+    };
+  }
+  if (input.action === 'image-publish-batch-apply') {
+    const items = batchItems(input);
+    if (typeof input.batch_id !== 'string' || !/^[a-f0-9-]{36}$/.test(input.batch_id)) throw drive.error('Invalid batch_id.');
+    if (input.confirmed !== true || input.confirmed_workspace !== workspace) {
+      throw drive.error('Confirm the exact preview and owned workspace.');
+    }
+    const required = publishBatchConfirmation(context, input.batch_id, items);
+    if (input.confirmation !== required) throw drive.error('Batch confirmation did not match the reviewed previews.', 409);
+    const results = [];
+    for (let index = 0; index < items.length; index += 1) {
+      const item = items[index];
+      try {
+        const operation = await operationService.submit(context, {
+          preview_id: item.preview_id,
+          preview_token: item.preview_token,
+          confirmed: true,
+          confirmed_workspace: workspace,
+          idempotency_key: batchOperationKey(context, input.batch_id, index),
+        }, { ...serviceDeps, expectedAction: 'publish' });
+        results.push({ index, ok: true, operation });
+      } catch (error) {
+        results.push({ index, ok: false, operation_id: error.operationId || null,
+          error: String(error.message || error) });
+      }
+    }
+    const failed = results.filter((item) => !item.ok).length;
+    return {
+      ok: failed === 0,
+      status: failed ? results.some((item) => item.ok) ? 'partial' : 'failed' : 'queued',
+      workspace,
+      batch_id: input.batch_id,
+      results,
+      nextAction: 'Inspect every returned operation with image-operation-status. If retrying submission after an uncertain response, reuse this exact batch_id and preview list.',
+    };
+  }
   if (['image-publish', 'image-replace', 'image-rename'].includes(input.action)) {
     return (deps.fileOperations || fileOperations).preview(context, input.action.slice('image-'.length), input, serviceDeps);
   }
