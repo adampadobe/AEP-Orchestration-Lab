@@ -20,7 +20,7 @@ It supplies all 19 connections plus skill `aep-lab-profile-mcp-v2`.
 ## Focused endpoints for Coworker
 
 The original `/mcp` endpoint remains available and this source tree
-registers the complete 258-tool catalog. Coworker v2 installs General as
+registers the complete 262-tool catalog. Coworker v2 installs General as
 `lv2-all` alongside eighteen focused endpoints, all referencing one personal
 secret in `X-AEP-Lab-Mcp-Key`. Legacy v1 uses `lab-all` and IMS passthrough.
 Canonical/v1 names elsewhere in this server reference are not v2 connection
@@ -57,7 +57,7 @@ installed plugins and remove any separately configured Command Centre connection
    change Hosting routes).
 3. Verify the named `aep-orchestration` gcloud configuration, account and project,
    then run `bash tools/aep-lab-profile-mcp/scripts/release-main.sh <full-main-sha>`.
-   Verify health, the current 258-tool General catalog, missing retired tools/endpoint,
+   Verify health, the current 262-tool General catalog, missing retired tools/endpoint,
    and preserved runtime bindings. Publish updated marketplace packages through
    their existing release process and refresh clients.
 

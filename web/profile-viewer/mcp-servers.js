@@ -29,7 +29,7 @@
       section: 'lab',
       dropdownLabel: 'General demo prep',
       name: 'AEP Lab — General demo preparation',
-      product: 'Complete Lab MCP · 258 tools',
+      product: 'Complete Lab MCP · 262 tools',
       mcpUrl: 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app/mcp',
       summary:
         'The complete, backward-compatible Lab MCP for broad and multi-step demo preparation. Existing connections continue to work unchanged.',
@@ -40,11 +40,12 @@
         'Check sandbox infra and onboard profile pipelines',
         'Diagnose the owner-scoped scheduled profile seeder',
         'Preview and apply audited skip-only scheduler recovery',
+        'List and create confirmation-gated AJO Web channel drafts',
       ],
       configNotes:
-        'Choose this key-based connection for broad work, first-run setup, infrastructure, Snowflake, or administration. The Adobe CX Coworker v2 and GitHub Copilot CLI marketplace plugins also install all eighteen focused integrations.',
+        'Choose this key-based connection for broad work, first-run setup, infrastructure, Snowflake, or administration. Web channel creation is draft-only and requires preview and explicit confirmation; other channels, publishing, and activation are not supported. The Adobe CX Coworker v2 and GitHub Copilot CLI marketplace plugins also install all eighteen focused integrations.',
       connectionKind: 'Complete · backward compatible',
-      toolCount: 253,
+      toolCount: 262,
       docUrl:
         'https://github.com/adampadobe/AEP-Orchestration-Lab/blob/main/tools/aep-lab-profile-mcp/README.md',
       docLabel: 'AEP Orchestration Lab MCP README',
@@ -78,7 +79,7 @@
       section: 'lab',
       dropdownLabel: 'Focused demo prep',
       name: 'AEP Lab — Customer demo preparation',
-      product: 'Focused Lab MCP · 35 tools',
+      product: 'Focused Lab MCP · 38 tools',
       mcpUrl: 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app/mcp/demo-prep',
       summary:
         'A focused customer-preparation context for research, stable hosted imagery, governed demo configuration, and end-to-end orchestration.',
@@ -93,7 +94,7 @@
       configNotes:
         'Choose this for cloud customer snapshots, exact-path image replacements and approved RTDB branding. Review one combined preview before confirming; shared assets stay untouched. Coworker v2 and Copilot use a personal sandbox-scoped Portal key; v2 resolves it from Your secrets.',
       connectionKind: 'Focused',
-      toolCount: 35,
+      toolCount: 38,
       docUrl:
         'https://github.com/adampadobe/AEP-Orchestration-Lab/blob/main/tools/aep-lab-profile-mcp/README.md',
       docLabel: 'Demo preparation tools reference',
@@ -104,7 +105,7 @@
       section: 'lab',
       dropdownLabel: 'Profiles and events',
       name: 'AEP Lab — Profiles',
-      product: 'Focused Lab MCP · 21 tools',
+      product: 'Focused Lab MCP · 23 tools',
       mcpUrl: 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app/mcp/profile',
       summary:
         'A focused profile lifecycle context with shared per-user, per-sandbox generation preferences across Profile Viewer and MCP.',
@@ -118,7 +119,7 @@
       configNotes:
         'Choose this for profile creation through behavioural enrichment and Snowflake readback. Personal Portal keys resolve the same Firebase user preferences as Profile Viewer; omitting email transactionally reserves the next +DDMMYYYY-N address.',
       connectionKind: 'Focused',
-      toolCount: 21,
+      toolCount: 23,
       docUrl:
         'https://github.com/adampadobe/AEP-Orchestration-Lab/blob/main/tools/aep-lab-profile-mcp/README.md',
       docLabel: 'Profile tools reference',
@@ -198,7 +199,7 @@
       section: 'lab',
       dropdownLabel: 'Adobe Firefly creative media',
       name: 'AEP Lab — Adobe Firefly creative media',
-      product: 'Focused governed MCP · 15 tools',
+      product: 'Focused governed MCP · 17 tools',
       mcpUrl: 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app/mcp/firefly',
       summary: 'A focused Adobe Firefly context for governed image, video, text-to-speech, transcription, captions, and dubbing workflows.',
       useCases: [
@@ -209,11 +210,12 @@
         'Transcribe audio or video and optionally produce translated SRT captions',
         'Dub audio or video with optional video lip sync',
         'Monitor the asynchronous Adobe job and retrieve its asset URL',
+        'Look up your Firefly jobs and privately stage generated images for publication',
         'Cancel one exact job when needed',
       ],
-      configNotes: 'Firefly credentials stay in Cloud Run Secret Manager. Generation is billable and non-idempotent, so apply requires a hash-bound preview and exact confirmation and is never retried automatically.',
+      configNotes: 'Firefly credentials stay in Cloud Run Secret Manager. Generation is billable and non-idempotent, so apply requires a hash-bound preview and exact confirmation and is never retried automatically. Image publication requires a separate confirmed batch apply; staging is private and batch results may be partial.',
       connectionKind: 'Focused · governed generation',
-      toolCount: 15,
+      toolCount: 17,
       caution: true,
       docUrl: 'https://github.com/adampadobe/AEP-Orchestration-Lab/blob/main/tools/aep-lab-profile-mcp/README.md',
       docLabel: 'Firefly MCP workflow reference',
@@ -358,7 +360,7 @@
       section: 'lab',
       dropdownLabel: 'Decisioning',
       name: 'AEP Lab — Decisioning',
-      product: 'Focused Lab MCP · 23 tools',
+      product: 'Focused Lab MCP · 29 tools',
       mcpUrl: 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app/mcp/decisioning',
       summary:
         'Edge evaluation, catalog inspection, diagnostics, explanations, and governed create/update/delete plus async ' +
@@ -372,11 +374,12 @@
         'Bulk-migrate hundreds of decision items into a sandbox',
         'Add a missing custom field to the offer-items schema',
         'Attach or detach tags across many offers at once',
+        'Inspect AJO Loyalty challenges, configuration, and member progress',
       ],
       configNotes:
         'Choose this for Decision Lab, Edge decisioning, and catalog management work. Destructive deletes require an audit and explicit confirmation. Coworker v2 and Copilot use a personal sandbox-scoped Portal key; v2 resolves it from Your secrets.',
       connectionKind: 'Focused · controlled delete',
-      toolCount: 23,
+      toolCount: 29,
       caution: true,
       docUrl:
         'https://github.com/adampadobe/AEP-Orchestration-Lab/blob/main/tools/aep-lab-profile-mcp/README.md',
