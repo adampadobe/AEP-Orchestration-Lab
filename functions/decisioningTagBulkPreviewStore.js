@@ -30,6 +30,7 @@ async function savePreview(previewHash, plan) {
     .doc(previewHash)
     .set({
       ...plan,
+      schemaId: plan.schemaId ?? null,
       preview_hash: previewHash,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       createdAtMs: Date.now(),
