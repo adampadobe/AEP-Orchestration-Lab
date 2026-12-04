@@ -9,6 +9,8 @@ const SCHEMA_REGISTRY = 'https://platform.adobe.io/data/foundation/schemaregistr
 const OFFER_SCHEMA_TITLE = 'Personalized Offer Items - Experience Decisioning';
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 50;
+const MAX_INTERNAL_CATALOG_PAGES = 100;
+const CURSOR_QUERY_KEYS = new Set(['limit', 'start', 'orderby', 'property']);
 
 /** @type {Record<string, { listPath: string, singlePrefix: string, requiresSchema: boolean }>} */
 const ENTITY_TYPES = {
@@ -66,6 +68,99 @@ function clampLimit(raw) {
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 1) return DEFAULT_LIMIT;
   return Math.min(Math.floor(n), MAX_LIMIT);
+}
+
+function cursorParamsFromHref(href, entityType, config) {
+  let url;
+  try {
+    url = new URL(String(href), `${DPS_BASE}/`);
+  } catch {
+    return { ok: false, error: 'DPS returned an invalid catalog next-page link.' };
+  }
+
+  const shortPath = `/${config.listPath.slice('/data/core/dps/'.length)}`;
+  if (
+    url.origin !== 'https://platform.adobe.io'
+    || url.username
+    || url.password
+    || ![config.listPath, shortPath].includes(url.pathname)
+    || url.hash
+  ) {
+    return { ok: false, error: `DPS returned an unsupported next-page link for ${entityType}.` };
+  }
+
+  const params = {};
+  for (const [key, value] of url.searchParams) {
+    if (!CURSOR_QUERY_KEYS.has(key)) {
+      return { ok: false, error: `DPS returned an unsupported next-page parameter "${key}".` };
+    }
+    if (Object.hasOwn(params, key)) params[key].push(value);
+    else params[key] = [value];
+  }
+
+  if (
+    !Object.hasOwn(params, 'start')
+    || params.start.length !== 1
+    || !params.start[0]
+    || !Object.hasOwn(params, 'limit')
+    || params.limit.length !== 1
+    || !Number.isInteger(Number(params.limit[0]))
+    || Number(params.limit[0]) < 1
+    || Number(params.limit[0]) > MAX_LIMIT
+  ) {
+    return { ok: false, error: 'DPS returned an incomplete catalog next-page link.' };
+  }
+
+  return { ok: true, params };
+}
+
+function encodeCatalogCursor(entityType, href, config) {
+  const parsed = cursorParamsFromHref(href, entityType, config);
+  if (!parsed.ok) return parsed;
+  return {
+    ok: true,
+    cursor: Buffer.from(JSON.stringify({ entityType, params: parsed.params })).toString('base64url'),
+  };
+}
+
+function decodeCatalogCursor(cursor, entityType) {
+  if (typeof cursor !== 'string' || cursor.length < 1 || cursor.length > 4096) {
+    return { ok: false, error: 'cursor must be a non-empty catalog cursor no longer than 4096 characters.' };
+  }
+
+  let value;
+  try {
+    const bytes = Buffer.from(cursor, 'base64url');
+    if (bytes.toString('base64url') !== cursor) return { ok: false, error: 'cursor is not a valid catalog cursor.' };
+    value = JSON.parse(bytes.toString('utf8'));
+  } catch {
+    return { ok: false, error: 'cursor is not a valid catalog cursor.' };
+  }
+  if (!value || value.entityType !== entityType || !value.params || typeof value.params !== 'object' || Array.isArray(value.params)) {
+    return { ok: false, error: 'cursor does not belong to this catalog entity type.' };
+  }
+
+  const params = {};
+  for (const [key, rawValues] of Object.entries(value.params)) {
+    if (!CURSOR_QUERY_KEYS.has(key) || !Array.isArray(rawValues) || rawValues.some((item) => typeof item !== 'string')) {
+      return { ok: false, error: 'cursor contains unsupported catalog paging parameters.' };
+    }
+    params[key] = rawValues;
+  }
+  if (
+    !Object.hasOwn(params, 'start')
+    || params.start.length !== 1
+    || !params.start[0]
+    || !Object.hasOwn(params, 'limit')
+    || params.limit.length !== 1
+    || !Number.isInteger(Number(params.limit[0]))
+    || Number(params.limit[0]) < 1
+    || Number(params.limit[0]) > MAX_LIMIT
+  ) {
+    return { ok: false, error: 'cursor is missing required catalog paging parameters.' };
+  }
+
+  return { ok: true, params };
 }
 
 function isAllowedPath(path) {
@@ -396,7 +491,17 @@ async function listCatalogEntities(opts) {
   const resolved = resolveEntityType(opts.entityType);
   if (!resolved.ok) return resolved;
 
-  const limit = clampLimit(opts.limit);
+  let limit = clampLimit(opts.limit);
+  let params = { limit };
+  if (opts.cursor != null) {
+    const cursor = decodeCatalogCursor(opts.cursor, resolved.entityType);
+    if (!cursor.ok) return { ...cursor, status: 400 };
+    params = cursor.params;
+    limit = Number(params.limit[0]);
+  } else if (opts.params && typeof opts.params === 'object') {
+    params = { ...params, ...opts.params };
+  }
+
   /** @type {Record<string, string>} */
   const extraHeaders = {};
   let schemaMeta = null;
@@ -425,7 +530,7 @@ async function listCatalogEntities(opts) {
     orgId: opts.orgId,
     method: 'GET',
     path: resolved.config.listPath,
-    params: { limit, ...(opts.params && typeof opts.params === 'object' ? opts.params : {}) },
+    params,
     extraHeaders,
   });
 
@@ -441,14 +546,55 @@ async function listCatalogEntities(opts) {
 
   const rawItems = extractItems(fetchResult.data);
   const items = rawItems.map((item) => normalizeEntity(resolved.entityType, item));
+  const source = fetchResult.data && fetchResult.data.platform_response
+    ? fetchResult.data.platform_response
+    : fetchResult.data;
+  const nextHref = source && source._links && source._links.next && source._links.next.href;
+  let nextCursor = null;
+  if (nextHref != null) {
+    const encoded = encodeCatalogCursor(resolved.entityType, nextHref, resolved.config);
+    if (!encoded.ok) return { ...encoded, status: 502, entityType: resolved.entityType };
+    nextCursor = encoded.cursor;
+  }
+  const total = source && source.total != null ? Number(source.total) : NaN;
 
   return {
     ok: true,
     entityType: resolved.entityType,
     count: items.length,
     limit,
+    ...(Number.isFinite(total) ? { total } : {}),
+    hasMore: nextCursor !== null,
+    nextCursor,
     schema: schemaMeta,
     items,
+  };
+}
+
+async function listAllCatalogEntities(opts) {
+  const items = [];
+  const seenCursors = new Set();
+  let cursor = opts.cursor;
+  let lastResult = null;
+
+  for (let page = 0; page < MAX_INTERNAL_CATALOG_PAGES; page += 1) {
+    const result = await listCatalogEntities({ ...opts, limit: MAX_LIMIT, cursor });
+    if (!result.ok) return result;
+    lastResult = result;
+    items.push(...result.items);
+    if (!result.nextCursor) return { ...result, count: items.length, items };
+    if (seenCursors.has(result.nextCursor)) {
+      return { ok: false, status: 502, error: 'DPS repeated a catalog page cursor; the complete catalog could not be read.' };
+    }
+    seenCursors.add(result.nextCursor);
+    cursor = result.nextCursor;
+  }
+
+  return {
+    ok: false,
+    status: 502,
+    error: `Catalog scan exceeded ${MAX_INTERNAL_CATALOG_PAGES} pages; refusing to return a partial result.`,
+    ...(lastResult ? { entityType: lastResult.entityType } : {}),
   };
 }
 
@@ -518,9 +664,7 @@ async function getCatalogEntity(opts) {
 /**
  * Resolve a caller-supplied id-or-name to a real DPS id. Tries `idOrName` as a
  * literal id first; falls back to an exact case-insensitive name match against
- * the first page only (MAX_LIMIT items — DPS's `_links.next` cursor format for
- * these endpoints is unverified, so this deliberately does not paginate
- * further; see docs/DECISIONING_APIS.md) on either 404 (not found) or 400
+ * the paginated catalog on either 404 (not found) or 400
  * (confirmed live: DPS rejects an id-shaped path segment containing spaces —
  * e.g. a display name — with 400, not 404, so a plain-name lookup would
  * otherwise never reach the fallback). Any other error from the direct lookup
@@ -546,7 +690,7 @@ async function resolveEntityIdOrName(opts) {
   }
   if (direct.status !== 404 && direct.status !== 400) return direct;
 
-  const listResult = await listCatalogEntities({ ...opts, limit: MAX_LIMIT });
+  const listResult = await listAllCatalogEntities({ ...opts, limit: MAX_LIMIT });
   if (!listResult.ok) return listResult;
 
   const needle = idOrName.toLowerCase();
@@ -555,7 +699,7 @@ async function resolveEntityIdOrName(opts) {
     return {
       ok: false,
       status: 404,
-      error: `No ${opts.entityType} found with id or exact name "${idOrName}" in the first ${MAX_LIMIT}.`,
+      error: `No ${opts.entityType} found with id or exact name "${idOrName}" in the catalog.`,
     };
   }
   if (matches.length > 1) {
@@ -584,6 +728,7 @@ module.exports = {
   OFFER_SCHEMA_TITLE,
   DEFAULT_LIMIT,
   MAX_LIMIT,
+  MAX_INTERNAL_CATALOG_PAGES,
   ENTITY_TYPES,
   ALLOWED_PATH_PREFIXES,
   clampLimit,
@@ -601,6 +746,7 @@ module.exports = {
   autoDetectSchemaId,
   resolveEntityIdOrName,
   listCatalogEntities,
+  listAllCatalogEntities,
   getCatalogEntity,
   platformFetch,
 };

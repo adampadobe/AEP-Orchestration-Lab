@@ -276,6 +276,27 @@ test('lab API calls to previously unauthenticated routes carry principal auth', 
   }
 });
 
+test('decisioning catalog list forwards its continuation cursor to the Lab API', async (t) => {
+  let requestBody;
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    requestBody = JSON.parse(init.body);
+    return Response.json({ ok: true, hasMore: false, nextCursor: null });
+  });
+  const access = { allowedSandboxes: ['apalmer'], allowedSet: new Set(['apalmer']) };
+  await requestContext.run({
+    keyId: 'user-key-id',
+    mcpApiKey: 'user-portal-key',
+    principalAccess: access,
+  }, () => lab.decisioningCatalogList({
+    sandbox: 'apalmer',
+    entity_type: 'offer-items',
+    limit: 50,
+    cursor: 'opaque-next-page',
+  }));
+  assert.equal(requestBody.cursor, 'opaque-next-page');
+  assert.equal(requestBody.entityType, 'offer-items');
+});
+
 test('principal auth is not added to third-party origins or over explicit credentials', async (t) => {
   const observed = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {

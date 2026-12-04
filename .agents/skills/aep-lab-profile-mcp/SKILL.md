@@ -815,7 +815,7 @@ Server-side Edge personalization for Decisioning lab — mirrors Profile Viewer 
 Allowlisted DPS catalog proxies — mirrors Profile Viewer **decisioning-catalog** without browser `/api/aep`.
 
 1. **`lab_decisioning_catalog_schema`** — resolve offer-items `x-schema-id` (Firestore or auto-detect **Personalized Offer Items - Experience Decisioning**).
-2. **`lab_decisioning_catalog_list`** — `entity_type` `offer-items` | `item-collections` | `selection-strategies`; `limit` ≤ 50.
+2. **`lab_decisioning_catalog_list`** — `entity_type` `offer-items` | `item-collections` | `selection-strategies`; `limit` ≤ 50. For complete results, pass each response's `nextCursor` back as `cursor` until `hasMore` is false.
 3. **`lab_decisioning_catalog_assess`** — health report: expired/scheduled offers, empty collections, strategies without ranking, duplicate priorities, tag gaps; read `suggestions[]`.
 4. Optional **`lab_decisioning_catalog_get`** — single entity by id.
 
@@ -834,6 +834,10 @@ before/after tags.
 **Example Coworker prompt (catalog inventory):**
 
 > lab_decisioning_catalog_list sandbox apalmer entity_type selection-strategies limit 50 — then list strategy names, priorities, and linked item collections.
+
+For a complete inventory, repeat the list call with its returned `nextCursor` as
+`cursor`; stop when `hasMore` is false. Do not treat the first page as the full
+catalog.
 
 ## Workflow 5f — Governed audience audit + deletion (v3.32+)
 

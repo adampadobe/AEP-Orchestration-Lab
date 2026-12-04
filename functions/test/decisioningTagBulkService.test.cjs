@@ -80,6 +80,30 @@ test('resolves a single itemName IN collection predicate to exact offer IDs', as
   });
 });
 
+test('resolves collection members across paginated offer-item catalog pages', async () => {
+  const firstPageNames = names.slice(0, 3);
+  const secondPageNames = names.slice(3);
+  await withFetch(async (url) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith('/offer-items')) {
+      if (parsed.searchParams.has('start')) {
+        return response({ results: secondPageNames.map((name, index) => offer(`offer-${index + 4}`, name)) });
+      }
+      return response({
+        results: firstPageNames.map((name, index) => offer(`offer-${index + 1}`, name)),
+        _links: { next: { href: '/offer-items?limit=50&start=2026-01-02T03%3A04%3A05.000Z' } },
+      });
+    }
+    if (parsed.pathname.endsWith('/item-collections/dps:item-collection:test')) return response(collection());
+    if (parsed.pathname.endsWith('/item-collections/dps%3Aitem-collection%3Atest')) return response(collection());
+    return response({}, 404);
+  }, async () => {
+    const result = await resolveOfferSelector(AUTH, { collection: 'dps:item-collection:test' });
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.offers, names.map((name, index) => ({ id: `offer-${index + 1}`, name })));
+  });
+});
+
 test('fails closed when the collection predicate contains additional conditions', async () => {
   const invalid = collection();
   invalid.constraints[0].constraint += ' OR _experience.decisioning.decisionitem.itemPriority > 0';
@@ -98,7 +122,7 @@ test('fails closed when the collection predicate contains additional conditions'
   });
 });
 
-test('fails closed when a predicate name is missing from the first catalog page', async () => {
+test('fails closed when a predicate name is absent from the complete catalog', async () => {
   await withFetch(async (url) => {
     const href = String(url);
     if (href.includes('/offer-items?')) {
@@ -110,7 +134,7 @@ test('fails closed when a predicate name is missing from the first catalog page'
     const result = await resolveOfferSelector(AUTH, { collection: 'dps:item-collection:test' });
     assert.equal(result.ok, false);
     assert.equal(result.status, 501);
-    assert.match(result.error, /not present on the first catalog page/);
+    assert.match(result.error, /not present in the scanned catalog/);
   });
 });
 
@@ -146,6 +170,6 @@ test('does not resolve collection names against a different item catalog', async
     const result = await resolveOfferSelector(AUTH, { collection: 'dps:item-collection:test' });
     assert.equal(result.ok, false);
     assert.equal(result.status, 501);
-    assert.match(result.error, /not present on the first catalog page/);
+    assert.match(result.error, /not present in the scanned catalog/);
   });
 });
