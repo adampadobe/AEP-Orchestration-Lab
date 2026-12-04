@@ -18,6 +18,34 @@ async function main() {
   }
   try {
     const page = await open({ viewport: { width: 1440, height: 900 } });
+    await page.evaluate(() => {
+      const preview = document.createElement('div');
+      preview.id = 'test-campaign-preview';
+      preview.innerHTML = pageContent(true, true);
+      document.body.append(preview);
+      mountPagePreviews(preview);
+      const emails = document.createElement('div');
+      emails.id = 'test-campaign-emails';
+      emails.innerHTML = emailContent(false, 'en') + emailContent(true, 'de');
+      document.body.append(emails);
+    });
+    const cards = page.frameLocator('#test-campaign-preview iframe').locator('.travel-card img');
+    assert.equal(await cards.count(), 2, 'Both campaign travel cards have images');
+    for (const image of await cards.all()) {
+      await image.evaluate(image => image.decode());
+      assert(await image.evaluate(image => image.naturalWidth > 0), 'Campaign card image loads');
+    }
+    const emailImages = page.locator('#test-campaign-emails .qa-email-feature img');
+    assert.equal(await emailImages.count(), 2, 'Both email locales have a travel feature image');
+    for (const image of await emailImages.all()) {
+      await image.evaluate(image => image.decode());
+      assert(await image.evaluate(image => image.naturalWidth > 0), 'Email feature image loads');
+    }
+    assert.equal(await emailImages.nth(1).getAttribute('alt'), await page.evaluate(() => emailLocales.de.circuitAlt));
+    await page.evaluate(() => {
+      document.querySelector('#test-campaign-preview').remove();
+      document.querySelector('#test-campaign-emails').remove();
+    });
     await page.evaluate(() => advance(true));
     await page.waitForFunction(() => $('next-prompt').textContent === scenes[0].prompt);
     await page.waitForTimeout(1200);
@@ -115,6 +143,8 @@ async function main() {
     }
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       const notes = await open({ viewport });
+      assert.equal(await notes.locator('#value-toggle').textContent(), '', 'The presenter switch has no visible label');
+      assert.equal(await notes.getByRole('switch', { name: 'Show presenter notes' }).count(), 1);
       assert.equal(await notes.evaluate(() => scenes.filter(s => valueNotes[s.title]).length),
         Object.keys(await notes.evaluate(() => valueNotes)).length, 'Every value note must match a scene title');
       assert.equal(await notes.evaluate(() => $('value-note').hidden), true, 'No value note on home');
@@ -125,6 +155,7 @@ async function main() {
       await notes.waitForFunction(() => state.stage === 'thinking');
       assert.equal(await notes.evaluate(() => $('value-note').hidden), true, 'Hidden while thinking');
       await notes.waitForFunction(() => state.index === 0 && !state.busy);
+      assert.equal(await notes.locator('#vn-eyebrow').textContent(), await notes.evaluate(() => phases[scenes[0].phase][0]));
       assert.equal(await notes.evaluate(() => $('vn-value').textContent), await notes.evaluate(() => valueNotes[scenes[0].title][0]));
       await notes.locator('#value-note .vn-value').click();
       assert.deepEqual(await notes.evaluate(() => [state.index, state.busy]), [0, false], 'Note clicks must not advance');
