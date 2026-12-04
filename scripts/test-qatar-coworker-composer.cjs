@@ -18,6 +18,34 @@ async function main() {
   }
   try {
     const page = await open({ viewport: { width: 1440, height: 900 } });
+    await page.evaluate(() => {
+      const preview = document.createElement('div');
+      preview.id = 'test-campaign-preview';
+      preview.innerHTML = pageContent(true, true);
+      document.body.append(preview);
+      mountPagePreviews(preview);
+      const emails = document.createElement('div');
+      emails.id = 'test-campaign-emails';
+      emails.innerHTML = emailContent(false, 'en') + emailContent(true, 'de');
+      document.body.append(emails);
+    });
+    const cards = page.frameLocator('#test-campaign-preview iframe').locator('.travel-card img');
+    assert.equal(await cards.count(), 2, 'Both campaign travel cards have images');
+    for (const image of await cards.all()) {
+      await image.evaluate(image => image.decode());
+      assert(await image.evaluate(image => image.naturalWidth > 0), 'Campaign card image loads');
+    }
+    const emailImages = page.locator('#test-campaign-emails .qa-email-feature img');
+    assert.equal(await emailImages.count(), 2, 'Both email locales have a travel feature image');
+    for (const image of await emailImages.all()) {
+      await image.evaluate(image => image.decode());
+      assert(await image.evaluate(image => image.naturalWidth > 0), 'Email feature image loads');
+    }
+    assert.equal(await emailImages.nth(1).getAttribute('alt'), await page.evaluate(() => emailLocales.de.circuitAlt));
+    await page.evaluate(() => {
+      document.querySelector('#test-campaign-preview').remove();
+      document.querySelector('#test-campaign-emails').remove();
+    });
     await page.evaluate(() => advance(true));
     await page.waitForFunction(() => $('next-prompt').textContent === scenes[0].prompt);
     await page.waitForTimeout(1200);
