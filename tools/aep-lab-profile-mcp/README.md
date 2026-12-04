@@ -20,7 +20,7 @@ It supplies all 19 connections plus skill `aep-lab-profile-mcp-v2`.
 ## Focused endpoints for Coworker
 
 The original `/mcp` endpoint remains available and this source tree
-registers the complete 262-tool catalog. Coworker v2 installs General as
+registers the complete 267-tool catalog. Coworker v2 installs General as
 `lv2-all` alongside eighteen focused endpoints, all referencing one personal
 secret in `X-AEP-Lab-Mcp-Key`. Legacy v1 uses `lab-all` and IMS passthrough.
 Canonical/v1 names elsewhere in this server reference are not v2 connection
@@ -57,7 +57,7 @@ installed plugins and remove any separately configured Command Centre connection
    change Hosting routes).
 3. Verify the named `aep-orchestration` gcloud configuration, account and project,
    then run `bash tools/aep-lab-profile-mcp/scripts/release-main.sh <full-main-sha>`.
-   Verify health, the current 262-tool General catalog, missing retired tools/endpoint,
+   Verify health, the current 267-tool General catalog, missing retired tools/endpoint,
    and preserved runtime bindings. Publish updated marketplace packages through
    their existing release process and refresh clients.
 
@@ -1413,16 +1413,34 @@ Snowflake path return an error before reserving email or writing data.
 Brand-scrape demo-prep and geo-specific tools retain their explicit AEP
 workflows; this change does not redirect their internal streaming calls.
 
-## AJO Web channel configuration drafts
+## AJO channel configurations
 
-The General MCP offers `lab_ajo_web_channel_list` (Web configurations from the
-first inventory page of up to 25 items),
-`lab_ajo_web_channel_preview`, `lab_ajo_web_channel_apply`, and
-`lab_ajo_web_channel_status`. Preview an exact name and HTTPS page URL, show the
-sandbox and confirmation phrase, then apply only after explicit confirmation.
-The receipt is principal/org/sandbox-scoped, expires after 15 minutes and is
-single-use. The resulting configuration is a draft, not published or activated.
+The General MCP provides `lab_ajo_channel_config_list` for read-only inventory
+across channel types (first page, up to 100; optional exact channel filter) and
+`lab_ajo_channel_config_get` for a UUID-based metadata and structural-shape
+read. Configuration values, authors, publication metadata, and credential-like
+fields are omitted. `lab_ajo_web_channel_list` remains as a Web-only
+compatibility tool. See [the channel configuration MCP audit](../../docs/AJO_CHANNEL_CONFIG_MCP.md)
+for the supported boundary and Adobe references.
+
+Creation is available for Web through `lab_ajo_web_channel_preview`,
+`lab_ajo_web_channel_apply`, and `lab_ajo_web_channel_status`, and for In-App
+(`inapp`), Content Cards (`messagefeed`), and Code-Based Experience (`code`)
+through the corresponding `lab_ajo_channel_config_*` tools. The latter three
+support only directly tested web-platform payloads: all require an HTTPS page
+URL; Content Cards and Code-Based Experience also require `location`;
+Code-Based Experience additionally requires `format: "json"` (the only enabled
+format).
+These three reject URL query parameters and fragments. Mobile and `other`
+platform combinations are unsupported.
+
+Preview the exact name, sandbox, channel, URL and required channel-specific
+fields; apply only after explicit confirmation of the displayed phrase. The
+receipt is principal/org/sandbox-scoped, expires after 15 minutes and is
+single-use. The resulting configuration must read back with the expected name,
+channel, configuration and draft status; it is not published or activated.
 After a timeout or unverified result, inspect the original operation and
-reconcile with Adobe; never retry the write automatically. Other channel types,
-publishing, and activation are not supported. These tools require both the
-Firebase function and MCP releases and a fresh client catalog before use.
+reconcile with Adobe; never retry the write automatically. Publishing,
+activation, campaign creation, and decision policy attachment are unsupported.
+These tools require both the Firebase function and MCP releases and a fresh
+client catalog before use.

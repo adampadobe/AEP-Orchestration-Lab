@@ -1,28 +1,131 @@
 'use strict';
 
 const { resolveMcpAudiencePrincipal } = require('./audienceManagementRoutes');
-const { UUID } = require('./ajoChannelConfigService');
+const { CHANNEL, UUID } = require('./ajoChannelConfigService');
+const { isDeepStrictEqual } = require('node:util');
+
+const DRAFT_CHANNELS = new Set(['web', 'inapp', 'messagefeed', 'code']);
+const CHANNEL_LABELS = {
+  web: 'WEB',
+  inapp: 'IN-APP',
+  messagefeed: 'CONTENT CARDS',
+  code: 'CODE-BASED EXPERIENCE',
+};
+const LOCATION = /^[A-Za-z0-9\-._/=:;&!@#$()\[\]{}+]+$/;
 
 function invalid(message) {
   return Object.assign(new Error(message), { status: 400 });
 }
 
-function buildDraft(input) {
-  if (typeof input.name !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{1,99}$/.test(input.name)) {
+function validateName(name) {
+  if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{1,99}$/.test(name)) {
     throw invalid('Name must be 2-100 characters, begin with a letter, and contain only letters, numbers, underscores, dots or hyphens.');
   }
-  if (typeof input.url !== 'string' || input.url.length > 2048) throw invalid('An HTTPS page URL is required.');
+}
+
+function validateUrl(value, strict = false) {
+  if (typeof value !== 'string' || value.length > 2048) throw invalid('An HTTPS page URL is required.');
   let url;
-  try { url = new URL(input.url); } catch { throw invalid('An HTTPS page URL is required.'); }
-  if (url.protocol !== 'https:' || url.username || url.password) throw invalid('The page URL must be HTTPS and must not contain credentials.');
+  try { url = new URL(value); } catch { throw invalid('An HTTPS page URL is required.'); }
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw invalid('The page URL must be HTTPS and must not contain credentials.');
+  }
+  if (strict && (url.search || url.hash)) {
+    throw invalid('This channel URL must not contain query parameters or fragments.');
+  }
+  return value;
+}
+
+function validateLocation(value) {
+  if (typeof value !== 'string' || !LOCATION.test(value)) {
+    throw invalid('Location must contain only the documented AJO location characters.');
+  }
+}
+
+function buildDraft(input) {
+  validateName(input.name);
+  const channel = input.channel === undefined ? 'web' : input.channel;
+  if (!DRAFT_CHANNELS.has(channel)) throw invalid('Only Web, In-App, Content Cards, and Code-Based Experience drafts are supported.');
+  const allowedFields = new Set(['action', 'sandbox', 'name', 'channel', 'url', 'location', 'format']);
+  if (Object.keys(input).some((key) => !allowedFields.has(key))) {
+    throw invalid('Only the documented draft fields are accepted.');
+  }
+
+  const url = validateUrl(input.url, channel !== 'web');
+  if (channel === 'web') {
+    if (input.location !== undefined || input.format !== undefined) {
+      throw invalid('Web draft creation accepts only a page URL.');
+    }
+    return {
+      name: input.name, channel, status: 'draft',
+      channelConfiguration: { webPage: { type: 'url', url } },
+    };
+  }
+
+  const webPlatform = { webPage: { type: 'url', url } };
+  if (channel === 'inapp') {
+    if (input.location !== undefined || input.format !== undefined) {
+      throw invalid('In-App web drafts do not accept location or format.');
+    }
+    return {
+      name: input.name, channel, status: 'draft',
+      channelConfiguration: { platforms: { web: webPlatform } },
+    };
+  }
+
+  validateLocation(input.location);
+  webPlatform.location = input.location;
+  if (channel === 'messagefeed') {
+    if (input.format !== undefined) throw invalid('Content Cards drafts do not accept format.');
+    return {
+      name: input.name, channel, status: 'draft',
+      channelConfiguration: { platforms: { web: webPlatform } },
+    };
+  }
+
+  if (input.format !== 'json') throw invalid('Only the directly tested JSON Code-Based Experience format is supported.');
   return {
-    name: input.name, channel: 'web', status: 'draft',
-    channelConfiguration: { webPage: { type: 'url', url: input.url } },
+    name: input.name, channel, status: 'draft',
+    channelConfiguration: { format: input.format, platforms: { web: webPlatform } },
   };
 }
 
-function confirmationPhrase(sandbox, name) {
-  return `CREATE WEB DRAFT ${sandbox} ${name}`;
+function confirmationPhrase(sandbox, name, channel = 'web') {
+  return `CREATE ${CHANNEL_LABELS[channel]} DRAFT ${sandbox} ${name}`;
+}
+
+function matchesDraft(current, id, expected) {
+  return current?.id === id && current.name === expected.name && current.channel === expected.channel
+    && current.status === 'draft'
+    && isDeepStrictEqual(current.channelConfiguration, expected.channelConfiguration);
+}
+
+function configurationShape(value, depth = 0) {
+  if (depth >= 8) return 'nested';
+  if (Array.isArray(value)) {
+    return { type: 'array', item: value.length ? configurationShape(value[0], depth + 1) : null };
+  }
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value)
+      .filter(([key]) => !/(?:api.?key|secret|token|password|credential|authorization)/i.test(key))
+      .sort(([left], [right]) => left.localeCompare(right))
+      .slice(0, 100)
+      .map(([key, child]) => [key, configurationShape(child, depth + 1)]);
+    return Object.fromEntries(entries);
+  }
+  return typeof value;
+}
+
+function summarizeConfiguration(config) {
+  return {
+    id: config.id,
+    name: config.name,
+    channel: config.channel,
+    status: config.status,
+    created_at: config.createdAt || null,
+    modified_at: config.modifiedAt || null,
+    configuration_shape: configurationShape(config.channelConfiguration),
+  };
 }
 
 function registerAjoChannelConfigRoutes(deps) {
@@ -49,16 +152,20 @@ function registerAjoChannelConfigRoutes(deps) {
       const action = String(input.action || '');
       if (req.method === 'POST' && action === 'preview') {
         const payload = buildDraft(input);
-        const phrase = confirmationPhrase(sandbox, payload.name);
+        const phrase = confirmationPhrase(sandbox, payload.name, payload.channel);
         const receipt = await store.createPreview({ ...scope, confirmationPhrase: phrase }, payload);
         return res.status(200).json({
           ok: true, sandbox, payload, ...receipt, confirmation_phrase: phrase,
-          warning: 'Creates a draft only. It will not be published or activated. Review the exact name and URL before confirming.',
+          warning: `Creates a ${CHANNEL_LABELS[payload.channel]} draft only. It will not be published or activated. Review the exact name and configuration before confirming.`,
         });
       }
       if (req.method === 'GET' && action === 'status') {
         if (!UUID.test(String(input.operation_id || ''))) throw invalid('operation_id must be a UUID.');
         const operation = await store.get(input.operation_id, scope);
+        const expectedChannel = input.channel === undefined ? 'web' : input.channel;
+        if (!DRAFT_CHANNELS.has(expectedChannel) || operation.payload?.channel !== expectedChannel) {
+          throw Object.assign(new Error('Operation channel does not match the requested status tool.'), { status: 409 });
+        }
         return res.status(200).json({
           ok: true, sandbox, operation_id: input.operation_id, state: operation.state,
           payload: operation.payload, configuration_id: operation.configurationId || null,
@@ -71,6 +178,12 @@ function registerAjoChannelConfigRoutes(deps) {
             || typeof input.confirmation_phrase !== 'string') {
           throw invalid('operation_id, exact confirmation_phrase and confirmed=true are required.');
         }
+        const expectedChannel = input.channel === undefined ? 'web' : input.channel;
+        if (!DRAFT_CHANNELS.has(expectedChannel)) throw invalid('The requested draft channel is not supported.');
+        const preview = await store.get(input.operation_id, scope);
+        if (preview.payload?.channel !== expectedChannel) {
+          throw Object.assign(new Error('Operation channel does not match the requested apply tool.'), { status: 409 });
+        }
         const auth = { token: await getAdobeAccessToken(), clientId: ADOBE_CLIENT_ID.value(), orgId, sandbox };
         const operation = await store.claim(input.operation_id, scope, input.confirmation_phrase);
         let created;
@@ -79,10 +192,7 @@ function registerAjoChannelConfigRoutes(deps) {
           if (!created || !UUID.test(String(created.id || ''))) throw new Error('Adobe response did not contain a valid configuration ID.');
           await store.update(input.operation_id, { state: 'created_unverified', configurationId: created.id });
           const current = await service.get(auth, created.id);
-          if (current.id !== created.id || current.name !== operation.payload.name || current.channel !== 'web'
-              || current.status !== 'draft'
-              || current.channelConfiguration?.webPage?.type !== 'url'
-              || current.channelConfiguration?.webPage?.url !== operation.payload.channelConfiguration.webPage.url) {
+          if (!matchesDraft(current, created.id, operation.payload)) {
             throw new Error('Adobe readback does not match the requested draft.');
           }
           await store.update(input.operation_id, { state: 'verified', configurationId: created.id });
@@ -102,9 +212,19 @@ function registerAjoChannelConfigRoutes(deps) {
           });
         }
       }
-      if (req.method === 'GET' && action === 'list') {
+      if (req.method === 'GET' && (action === 'list' || action === 'list_all')) {
+        const channel = action === 'list' ? 'web'
+          : input.channel == null || input.channel === '' ? undefined : String(input.channel);
+        if (channel && !CHANNEL.test(channel)) throw invalid('channel must be a lowercase channel identifier.');
         const auth = { token: await getAdobeAccessToken(), clientId: ADOBE_CLIENT_ID.value(), orgId, sandbox };
-        return res.status(200).json({ ok: true, sandbox, ...(await service.list(auth)) });
+        return res.status(200).json({ ok: true, sandbox, ...(await service.list(auth, channel)) });
+      }
+      if (req.method === 'GET' && action === 'get') {
+        const id = String(input.configuration_id || '');
+        if (!UUID.test(id)) throw invalid('configuration_id must be a UUID.');
+        const auth = { token: await getAdobeAccessToken(), clientId: ADOBE_CLIENT_ID.value(), orgId, sandbox };
+        const config = await service.get(auth, id);
+        return res.status(200).json({ ok: true, sandbox, configuration: summarizeConfiguration(config) });
       }
       throw invalid('Unsupported action or HTTP method.');
     } catch (error) {
@@ -116,4 +236,4 @@ function registerAjoChannelConfigRoutes(deps) {
   return { ajoChannelConfigProxy };
 }
 
-module.exports = { buildDraft, confirmationPhrase, registerAjoChannelConfigRoutes };
+module.exports = { buildDraft, configurationShape, confirmationPhrase, matchesDraft, registerAjoChannelConfigRoutes, summarizeConfiguration };
