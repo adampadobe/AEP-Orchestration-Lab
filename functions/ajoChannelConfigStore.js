@@ -10,8 +10,8 @@ function getDb() {
   return admin.firestore();
 }
 
-function createAjoChannelConfigStore({ db = getDb, now = Date.now, randomId = randomUUID } = {}) {
-  const ref = (id) => db().collection('ajoChannelConfigOperations').doc(id);
+function createAjoChannelConfigStore({ db = getDb, now = Date.now, randomId = randomUUID, collection = 'ajoChannelConfigOperations' } = {}) {
+  const ref = (id) => db().collection(collection).doc(id);
   const matches = (record, scope) => Object.entries(scope).every(([key, value]) => record[key] === value);
 
   async function createPreview(scope, payload) {

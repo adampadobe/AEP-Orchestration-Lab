@@ -106,6 +106,8 @@ const { registerPlatformCleanupRoutes } = require('./platformCleanupRoutes');
 const { registerAjoCleanupRoutes } = require('./ajoCleanupRoutes');
 const { registerAjoOcDatasetRoutes } = require('./ajoOcDatasetRoutes');
 const { registerAjoChannelConfigRoutes } = require('./ajoChannelConfigRoutes');
+const { registerAjoCampaignDraftRoutes } = require('./ajoCampaignDraftRoutes');
+const { registerAjoCampaignAttachmentRoutes } = require('./ajoCampaignAttachmentRoutes');
 const { createAjoLoyaltyHandler } = require('./ajoLoyaltyRoutes');
 const { createAjoLoyaltyService } = require('./ajoLoyaltyService');
 const { registerAepIngestionDiagnosticsRoutes } = require('./aepIngestionDiagnosticsRoutes');
@@ -219,6 +221,7 @@ const ajoCleanupService = lazyRequireMod('./ajoCleanupService');
 const { createAjoOcDatasetService } = require('./ajoOcDatasetService');
 const ajoOcDatasetStore = lazyRequireMod('./ajoOcDatasetStore');
 const { createAjoChannelConfigService } = require('./ajoChannelConfigService');
+const { createAjoCampaignDraftService } = require('./ajoCampaignDraftService');
 const ajoChannelConfigStore = lazyRequireMod('./ajoChannelConfigStore');
 const WEBHOOK_LISTENER_ALLOWED_HOST = 'webhooklistener-pscg5c4cja-uc.a.run.app';
 const DEFAULT_WEBHOOK_LISTENER_URL = 'https://webhooklistener-pscg5c4cja-uc.a.run.app/';
@@ -1479,6 +1482,26 @@ Object.assign(
     sandboxGrantGuard, onRequest, profileFnOpts, setCors, getAdobeAccessToken,
     ADOBE_CLIENT_ID, ADOBE_IMS_ORG, mcpApiKeyStore,
     ajoChannelConfigService: createAjoChannelConfigService(), ajoChannelConfigStore,
+  })
+);
+
+Object.assign(
+  exports,
+  registerAjoCampaignDraftRoutes({
+    sandboxGrantGuard, onRequest, profileFnOpts, setCors, getAdobeAccessToken,
+    ADOBE_CLIENT_ID, ADOBE_IMS_ORG, mcpApiKeyStore,
+    ajoCampaignDraftService: createAjoCampaignDraftService(),
+    ajoCampaignDraftStore: require('./ajoChannelConfigStore').createAjoChannelConfigStore({ collection: 'ajoCampaignDraftOperations' }),
+  })
+);
+
+Object.assign(
+  exports,
+  registerAjoCampaignAttachmentRoutes({
+    sandboxGrantGuard, onRequest, profileFnOpts, setCors, getAdobeAccessToken,
+    ADOBE_CLIENT_ID, ADOBE_IMS_ORG, mcpApiKeyStore,
+    ajoCampaignDraftService: createAjoCampaignDraftService(),
+    ajoCampaignAttachmentStore: require('./ajoChannelConfigStore').createAjoChannelConfigStore({ collection: 'ajoCampaignAttachmentOperations' }),
   })
 );
 

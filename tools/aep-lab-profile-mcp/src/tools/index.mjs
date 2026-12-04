@@ -56,6 +56,8 @@ import { registerMeasurementQualityTools } from './measurementQualityTools.mjs';
 import { registerGeoInsightsTools } from './geoInsightsTools.mjs';
 import { registerAjoOcDatasetTools } from './ajoOcDatasetTools.mjs';
 import { registerAjoChannelConfigTools } from './ajoChannelConfigTools.mjs';
+import { registerAjoCampaignDraftTools } from './ajoCampaignDraftTools.mjs';
+import { registerAjoCampaignAttachmentTools } from './ajoCampaignAttachmentTools.mjs';
 import { registerAjoLoyaltyTools } from './ajoLoyaltyTools.mjs';
 import { registerAepIngestionDiagnosticsTools } from './aepIngestionDiagnosticsTools.mjs';
 
@@ -101,6 +103,8 @@ export function registerProfileTools(mcpServer) {
   registerAjoCleanupTools(mcpServer);
   registerAjoOcDatasetTools(mcpServer);
   registerAjoChannelConfigTools(mcpServer);
+  registerAjoCampaignDraftTools(mcpServer);
+  registerAjoCampaignAttachmentTools(mcpServer);
   registerAepIngestionDiagnosticsTools(mcpServer);
   registerSnowflakeTools(mcpServer);
   registerSnowflakeWorkspaceTools(mcpServer);
