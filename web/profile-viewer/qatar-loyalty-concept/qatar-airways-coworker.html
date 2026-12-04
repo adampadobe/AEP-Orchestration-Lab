@@ -76,7 +76,10 @@ body { background: #fff; font-size: 14px; }
 .phase-nav button[aria-current=step] { background: #f5eff8; border-color: #dfd1e5; color: #442252; }
 .phase-nav [aria-current=step] span { background: #725080; color: #fff; border-color: #725080; }
 .phase-nav .done span { border-color: #9dc2ab; color: #256d43; }
-.is-home .workspace-head, .is-home .phase-nav, .is-home .jump-notice { display: none !important; }
+.is-home .phase-nav, .is-home .jump-notice { display: none !important; }
+.workspace.is-home { position: relative; }
+.is-home .workspace-head { position: absolute; top: 16px; right: 24px; z-index: 5; min-height: 0; padding: 0; border: 0; background: transparent; }
+.is-home .workspace-head > :not(.value-toggle) { display: none !important; }
 .scroll { scrollbar-color: #d3d3d3 transparent; }
 .home { max-width: 830px; padding: clamp(85px, 23vh, 250px) 34px 60px; }
 .home h2 { font-size: 28px; text-align: center; line-height: 1.2; letter-spacing: -.025em; font-weight: 700; }
