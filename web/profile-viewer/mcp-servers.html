@@ -58,7 +58,7 @@
             <div class="mcp-lab-overview" aria-labelledby="mcpLabOverviewHeading">
               <h4 id="mcpLabOverviewHeading" class="mcp-lab-overview-title">
                 AEP Orchestration Lab MCP
-                <span class="mcp-lab-version">v3.55.0</span>
+                <span class="mcp-lab-version">v3.58.0</span>
               </h4>
               <p class="mcp-lab-overview-lead">
                 Sandbox-scoped tools for AEP demos: profiles, events, brand preparation, creative assets, Commerce, decisioning, PDFs, governed cleanup, and owner-scoped schedule diagnostics. Coworker v2 and GitHub Copilot CLI use your personal Portal key.
@@ -76,7 +76,7 @@
                       <span class="mcp-connection-badge">Adobe CX Coworker</span>
                       <span class="mcp-client-guide-copy">
                         <strong>Install AEP-Orchestration-Lab-v2</strong>
-                        <span>No subdirectory. One personal secret for all 20 connections and the workflow skill.</span>
+                        <span>No subdirectory. One personal secret for all 19 connections and the workflow skill.</span>
                       </span>
                     </span>
                   </summary>
@@ -115,6 +115,13 @@
                   </div>
                 </details>
               </div>
+
+              <details class="mcp-included-list">
+                <summary class="mcp-included-title">New: Web channel drafts and Firefly image publishing</summary>
+                <p class="mcp-included-note"><strong>AJO Web channel drafts:</strong> Use General (<code>lv2-all</code> in Coworker v2) to list Web configurations with <code>lab_ajo_web_channel_list</code>, then preview a name and HTTPS page URL with <code>lab_ajo_web_channel_preview</code>. Review the sandbox and confirmation phrase before explicitly confirming <code>lab_ajo_web_channel_apply</code>. The receipt expires after 15 minutes and is single-use. The list covers only the first inventory page. Use <code>lab_ajo_web_channel_status</code> to reconcile uncertain results; never automatically retry a write. This creates drafts only, not other channel types, published or activated configurations, campaigns, or decision policies.</p>
+                <p class="mcp-included-note"><strong>Firefly images:</strong> Use <code>lab_firefly_job_get</code> to check your own job by ID and <code>lab_firefly_publish_preview</code> to privately stage up to five successful images. Review the destinations and separately confirm <code>lab_image_publish_batch_apply</code>. Publication can partially succeed; check each operation. Preview does not publish images.</p>
+                <p class="mcp-included-note">After tool registration changes, refresh the connection and start a new chat to discover the current tools.</p>
+              </details>
 
               <details class="mcp-included-list">
                 <summary class="mcp-included-title">What the marketplace installs</summary>
@@ -291,7 +298,7 @@
   </div>
 
   <script src="aep-global-sandbox.js"></script>
-  <script src="mcp-servers.js?v=20261204-image-publishing"></script>
+  <script src="mcp-servers.js?v=20261204-web-channel-drafts"></script>
   <script src="aep-access-scope.js"></script>
   <script src="firebase-database-config.js?v=20260527"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>

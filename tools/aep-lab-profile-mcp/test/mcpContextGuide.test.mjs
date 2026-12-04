@@ -153,12 +153,33 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
   const catalog = readFileSync(new URL('../../../web/profile-viewer/mcp-servers.js', import.meta.url), 'utf8');
   const keys = readFileSync(new URL('../../../web/profile-viewer/mcp-servers-keys.js', import.meta.url), 'utf8');
 
-  assert.match(html, /v3\.55\.0/);
+  assert.match(html, /v3\.58\.0/);
   assert.match(html, /install(?:s)? General plus eighteen focused (?:integrations|connections)/i);
   assert.match(html, /Set <strong>GitHub Repository<\/strong> to <code>adampadobe\/AEP-Orchestration-Lab-v2<\/code>/);
   assert.match(html, /<code>copilot plugin marketplace add adampadobe\/AEP-Orchestration-Lab<\/code>/);
   assert.doesNotMatch(html, /First Coworker session: call <code>lab_mcp_first_run_setup/);
-  assert.match(catalog, /Complete Lab MCP · 258 tools/);
+  assert.match(catalog, /Complete Lab MCP · 262 tools/);
+  for (const name of [
+    'lab_ajo_web_channel_list', 'lab_ajo_web_channel_preview', 'lab_ajo_web_channel_apply',
+    'lab_ajo_web_channel_status', 'lab_firefly_job_get', 'lab_firefly_publish_preview',
+    'lab_image_publish_batch_apply',
+  ]) assert.ok(html.includes(name), `${name} should be documented on the page`);
+  assert.match(html, /drafts only/i);
+  assert.match(html, /never automatically retry a write/i);
+  assert.match(html, /mcp-servers\.js\?v=20261204-web-channel-drafts/);
+  for (const [pageId, contextId] of [
+    ['aep-orchestration-lab-mcp', 'aep-lab-general'],
+    ['aep-lab-demo-prep', 'aep-lab-demo-prep'],
+    ['aep-lab-profiles', 'aep-lab-profiles'],
+    ['aep-lab-decisioning', 'aep-lab-decisioning'],
+    ['aep-lab-commerce-optimizer', 'aep-lab-commerce-optimizer'],
+    ['aep-lab-firefly', 'aep-lab-firefly'],
+  ]) {
+    const entry = catalog.split(`id: '${pageId}'`)[1]?.split('\n    },')[0];
+    const count = listMcpContexts().find((context) => context.id === contextId).toolCount;
+    assert.ok(entry?.includes(`toolCount: ${count},`), `${pageId} toolCount should match the context guide`);
+    assert.ok(entry?.includes(`${count} tools`), `${pageId} visible count should match the context guide`);
+  }
   assert.doesNotMatch(catalog, /aep-lab-command-centre/);
   assert.match(catalog, /id: 'aep-lab-snowflake'/);
   assert.match(catalog, /\/mcp\/snowflake/);
@@ -178,7 +199,7 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
   assert.match(catalog, /\/mcp\/figma/);
   assert.match(catalog, /id: 'aep-lab-geo-insights'/);
   assert.match(catalog, /\/mcp\/geo-insights/);
-  assert.match(catalog, /Focused Lab MCP · 35 tools/);
+  assert.match(catalog, /Focused Lab MCP · 38 tools/);
   assert.doesNotMatch(catalog, /recommended single connection/i);
   assert.match(catalog, /id: 'adobe-commerce-extensibility'/);
   assert.match(catalog, /Adobe Commerce Extensibility MCP/);
