@@ -1406,3 +1406,17 @@ require this explicit target. Unsupported AEP-only options on the default
 Snowflake path return an error before reserving email or writing data.
 Brand-scrape demo-prep and geo-specific tools retain their explicit AEP
 workflows; this change does not redirect their internal streaming calls.
+
+## AJO Web channel configuration drafts
+
+The General MCP offers `lab_ajo_web_channel_list` (Web configurations from the
+first inventory page of up to 25 items),
+`lab_ajo_web_channel_preview`, `lab_ajo_web_channel_apply`, and
+`lab_ajo_web_channel_status`. Preview an exact name and HTTPS page URL, show the
+sandbox and confirmation phrase, then apply only after explicit confirmation.
+The receipt is principal/org/sandbox-scoped, expires after 15 minutes and is
+single-use. The resulting configuration is a draft, not published or activated.
+After a timeout or unverified result, inspect the original operation and
+reconcile with Adobe; never retry the write automatically. Other channel types,
+publishing, and activation are not supported. These tools require both the
+Firebase function and MCP releases and a fresh client catalog before use.

@@ -55,6 +55,7 @@ import { registerAdobeCapabilityTools } from './adobeCapabilityTools.mjs';
 import { registerMeasurementQualityTools } from './measurementQualityTools.mjs';
 import { registerGeoInsightsTools } from './geoInsightsTools.mjs';
 import { registerAjoOcDatasetTools } from './ajoOcDatasetTools.mjs';
+import { registerAjoChannelConfigTools } from './ajoChannelConfigTools.mjs';
 import { registerAjoLoyaltyTools } from './ajoLoyaltyTools.mjs';
 import { registerAepIngestionDiagnosticsTools } from './aepIngestionDiagnosticsTools.mjs';
 
@@ -99,6 +100,7 @@ export function registerProfileTools(mcpServer) {
   registerPlatformCleanupTools(mcpServer);
   registerAjoCleanupTools(mcpServer);
   registerAjoOcDatasetTools(mcpServer);
+  registerAjoChannelConfigTools(mcpServer);
   registerAepIngestionDiagnosticsTools(mcpServer);
   registerSnowflakeTools(mcpServer);
   registerSnowflakeWorkspaceTools(mcpServer);

@@ -440,6 +440,13 @@
         }
       },
       {
+        "source": "/api/ajo-channel-config",
+        "function": {
+          "functionId": "ajoChannelConfigProxy",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/aep-ingestion-diagnostics",
         "function": {
           "functionId": "aepIngestionDiagnosticsProxy",
