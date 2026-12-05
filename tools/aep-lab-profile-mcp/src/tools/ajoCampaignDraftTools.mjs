@@ -14,7 +14,7 @@ async function invoke(name, action, params) {
   const started = Date.now();
   const result = await ajoCampaignDraft(action, { ...params, sandbox: check.sandbox });
   writeAuditLog({ keyId: getRequestKeyId(), tool: name, sandbox: check.sandbox,
-    identifier: params.operation_id || null, result: result.ok && result.data?.ok !== false ? 'ok' : 'error',
+    identifier: params.operation_id || params.campaign_id || null, result: result.ok && result.data?.ok !== false ? 'ok' : 'error',
     durationMs: Date.now() - started });
   return fromLabApi(result, { sandbox: check.sandbox });
 }
@@ -34,8 +34,14 @@ export function registerAjoCampaignDraftTools(server) {
   }, (params) => invoke('lab_ajo_campaign_draft_apply', 'apply', params));
   server.registerTool('lab_ajo_campaign_draft_status', {
     title: 'Read campaign draft operation',
-    description: 'Read the original principal-, organisation- and sandbox-scoped receipt; started or unverified is not success and must not be replayed.',
+    description: 'Read the original scoped receipt. When a created-unverified receipt has both IDs, re-read Adobe and compare the current empty draft without resubmitting. Started or unverified is not success; never replay.',
     inputSchema: { sandbox, operation_id },
     annotations: { readOnlyHint: true, destructiveHint: false },
   }, (params) => invoke('lab_ajo_campaign_draft_status', 'status', params));
+  server.registerTool('lab_ajo_campaign_validation', {
+    title: 'Inspect draft campaign validation',
+    description: 'Read Adobe publish-validation findings for one exact draft campaign without publishing. Return Adobe findings and pagination metadata; HTTP success is not readiness or approval. Campaign state may change between reads.',
+    inputSchema: { sandbox, campaign_id: z.string().uuid() },
+    annotations: { readOnlyHint: true, destructiveHint: false },
+  }, (params) => invoke('lab_ajo_campaign_validation', 'validation', params));
 }

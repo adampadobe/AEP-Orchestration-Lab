@@ -25,7 +25,7 @@ const race = 'A concurrent publisher can change the campaign after the final che
 export function registerAjoCampaignAttachmentTools(server) {
   server.registerTool('lab_ajo_campaign_package_preview', {
     title: 'Preview a code package on a campaign draft',
-    description: `Preview one empty code package on an exact current regular scheduled marketing draft. No Adobe write. ${race}`,
+    description: `Preview one empty code package without a surface or content modifications on an exact current regular scheduled marketing draft. This is not a ready campaign. No Adobe write. ${race}`,
     inputSchema: target, annotations: { readOnlyHint: true, destructiveHint: false },
   }, (params) => invoke('lab_ajo_campaign_package_preview', 'preview', { ...params, kind: 'package' }));
   server.registerTool('lab_ajo_campaign_policy_preview', {
@@ -45,7 +45,7 @@ export function registerAjoCampaignAttachmentTools(server) {
   }, (params) => invoke('lab_ajo_campaign_attachment_apply', 'apply', params));
   server.registerTool('lab_ajo_campaign_attachment_status', {
     title: 'Verify a campaign attachment operation',
-    description: 'Read original scoped receipt, Adobe workflow and exact campaign readback. Submitted is not completed; do not retry an uncertain write.',
+    description: 'Read original scoped receipt, Adobe workflow and exact attachment readback. Verification is not campaign readiness; submitted is not completed. Do not retry an uncertain write.',
     inputSchema: { sandbox, operation_id: z.string().uuid() },
     annotations: { readOnlyHint: true, destructiveHint: false },
   }, (params) => invoke('lab_ajo_campaign_attachment_status', 'status', params));

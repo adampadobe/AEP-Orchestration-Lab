@@ -40,6 +40,7 @@ function createAjoCampaignDraftService({ fetchImpl = fetch } = {}) {
   return {
     create: (auth, payload) => request(auth, '/campaigns', 'POST', payload),
     get: (auth, value) => request(auth, `/campaigns/${id(value, 'Campaign ID')}`, 'GET'),
+    getPublishValidation: (auth, value) => request(auth, `/campaigns/${id(value, 'Campaign ID')}/publish/validation`, 'GET'),
     getVersion: (auth, value) => request(auth, `/versions/${id(value, 'Version ID')}`, 'GET'),
     getWorkflow: (auth, value) => request(auth, `/workflows/${id(value, 'Workflow ID')}`, 'GET'),
     listPolicies: (auth, target) => request(auth, policyPath(target), 'GET'),
