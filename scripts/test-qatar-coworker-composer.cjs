@@ -262,8 +262,24 @@ async function main() {
       await journey.evaluate(() => jump(6));
       const preview = journey.getByRole('button', { name: 'Open simulated journey canvas' });
       assert.equal(await preview.count(), 1, 'Activation exposes the journey canvas directly');
-      assert.match(await preview.innerText(), /Audience entry[\s\S]*Initial Email[\s\S]*Initial Push[\s\S]*Initial WhatsApp[\s\S]*Wait 5 days[\s\S]*Follow-up Email[\s\S]*Exit journey/);
+      const embedded = journey.locator('.journey-preview');
+      assert.match(await embedded.innerText(), /Audience entry[\s\S]*Initial Email[\s\S]*Initial Push[\s\S]*Initial WhatsApp[\s\S]*Wait 5 days[\s\S]*Follow-up Email[\s\S]*Exit journey/);
       const sceneIndex = await journey.evaluate(() => state.index);
+      const embeddedScroller = embedded.getByRole('region', { name: /scroll horizontally/i });
+      assert.equal(await embeddedScroller.evaluate(el => el.scrollWidth > el.clientWidth), true, 'Embedded journey overflows horizontally');
+      for (let i = 0; i < 12; i++) await embedded.getByRole('button', { name: /later steps/i }).click();
+      assert.equal(await embeddedScroller.evaluate(el => {
+        const bounds = el.getBoundingClientRect();
+        const last = el.querySelector('.complete').getBoundingClientRect();
+        return last.left >= bounds.left && last.right <= bounds.right;
+      }), true, 'Embedded controls reveal the final journey activity');
+      await embedded.getByRole('button', { name: /earlier steps/i }).click();
+      assert.equal(await embeddedScroller.evaluate(el => el.scrollLeft < el.scrollWidth - el.clientWidth), true, 'Embedded controls move back');
+      await embeddedScroller.evaluate(el => { el.scrollLeft = 0; });
+      await embeddedScroller.focus();
+      await journey.keyboard.press('ArrowRight');
+      await journey.waitForFunction(() => document.querySelector('.journey-preview .ajo-flow-window').scrollLeft > 0);
+      assert.equal(await journey.evaluate(() => state.index), sceneIndex, 'Scrolling does not advance the story');
       await preview.click();
       const dialog = journey.getByRole('dialog');
       assert.equal(await dialog.isVisible(), true);
