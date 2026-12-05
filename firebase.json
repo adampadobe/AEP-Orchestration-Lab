@@ -447,6 +447,20 @@
         }
       },
       {
+        "source": "/api/ajo-campaign-draft",
+        "function": {
+          "functionId": "ajoCampaignDraftProxy",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/ajo-campaign-attachment",
+        "function": {
+          "functionId": "ajoCampaignAttachmentProxy",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/aep-ingestion-diagnostics",
         "function": {
           "functionId": "aepIngestionDiagnosticsProxy",

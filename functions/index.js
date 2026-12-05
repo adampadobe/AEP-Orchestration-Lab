@@ -106,6 +106,8 @@ const { registerPlatformCleanupRoutes } = require('./platformCleanupRoutes');
 const { registerAjoCleanupRoutes } = require('./ajoCleanupRoutes');
 const { registerAjoOcDatasetRoutes } = require('./ajoOcDatasetRoutes');
 const { registerAjoChannelConfigRoutes } = require('./ajoChannelConfigRoutes');
+const { registerAjoCampaignDraftRoutes } = require('./ajoCampaignDraftRoutes');
+const { registerAjoCampaignAttachmentRoutes } = require('./ajoCampaignAttachmentRoutes');
 const { createAjoLoyaltyHandler } = require('./ajoLoyaltyRoutes');
 const { createAjoLoyaltyService } = require('./ajoLoyaltyService');
 const { registerAepIngestionDiagnosticsRoutes } = require('./aepIngestionDiagnosticsRoutes');
@@ -219,6 +221,7 @@ const ajoCleanupService = lazyRequireMod('./ajoCleanupService');
 const { createAjoOcDatasetService } = require('./ajoOcDatasetService');
 const ajoOcDatasetStore = lazyRequireMod('./ajoOcDatasetStore');
 const { createAjoChannelConfigService } = require('./ajoChannelConfigService');
+const { createAjoCampaignDraftService } = require('./ajoCampaignDraftService');
 const ajoChannelConfigStore = lazyRequireMod('./ajoChannelConfigStore');
 const WEBHOOK_LISTENER_ALLOWED_HOST = 'webhooklistener-pscg5c4cja-uc.a.run.app';
 const DEFAULT_WEBHOOK_LISTENER_URL = 'https://webhooklistener-pscg5c4cja-uc.a.run.app/';
@@ -1482,6 +1485,26 @@ Object.assign(
   })
 );
 
+Object.assign(
+  exports,
+  registerAjoCampaignDraftRoutes({
+    sandboxGrantGuard, onRequest, profileFnOpts, setCors, getAdobeAccessToken,
+    ADOBE_CLIENT_ID, ADOBE_IMS_ORG, mcpApiKeyStore,
+    ajoCampaignDraftService: createAjoCampaignDraftService(),
+    ajoCampaignDraftStore: require('./ajoChannelConfigStore').createAjoChannelConfigStore({ collection: 'ajoCampaignDraftOperations' }),
+  })
+);
+
+Object.assign(
+  exports,
+  registerAjoCampaignAttachmentRoutes({
+    sandboxGrantGuard, onRequest, profileFnOpts, setCors, getAdobeAccessToken,
+    ADOBE_CLIENT_ID, ADOBE_IMS_ORG, mcpApiKeyStore,
+    ajoCampaignDraftService: createAjoCampaignDraftService(),
+    ajoCampaignAttachmentStore: require('./ajoChannelConfigStore').createAjoChannelConfigStore({ collection: 'ajoCampaignAttachmentOperations' }),
+  })
+);
+
 function profileSeedDiagnosticsDependencies(auth) {
   const { getAdminFirestore } = require('./adminFirestore');
   const { createProfileSeedScheduleStore } = require('./profileSeedScheduleStore');
@@ -1851,6 +1874,8 @@ exports.decisioningCatalogListProxy = grantedOnRequest('decisioningCatalogListPr
       orgId: ADOBE_IMS_ORG.value(),
       entityType: body.entityType || body.entity_type,
       limit: body.limit,
+      cursor: body.cursor,
+      includeRaw: body.includeRaw === true,
       schemaId: body.schemaId || body.schema_id,
       autoDetect: body.autoDetect !== false && body.auto_detect !== false,
       getCatalogConfig: catalogConfigStore.getCatalogConfig,
@@ -2020,6 +2045,10 @@ exports.decisioningCatalogAssessProxy = grantedOnRequest('decisioningCatalogAsse
       autoDetect: body.autoDetect !== false && body.auto_detect !== false,
       getCatalogConfig: catalogConfigStore.getCatalogConfig,
     });
+    if (!report.ok) {
+      res.status(502).json({ sandbox, ...report });
+      return;
+    }
     res.status(200).json({ sandbox, ...report });
   } catch (e) {
     res.status(500).json({ error: String(e.message || e), sandbox });

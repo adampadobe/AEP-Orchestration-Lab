@@ -665,6 +665,7 @@ export async function decisioningCatalogList(params) {
       sandbox: params.sandbox,
       entityType: params.entity_type,
       limit: params.limit,
+      cursor: params.cursor,
       schemaId: params.schema_id,
       autoDetect: params.auto_detect,
     },
@@ -1111,6 +1112,24 @@ export async function ajoChannelConfig(action, params) {
     headers: principalAuthHeaders(),
     retries: 0,
     timeoutMs: 150_000,
+  });
+}
+
+export async function ajoCampaignDraft(action, params) {
+  const isPost = action === 'preview' || action === 'apply';
+  return labApiRequest('/ajoCampaignDraftProxy', {
+    origin: getLabFunctionsOrigin(),
+    ...(isPost ? { method: 'POST', body: { ...params, action } } : { query: { ...params, action } }),
+    headers: principalAuthHeaders(), retries: 0, timeoutMs: 150_000,
+  });
+}
+
+export async function ajoCampaignAttachment(action, params) {
+  const isPost = action === 'preview' || action === 'apply';
+  return labApiRequest('/ajoCampaignAttachmentProxy', {
+    origin: getLabFunctionsOrigin(),
+    ...(isPost ? { method: 'POST', body: { ...params, action } } : { query: { ...params, action } }),
+    headers: principalAuthHeaders(), retries: 0, timeoutMs: 150_000,
   });
 }
 

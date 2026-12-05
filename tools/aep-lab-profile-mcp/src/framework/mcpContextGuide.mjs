@@ -1,5 +1,5 @@
 const LAB_BASE_URL = 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app';
-const LAB_ACCESS = 'Adobe IMS in Coworker marketplace; X-AEP-Lab-Mcp-Key in other clients';
+const LAB_ACCESS = 'Coworker v2 and other API-key clients use X-AEP-Lab-Mcp-Key; legacy Coworker v1 uses validated Adobe IMS passthrough';
 
 export const MCP_CONTEXTS = Object.freeze([
   {
@@ -19,10 +19,10 @@ export const MCP_CONTEXTS = Object.freeze([
     name: 'AEP Lab general demo preparation',
     url: `${LAB_BASE_URL}/mcp`,
     kind: 'lab-complete',
-    toolCount: 262,
+    toolCount: 275,
     access: LAB_ACCESS,
     risk: 'mixed; individual mutations remain governed',
-    capabilities: ['broad demo preparation', 'multi-step lab workflows', 'all focused Lab capabilities', 'advanced onboarding and administration', 'governed dataset and schema cleanup (list, audit, exact single-resource delete)', 'Orchestrated Campaign dataset status, validation, preview, serial enablement, and job status', 'governed Web channel configuration drafts', 'owner-scoped scheduled profile seeding diagnostics and governed skip-only recovery'],
+    capabilities: ['broad demo preparation', 'multi-step lab workflows', 'all focused Lab capabilities', 'advanced onboarding and administration', 'governed dataset and schema cleanup (list, audit, exact single-resource delete)', 'Orchestrated Campaign dataset status, validation, preview, serial enablement, and job status', 'read-only AJO channel configuration inventory and inspection; governed Web, In-App, Content Cards, and Code-Based Experience web-platform drafts', 'governed scheduled campaign drafts and code message decision policy attachments', 'owner-scoped scheduled profile seeding diagnostics and governed skip-only recovery'],
     useWhen: 'Use for broad work, first-run setup, infrastructure, Snowflake, administration, read-only ingestion diagnostics and flow-run status, owner-scoped schedule diagnostics, or existing key-based configurations.',
   },
   {
@@ -476,6 +476,6 @@ export function recommendMcpContexts(goal) {
     suggestedPrompt: contexts.length === 1
       ? `Use the ${contexts[0].id} MCP for this task. Begin with its access/readiness check and follow its governed workflow.`
       : `Use these configured MCPs in order: ${contexts.map((context) => context.id).join(' -> ')}. Keep outputs from each step as context for the next.`,
-    hostLimitation: 'This guide cannot connect, switch, or invoke another MCP server. The Coworker marketplace already installs all focused Lab contexts; use the matching integration directly because Coworker does not refresh dynamically loaded tools.',
+    hostLimitation: 'This guide cannot connect, switch, or invoke another MCP server. Coworker marketplace v2 and legacy v1 install focused Lab contexts; use the matching configured integration directly. Client refresh of dynamically loaded tools remains unverified.',
   };
 }

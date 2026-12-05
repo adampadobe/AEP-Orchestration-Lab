@@ -20,7 +20,7 @@ function registerAssetTools(server, assetType) {
   server.registerTool(`${prefix}_list`, {
     title: `List and search AJO ${titleType}s`,
     description:
-      `Read-only inventory of Adobe Journey Optimizer ${titleType}s. Use it to identify one candidate by exact ID, name, status, and modified date before calling ${prefix}_audit. This tool never changes or deletes anything.`,
+      `Read-only inventory of Adobe Journey Optimizer ${titleType}s. Use it to identify one candidate by exact ID, name, status, and modified date before calling ${prefix}_audit. ${assetType === 'campaign' ? 'Name filtering covers only one Adobe response page; no result does not prove absence, and pagination is not verified. Audit an exact known ID directly. ' : ''}This tool never changes or deletes anything.`,
     inputSchema: {
       sandbox: z.string().describe('AEP sandbox name; must match the key or IMS scope unless the Lab owner is reading'),
       name: z.string().max(200).optional().describe(`Optional case-insensitive ${titleType} name filter`),

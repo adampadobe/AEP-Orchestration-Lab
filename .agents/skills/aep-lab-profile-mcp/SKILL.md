@@ -75,20 +75,67 @@ Use `/mcp/ajo-oc-datasets` for read-only inventory/status, Adobe eligibility val
 
 Preview the exact dataset IDs and review each eligibility result, existing-data warning, preflight ID, and generated confirmation phrase. Show the exact scope and phrase to the colleague; only explicit confirmation of that preview authorizes apply. Apply re-reads Catalog metadata and reruns validation before each write. Stop on failure or an uncertain submission; never retry automatically or infer that a request succeeded. Track returned batch/job IDs to completion. This changes dataset extension enablement only; it does not create dataflows, load data, or prove AJO campaign readiness.
 
-## Governed AJO Web channel drafts
+## Governed AJO channel configuration drafts
+
+Use `lab_ajo_channel_config_list` for the first page (up to 100) of all
+configuration types, optionally filtered by an exact lowercase channel ID.
+`lab_ajo_channel_config_get` reads one UUID and returns metadata plus field
+shape only; it omits configuration values and credential-like fields.
+`lab_ajo_web_channel_list` remains a Web-only compatibility tool.
 
 After both the Firebase Function and General MCP releases and a client catalog
-refresh, use `lab_ajo_web_channel_preview` with the exact sandbox, name and
-HTTPS page URL. Show the preview and confirmation phrase, then call
-`lab_ajo_web_channel_apply` only after explicit confirmation. The scoped
-receipt expires after 15 minutes and is single-use. The created configuration
-is a draft; these tools do not publish or activate it.
+refresh, use `lab_ajo_web_channel_preview` for Web, or
+`lab_ajo_channel_config_preview` for In-App (`inapp`), Content Cards
+(`messagefeed`), and Code-Based Experience (`code`). The latter three support
+only the directly tested web-platform payloads: all require an HTTPS page URL;
+Content Cards and Code-Based Experience also require `location`; Code-Based
+Experience additionally requires `format: "json"` (the only enabled format).
+Query parameters
+and fragments are rejected for these three channels. Mobile and `other`
+platform combinations are not supported.
 
-Use `lab_ajo_web_channel_status` with the original operation ID after an
-uncertain or unverified submission and reconcile with Adobe; never replay the
-write automatically. `lab_ajo_web_channel_list` returns Web entries from the
-first inventory page only, and reports when more exist. Other channel types
-are not supported by this workflow.
+Show the exact preview and confirmation phrase. Apply only after explicit
+confirmation with `lab_ajo_web_channel_apply` or
+`lab_ajo_channel_config_apply`, matching the previewed channel. The scoped
+receipt expires after 15 minutes and is single-use. Adobe readback must match
+the requested channel, draft status, name, and configuration before success is
+reported. These tools do not publish or activate configurations.
+
+Use the corresponding Web or general channel status tool with the original
+operation ID after an uncertain or unverified submission; reconcile with Adobe
+and never replay the write automatically. The three non-Web payloads were
+directly tested as drafts with HTTPS `example.com` values and successful
+readback. These channel tools do not publish or activate configurations.
+
+## Governed scheduled marketing campaign drafts
+
+After both Functions and MCP releases and a fresh client catalog, use General's
+`lab_ajo_campaign_draft_preview`, show the exact payload and confirmation
+phrase, then use `lab_ajo_campaign_draft_apply` only after explicit confirmation.
+It creates an empty regular scheduled marketing draft, ECID identity, all-profiles
+audience, disabled schedule and no packages. It cannot publish, activate or send. Use `lab_ajo_campaign_draft_status` and reconcile with
+Adobe after uncertainty; never automatically replay creation. Other campaign
+types remain unverified.
+
+After both releases and a fresh client catalog, `lab_ajo_campaign_validation`
+reads one Adobe publish-validation response for an exact draft ID without
+publishing. Review each finding's `report.additionalContext.errorLevel` and
+pagination metadata; HTTP success does not prove readiness. Draft status can
+change between reads. Campaign name search covers only one response page and
+an absent result does not prove absence; audit a known exact ID directly.
+
+After both releases, a code package or one message decision policy can be
+prepared via `lab_ajo_campaign_package_preview` or
+`lab_ajo_campaign_policy_preview`, followed by
+`lab_ajo_campaign_attachment_apply` only after explicit confirmation and a
+separate acknowledgement of the non-atomic final-read-to-write race. Another
+user or API can publish the draft in that gap. Do not claim atomic protection,
+edit a live campaign or retry an uncertain submission. Verify the asynchronous
+workflow and exact readback through `lab_ajo_campaign_attachment_status`.
+Only the tested scheduled marketing/code/message-policy shape is supported;
+the package has no configured surface or content modifications and verification
+does not establish campaign readiness. Web package and content-authoring write
+contracts remain unverified. Activation and sending remain separate and unsupported.
 
 ## Framework knowledge (server-side — no manual retraining)
 
@@ -815,7 +862,7 @@ Server-side Edge personalization for Decisioning lab — mirrors Profile Viewer 
 Allowlisted DPS catalog proxies — mirrors Profile Viewer **decisioning-catalog** without browser `/api/aep`.
 
 1. **`lab_decisioning_catalog_schema`** — resolve offer-items `x-schema-id` (Firestore or auto-detect **Personalized Offer Items - Experience Decisioning**).
-2. **`lab_decisioning_catalog_list`** — `entity_type` `offer-items` | `item-collections` | `selection-strategies`; `limit` ≤ 50.
+2. **`lab_decisioning_catalog_list`** — `entity_type` `offer-items` | `item-collections` | `selection-strategies`; `limit` ≤ 50. For complete results, pass each response's `nextCursor` back as `cursor` until `hasMore` is false.
 3. **`lab_decisioning_catalog_assess`** — health report: expired/scheduled offers, empty collections, strategies without ranking, duplicate priorities, tag gaps; read `suggestions[]`.
 4. Optional **`lab_decisioning_catalog_get`** — single entity by id.
 
@@ -834,6 +881,10 @@ before/after tags.
 **Example Coworker prompt (catalog inventory):**
 
 > lab_decisioning_catalog_list sandbox apalmer entity_type selection-strategies limit 50 — then list strategy names, priorities, and linked item collections.
+
+For a complete inventory, repeat the list call with its returned `nextCursor` as
+`cursor`; stop when `hasMore` is false. Do not treat the first page as the full
+catalog.
 
 ## Workflow 5f — Governed audience audit + deletion (v3.32+)
 

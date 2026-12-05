@@ -58,7 +58,7 @@
             <div class="mcp-lab-overview" aria-labelledby="mcpLabOverviewHeading">
               <h4 id="mcpLabOverviewHeading" class="mcp-lab-overview-title">
                 AEP Orchestration Lab MCP
-                <span class="mcp-lab-version">v3.58.0</span>
+                <span class="mcp-lab-version">v3.61.0</span>
               </h4>
               <p class="mcp-lab-overview-lead">
                 Sandbox-scoped tools for AEP demos: profiles, events, brand preparation, creative assets, Commerce, decisioning, PDFs, governed cleanup, and owner-scoped schedule diagnostics. Coworker v2 and GitHub Copilot CLI use your personal Portal key.
@@ -117,8 +117,9 @@
               </div>
 
               <details class="mcp-included-list">
-                <summary class="mcp-included-title">New: Web channel drafts and Firefly image publishing</summary>
-                <p class="mcp-included-note"><strong>AJO Web channel drafts:</strong> Use General (<code>lv2-all</code> in Coworker v2) to list Web configurations with <code>lab_ajo_web_channel_list</code>, then preview a name and HTTPS page URL with <code>lab_ajo_web_channel_preview</code>. Review the sandbox and confirmation phrase before explicitly confirming <code>lab_ajo_web_channel_apply</code>. The receipt expires after 15 minutes and is single-use. The list covers only the first inventory page. Use <code>lab_ajo_web_channel_status</code> to reconcile uncertain results; never automatically retry a write. This creates drafts only, not other channel types, published or activated configurations, campaigns, or decision policies.</p>
+                <summary class="mcp-included-title">New: AJO channel reads, verified channel drafts, and Firefly image publishing</summary>
+                <p class="mcp-included-note"><strong>AJO channel configurations:</strong> In General (<code>lv2-all</code> in Coworker v2), <code>lab_ajo_channel_config_list</code> reads the first inventory page (up to 100) across channel types, optionally filtered by an exact channel ID. <code>lab_ajo_channel_config_get</code> reads metadata and a bounded field/type shape only; it omits configuration values and credential-like fields. The Web-only <code>lab_ajo_web_channel_list</code> remains available.</p>
+                <p class="mcp-included-note"><strong>Draft creation:</strong> Web uses <code>lab_ajo_web_channel_preview</code>, <code>lab_ajo_web_channel_apply</code>, and <code>lab_ajo_web_channel_status</code>. The additional <code>lab_ajo_channel_config_preview</code>, <code>lab_ajo_channel_config_apply</code>, and <code>lab_ajo_channel_config_status</code> tools create directly verified In-App (<code>inapp</code>), Content Cards (<code>messagefeed</code>), and Code-Based Experience (<code>code</code>) drafts on the web platform only. All require an HTTPS page URL; Content Cards and Code-Based Experience also require a location, and Code-Based Experience currently supports the directly tested <code>json</code> format only. Preview and explicit confirmation are mandatory; receipts expire after 15 minutes and are single-use. Adobe readback verifies the requested draft before success. Never automatically retry a write; reconcile uncertain results first. Mobile and other-platform variants are unsupported. These channel tools do not publish or activate configurations.</p>
                 <p class="mcp-included-note"><strong>Firefly images:</strong> Use <code>lab_firefly_job_get</code> to check your own job by ID and <code>lab_firefly_publish_preview</code> to privately stage up to five successful images. Review the destinations and separately confirm <code>lab_image_publish_batch_apply</code>. Publication can partially succeed; check each operation. Preview does not publish images.</p>
                 <p class="mcp-included-note">After tool registration changes, refresh the connection and start a new chat to discover the current tools.</p>
               </details>
@@ -298,7 +299,7 @@
   </div>
 
   <script src="aep-global-sandbox.js"></script>
-  <script src="mcp-servers.js?v=20261204-web-channel-drafts"></script>
+  <script src="mcp-servers.js?v=20261205-general-275"></script>
   <script src="aep-access-scope.js"></script>
   <script src="firebase-database-config.js?v=20260527"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
