@@ -4,6 +4,37 @@ Detailed numbered workflows and copy-ready example Coworker prompts, referenced 
 
 Some advanced workflows use tools available only on the installed v2 General integration (`lv2-all`). If a named tool is not present in a focused integration, use General instead of relying on dynamic tool loading in Coworker.
 
+## Scheduled campaign draft, validation and attachments
+
+After both Functions and MCP releases and a refreshed client catalog, use
+`lv2-all`. Preview with `lab_ajo_campaign_draft_preview`, show the exact
+sandbox, name, description, audience and phrase, and apply with
+`lab_ajo_campaign_draft_apply` only after explicit confirmation. This creates
+only an empty regular scheduled marketing draft: ECID, all-profiles audience,
+disabled schedule, no packages. The scoped, single-use receipt expires after
+15 minutes. After uncertainty use `lab_ajo_campaign_draft_status` and
+reconcile with Adobe; never automatically replay creation.
+
+Read `lab_ajo_campaign_validation` for an exact draft ID without publishing;
+inspect every `report.additionalContext.errorLevel` and pagination metadata.
+HTTP success is not readiness, the response may be incomplete, and draft state
+can change between reads. `lab_ajo_campaign_list` searches only one Adobe page;
+an absent name does not prove absence. Audit a known ID directly and review in
+AJO before manual approval or publication.
+
+For a tested code package or single-strategy, single-fallback message policy,
+call `lab_ajo_campaign_package_preview` or `lab_ajo_campaign_policy_preview`.
+The policy collection must be empty with `_page.totalCount: 0`. Show each exact
+preview and obtain explicit confirmation and a separate acknowledgement of
+`non_atomic_write_acknowledged:true` before `lab_ajo_campaign_attachment_apply`.
+Another user or API may publish or change the draft after the final read:
+there is no atomic lifecycle protection. Inspect the asynchronous operation
+and exact readback via `lab_ajo_campaign_attachment_status`; never retry an
+uncertain submission. The code package has no configured surface or content
+modifications; verification is not campaign readiness. Web package and content
+authoring writes and other campaign/channel shapes remain unverified. These
+tools do not publish, activate or send.
+
 Single, batch and preflight generation default to Snowflake. The AEP examples
 below explicitly select `target aep`; omit email to use confirmed shared
 preferences. For Snowflake-only recipient-first seeding, select an industry
@@ -109,7 +140,7 @@ Example (user on sandbox **prisacar**):
 
 Requires **a user-generated MCP key or validated Adobe IMS Portal enrollment** (Profile Viewer → MCP servers). Ops shared key returns `MCP_USER_KEY_REQUIRED`.
 
-**Roles:** **AEP** = behavioral intent (events, segmentation, travel persona paths). **Snowflake** = operational CRM (bookings, LTV, holiday history, preferences). Dual-load shares join keys only: **EMAIL**, **ECID**, **CRMID** (+ optional **FIRSTNAME/LASTNAME** from AEP).
+**Roles:** **AEP** = behavioral intent (events, segmentation, travel persona paths). **Snowflake** = operational CRM (bookings, LTV, holiday history, preferences). Dual-load reuses **EMAIL** and **ECID**, with **CRMID** allocated/reused by Snowflake. Supported supplied persona values follow `snowflakePersonaContract.js`; missing operational values are generated. This does not mirror every XDM path. Verify CRMID projection into AEP separately.
 
 1. **Check Snowflake config**
 
@@ -494,7 +525,7 @@ Server-side Edge personalization for Decisioning lab — mirrors Profile Viewer 
 Allowlisted DPS catalog proxies — mirrors Profile Viewer **decisioning-catalog** without browser `/api/aep`.
 
 1. **`lab_decisioning_catalog_schema`** — resolve offer-items `x-schema-id` (Firestore or auto-detect **Personalized Offer Items - Experience Decisioning**).
-2. **`lab_decisioning_catalog_list`** — `entity_type` `offer-items` | `item-collections` | `selection-strategies`; `limit` ≤ 50.
+2. **`lab_decisioning_catalog_list`** — `entity_type` `offer-items` | `item-collections` | `selection-strategies`; `limit` ≤ 50. For a complete inventory, pass each `nextCursor` as `cursor` until `hasMore` is false.
 3. **`lab_decisioning_catalog_assess`** — health report: expired/scheduled offers, empty collections, strategies without ranking, duplicate priorities, tag gaps; read `suggestions[]`.
 4. Optional **`lab_decisioning_catalog_get`** — single entity by id.
 
@@ -505,6 +536,13 @@ Allowlisted DPS catalog proxies — mirrors Profile Viewer **decisioning-catalog
 **Example Coworker prompt (catalog inventory):**
 
 > lab_decisioning_catalog_list sandbox apalmer entity_type selection-strategies limit 50 — then list strategy names, priorities, and linked item collections.
+
+Each response is one page. Cursors are opaque and bound to the entity type;
+offer cursors include the first page's resolved schema and a conflicting explicit
+schema is rejected. Legacy offer cursors without a schema require the same
+explicit `schemaId` as the previous page; restart if unknown. Cursors are not
+signed and do not grant access or prove provenance. Internal exact-name and
+collection scans stop and fail after 100 pages, not return partial results.
 
 ## Workflow 5f — Governed audience audit + deletion
 

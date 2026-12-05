@@ -2,7 +2,9 @@
 
 Streamable HTTP [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes AEP Orchestration Lab demo-preparation APIs, including governed Adobe Commerce, Commerce Optimizer, and Firefly creative-media workflows, to **Adobe AI Coworker** and other MCP clients. Calls the hosted lab at `https://aep-orchestration-lab.web.app/api/...` (configurable).
 
-**Version 3.61.0 (source; requires release).** Lab tools authenticate with either `X-AEP-Lab-Mcp-Key`
+**Source version 3.61.0.** Check the deployed service and client catalog for
+actual availability; source version alone does not establish deployment state.
+Lab tools authenticate with either `X-AEP-Lab-Mcp-Key`
 (recommended Coworker v2 and other API-key clients) or a validated Adobe IMS
 bearer session (legacy Coworker v1). The latter can use Adobe's authenticated
 `POST /ims/profile/v1` endpoint when the IMS `email` scope is missing; forwarded

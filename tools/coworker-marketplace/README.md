@@ -35,7 +35,8 @@ remained Connected after a browser refresh. Before the key was configured, Test
 returned HTTP 502; an incorrectly entered key produced a generic HTTP 403, and
 correcting the saved secret resolved it. These observations do not constitute a
 dedicated key-revocation test. The expanded 0.2.0 bundle subsequently passed
-native read-only discovery on all 19 connections, including General's 242 tools.
+native read-only discovery on all 19 connections, including General's then-current
+242 tools. This is historical evidence, not the current catalog count.
 This does not prove downstream service permissions for every operation.
 
 | Connection | Context |

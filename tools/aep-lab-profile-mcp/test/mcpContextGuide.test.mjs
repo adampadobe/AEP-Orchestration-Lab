@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import { getMcpWorkflow, listMcpContexts, recommendMcpContexts } from '../src/framework/mcpContextGuide.mjs';
 import { annotationsForTool } from '../src/toolAnnotations.mjs';
+import { registerMcpGuideTools } from '../src/tools/mcpGuideTools.mjs';
 
 test('context directory exposes copy-ready unique names and URLs', () => {
   const contexts = listMcpContexts();
@@ -35,6 +36,28 @@ test('context directory exposes copy-ready unique names and URLs', () => {
   assert.equal(contexts.find((context) => context.id === 'aep-lab-figma').url.endsWith('/mcp/figma'), true);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-figma').toolCount, 16);
   assert.equal(contexts.find((context) => context.id === 'adobe-cx-coworker-gateway').access.includes('Adobe'), true);
+});
+
+test('context access and response note distinguish v2 keys from legacy v1 IMS', async () => {
+  const contexts = listMcpContexts({ includeAdobe: false });
+  for (const context of contexts) {
+    assert.match(context.access, /Coworker v2.*X-AEP-Lab-Mcp-Key/);
+    assert.match(context.access, /legacy Coworker v1.*Adobe IMS/);
+  }
+  for (const [id, name] of [
+    ['aep-lab-general', 'lab-all'],
+    ['aep-lab-decisioning', 'lab-dps'],
+    ['aep-lab-commerce-optimizer', 'lab-aco'],
+  ]) assert.equal(contexts.find((context) => context.id === id).coworkerConnectionName, name);
+
+  const handlers = new Map();
+  registerMcpGuideTools({ registerTool: (name, _definition, handler) => handlers.set(name, handler) });
+  const result = await handlers.get('lab_mcp_contexts')({ include_adobe: false });
+  const response = JSON.parse(result.content[0].text);
+  assert.match(response.note, /Coworker v2.*personal sandbox-scoped X-AEP-Lab-Mcp-Key/);
+  assert.match(response.note, /legacy Coworker v1.*Adobe IMS/);
+  assert.match(response.note, /coworkerConnectionName.*legacy v1 names/);
+  assert.match(response.note, /v2 connections by matching endpoint/);
 });
 
 test('recommender selects narrow contexts and reports cross-context work', () => {
