@@ -113,10 +113,10 @@ function registerAjoCampaignAttachmentRoutes(deps) {
         return res.status(403).json({ ok: false, error: 'Principal sandbox or organisation mismatch.' });
       }
       const scope = { principalUid: principal.principalUid, orgId, sandbox };
-      const auth = { token: await getAdobeAccessToken(), clientId: ADOBE_CLIENT_ID.value(), orgId, sandbox };
       if (req.method === 'POST' && input.action === 'preview') {
         const payload = makePayload(input);
         const target = targetFrom(input);
+        const auth = { token: await getAdobeAccessToken(), clientId: ADOBE_CLIENT_ID.value(), orgId, sandbox };
         const current = await snapshot(service, auth, input.kind, target);
         const phrase = `ATTACH ${input.kind.toUpperCase()} ${sandbox} ${target.campaign_id} ${target.version_id}`;
         const plan = { kind: input.kind, target, payload, fingerprint: digest(current) };
@@ -132,6 +132,7 @@ function registerAjoCampaignAttachmentRoutes(deps) {
         }
         const plan = await store.get(input.operation_id, scope);
         if (plan.state !== 'preview') throw invalid('Preview is already used or unavailable.', 409);
+        const auth = { token: await getAdobeAccessToken(), clientId: ADOBE_CLIENT_ID.value(), orgId, sandbox };
         const current = await snapshot(service, auth, plan.payload.kind, plan.payload.target);
         if (digest(current) !== plan.payload.fingerprint) throw invalid('Campaign or policy state changed since preview; create a fresh preview.', 409);
         const claimed = await store.claim(input.operation_id, scope, input.confirmation_phrase);
@@ -166,6 +167,7 @@ function registerAjoCampaignAttachmentRoutes(deps) {
             workflow_id: record.workflowId || null, error: record.error || null,
             instruction: 'Do not replay a started or uncertain submission. Reconcile with Adobe.' });
         }
+        const auth = { token: await getAdobeAccessToken(), clientId: ADOBE_CLIENT_ID.value(), orgId, sandbox };
         const workflow = await service.getWorkflow(auth, record.workflowId);
         if (workflow?.workflowId !== record.workflowId) throw new Error('Adobe returned a different workflow ID.');
         if (workflow.isCompleted === true && (workflow.state !== 'PROCESSED' || workflow.status !== 'COMPLETED')) {

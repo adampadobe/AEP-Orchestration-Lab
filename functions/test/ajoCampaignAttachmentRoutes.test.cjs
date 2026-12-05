@@ -13,7 +13,7 @@ const policyId = 'aaaaaaaa-bbbb-4ccc-8ddd-333333333333';
 const workflowId = 'aaaaaaaa-bbbb-4ccc-8ddd-444444444444';
 
 function fixture() {
-  let record, writes = 0, pending, state = 'DRAFT', changed = false;
+  let record, writes = 0, pending, state = 'DRAFT', changed = false, tokenUnavailable = false;
   const campaign = () => ({ campaignId, versionId, status: state, name: 'Example' });
   let packages = [];
   let policies = [];
@@ -48,7 +48,8 @@ function fixture() {
     update: async (_id, patch) => Object.assign(record, patch),
   };
   const route = registerAjoCampaignAttachmentRoutes({
-    onRequest: (_opts, handler) => handler, profileFnOpts: {}, setCors() {}, getAdobeAccessToken: async () => 'token',
+    onRequest: (_opts, handler) => handler, profileFnOpts: {}, setCors() {},
+    getAdobeAccessToken: async () => { if (tokenUnavailable) throw new Error('IMS unavailable'); return 'token'; },
     ADOBE_CLIENT_ID: { value: () => 'client' }, ADOBE_IMS_ORG: { value: () => 'org' },
     mcpApiKeyStore: { validateUserApiKey: async (key) => ({ ok: true, principalUid: key, sandbox: 'apalmer' }) },
     ajoCampaignDraftService: service, ajoCampaignAttachmentStore: store,
@@ -74,7 +75,8 @@ function fixture() {
     packages = [{ packageId, channel: 'code', status: 'DRAFT', messages: [{ messageId }] }];
   }
   return { request, complete, usePackage, service, get writes() { return writes; }, get record() { return record; },
-    setState(value) { state = value; }, setChanged() { changed = true; }, setPolicies(value) { policies = value; } };
+    setState(value) { state = value; }, setChanged() { changed = true; }, setPolicies(value) { policies = value; },
+    setTokenUnavailable() { tokenUnavailable = true; } };
 }
 
 const base = { sandbox: 'apalmer', campaign_id: campaignId, version_id: versionId };
@@ -185,6 +187,26 @@ test('status distinguishes pending and failed workflows and recovers a known unc
   f.complete();
   f.service.getWorkflow = async () => ({ workflowId, isCompleted: true, state: 'PROCESSED', status: 'COMPLETED' });
   assert.equal((await f.request('GET', query)).body.state, 'verified');
+});
+
+test('receipt-only status remains available during an IMS outage', async () => {
+  const f = fixture();
+  await f.request('POST', { action: 'preview', kind: 'package', ...base, name: 'Code' });
+  f.record.state = 'submission_uncertain';
+  f.record.error = 'Adobe submission timed out';
+  f.setTokenUnavailable();
+  const query = { action: 'status', operation_id: operationId, sandbox: 'apalmer' };
+  const result = await f.request('GET', query);
+  assert.equal(result.code, 200);
+  assert.equal(result.body.state, 'submission_uncertain');
+  assert.equal(result.body.workflow_id, null);
+  assert.equal(result.body.error, 'Adobe submission timed out');
+  assert.equal((await f.request('GET', query, 'other')).code, 404);
+  f.record.workflowId = workflowId;
+  const needsAdobe = await f.request('GET', query);
+  assert.equal(needsAdobe.code, 500);
+  assert.equal(needsAdobe.body.ok, false);
+  assert.match(needsAdobe.body.error, /IMS unavailable/);
 });
 
 test('concurrent attempts cannot submit a receipt twice', async () => {
