@@ -19,7 +19,7 @@ export const MCP_CONTEXTS = Object.freeze([
     name: 'AEP Lab general demo preparation',
     url: `${LAB_BASE_URL}/mcp`,
     kind: 'lab-complete',
-    toolCount: 274,
+    toolCount: 275,
     access: LAB_ACCESS,
     risk: 'mixed; individual mutations remain governed',
     capabilities: ['broad demo preparation', 'multi-step lab workflows', 'all focused Lab capabilities', 'advanced onboarding and administration', 'governed dataset and schema cleanup (list, audit, exact single-resource delete)', 'Orchestrated Campaign dataset status, validation, preview, serial enablement, and job status', 'read-only AJO channel configuration inventory and inspection; governed Web, In-App, Content Cards, and Code-Based Experience web-platform drafts', 'governed scheduled campaign drafts and code message decision policy attachments', 'owner-scoped scheduled profile seeding diagnostics and governed skip-only recovery'],

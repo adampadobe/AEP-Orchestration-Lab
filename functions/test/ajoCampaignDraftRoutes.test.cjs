@@ -102,6 +102,72 @@ test('ambiguous submissions and mismatched readback are never retried', async ()
   }
 });
 
+test('status rechecks a created-unverified draft without replay and fails closed on drift or read errors', async () => {
+  let mode = 'unavailable';
+  let f;
+  f = fixture({ service: { get: async () => {
+    if (mode === 'unavailable') throw new Error('Adobe unavailable');
+    return { ...f.record.payload, campaignId, versionId, status: mode === 'live' ? 'LIVE' : 'DRAFT' };
+  } } });
+  const preview = await f.request('POST', { action: 'preview', name: 'Draft' });
+  const apply = { action: 'apply', operation_id: op, confirmation_phrase: preview.body.confirmation_phrase, confirmed: true };
+  assert.equal((await f.request('POST', apply)).body.state, 'created_unverified');
+  const query = { action: 'status', operation_id: op };
+  const unavailable = await f.request('GET', query);
+  assert.equal(unavailable.body.state, 'created_unverified');
+  assert.equal(unavailable.body.readback, 'unavailable');
+  assert.match(unavailable.body.readback_error, /Adobe unavailable/);
+  mode = 'live';
+  assert.equal((await f.request('GET', query)).body.readback, 'mismatched');
+  mode = 'draft';
+  const recovered = await f.request('GET', query);
+  assert.equal(recovered.body.state, 'verified');
+  assert.equal(recovered.body.readback, 'current_empty_draft_matches');
+  assert.match(recovered.body.instruction, /does not establish campaign readiness/);
+  assert.equal(f.record.state, 'created_unverified');
+  assert.equal((await f.request('POST', apply)).code, 409);
+  assert.equal(f.calls, 1);
+});
+
+test('validation reads exact draft findings without interpreting success as readiness', async () => {
+  const findings = { data: [
+    { title: 'Incorrect package surface ID', report: { additionalContext: { errorLevel: 'ERROR' } } },
+    { title: 'A warning', report: { additionalContext: { errorLevel: 'WARNING' } } },
+  ], _page: { count: 50, totalCount: 6 } };
+  let state = 'DRAFT', validationReads = 0;
+  const f = fixture({ service: {
+    get: async () => ({ campaignId, versionId, status: state }),
+    getPublishValidation: async (_auth, id) => { assert.equal(id, campaignId); validationReads++; return findings; },
+  } });
+  const query = { action: 'validation', campaign_id: campaignId };
+  const result = await f.request('GET', query);
+  assert.equal(result.code, 200);
+  assert.deepEqual(result.body.validation, findings);
+  assert.match(result.body.instruction, /not approval or proof of readiness/);
+  assert.equal(result.body.observed_version_id, versionId);
+  state = 'LIVE';
+  assert.equal((await f.request('GET', query)).code, 409);
+  assert.equal((await f.request('GET', { ...query, campaign_id: '../unsafe' })).code, 400);
+  assert.equal(validationReads, 1);
+  assert.equal(f.calls, 0);
+});
+
+test('validation rejects unknown Adobe shapes and preserves upstream failures', async () => {
+  for (const getPublishValidation of [
+    async () => ({ unexpected: [] }),
+    async () => { throw Object.assign(new Error('Adobe validation unavailable'), { status: 503 }); },
+  ]) {
+    const f = fixture({ service: {
+      get: async () => ({ campaignId, versionId, status: 'DRAFT' }),
+      getPublishValidation,
+    } });
+    const result = await f.request('GET', { action: 'validation', campaign_id: campaignId });
+    assert.equal(result.body.ok, false);
+    assert.ok([500, 503].includes(result.code));
+    assert.equal(f.calls, 0);
+  }
+});
+
 test('campaign service uses fixed Adobe host and does not follow redirects', async () => {
   let request;
   const service = createAjoCampaignDraftService({ fetchImpl: async (url, opts) => {
@@ -113,5 +179,9 @@ test('campaign service uses fixed Adobe host and does not follow redirects', asy
   assert.equal(request.opts.method, 'POST');
   assert.equal(request.opts.redirect, 'error');
   assert.equal(request.opts.headers['x-sandbox-name'], 'apalmer');
+  await service.getPublishValidation({ token: 'token', clientId: 'client', orgId: 'org', sandbox: 'apalmer' }, campaignId);
+  assert.equal(request.url, `https://platform.adobe.io/journey/campaigns/service/campaigns/${campaignId}/publish/validation`);
+  assert.equal(request.opts.method, 'GET');
+  assert.equal(request.opts.redirect, 'error');
   assert.throws(() => service.get({}, '../unsafe'), /UUID/);
 });

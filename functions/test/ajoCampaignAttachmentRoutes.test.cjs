@@ -91,6 +91,7 @@ test('requires exact confirmation, race acknowledgement and scoped fresh draft b
   const preview = await f.request('POST', { action: 'preview', kind: 'package', ...base, name: 'Code' });
   assert.equal(preview.code, 200);
   assert.match(preview.body.warning, /after the final check/);
+  assert.match(preview.body.readiness_warning, /no configured surface or content modifications/);
   const apply = applyInput(preview);
   assert.equal((await f.request('POST', { ...apply, non_atomic_write_acknowledged: false })).code, 400);
   assert.equal((await f.request('POST', apply, 'other')).code, 404);
@@ -103,6 +104,7 @@ test('requires exact confirmation, race acknowledgement and scoped fresh draft b
   const status = await f.request('GET', { action: 'status', operation_id: operationId, sandbox: 'apalmer' });
   assert.equal(status.body.state, 'verified');
   assert.equal(status.body.message_id, messageId);
+  assert.match(status.body.readiness_warning, /does not mean the campaign is ready/);
   assert.equal(f.writes, 1);
 });
 

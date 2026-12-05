@@ -5,6 +5,7 @@ const { resolveMcpAudiencePrincipal } = require('./audienceManagementRoutes');
 const { UUID } = require('./ajoChannelConfigService');
 
 const RACE = 'Another user or API can publish or change the campaign after the final check and before Adobe processes this write. This workflow cannot prevent that race.';
+const EMPTY_PACKAGE = 'The code package has no configured surface or content modifications. Verifying this attachment does not mean the campaign is ready for approval or publication.';
 const invalid = (message, status = 400) => Object.assign(new Error(message), { status });
 const stable = (value) => {
   if (Array.isArray(value)) return value.map(stable);
@@ -123,6 +124,7 @@ function registerAjoCampaignAttachmentRoutes(deps) {
         const receipt = await store.createPreview({ ...scope, confirmationPhrase: phrase }, plan);
         return res.status(200).json({ ok: true, sandbox, campaign_name: current.campaign.name, target, payload,
           ...receipt, confirmation_phrase: phrase, warning: RACE,
+          ...(input.kind === 'package' ? { readiness_warning: EMPTY_PACKAGE } : {}),
           instruction: 'Show the exact campaign, target, payload and race warning; require explicit confirmation and a separate race acknowledgement for this write.' });
       }
       if (req.method === 'POST' && input.action === 'apply') {
@@ -216,7 +218,8 @@ function registerAjoCampaignAttachmentRoutes(deps) {
           result = { policy_id: matches[0].id };
         }
         return res.status(200).json({ ok: true, state: 'verified', operation_id: input.operation_id,
-          workflow_id: record.workflowId, target, ...result, warning: RACE });
+          workflow_id: record.workflowId, target, ...result, warning: RACE,
+          ...(kind === 'package' ? { readiness_warning: EMPTY_PACKAGE } : {}) });
       }
       return res.status(400).json({ ok: false, error: 'Unsupported action or HTTP method.' });
     } catch (error) {

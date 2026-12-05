@@ -20,7 +20,7 @@ It supplies all 19 connections plus skill `aep-lab-profile-mcp-v2`.
 ## Focused endpoints for Coworker
 
 The original `/mcp` endpoint remains available and this source tree
-registers the complete 274-tool catalog. Coworker v2 installs General as
+registers the complete 275-tool catalog after release. Coworker v2 installs General as
 `lv2-all` alongside eighteen focused endpoints, all referencing one personal
 secret in `X-AEP-Lab-Mcp-Key`. Legacy v1 uses `lab-all` and IMS passthrough.
 Canonical/v1 names elsewhere in this server reference are not v2 connection
@@ -57,7 +57,7 @@ installed plugins and remove any separately configured Command Centre connection
    change Hosting routes).
 3. Verify the named `aep-orchestration` gcloud configuration, account and project,
    then run `bash tools/aep-lab-profile-mcp/scripts/release-main.sh <full-main-sha>`.
-   Verify health, the 274-tool General catalog after release, missing retired tools/endpoint,
+   Verify health, the 275-tool General catalog after release, missing retired tools/endpoint,
    and preserved runtime bindings. Publish updated marketplace packages through
    their existing release process and refresh clients.
 
@@ -1455,6 +1455,23 @@ ECID identity, an all-profiles audience, disabled schedule dates and no packages
 It is not a ready-to-send campaign. Receipts expire after 15 minutes and are
 principal/org/sandbox-scoped and single-use. After an uncertain or unverified
 submission, inspect the original receipt and reconcile with Adobe; do not retry.
+For a `created_unverified` receipt with both IDs, status re-reads Adobe and
+compares the current empty draft without resubmitting. A matching readback is
+an observation, not proof of readiness; a changed campaign or unavailable read
+requires manual reconciliation. A `submission_uncertain` receipt without
+both IDs cannot be recovered this way.
+
+After both releases and a client catalog refresh, `lab_ajo_campaign_validation`
+reads Adobe's publish-validation response for an exact current draft campaign ID.
+It preserves Adobe's findings and page metadata without publishing or approving.
+Inspect `report.additionalContext.errorLevel` for each finding; HTTP 200 is not
+proof that validation passed. The returned response may be incomplete, and the
+draft can change between the identity and validation reads. Review in AJO
+before any manual approval or publication.
+
+`lab_ajo_campaign_list` filters only the Adobe response page it receives. A
+missing name does not prove a campaign is absent; campaign pagination has not
+been verified in this tool. Audit a known exact campaign ID directly.
 
 The source implementation also adds `lab_ajo_campaign_package_preview`,
 `lab_ajo_campaign_policy_preview`, `lab_ajo_campaign_attachment_apply`, and
@@ -1473,3 +1490,7 @@ atomic or use it without accepting that risk. A submitted workflow is not
 success: inspect status and exact readback, and never retry an uncertain write.
 These operations do not activate or send. Other campaign and channel types
 remain unsupported.
+The verified package is deliberately empty: it has no configured surface or
+content modifications. Neither package nor policy attachment verification
+establishes that a Web or code-based campaign is ready. Supported contracts for
+writing those missing pieces have not been established.

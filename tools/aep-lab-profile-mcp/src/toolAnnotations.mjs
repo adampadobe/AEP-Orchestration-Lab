@@ -59,6 +59,7 @@ const READ_ONLY_TOOLS = new Set([
   'lab_ajo_channel_config_status',
   'lab_ajo_campaign_draft_preview',
   'lab_ajo_campaign_draft_status',
+  'lab_ajo_campaign_validation',
   'lab_ajo_campaign_package_preview',
   'lab_ajo_campaign_policy_preview',
   'lab_ajo_campaign_attachment_status',

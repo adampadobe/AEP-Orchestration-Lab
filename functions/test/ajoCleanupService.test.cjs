@@ -53,4 +53,19 @@ describe('AJO cleanup service', () => {
       assert.ok(calls.every((call) => call.init.headers['x-sandbox-name'] === 'apalmer'));
     } finally { global.fetch = previousFetch; }
   });
+
+  it('makes the single-page scope of campaign name filtering explicit even for no matches', async () => {
+    const previousFetch = global.fetch;
+    global.fetch = async () => new Response(JSON.stringify({
+      items: [{ id: 'c-1', name: 'Other campaign', status: 'DRAFT' }],
+      _page: { totalCount: 100 },
+    }), { status: 200 });
+    try {
+      const result = await listCampaigns({ ...auth, name: 'Missing from page' });
+      assert.equal(result.count, 0);
+      assert.equal(result.searchScope, 'single_response_page');
+      assert.match(result.warning, /does not establish/);
+      assert.equal(result.page.totalCount, 100);
+    } finally { global.fetch = previousFetch; }
+  });
 });

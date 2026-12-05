@@ -155,7 +155,9 @@ async function listCampaigns(auth) {
     const needle = String(auth.name).toLowerCase();
     campaigns = campaigns.filter((item) => item.name.toLowerCase().includes(needle));
   }
-  return { sandbox: auth.sandbox, start, limit, count: campaigns.length, page: data?.page || data?._page || null, campaigns };
+  return { sandbox: auth.sandbox, start, limit, count: campaigns.length, page: data?.page || data?._page || null, campaigns,
+    searchScope: 'single_response_page',
+    warning: 'Name filtering applies only to the returned Adobe response page. An absent result does not establish that the campaign does not exist; pagination of this endpoint is not verified.' };
 }
 
 async function getCampaign(auth) {
