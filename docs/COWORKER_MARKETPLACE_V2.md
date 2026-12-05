@@ -1,7 +1,7 @@
 # Install AEP-Orchestration-Lab-v2 in Coworker
 
 Use this guide for Adobe CX Enterprise Coworker. One marketplace installation
-provides **20 Lab MCP connections and the full workflow skill**, using **one
+provides **19 Lab MCP connections and the full workflow skill**, using **one
 personal Lab key saved once**. You do not need to register individual MCP
 servers, enter a subdirectory, or create a Google OAuth client.
 
@@ -143,7 +143,7 @@ The earlier v1 discovery failure was not conclusively attributed to one cause.
 
 "One key" means all 19 connections share one user's current key, not one key for
 every user or sandbox. Changing that saved secret changes the identity/sandbox
-scope used by all 20. The Lab's principal, sandbox and tool-specific checks
+scope used by all 19. The Lab's principal, sandbox and tool-specific checks
 remain enforced. Snowflake and other services may still need the colleague's
 separately configured Lab connection or product entitlements.
 

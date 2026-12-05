@@ -1,6 +1,6 @@
 # AEP-Orchestration-Lab-v2
 
-One Coworker plugin containing the Lab workflow skill and all 20 Lab MCP
+One Coworker plugin containing the Lab workflow skill and all 19 Lab MCP
 connections. Every connection uses the same personal, sandbox-scoped Lab key.
 No Adobe IMS passthrough or separate per-connection key setup is required.
 
@@ -32,7 +32,7 @@ marketplace's GitHub-token field. All servers reference
 
 Version **0.3.1** includes skill `aep-lab-profile-mcp-v2` with its full workflow
 playbook, adapted for v2 names and personal-secret authentication. Its distinct
-name avoids ambiguity when v1 is also installed. The 20
+name avoids ambiguity when v1 is also installed. The 19
 connections cover Entry, General, Snowflake, Profiles, Demo Prep, PDF, Audiences,
 Decisioning, AJO cleanup, Orchestrated Campaign datasets, Weather,
 Geo Insights, Commerce, Commerce Optimizer, Firefly, Creativity, Adobe
