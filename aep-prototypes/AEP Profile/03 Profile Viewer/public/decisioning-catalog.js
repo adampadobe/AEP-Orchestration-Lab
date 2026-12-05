@@ -90,8 +90,26 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         });
+        if (page === 0 && res.status === 404 && window.location &&
+            ['localhost', '127.0.0.1', '[::1]'].indexOf(window.location.hostname) !== -1) {
+          var capability = await catalogAuthFetch('/api/local-proxy/capabilities');
+          if (capability.ok) {
+            var local = await capability.json();
+            if (local.ok === true && local.decisioningCatalogViaAep === true) {
+              return readLocalCatalog(entityType, sandbox, schemaId);
+            }
+          }
+          throw new Error('Catalog endpoint is unavailable on this local server.');
+        }
         var data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.error || 'Catalog request failed (HTTP ' + res.status + ').');
+        if (entityType === 'offer-items') {
+          var pageSchema = data.schema && data.schema.schemaId;
+          if (typeof pageSchema !== 'string' || !pageSchema.trim() || (schemaId && pageSchema !== schemaId)) {
+            throw new Error('Catalog returned a missing or inconsistent offer schema.');
+          }
+          schemaId = pageSchema;
+        }
         var rows = includeRaw ? data.rawItems : data.items;
         if (!Array.isArray(rows) || typeof data.hasMore !== 'boolean' ||
             (data.hasMore ? typeof data.nextCursor !== 'string' || !data.nextCursor : data.nextCursor != null)) {
@@ -103,6 +121,63 @@
         if (seen.has(data.nextCursor)) throw new Error('Catalog repeated a page cursor; inventory is incomplete.');
         seen.add(data.nextCursor);
         cursor = data.nextCursor;
+      }
+      throw new Error('Catalog exceeded 100 pages; inventory is incomplete.');
+    }
+
+    async function readLocalCatalog(entityType, sandbox, schemaId) {
+      var path = '/data/core/dps/' + entityType;
+      if (entityType === 'offer-items' && !schemaId) {
+        schemaId = await autoDetectSchemaId(sandbox);
+        if (!schemaId) throw new Error('Could not resolve offer schema for the local catalog.');
+      }
+      var items = [];
+      var pages = [];
+      var params = { limit: 50 };
+      var seen = new Set();
+      for (var page = 0; page < 100; page++) {
+        var headers = { 'x-sandbox-name': sandbox };
+        if (schemaId) headers['x-schema-id'] = schemaId;
+        var result = await aepCall({ method: 'GET', path: path, params: params, platform_headers: headers });
+        if (!result.httpOk) throw new Error(result.data.error || 'Local catalog request failed.');
+        var data = result.data.platform_response || result.data;
+        var rows = Array.isArray(data) ? data : data.results;
+        if (!Array.isArray(rows) && data._embedded && typeof data._embedded === 'object') {
+          rows = Object.values(data._embedded).find(Array.isArray);
+        }
+        if (!Array.isArray(rows)) throw new Error('Catalog returned an invalid page.');
+        items.push.apply(items, rows);
+        pages.push(data);
+        var next = data._links && data._links.next;
+        if (next == null) return { items: items, pages: pages };
+        if (!next || typeof next.href !== 'string' || !next.href) throw new Error('Catalog returned an invalid next-page link.');
+        var url;
+        try { url = new URL(next.href, 'https://platform.adobe.io/data/core/dps/'); }
+        catch (e) { throw new Error('Catalog returned an invalid next-page link.'); }
+        if (url.origin !== 'https://platform.adobe.io' || url.username || url.password || url.hash ||
+            [path, '/' + entityType].indexOf(url.pathname) === -1) {
+          throw new Error('Catalog returned an unsupported next-page link.');
+        }
+        var nextParams = {};
+        url.searchParams.forEach(function (value, key) {
+          if (['limit', 'start', 'orderby', 'property'].indexOf(key) === -1) {
+            throw new Error('Catalog returned unsupported next-page parameters.');
+          }
+          if (Object.prototype.hasOwnProperty.call(nextParams, key)) {
+            nextParams[key] = [].concat(nextParams[key], value);
+          } else {
+            nextParams[key] = value;
+          }
+        });
+        var limit = Number(nextParams.limit);
+        if (typeof nextParams.start !== 'string' || !nextParams.start ||
+            typeof nextParams.limit !== 'string' || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+          throw new Error('Catalog returned an incomplete next-page link.');
+        }
+        var cursor = url.searchParams.toString();
+        if (seen.has(cursor)) throw new Error('Catalog repeated a page cursor; inventory is incomplete.');
+        seen.add(cursor);
+        params = nextParams;
       }
       throw new Error('Catalog exceeded 100 pages; inventory is incomplete.');
     }
@@ -204,15 +279,20 @@
       var current = previous.then(async function () {
         if (stillWanted && !stillWanted()) return;
         try {
-          await catalogAuthFetch('/api/catalog/config', {
+          var response = await catalogAuthFetch('/api/catalog/config', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ sandbox: sandbox, schemaId: val }),
           });
+          if (!response.ok) throw new Error('Catalog config save failed (HTTP ' + response.status + ').');
           if (val && sandbox === getCatalogSandbox()) collapseSchema();
           dcLog('Schema ID saved to Firebase:', val);
         } catch (e) {
           dcLog('Schema save error:', e);
+          if (!stillWanted && sandbox === getCatalogSandbox()) {
+            statusEl.textContent = 'Schema could not be saved: ' + e.message;
+            statusEl.className = 'status err';
+          }
         }
       });
       schemaSaveQueues[sandbox] = current;

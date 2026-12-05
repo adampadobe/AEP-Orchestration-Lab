@@ -36,23 +36,28 @@ function setup(handler, options = {}) {
   };
   const window = {
     addEventListener(type, fn) { windowListeners[type] = fn; },
+    location: { hostname: options.hostname || 'example.com' },
     AepProxyClient: { aepCall: options.aepCall || (async () => { throw new Error('unexpected /api/aep call'); }) },
   };
   const fetch = async (url, opts) => {
+    if (url === '/api/local-proxy/capabilities') {
+      const data = options.capabilities || {};
+      return { ok: !!options.capabilities, status: options.capabilities ? 200 : 404, json: async () => data };
+    }
     if (url.startsWith('/api/catalog/config')) {
       const data = options.config ? await options.config(url, opts) : { ok: true, record: { schemaId: 'schema' } };
-      return { json: async () => data };
+      return { ok: data.httpOk !== false, status: data.status || 200, json: async () => data };
     }
     const body = JSON.parse(opts.body);
     const data = await handler(body);
-    return { ok: data.httpOk !== false, status: data.httpOk === false ? 502 : 200, json: async () => data };
+    return { ok: data.httpOk !== false, status: data.status || (data.httpOk === false ? 502 : 200), json: async () => data };
   };
-  vm.runInNewContext(source, { window, document, fetch, localStorage: {}, console: { log() {} }, URLSearchParams, Set });
+  vm.runInNewContext(source, { window, document, fetch, localStorage: {}, console: { log() {} }, URL, URLSearchParams, Set });
   return { ids, tabs, windowListeners };
 }
 
 function page(items, nextCursor = null, rawItems = items) {
-  return { ok: true, items, rawItems, hasMore: nextCursor !== null, nextCursor };
+  return { ok: true, items, rawItems, hasMore: nextCursor !== null, nextCursor, schema: { schemaId: 'schema' } };
 }
 
 test('viewer follows collection and tag pages and resolves tags absent from offers', async () => {
@@ -155,8 +160,99 @@ test('viewer follows multi-page offer inventory with the loaded schema', async (
   ]);
 });
 
+test('viewer pins a server-resolved schema when the input is empty', async () => {
+  const bodies = [];
+  const ui = setup(async (body) => {
+    bodies.push(body);
+    return body.cursor ? page([{ id: 'o2' }]) : page([{ id: 'o1' }], 'next');
+  }, { config: async () => new Promise(() => {}) });
+  await ui.ids.btnCatalogFetch.listeners.click();
+  assert.equal(ui.ids.catalogCount.textContent, '2 items');
+  assert.equal(bodies[0].schemaId, undefined);
+  assert.equal(bodies[1].schemaId, 'schema');
+});
+
+test('viewer rejects missing or changed offer schema instead of showing mixed pages', async () => {
+  const missingFirst = setup(async () => ({ ...page([{ id: 'o1' }]), schema: null }), {
+    config: async () => new Promise(() => {}),
+  });
+  await missingFirst.ids.btnCatalogFetch.listeners.click();
+  assert.match(missingFirst.ids.catalogStatus.textContent, /missing or inconsistent offer schema/);
+  assert.equal(missingFirst.ids.catalogResults.innerHTML, '');
+
+  for (const secondSchema of [null, { schemaId: 'different' }]) {
+    const ui = setup(async (body) => body.cursor
+      ? { ...page([{ id: 'o2' }]), schema: secondSchema }
+      : page([{ id: 'o1' }], 'next'), { config: async () => new Promise(() => {}) });
+    await ui.ids.btnCatalogFetch.listeners.click();
+    assert.match(ui.ids.catalogStatus.textContent, /missing or inconsistent offer schema/);
+    assert.equal(ui.ids.catalogCount.textContent, '');
+    assert.equal(ui.ids.catalogResults.innerHTML, '');
+  }
+});
+
+test('local Python fallback follows validated pages with one resolved schema and sandbox', async () => {
+  const calls = [];
+  const ui = setup(async () => ({ httpOk: false, status: 404 }), {
+    hostname: '127.0.0.1',
+    capabilities: { ok: true, decisioningCatalogViaAep: true },
+    config: async () => new Promise(() => {}),
+    aepCall: async (payload) => {
+      calls.push(payload);
+      if (payload.path.includes('schemaregistry')) {
+        return { httpOk: true, data: { results: [{ title: 'Personalized Offer Items - Experience Decisioning', $id: 'local-schema' }] } };
+      }
+      return { httpOk: true, data: { platform_response: payload.params.start
+        ? { results: [{ id: 'second', name: 'Second' }] }
+        : { results: [{ id: 'first', name: 'First' }], _links: { next: { href: '/offer-items?limit=50&start=next&property=a&property=b' } } } } };
+    },
+  });
+  await ui.ids.btnCatalogFetch.listeners.click();
+  assert.equal(ui.ids.catalogCount.textContent, '2 items');
+  assert.deepEqual(calls.map((c) => c.platform_headers['x-sandbox-name']), ['sandbox-a', 'sandbox-a', 'sandbox-a']);
+  assert.equal(calls[1].platform_headers['x-schema-id'], 'local-schema');
+  assert.equal(calls[2].platform_headers['x-schema-id'], 'local-schema');
+  assert.equal(calls[2].params.start, 'next');
+  assert.deepEqual(Array.from(calls[2].params.property), ['a', 'b']);
+});
+
+test('local fallback rejects unsafe next links and is unavailable without the local proxy capability', async () => {
+  let calls = 0;
+  const ui = setup(async () => ({ httpOk: false, status: 404 }), {
+    hostname: '127.0.0.1',
+    capabilities: { ok: true, decisioningCatalogViaAep: true },
+    aepCall: async () => {
+      calls++;
+      return { httpOk: true, data: { results: [], _links: { next: { href: 'https://evil.example/offer-items?limit=50&start=x' } } } };
+    },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  await ui.ids.btnCatalogFetch.listeners.click();
+  assert.match(ui.ids.catalogStatus.textContent, /unsupported next-page link/);
+  assert.equal(calls, 1);
+  assert.equal(ui.ids.catalogCount.textContent, '');
+
+  const withoutCapability = setup(async () => ({ httpOk: false, status: 404 }), { hostname: 'localhost' });
+  await withoutCapability.ids.btnCatalogFetch.listeners.click();
+  assert.match(withoutCapability.ids.catalogStatus.textContent, /unavailable on this local server/);
+});
+
+test('fallback never bypasses authorization failures or runs on non-loopback hosts', async () => {
+  let localCalls = 0;
+  for (const [hostname, status] of [['localhost', 403], ['example.com', 404]]) {
+    const ui = setup(async () => ({ httpOk: false, status, error: 'Endpoint unavailable' }), {
+      hostname,
+      capabilities: { ok: true, decisioningCatalogViaAep: true },
+      aepCall: async () => { localCalls++; throw new Error('unexpected fallback'); },
+    });
+    await ui.ids.btnCatalogFetch.listeners.click();
+    assert.match(ui.ids.catalogStatus.textContent, /Endpoint unavailable/);
+  }
+  assert.equal(localCalls, 0);
+});
+
 test('viewer rejects an incomplete cursor without rendering partial data', async () => {
-  const ui = setup(async () => ({ ok: true, items: [{ id: 'one' }], rawItems: [{ id: 'one' }], hasMore: true, nextCursor: null }));
+  const ui = setup(async () => ({ ...page([{ id: 'one' }]), hasMore: true }));
   await ui.ids.btnCatalogFetch.listeners.click();
   assert.match(ui.ids.catalogStatus.textContent, /invalid paging response/);
   assert.equal(ui.ids.catalogCount.textContent, '');
@@ -300,6 +396,18 @@ test('a manual save waits for an in-flight automatic save so the manual value is
   posts[1].release({ ok: true });
   await manual;
   assert.equal(ui.ids.catalogSchemaId.value, 'manual');
+});
+
+test('manual schema save reports an unsupported config endpoint', async () => {
+  const ui = setup(async () => page([]), {
+    config: async (_url, opts) => opts && opts.method === 'POST'
+      ? { httpOk: false, status: 404 }
+      : { ok: true, record: { schemaId: 'schema' } },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  await ui.ids.btnSchemaSave.listeners.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(ui.ids.catalogStatus.textContent, /Schema could not be saved:.*HTTP 404/);
 });
 
 test('a queued automatic save is dropped after the user edits the schema', async () => {

@@ -54,6 +54,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path_only = parsed.path
+        if path_only == "/api/local-proxy/capabilities":
+            self._json_response(200, {"ok": True, "decisioningCatalogViaAep": True})
+            return
         if path_only == "/api/webhook-listener":
             self._serve_webhook_listener()
             return
@@ -121,7 +124,7 @@ class Handler(SimpleHTTPRequestHandler):
 
         url = BASE_PLATFORM.rstrip("/") + path
         if params:
-            url = url + ("&" if "?" in url else "?") + urlencode(params)
+            url = url + ("&" if "?" in url else "?") + urlencode(params, doseq=True)
 
         try:
             auth = AdobeAuth()
@@ -129,6 +132,7 @@ class Handler(SimpleHTTPRequestHandler):
             if isinstance(extra, dict):
                 allowed = (
                     "x-schema-id",
+                    "x-sandbox-name",
                     "accept",
                     "content-type",
                     "if-match",

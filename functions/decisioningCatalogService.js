@@ -586,13 +586,19 @@ async function listAllCatalogEntities(opts) {
   const seenCursors = new Set();
   let cursor = opts.cursor;
   let lastResult = null;
+  let schemaId = opts.schemaId;
+  let firstSchema = null;
 
   for (let page = 0; page < MAX_INTERNAL_CATALOG_PAGES; page += 1) {
-    const result = await listCatalogEntities({ ...opts, limit: MAX_LIMIT, cursor });
+    const result = await listCatalogEntities({ ...opts, schemaId, limit: MAX_LIMIT, cursor });
     if (!result.ok) return result;
+    if (result.schema && !firstSchema) {
+      firstSchema = result.schema;
+      schemaId = result.schema.schemaId;
+    }
     lastResult = result;
     items.push(...result.items);
-    if (!result.nextCursor) return { ...result, count: items.length, items };
+    if (!result.nextCursor) return { ...result, schema: firstSchema, count: items.length, items };
     if (seenCursors.has(result.nextCursor)) {
       return { ok: false, status: 502, error: 'DPS repeated a catalog page cursor; the complete catalog could not be read.' };
     }

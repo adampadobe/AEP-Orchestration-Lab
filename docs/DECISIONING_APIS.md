@@ -158,7 +158,14 @@ response; a queued automatic save is dropped if the user has since edited the
 field. An already-sent request cannot be cancelled, and saves from other tabs
 are not ordered.
 Catalog assessment likewise scans all three inventories and returns an error
-instead of a health verdict if any scan is incomplete. These changes require
+instead of a health verdict if any scan is incomplete. Offer scans pin the first
+resolved schema for all subsequent pages, even if the sandbox configuration changes.
+The Python local lab advertises a loopback-only fallback to its `/api/aep`
+proxy when the catalog endpoint is absent; the viewer validates every page link
+and sends the selected sandbox and pinned schema. This Python proxy does not
+persist `/api/catalog/config`; set the schema again after reloading if auto-detection
+is unavailable. The separate Express Profile
+Viewer does not implement these catalog or AEP proxy endpoints. These changes require
 both the Functions and Hosting releases; local changes are not live.
 
 **id-or-name resolution.** Every write/delete/get tool accepts either a literal DPS id or an

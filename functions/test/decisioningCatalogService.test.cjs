@@ -145,6 +145,32 @@ test('assessment includes later pages and refuses incomplete scans', async () =>
   });
 });
 
+test('assessment pins the first resolved offer schema across pages when config changes', async () => {
+  const headers = [];
+  let configReads = 0;
+  await withFetch(async (url, opts) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith('/offer-items')) {
+      headers.push(opts.headers['x-schema-id']);
+      return response(parsed.searchParams.has('start')
+        ? { results: [{ id: 'later' }] }
+        : { results: [{ id: 'first' }], _links: { next: { href: '/offer-items?limit=50&start=next' } } });
+    }
+    return response({ results: [] });
+  }, async () => {
+    const report = await assessDecisioningCatalog({
+      ...AUTH,
+      getCatalogConfig: async () => ({ schemaId: ++configReads === 1 ? 'schema-a' : 'schema-b' }),
+    });
+    assert.equal(report.ok, true);
+    assert.equal(report.counts.offers, 2);
+    assert.equal(report.schema.schemaId, 'schema-a');
+    assert.equal(report.schema.source, 'firestore');
+    assert.deepEqual(headers, ['schema-a', 'schema-a']);
+    assert.equal(configReads, 1);
+  });
+});
+
 test('listCatalogEntities rejects unsafe or malformed DPS pagination links', async () => {
   await withFetch(async () => response({
     results: [],
