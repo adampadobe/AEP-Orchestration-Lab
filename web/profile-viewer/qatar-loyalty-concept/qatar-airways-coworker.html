@@ -1067,11 +1067,13 @@ dialog.comparison-modal { width: min(1450px, 97vw); }
 .ajo-flow-node.condition .ajo-flow-icon, .ajo-flow-node.wait .ajo-flow-icon { background: color-mix(in srgb, var(--amber) 15%, var(--canvas)); color: var(--amber); }
 .ajo-flow-node.message .ajo-flow-icon { background: color-mix(in srgb, var(--blue) 15%, var(--canvas)); color: var(--blue); }
 .ajo-flow-node.end .ajo-flow-icon { background: var(--line); color: var(--text); }
-button.ajo-flow-node { font-family: inherit; text-align: left; cursor: pointer; }
-button.ajo-flow-node:hover, button.ajo-flow-node:focus-visible { border-color: var(--blue); outline: 2px solid var(--blue); outline-offset: 2px; }
-.journey-message-dialog { width: min(760px, 94vw); max-width: 94vw; max-height: 90vh; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); color: var(--text); }
-.journey-message-dialog::backdrop { background: rgba(0,0,0,.65); }
-.journey-message-dialog .modal-body { max-height: calc(90vh - 65px); overflow: auto; }
+.ajo-flow-node.message { display: block; padding: 0; }
+.ajo-flow-node.message.is-expanded { width: 360px; }
+.journey-message-toggle { display: flex; align-items: flex-start; gap: 9px; width: 100%; min-height: 82px; padding: 11px 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; }
+.journey-message-toggle:hover, .journey-message-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.journey-inline-content { display: block; max-height: 300px; margin: 0 10px 10px; padding: 8px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.journey-inline-content[hidden] { display: none; }
+.journey-inline-content .journey-phone, .journey-inline-content .journey-push-preview { margin: 0 auto; }
 .journey-phone { width: min(100%, 340px); margin: 20px auto; padding: 18px; border: 8px solid var(--frame); border-radius: 28px; background: var(--layer); color: var(--text); }
 .journey-phone-message { padding: 14px; border-radius: 12px; background: var(--canvas); border: 1px solid var(--line); }
 .journey-phone-message img { display: block; width: 100%; max-height: 170px; object-fit: cover; border-radius: 6px; margin-bottom: 12px; }
@@ -1098,6 +1100,13 @@ button.ajo-flow-node:hover, button.ajo-flow-node:focus-visible { border-color: v
 .journey-push-notification small { display: block; margin-bottom: 8px; text-align: right; color: var(--dash-push-muted); }
 .journey-push-notification strong { display: block; }
 .journey-push-notification p { margin: 6px 0 0; }
+.journey-inline-content .journey-push-preview { padding: 0; border: 0; }
+.journey-inline-content .journey-push-heading { display: none; }
+.journey-inline-content .journey-push-frame { padding: 5px; }
+.journey-inline-content .journey-push-lockscreen { padding: 12px; }
+.journey-inline-content .journey-push-clock { margin-bottom: 10px; }
+.journey-inline-content .journey-push-clock strong { font-size: 30px; }
+.journey-inline-content .journey-push-notification { padding: 10px; }
 .ajo-flow-node.entry { left: 90px; top: 225px; }
 .ajo-flow-node.eligibility { left: 310px; top: 225px; }
 .ajo-flow-node.initial-route { left: 530px; top: 225px; }
@@ -1776,21 +1785,21 @@ const workfrontCreativeTasks=[
  {id:'2.3',name:'Correct, recheck and approve both campaign visuals before AEM handoff',owner:'Nadia Khalil',start:'Jul 15, 2027',end:'Jul 15, 2027',hours:2,predecessors:'2.2'},
  {id:'2.4',name:'Prepare approved collection and channel-delivery handoff',owner:'Nadia Khalil',start:'Jul 16, 2027',end:'Jul 16, 2027',hours:4,predecessors:'2.3'}
 ];
-const workfrontTasks=ready=>[
+const workfrontTasks=()=>[
  {id:1,name:'Confirm offers and markets',owner:'Omar Hassan',role:'Commercial manager',initials:'OH',start:'Jul 5, 2027',end:'Jul 9, 2027',lead:'T−20w',duration:'5 Days',hours:16,predecessors:'',status:'New'},
  {id:2,name:'Campaign creative, brand review and assets',owner:'Nadia Khalil',role:'Content / rights owner',initials:'NK',start:'Jul 12, 2027',end:'Jul 16, 2027',lead:'T−19w',duration:'5 Days',hours:12,predecessors:'1',status:'New',children:workfrontCreativeTasks},
  {id:3,name:'Build and audit planning page',owner:'Samira Ahmed',role:'AEM web producer',initials:'SA',start:'Jul 19, 2027',end:'Jul 23, 2027',lead:'T−18w',duration:'5 Days',hours:32,predecessors:'1, 2',status:'New'},
- {id:4,name:'Configure audience and email journey',owner:ready?'Lina Mansour':'',role:'CRM specialist',initials:'LM',start:ready?'Jul 19, 2027':'',end:ready?'Jul 23, 2027':'',lead:'T−18w',duration:'5 Days',hours:24,predecessors:'1, 2',status:'New'},
+ {id:4,name:'Configure audience and email journey',owner:'Lina Mansour',role:'CRM specialist',initials:'LM',start:'Jul 19, 2027',end:'Jul 23, 2027',lead:'T−18w',duration:'5 Days',hours:24,predecessors:'1, 2',status:'New'},
  {id:5,name:'Review launch readiness',owner:'Adam Palmer',role:'Campaign owner · Commercial + publisher reviewers',initials:'AP',start:'Jul 30, 2027',end:'Jul 30, 2027',lead:'T−17w',duration:'1 Day',hours:8,predecessors:'3, 4',status:'New'},
  {id:6,name:'Publish, activate and monitor',owner:'Samira Ahmed',role:'Publisher · Lina Mansour / CRM operations',initials:'SA',start:'Aug 6, 2027',end:'Aug 6, 2027',lead:'T−16w',duration:'1 Day',hours:12,predecessors:'5',status:'New'}
 ];
 function project(ready=false,created=false){
-  const tasks=workfrontTasks(ready);
+  const tasks=workfrontTasks();
   return card('wf','Qatar Grand Prix 2027 · Execution plan','Linked campaign record QA-GP27',
     table(['#','Work package / task','Owner','Planned dates','Hours','Predecessors'],tasks.flatMap(task=>[task,...task.children||[]]).map(task=>[
       task.id,typeof task.id==='string'?`<span class="wf-subtask-label">${esc(task.name)}</span>`:task.children?`<strong>${esc(task.name)}</strong>`:esc(task.name),task.owner||'Assignment required',
       task.start?`${task.start} – ${task.end}`:'Dates require confirmation',`${task.hours}h${task.children?' total':''}`,task.predecessors||'None'
-    ]))+note(created?'The project contains six work packages, including four creative, brand-review and AEM subtasks. Their 12h roll up into work package 2, not additional effort.':ready?'All six work packages and the four creative / brand subtasks have owners and dates. Project creation has not yet been confirmed.':'Creative and brand-review subtasks are included. CRM assignment and dates still require confirmation before project creation.',ready?'good':'warn'),
+    ]))+note(created?'The project contains six work packages, including four creative, brand-review and AEM subtasks. Their 12h roll up into work package 2, not additional effort.':ready?'All six work packages and the four creative / brand subtasks have owners and dates. Project creation has not yet been confirmed.':'All work packages have named owners and planned dates, including Lina for CRM. Confirm team capacity and dates before project creation.',ready?'good':'warn'),
     created?'Project created':ready?'Ready for review':'Draft plan',ready?'good':'warn');
 }
 const aircraftCreative={
@@ -2016,7 +2025,7 @@ function published(){
   return card('aem','Planning page published','Authorised publication · Reviewed EDS page',`<div class="status-line"><span class="status-dot"></span>Publisher confirmation recorded for page version 1.0</div>${details([['Published by','Samira · Authorised AEM publisher'],['Review trail','Adam’s copy review + Omar’s commercial wording + Samira’s transport-source review + Preflight reanalysis excerpt'],['Live destination','/en/offers/qatar-grand-prix.html'],['Human experience','The reviewed stay-and-race-day guidance and FAQs are now part of the published origin page.'],['Live technical follow-up','Web / SEO owner verifies robots directives, canonical URL, response status and approved AI-agent access after publication.'],['Brand Visibility follow-up','At the later checkpoint, review content-visibility gaps and preview the AI-agent response. CDN deployment requires separate authorisation. No visibility improvement or sentiment change is measured here.'],['Activation handoff','AJO content can reference the approved page version and campaign tracking IDs. The next steps cover the separate CDN optimisation.']])}<div class="actions"><button class="button" data-action="page" data-revised="true" data-optimized="true" data-ai-ready="true">View approved human page ↗</button></div>`,'Published','good');
 }
 function journey(){
-  return `<div class="journey-preview"><div class="journey-preview-label"><span>Journey canvas · Draft</span><button type="button" data-action="journey-canvas" aria-label="Open simulated journey canvas">Open full canvas ↗</button></div><div class="journey-inline-controls" role="group" aria-label="Move across embedded journey"><button type="button" class="button" data-action="journey-inline-pan" data-direction="-1">← Earlier steps</button><button type="button" class="button" data-action="journey-inline-pan" data-direction="1">Later steps →</button><small>Scroll across, or open the full canvas to preview message content.</small></div>${journeyDiagram()}</div><p class="sample">Illustrative journey logic · Not a live or executable AJO configuration</p>`;
+  return `<div class="journey-preview"><div class="journey-preview-label"><span>Journey canvas · Draft</span><button type="button" data-action="journey-canvas" aria-label="Open simulated journey canvas">Open full canvas ↗</button></div><div class="journey-inline-controls" role="group" aria-label="Move across embedded journey"><button type="button" class="button" data-action="journey-inline-pan" data-direction="-1">← Earlier steps</button><button type="button" class="button" data-action="journey-inline-pan" data-direction="1">Later steps →</button><small>Scroll across and select a message to expand its preview on the canvas.</small></div>${journeyDiagram()}</div><p class="sample">Illustrative journey logic · Not a live or executable AJO configuration</p>`;
 }
 function journeyIcon(type){
   const icons={
@@ -2030,17 +2039,17 @@ function journeyIcon(type){
   };
   return `<span class="ajo-flow-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icons[type]}</svg></span>`;
 }
-function journeyMessageNode(channel,follow,expanded){
+function journeyMessageNode(channel,follow){
   const messages={
     email:{name:'Email',id:follow?'E02':'E01',timing:follow?'Next approved 09:00 local slot · STO off':'09:00 local · Clicks STO within 8 hours if ready'},
     push:{name:'Push',id:follow?'P02':'P01',timing:'09:00 local · Opens STO within 8 hours if ready'},
     whatsapp:{name:'WhatsApp',id:follow?'W02':'W01',timing:'Template approval required · fixed time · no action STO'}
   };
-  const item=messages[channel],stage=follow?'Follow-up':'Initial',tag=expanded?'button':'span';
-  return `<${tag} class="ajo-flow-node message ${follow?'followup':'initial'} channel-${channel}" ${expanded?`type="button" data-action="journey-message" data-channel="${channel}" data-follow="${follow}" aria-label="Preview ${stage.toLowerCase()} ${item.name} content"`:''}>${journeyIcon(channel)}<span><b>${stage} ${item.name} · ${item.id}</b><small>${item.timing}</small>${expanded?'<small>Open content preview ↗</small>':''}</span></${tag}>`;
+  const item=messages[channel],stage=follow?'Follow-up':'Initial';
+  return `<div class="ajo-flow-node message ${follow?'followup':'initial'} channel-${channel}"><button type="button" class="journey-message-toggle" data-action="journey-message" data-channel="${channel}" data-follow="${follow}" aria-expanded="false" aria-label="Preview ${stage.toLowerCase()} ${item.name} content">${journeyIcon(channel)}<span><b>${stage} ${item.name} · ${item.id}</b><small>${item.timing}</small><small>Expand content preview</small></span></button><div class="journey-inline-content" role="region" aria-label="${stage} ${item.name} content preview" tabindex="0" hidden></div></div>`;
 }
-function journeyDiagram(expanded=false){
-  return `<span class="ajo-flow-window" tabindex="0" role="region" aria-label="Journey canvas, scroll horizontally to view all activities"><span class="ajo-flow" data-journey-diagram>
+function journeyDiagram(){
+  return `<div class="ajo-flow-window" tabindex="0" role="region" aria-label="Journey canvas, scroll horizontally to view all activities"><div class="ajo-flow" data-journey-diagram>
     <svg class="ajo-flow-wires" viewBox="0 0 2040 660" aria-hidden="true">
       <path d="M70 267 H90 M270 267 H310 M490 267 H530 M710 267 H750 M710 267 C730 267 730 107 750 107 M710 267 C730 267 730 427 750 427 M930 107 C950 107 950 267 970 267 M930 267 H970 M930 427 C950 427 950 267 970 267 M1150 267 H1190 M1370 267 H1410 M1590 267 H1630 M1590 267 C1610 267 1610 107 1630 107 M1590 267 C1610 267 1610 427 1630 427 M1810 107 C1830 107 1830 267 1850 267 M1810 267 H1850 M1810 427 C1830 427 1830 267 1850 267 M490 267 C510 267 500 577 530 577 M1370 267 C1390 267 1380 577 1410 577 M1500 309 V535"/>
     </svg>
@@ -2050,19 +2059,62 @@ function journeyDiagram(expanded=false){
     <span class="ajo-flow-node entry">${journeyIcon('audience')}<span><b>Audience entry</b><small>UK / Germany planners · No repeat entry</small></span></span>
     <span class="ajo-flow-node condition eligibility">${journeyIcon('condition')}<span><b>Check eligibility</b><small>Booking, suppression, contact rules, cutoff and permitted channel</small></span></span>
     <span class="ajo-flow-node condition initial-route">${journeyIcon('condition')}<span><b>Choose initial channel</b><small>Preference, consent and contactability · one action</small></span></span>
-    ${journeyMessageNode('email',false,expanded)}
-    ${journeyMessageNode('push',false,expanded)}
-    ${journeyMessageNode('whatsapp',false,expanded)}
+    ${journeyMessageNode('email',false)}
+    ${journeyMessageNode('push',false)}
+    ${journeyMessageNode('whatsapp',false)}
     <span class="ajo-flow-node wait">${journeyIcon('wait')}<span><b>Wait 5 days</b><small>After initial action · review engagement and bookings</small></span></span>
     <span class="ajo-flow-node condition response-check">${journeyIcon('condition')}<span><b>Still eligible?</b><small>Recheck consent, booking, contact limits and cutoff</small></span></span>
     <span class="ajo-flow-node condition follow-route">${journeyIcon('condition')}<span><b>Choose follow-up</b><small>One permitted channel · clicked or not clicked</small></span></span>
-    ${journeyMessageNode('email',true,expanded)}
-    ${journeyMessageNode('push',true,expanded)}
-    ${journeyMessageNode('whatsapp',true,expanded)}
+    ${journeyMessageNode('email',true)}
+    ${journeyMessageNode('push',true)}
+    ${journeyMessageNode('whatsapp',true)}
     <span class="ajo-flow-node end complete">${journeyIcon('end')}<span><b>Exit journey</b><small>No repeat entry</small></span></span>
     <span class="ajo-flow-node end early-exit">${journeyIcon('end')}<span><b>Exit journey</b><small>No initial send when ineligible or no channel is permitted</small></span></span>
     <span class="ajo-flow-node end no-followup">${journeyIcon('end')}<span><b>Exit journey</b><small>No follow-up for bookers, ineligible profiles or no permitted channel</small></span></span>
-  </span></span>`;
+  </div></div>`;
+}
+function layoutJourney(flow,selected){
+  const svg=flow.querySelector('.ajo-flow-wires');
+  if(!flow.originalWires)flow.originalWires=svg.innerHTML;
+  const items=[...flow.querySelectorAll('.ajo-flow-node,.ajo-flow-branch,.ajo-flow-start')];
+  items.forEach(item=>{item.style.removeProperty('left');item.style.removeProperty('top');});
+  flow.style.removeProperty('width');flow.style.removeProperty('height');
+  if(!selected){
+    svg.setAttribute('viewBox','0 0 2040 660');
+    svg.innerHTML=flow.originalWires;
+    return;
+  }
+  const base=items.map(item=>({item,x:item.offsetLeft,y:item.offsetTop}));
+  const chosen=base.find(entry=>entry.item===selected);
+  const extraHeight=Math.max(0,selected.offsetHeight-84),extraWidth=180;
+  base.forEach(({item,x,y})=>{
+    item.style.left=`${x+(x>chosen.x?extraWidth:0)}px`;
+    item.style.top=`${y+(y>chosen.y?extraHeight:0)}px`;
+  });
+  flow.style.width=`${2040+extraWidth}px`;
+  flow.style.height=`${660+extraHeight}px`;
+  svg.setAttribute('viewBox',`0 0 ${2040+extraWidth} ${660+extraHeight}`);
+  svg.replaceChildren();
+  const node=selector=>flow.querySelector(`.ajo-flow-node.${selector}`);
+  const point=(item,side)=>({x:item.offsetLeft+(side==='right'?item.offsetWidth:0),y:item.offsetTop+item.offsetHeight/2});
+  const edge=(from,to)=>{
+    const source=node(from),target=node(to),a=point(source,'right'),b=point(target,'left'),turn=b.x-20;
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('data-from',from);path.setAttribute('data-to',to);
+    path.setAttribute('d',from==='follow-route'&&to==='no-followup'
+      ?`M${source.offsetLeft+source.offsetWidth/2} ${source.offsetTop+source.offsetHeight} V${target.offsetTop}`
+      :`M${a.x} ${a.y} H${turn} C${turn+10} ${a.y} ${turn+10} ${b.y} ${b.x} ${b.y}`);
+    svg.append(path);
+  };
+  [['entry','eligibility'],['eligibility','initial-route'],['eligibility','early-exit'],
+    ['initial-route','initial.channel-email'],['initial-route','initial.channel-push'],['initial-route','initial.channel-whatsapp'],
+    ['initial.channel-email','wait'],['initial.channel-push','wait'],['initial.channel-whatsapp','wait'],
+    ['wait','response-check'],['response-check','follow-route'],['response-check','no-followup'],
+    ['follow-route','followup.channel-email'],['follow-route','followup.channel-push'],['follow-route','followup.channel-whatsapp'],
+    ['follow-route','no-followup'],['followup.channel-email','complete'],['followup.channel-push','complete'],['followup.channel-whatsapp','complete']].forEach(([from,to])=>edge(from,to));
+  const start=flow.querySelector('.ajo-flow-start'),entry=node('entry'),path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d',`M${start.offsetLeft+start.offsetWidth} ${entry.offsetTop+entry.offsetHeight/2} H${entry.offsetLeft}`);
+  svg.append(path);
 }
 function setupJourneyCanvas(root){
   const scroller=root.querySelector('.ajo-flow-window');
@@ -2268,7 +2320,7 @@ function comparison(){
 }
 function operationalReview(){
   const actualHours=[16,12,36,26,8,12],actualDates=['Jul 9, 2027','Jul 16, 2027','Jul 26, 2027','Jul 26, 2027','Jul 30, 2027','Aug 6, 2027'];
-  const tasks=workfrontTasks(true),planned=tasks.reduce((sum,task)=>sum+task.hours,0),actual=actualHours.reduce((sum,hours)=>sum+hours,0);
+  const tasks=workfrontTasks(),planned=tasks.reduce((sum,task)=>sum+task.hours,0),actual=actualHours.reduce((sum,hours)=>sum+hours,0);
   return card('wf','How the campaign work was delivered','Workfront · Planned and actual task completion',`<section data-operational-review data-planned-hours="${planned}" data-actual-hours="${actual}">${table(['Work package','Owner','Planned completion','Actual completion','Planned hours','Logged actual hours'],tasks.map((task,index)=>[
     `${task.id}. ${esc(task.name)}`,esc(task.owner),task.end,actualDates[index],`${task.hours}h`,`${actualHours[index]}h`
   ]))}${details([
@@ -2305,8 +2357,8 @@ const originalScenes=[
   {phase:0,title:'Draft the brief',prompt:'Draft an earlier-launch plan. Confirm offer readiness, rights and team capacity.',answer:"Here’s the draft brief. I’ve made the timing recommendation explicit and assigned the readiness checks to the accountable owners. Unconfirmed commercial or resource assumptions remain visible.",sources:['Draft brief · v0.1'],artifact:brief},
   {phase:1,title:'Right-size the plan',prompt:'Keep the earlier launch and UK and Germany focus. Show how our existing team can deliver the campaign, including the creative work, reviews and approvals needed.',answer:"The draft plan includes new F1 artwork for the page and follow-up, an aircraft visual for the first email, and the page and email work. Both visuals will go through brand checks and Nadia’s approval before entering AEM. The earlier launch and two-market focus stay unchanged.",artifact:scopeDiff},
   {phase:1,title:'Ask the marketing lead',prompt:'Tag Maya on the existing Workfront Planning campaign record. Ask her to review and update the scope, team capacity and milestones, then tag me when her changes are ready.',answer:"Maya’s updates to the existing campaign record are shown below. She has recorded the scope and team capacity, added the launch-readiness milestone and tagged you to review the changes.",artifact:leadReview},
-  {phase:1,title:'Draft the execution project',prompt:'Use Maya’s updates to prepare the execution-project draft from our seasonal campaign template. Link it to the existing campaign record. Include deliverables, dependencies and approval milestones. Flag missing owners or dates for review; do not create the project yet.',answer:"I’ve prepared one execution-project draft using the updated campaign record and configured seasonal template. Work package 2 covers both visuals: Foundry production, Brand Intelligence checks, revisions and Nadia’s approval, then AEM handoff. The page and journey depend on that work. One CRM allocation still needs confirmation; the project has not been created.",artifact:()=>project()},
-  {phase:1,title:'Confirm the missing allocation',prompt:'Assign Lina from CRM to the audience and email configuration task, confirm her capacity and set the due date to T−18 weeks. Show me project readiness before creation.',answer:"Lina’s acceptance and capacity confirmation are recorded in Workfront. All tasks have owners and dates. Review this ready state before creating the execution project.",artifact:()=>project(true)},
+  {phase:1,title:'Draft the execution project',prompt:'Use Maya’s updates to prepare the execution-project draft from our seasonal campaign template. Link it to the existing campaign record. Include deliverables, dependencies and approval milestones, with Lina from CRM on the audience and journey task. Do not create the project yet.',answer:"I’ve prepared one execution-project draft using the updated campaign record and configured seasonal template. Work package 2 covers both visuals: Foundry production, Brand Intelligence checks, revisions and Nadia’s approval, then AEM handoff. The page and journey depend on that work. Lina is the proposed CRM owner; team capacity and dates remain for review before project creation.",artifact:()=>project()},
+  {phase:1,title:'Confirm the CRM allocation',prompt:'Confirm Lina’s capacity for the audience and journey configuration task and review its T−18-week dates. Show me project readiness before creation.',answer:"Lina’s acceptance and capacity confirmation are recorded in Workfront. All tasks have owners and dates. Review this ready state before creating the execution project.",artifact:()=>project(true)},
   {phase:1,title:'Create the execution project',prompt:'The owners, dates and approval milestones are correct. Confirm the execution project and create the tasks.',answer:"The execution project is created in Workfront, with the six reviewed work packages and their dependencies. The existing campaign record stays linked; no duplicate project is created.",artifact:()=>project(true,true)},
   {phase:2,title:'Create the campaign visuals',prompt:'Create the F1 artwork and aircraft visual from Maya’s reviewed brief. Keep both drafts ready for brand checks and Nadia’s review.',answer:"Here are the two Firefly Foundry drafts: F1 artwork for the campaign page and follow-up, and an aircraft visual for the first email. Both use Qatar Airways’ brand references and remain in the creative workflow. Neither enters AEM until the brand checks and Nadia’s approval are complete.",sources:['Workfront Planning · Maya’s creative direction · QA-GP27 v0.2','Workfront · Task 2.1 · Nadia Khalil','Firefly Foundry · Campaign artwork and aircraft drafts'],artifact:()=>brandCreativeReview('create')},
   {phase:2,title:'Check the brand treatment',prompt:'Check both visuals against our brand and F1 co-branding references before we use them.',answer:'The F1 artwork passes the brand check. The aircraft draft has a large red F1 mark at the rear; the reference shows a small white mark near the nose. Correct the aircraft mark’s placement and colour in Foundry. Both visuals still need Nadia’s review before AEM handoff.',sources:['Brand Intelligence · F1 artwork check','Brand Intelligence · Aircraft placement and colour findings'],artifact:()=>brandCreativeReview('before')},
@@ -2356,7 +2408,7 @@ function pageSearchAndAgentReview(){
 }
 const scenes=[
   {...originalScenes[0],prompt:"Bring together the Grand Prix campaign calendar, last year's campaign results and delivery lessons. Recommend a concise brief, separating evidence from assumptions. Keep it for review.",answer:"Here is the campaign calendar, the previous campaign evidence and a draft brief. The earlier launch is a recommendation; rights, offer readiness and capacity still need owner review.",artifact:()=>campaignCalendarResponse()+flowDetail('Review last year’s campaign evidence',historyEvidence())+flowDetail('Review the draft campaign brief',brief()),guidanceIndex:0},
-  {...originalScenes[3],prompt:'Using the brief, show a practical plan for the existing team: scope, capacity, deliverables, dependencies and approval milestones. Flag missing decisions; do not create the project yet.',answer:'The proposed scope keeps the earlier launch and uses the existing team. The execution plan is a draft, with the CRM allocation and other owner decisions still to confirm.',artifact:()=>scopeDiff()+flowDetail('Review the draft execution plan',project()),guidanceIndex:3},
+  {...originalScenes[3],prompt:'Using the brief, show a practical plan for the existing team: scope, capacity, deliverables, dependencies and approval milestones. Include Lina from CRM for the audience and journey task. Flag decisions for review; do not create the project yet.',answer:'The proposed scope keeps the earlier launch and uses the existing team. The draft execution plan names Lina for CRM, with capacity and dates to review before project creation.',artifact:()=>scopeDiff()+flowDetail('Review the draft execution plan',project()),guidanceIndex:3},
   {...originalScenes[4],prompt:'Ask Maya to review the campaign scope, team capacity and milestones, and bring her changes back for my review.',answer:'This illustrative Workfront handoff shows Maya’s proposed updates on the existing campaign record. Adam reviews them before an execution project is created.',artifact:leadReview,guidanceIndex:4},
   {...originalScenes[9],prompt:'Create the two campaign visuals and use Brand Intelligence to check them against the brand references. Show any issues before we use them.',answer:'The F1 artwork passes the illustrative check. Brand Intelligence finds that the aircraft has a large red F1 mark at the rear rather than a small white mark near the nose. The aircraft needs correction before Nadia’s review.',artifact:()=>brandCreativeReview('before'),guidanceIndex:9},
   {...originalScenes[10],title:'Correct aircraft branding',prompt:'Correct the aircraft’s F1 mark to match the reference and rerun the brand check. Show the corrected image and ask Nadia to review both visuals; do not approve them or add them to AEM yet.',answer:'The illustrative corrected aircraft has a small white F1 mark near the nose, and the brand recheck passes. Nadia’s review has been requested; human approval and the AEM handoff remain separate.',sources:['Firefly Foundry · Aircraft correction','Brand Intelligence · Recheck','Workfront · Nadia’s review requested'],artifact:creativeCorrection,guidanceIndex:null},
@@ -2372,10 +2424,10 @@ const valueNotes={
   'See the campaign calendar':['From campaign evidence to a better brief','Coworker brings the campaign calendar, prior CJA results and Workfront delivery lessons together, then drafts an earlier-launch brief with rights, offer and capacity checks.','Qatar Airways can see competing campaign demands, learn from the previous launch and give its teams a clearer starting point before committing dates.',['Coworker','Customer Journey Analytics','Workfront Planning']],
   'Read the evidence':['Bring campaign results and delivery history together','Coworker brings together CJA campaign results and Workfront delivery history, showing how last year’s campaign performed and why the launch was delayed.','Build the next campaign on past results and lessons from how the work got done, including approvals, team handoffs and launch timing.',['Coworker','Customer Journey Analytics','Workfront']],
   'Draft the brief':['Turn campaign insights into a clear brief','Coworker uses last year’s findings to draft an earlier-launch plan, with checks for offer readiness, rights and team capacity.','Give the team a clear starting point, with the key decisions and checks set out before work begins.',['Coworker']],
-  'Right-size the plan':['Turn the brief into an executable plan','Coworker proposes scope, team capacity, creative, page and email work, dependencies and approval milestones. A template-based project remains a draft, with the CRM allocation unresolved.','Qatar Airways can see the work and resource gaps early, coordinate the existing team and review the plan before creating a project.',['Coworker','Workfront Planning']],
+  'Right-size the plan':['Turn the brief into an executable plan','Coworker proposes scope, team capacity, creative, page and CRM work, dependencies and approval milestones. Lina is the proposed CRM owner in the draft; capacity and dates remain for review.','Qatar Airways can see the work and owners early, coordinate the existing team and review the plan before creating a project.',['Coworker','Workfront Planning']],
   'Ask the marketing lead':['Keep people in the planning loop','The simulated Workfront handoff asks Maya to review scope, capacity and milestones on the existing campaign record, then brings her changes back to Adam.','Qatar Airways can coordinate accountable owners around one campaign plan while retaining a human decision before project creation.',['Coworker','Workfront Planning']],
   'Draft the execution project':['Set up the campaign project from a template','Coworker uses an approved Workfront template to create a draft campaign project, with work packages, owners, dependencies and approval milestones.','Reduce manual project setup and give the team a consistent way to organise campaign delivery.',['Coworker','Workfront']],
-  'Confirm the missing allocation':['Confirm team availability before creating the project','Coworker flags the unconfirmed CRM allocation and asks Adam to resolve it before creating the project.','Give the team a chance to resolve missing details and adjust the plan before the project is created.',['Coworker','Workfront']],
+  'Confirm the CRM allocation':['Confirm team availability before creating the project','Coworker checks Lina’s capacity and the planned CRM dates before project creation.','Give the team a chance to review availability and adjust the plan before the project is created.',['Coworker','Workfront']],
   'Create the execution project':['Create the project after confirmation','Coworker creates the project in Workfront after Adam reviews the draft and asks it to proceed.','Review and adjust the project before Coworker creates it in Workfront.',['Coworker','Workfront']],
   'Create the campaign visuals':['Turn the creative brief into first drafts','Coworker uses Firefly Foundry and Qatar Airways’ brand references to prepare F1 artwork and an aircraft visual for the campaign.','Give the creative team a starting point to refine and review against the brief.',['Firefly Foundry','Coworker']],
   'Check the brand treatment':['Create and check campaign creative','Coworker presents F1 artwork and an aircraft visual from the brief. Brand Intelligence flags the aircraft’s incorrect F1 mark placement and colour; the artwork passes the illustrative check.','Qatar Airways can identify brand and partnership issues early and give creative teams a specific correction before human review.',['Coworker','Firefly Foundry','Brand Intelligence']],
@@ -2453,8 +2505,8 @@ const stepGuidance=[
     ['Check owner confirmations','Verify that commercial and rights confirmations cover the proposed offer, markets, channels and dates.'],
     ['Review the collaboration boundary','Maya edits the existing campaign record and tags Adam in a comment. These updates remain on the existing campaign record. Project creation still requires a later explicit instruction.']
   ]],
-  ['Resolve the CRM owner and due-date gap before creating the execution project.',[
-    ['Review the missing owner','Confirm Lina’s allocation and capacity rather than assigning work based only on a proposed name.'],
+  ['Review Lina’s proposed CRM allocation and dates before creating the execution project.',[
+    ['Review the CRM owner','Confirm Lina’s capacity for the planned audience and journey work.'],
     ['Check dependencies','Page and journey preparation need the offer and asset decisions. Keep readiness review ahead of publication.']
   ]],
   ['Review all six owners, dates and dependencies. Create the project only after an explicit confirmation.',[
@@ -2594,7 +2646,7 @@ const workfrontUpdates={
 function workfrontTaskUpdate(index){
   const update=workfrontUpdates[index];
   if(!update)return '';
-  const task=workfrontTasks(true).flatMap(item=>[item,...item.children||[]]).find(item=>item.id===update.task);
+  const task=workfrontTasks().flatMap(item=>[item,...item.children||[]]).find(item=>item.id===update.task);
   if(!task)throw new Error(`Unknown Workfront task for scene ${index}`);
   return `<aside class="workfront-task-update" data-workfront-update="${index}" data-workfront-task="${task.id}" aria-label="Workfront task update"><div class="workfront-update-heading"><strong>Workfront · Task ${task.id}</strong><span>Owner: ${esc(task.owner)}</span></div><p>${esc(update.text)}</p><small>QA-GP27 · ${esc(task.name)} · Update recorded</small></aside>`;
 }
@@ -2952,14 +3004,28 @@ document.addEventListener('click',event=>{
       const channel=button.dataset.channel,follow=button.dataset.follow==='true';
       const names={email:'Email',push:'Push',whatsapp:'WhatsApp'};
       if(!Object.hasOwn(names,channel))throw new Error(`Unknown journey channel: ${channel}`);
-      $('journey-message-title').textContent=`${follow?'Follow-up':'Initial'} ${names[channel]} · Content preview`;
-      $('journey-message-body').innerHTML=`<p class="sample">Illustrative authored content · No message has been sent.${channel==='email'&&follow?' Example uses the declared BWT Alpine preference.':''}</p>${journeyMessageContent(channel,follow)}`;
-      $('journey-message-preview').showModal();
+      const flow=button.closest('.ajo-flow'),card=button.closest('.ajo-flow-node'),opening=button.getAttribute('aria-expanded')!=='true';
+      flow.querySelectorAll('.ajo-flow-node.message').forEach(item=>{
+        const toggle=item.querySelector('.journey-message-toggle'),content=item.querySelector('.journey-inline-content');
+        item.classList.remove('is-expanded');toggle.setAttribute('aria-expanded','false');
+        toggle.querySelector('small:last-child').textContent='Expand content preview';
+        content.hidden=true;content.innerHTML='';
+      });
+      if(opening){
+        const content=card.querySelector('.journey-inline-content');
+        card.classList.add('is-expanded');button.setAttribute('aria-expanded','true');
+        button.querySelector('small:last-child').textContent='Collapse content preview';
+        content.innerHTML=`<p class="sample">Illustrative authored content · No message has been sent.${channel==='email'&&follow?' Example uses the declared BWT Alpine preference.':''}</p>${journeyMessageContent(channel,follow)}`;
+        content.hidden=false;
+      }
+      layoutJourney(flow,opening?card:null);
+      const scroller=flow.closest('.ajo-flow-window');
+      if(opening)scroller.scrollLeft=Math.max(0,card.offsetLeft-Math.max(10,(scroller.clientWidth-card.offsetWidth)/2));
+      scroller.dispatchEvent(new Event('scroll'));
       break;
     }
-    case 'journey-message-close':$('journey-message-preview').close();break;
     case 'journey-canvas':
-      openModal('Grand Prix planners · Journey canvas',`<section class="journey-dialog"><p class="sample">Illustrative draft · Not a live or executable Journey Optimizer canvas. No messages have been sent. Scroll horizontally or use the controls to view the full journey; select a channel activity to preview its content.</p><div class="journey-pan-controls" role="group" aria-label="Move across journey"><button type="button" class="button" data-journey-previous>← Earlier steps</button><input type="range" min="0" max="1000" value="0" data-journey-position aria-label="Journey position"><button type="button" class="button" data-journey-next>Later steps →</button></div>${journeyDiagram(true)}${note('Test consent, booking changes and the campaign cutoff during delayed sends. Owner approvals and a separate authorised publication action are required before release.','warn')}<p><a href="https://experienceleague.adobe.com/en/docs/journey-optimizer/using/orchestrate-journeys/create-journey/using-the-journey-designer#content-preview" target="_blank" rel="noopener noreferrer">AJO canvas content preview ↗</a></p><dialog id="journey-message-preview" class="journey-message-dialog" aria-labelledby="journey-message-title"><div class="modal-head"><h2 id="journey-message-title"></h2><button type="button" class="button" data-action="journey-message-close">Close ✕</button></div><div class="modal-body" id="journey-message-body"></div></dialog></section>`);
+      openModal('Grand Prix planners · Journey canvas',`<section class="journey-dialog"><p class="sample">Illustrative draft · Not a live or executable Journey Optimizer canvas. No messages have been sent. Scroll horizontally or use the controls to view the full journey; select a channel activity to expand its content on the canvas.</p><div class="journey-pan-controls" role="group" aria-label="Move across journey"><button type="button" class="button" data-journey-previous>← Earlier steps</button><input type="range" min="0" max="1000" value="0" data-journey-position aria-label="Journey position"><button type="button" class="button" data-journey-next>Later steps →</button></div>${journeyDiagram()}${note('Test consent, booking changes and the campaign cutoff during delayed sends. Owner approvals and a separate authorised publication action are required before release.','warn')}<p><a href="https://experienceleague.adobe.com/en/docs/journey-optimizer/using/orchestrate-journeys/create-journey/using-the-journey-designer#content-preview" target="_blank" rel="noopener noreferrer">AJO canvas content preview ↗</a></p></section>`);
       $('modal-body').querySelector('.ajo-flow-window').scrollLeft=0;
       setupJourneyCanvas($('modal-body'));
       break;

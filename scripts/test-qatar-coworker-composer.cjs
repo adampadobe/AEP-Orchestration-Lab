@@ -115,6 +115,14 @@ async function main() {
       window.previousExchange === $('thread').firstElementChild.nextElementSibling
     ), true, 'Earlier exchanges must not be rebuilt');
     assert.equal(await page.locator('.exchange').count(), 2);
+    assert.match(await page.evaluate(() => scenes[1].prompt), /Lina.*CRM/i);
+    const executionPlan = page.locator('.exchange:last-child .flow-detail').filter({ hasText: 'Review the draft execution plan' });
+    await executionPlan.locator('summary').click();
+    const crmRow = executionPlan.locator('tr').filter({ hasText: 'Configure audience and email journey' });
+    assert.match(await crmRow.textContent(), /Lina Mansour.*Jul 19, 2027.*Jul 23, 2027/);
+    assert.doesNotMatch(await executionPlan.textContent(), /Assignment required|Dates require confirmation/);
+    assert.match(await executionPlan.textContent(), /Confirm team capacity and dates before project creation/);
+    assert.match(await executionPlan.textContent(), /Draft plan/);
 
     await page.evaluate(() => advance(true));
     await page.waitForTimeout(300);
@@ -280,6 +288,17 @@ async function main() {
       await journey.keyboard.press('ArrowRight');
       await journey.waitForFunction(() => document.querySelector('.journey-preview .ajo-flow-window').scrollLeft > 0);
       assert.equal(await journey.evaluate(() => state.index), sceneIndex, 'Scrolling does not advance the story');
+      const embeddedPush = embedded.locator('[data-action="journey-message"][data-channel="push"][data-follow="false"]');
+      await embeddedPush.click();
+      assert.equal(await embeddedPush.getAttribute('aria-expanded'), 'true', 'Embedded message expands on the canvas');
+      assert.equal(await embedded.locator('.journey-inline-content:visible .journey-push-notification').count(), 1);
+      assert.equal(await journey.locator('dialog[open]').count(), 0, 'Embedded preview opens no dialog');
+      const embeddedEmail = embedded.locator('[data-action="journey-message"][data-channel="email"][data-follow="false"]');
+      await embeddedEmail.click();
+      assert.equal(await embeddedPush.getAttribute('aria-expanded'), 'false', 'Selecting another activity collapses the previous preview');
+      assert.equal(await embeddedEmail.getAttribute('aria-expanded'), 'true');
+      await embeddedEmail.click();
+      assert.equal(await embedded.locator('.journey-inline-content:visible').count(), 0, 'Embedded message collapses');
       await preview.click();
       const dialog = journey.getByRole('dialog');
       assert.equal(await dialog.isVisible(), true);
@@ -295,8 +314,8 @@ async function main() {
       assert.match(wires, /M490 267 C510 267 500 577 530 577/, 'Initial exit branches from eligibility');
       assert.doesNotMatch(wires, /M620 309 V535/, 'Initial channel selection does not connect to the exit');
       assert.equal(await dialog.locator('.ajo-flow-node.message img').count(), 0, 'Message content is hidden until a node is selected');
-      assert.equal(await journey.locator('#journey-message-preview').isVisible(), false, 'No content preview opens automatically');
-      assert.equal(await journey.locator('#journey-message-body').innerHTML(), '', 'Message content is not rendered before selection');
+      assert.equal(await dialog.locator('.journey-inline-content:visible').count(), 0, 'No content preview opens automatically');
+      assert.equal(await dialog.locator('.journey-inline-content').evaluateAll(nodes => nodes.every(node => node.innerHTML === '')), true, 'Message content is not rendered before selection');
       assert.equal(await journey.evaluate(() => state.index), sceneIndex, 'Opening the canvas does not advance the story');
       const scroller = dialog.getByRole('region', { name: /scroll horizontally/i });
       assert.equal(await scroller.evaluate(el => el.scrollWidth > el.clientWidth), true, 'The full journey is scrollable');
@@ -326,10 +345,38 @@ async function main() {
         const node = dialog.locator(`[data-action="journey-message"][data-channel="${channel}"][data-follow="${follow}"]`);
         await node.focus();
         await journey.keyboard.press('Enter');
-        const content = journey.locator('#journey-message-preview');
+        const card = node.locator('..');
+        const content = card.locator('.journey-inline-content');
         assert.equal(await content.isVisible(), true);
-        assert.match(await content.locator('#journey-message-title').innerText(), new RegExp(`${follow ? 'Follow-up' : 'Initial'} ${channel}`, 'i'));
+        assert.equal(await node.getAttribute('aria-expanded'), 'true');
+        assert.match(await content.getAttribute('aria-label'), new RegExp(`${follow ? 'Follow-up' : 'Initial'} ${channel}`, 'i'));
+        assert.equal(await journey.locator('dialog[open]').count(), 1, 'Preview stays inside the journey canvas');
+        assert.equal(await dialog.locator('.journey-inline-content:visible').count(), 1, 'Only the selected message is expanded');
         assert.match(await content.innerText(), /Illustrative authored content.*No message has been sent/i);
+        assert.equal(await card.evaluate(el => {
+          const a = el.getBoundingClientRect();
+          return [...el.parentElement.querySelectorAll('.ajo-flow-node')].filter(other => other !== el).every(other => {
+            const b = other.getBoundingClientRect();
+            return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+          });
+        }), true, 'Expanded message does not cover other journey activities');
+        assert.equal(await dialog.locator('.ajo-flow-wires path[data-from="eligibility"][data-to="early-exit"]').count(), 1, 'Expanded canvas preserves eligibility exit');
+        assert.equal(await dialog.locator('.ajo-flow-wires path[data-from="initial-route"][data-to="early-exit"]').count(), 0);
+        assert.equal(await card.evaluate(el => {
+          const flow = el.parentElement;
+          return [...flow.querySelectorAll('.ajo-flow-wires path[data-from]')].every(path => {
+            const from = flow.querySelector(`.ajo-flow-node.${path.dataset.from}`);
+            const to = flow.querySelector(`.ajo-flow-node.${path.dataset.to}`);
+            const obstacles = [...flow.querySelectorAll('.ajo-flow-node')].filter(item => item !== from && item !== to);
+            const length = path.getTotalLength();
+            for (let distance = 0; distance <= length; distance += 3) {
+              const point = path.getPointAtLength(distance);
+              if (obstacles.some(item => point.x > item.offsetLeft + 1 && point.x < item.offsetLeft + item.offsetWidth - 1 &&
+                point.y > item.offsetTop + 1 && point.y < item.offsetTop + item.offsetHeight - 1)) return false;
+            }
+            return true;
+          });
+        }), true, 'Expanded journey connections do not pass through unrelated activities');
         if (channel === 'email') {
           assert.equal(await content.locator(`[data-message-id="GP27-E0${follow ? '2' : '1'}"]`).count(), 1);
           const image = content.locator('.qa-email-hero img');
@@ -341,6 +388,11 @@ async function main() {
             assert.match(await content.locator('.journey-push-heading').innerText(), /Push notification/);
             assert.match(await content.locator('.journey-push-clock').innerText(), /9:41 AM[\s\S]*Monday, June 3/);
             assert.match(await content.locator('.journey-push-notification').innerText(), follow ? /Still planning your Grand Prix trip/ : /Plan your Qatar Grand Prix weekend/);
+            assert.equal(await content.evaluate(el => {
+              const outer = el.getBoundingClientRect();
+              const notification = el.querySelector('.journey-push-notification').getBoundingClientRect();
+              return notification.top >= outer.top && notification.bottom <= outer.bottom;
+            }), true, 'Push notification is visible without scrolling inside the preview');
           }
           if (channel === 'whatsapp') {
             const image = content.locator('.journey-phone-message img');
@@ -348,8 +400,10 @@ async function main() {
             assert(await image.evaluate(el => el.naturalWidth > 0), 'WhatsApp preview renders campaign imagery');
           }
         }
-        await content.getByRole('button', { name: /close/i }).click();
-        assert.equal(await node.evaluate(el => document.activeElement === el), true, 'Closing a content preview restores focus to its node');
+        await node.click();
+        assert.equal(await content.isVisible(), false, 'Selecting an expanded message collapses it');
+        assert.equal(await node.getAttribute('aria-expanded'), 'false');
+        assert.equal(await node.evaluate(el => document.activeElement === el), true, 'Collapsing keeps focus on its node');
         assert.equal(await journey.evaluate(() => state.index), sceneIndex);
       }
       await dialog.getByRole('button', { name: /close/i }).click();
@@ -395,7 +449,7 @@ async function main() {
       if (viewport.width === 1440) {
         const coverage = [
           [/calendar.*CJA.*Workfront.*brief/i, /campaign.*launch/i],
-          [/capacity.*dependencies.*draft.*CRM/i, /resource gaps.*project/i],
+          [/capacity.*CRM.*dependencies.*Lina.*draft.*capacity.*dates/i, /owners.*review.*project/i],
           [/Maya.*scope.*capacity.*milestones/i, /owners.*human decision/i],
           [/artwork.*aircraft.*Brand Intelligence/i, /brand.*correction/i],
           [/correction.*recheck.*Nadia.*separate/i, /human control.*approval/i],
