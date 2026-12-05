@@ -11,7 +11,7 @@ test('context directory exposes copy-ready unique names and URLs', () => {
   assert.equal(contexts.find((context) => context.id === 'aep-lab-entry').url.endsWith('/mcp/entry'), true);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-entry').toolCount, 5);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-ajo-oc-datasets').url.endsWith('/mcp/ajo-oc-datasets'), true);
-  assert.equal(contexts.find((context) => context.id === 'aep-lab-general').toolCount, 267);
+  assert.equal(contexts.find((context) => context.id === 'aep-lab-general').toolCount, 274);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-ajo-oc-datasets').toolCount, 4);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-profiles').toolCount, 23);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-decisioning').toolCount, 29);
@@ -158,7 +158,7 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
   assert.match(html, /Set <strong>GitHub Repository<\/strong> to <code>adampadobe\/AEP-Orchestration-Lab-v2<\/code>/);
   assert.match(html, /<code>copilot plugin marketplace add adampadobe\/AEP-Orchestration-Lab<\/code>/);
   assert.doesNotMatch(html, /First Coworker session: call <code>lab_mcp_first_run_setup/);
-  assert.match(catalog, /Complete Lab MCP · 267 tools/);
+  assert.match(catalog, /Complete Lab MCP · 274 tools/);
   for (const name of [
     'lab_ajo_channel_config_list', 'lab_ajo_channel_config_get',
     'lab_ajo_web_channel_list', 'lab_ajo_web_channel_preview', 'lab_ajo_web_channel_apply',
@@ -168,7 +168,7 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
   ]) assert.ok(html.includes(name), `${name} should be documented on the page`);
   assert.match(html, /Mobile and other-platform variants are unsupported/i);
   assert.match(html, /never automatically retry a write/i);
-  assert.match(html, /mcp-servers\.js\?v=20261204-ajo-channel-config-drafts/);
+  assert.match(html, /mcp-servers\.js\?v=20261204-campaign-drafts/);
   for (const [pageId, contextId] of [
     ['aep-orchestration-lab-mcp', 'aep-lab-general'],
     ['aep-lab-demo-prep', 'aep-lab-demo-prep'],

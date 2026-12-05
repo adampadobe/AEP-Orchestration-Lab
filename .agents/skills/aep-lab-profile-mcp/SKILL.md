@@ -105,8 +105,28 @@ Use the corresponding Web or general channel status tool with the original
 operation ID after an uncertain or unverified submission; reconcile with Adobe
 and never replay the write automatically. The three non-Web payloads were
 directly tested as drafts with HTTPS `example.com` values and successful
-readback. Publishing, activation, campaign creation, and decision policy
-attachment are unsupported.
+readback. These channel tools do not publish or activate configurations.
+
+## Governed scheduled marketing campaign drafts
+
+After both Functions and MCP releases and a fresh client catalog, use General's
+`lab_ajo_campaign_draft_preview`, show the exact payload and confirmation
+phrase, then use `lab_ajo_campaign_draft_apply` only after explicit confirmation.
+It creates an empty regular scheduled marketing draft, ECID identity, all-profiles
+audience, disabled schedule and no packages. It cannot publish, activate or send. Use `lab_ajo_campaign_draft_status` and reconcile with
+Adobe after uncertainty; never automatically replay creation. Other campaign
+types remain unverified.
+
+After both releases, a code package or one message decision policy can be
+prepared via `lab_ajo_campaign_package_preview` or
+`lab_ajo_campaign_policy_preview`, followed by
+`lab_ajo_campaign_attachment_apply` only after explicit confirmation and a
+separate acknowledgement of the non-atomic final-read-to-write race. Another
+user or API can publish the draft in that gap. Do not claim atomic protection,
+edit a live campaign or retry an uncertain submission. Verify the asynchronous
+workflow and exact readback through `lab_ajo_campaign_attachment_status`.
+Only the tested scheduled marketing/code/message-policy shape is supported;
+activation and sending remain separate and unsupported.
 
 ## Framework knowledge (server-side — no manual retraining)
 

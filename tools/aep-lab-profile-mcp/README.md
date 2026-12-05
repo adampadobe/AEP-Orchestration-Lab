@@ -2,7 +2,7 @@
 
 Streamable HTTP [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes AEP Orchestration Lab demo-preparation APIs, including governed Adobe Commerce, Commerce Optimizer, and Firefly creative-media workflows, to **Adobe AI Coworker** and other MCP clients. Calls the hosted lab at `https://aep-orchestration-lab.web.app/api/...` (configurable).
 
-**Version 3.59.0.** Lab tools authenticate with either `X-AEP-Lab-Mcp-Key`
+**Version 3.60.0.** Lab tools authenticate with either `X-AEP-Lab-Mcp-Key`
 (recommended Coworker v2 and other API-key clients) or a validated Adobe IMS
 bearer session (legacy Coworker v1). The latter can use Adobe's authenticated
 `POST /ims/profile/v1` endpoint when the IMS `email` scope is missing; forwarded
@@ -20,7 +20,7 @@ It supplies all 19 connections plus skill `aep-lab-profile-mcp-v2`.
 ## Focused endpoints for Coworker
 
 The original `/mcp` endpoint remains available and this source tree
-registers the complete 267-tool catalog. Coworker v2 installs General as
+registers the complete 274-tool catalog. Coworker v2 installs General as
 `lv2-all` alongside eighteen focused endpoints, all referencing one personal
 secret in `X-AEP-Lab-Mcp-Key`. Legacy v1 uses `lab-all` and IMS passthrough.
 Canonical/v1 names elsewhere in this server reference are not v2 connection
@@ -57,7 +57,7 @@ installed plugins and remove any separately configured Command Centre connection
    change Hosting routes).
 3. Verify the named `aep-orchestration` gcloud configuration, account and project,
    then run `bash tools/aep-lab-profile-mcp/scripts/release-main.sh <full-main-sha>`.
-   Verify health, the current 267-tool General catalog, missing retired tools/endpoint,
+   Verify health, the 274-tool General catalog after release, missing retired tools/endpoint,
    and preserved runtime bindings. Publish updated marketplace packages through
    their existing release process and refresh clients.
 
@@ -1440,7 +1440,36 @@ receipt is principal/org/sandbox-scoped, expires after 15 minutes and is
 single-use. The resulting configuration must read back with the expected name,
 channel, configuration and draft status; it is not published or activated.
 After a timeout or unverified result, inspect the original operation and
-reconcile with Adobe; never retry the write automatically. Publishing,
-activation, campaign creation, and decision policy attachment are unsupported.
-These tools require both the Firebase function and MCP releases and a fresh
-client catalog before use.
+reconcile with Adobe; never retry the write automatically. Other channel types,
+publishing, and activation are not supported. These tools require both the
+Firebase function and MCP releases and a fresh client catalog before use.
+
+## AJO scheduled marketing campaign drafts
+
+The source implementation adds `lab_ajo_campaign_draft_preview`,
+`lab_ajo_campaign_draft_apply`, and `lab_ajo_campaign_draft_status` to General
+after the Functions and MCP releases and a client catalog refresh. Preview and
+explicitly confirm the exact sandbox, name, description, audience and phrase.
+The only supported shape is an empty regular scheduled marketing draft with
+ECID identity, an all-profiles audience, disabled schedule dates and no packages.
+It is not a ready-to-send campaign. Receipts expire after 15 minutes and are
+principal/org/sandbox-scoped and single-use. After an uncertain or unverified
+submission, inspect the original receipt and reconcile with Adobe; do not retry.
+
+The source implementation also adds `lab_ajo_campaign_package_preview`,
+`lab_ajo_campaign_policy_preview`, `lab_ajo_campaign_attachment_apply`, and
+`lab_ajo_campaign_attachment_status` to General after both releases and a
+catalog refresh. Only the directly tested code package and single-strategy,
+single-fallback message policy shapes are supported on an exact current regular
+scheduled marketing draft. Policy creation requires an empty policy collection.
+An empty collection must include `_page.totalCount: 0`. A read-only GET on a
+separately approved disposable code package returned this shape; the preview
+fails closed if Adobe returns a different shape.
+Each operation requires its own preview, exact confirmation and separately
+acknowledged `non_atomic_write_acknowledged:true`. Adobe does not establish an
+atomic draft-lifecycle precondition for these POSTs: another user or API can
+publish or change the campaign after the final check. Do not describe this as
+atomic or use it without accepting that risk. A submitted workflow is not
+success: inspect status and exact readback, and never retry an uncertain write.
+These operations do not activate or send. Other campaign and channel types
+remain unsupported.
