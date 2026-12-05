@@ -105,6 +105,50 @@ test('listCatalogEntities follows DPS next links through an opaque entity-scoped
   });
 });
 
+test('offer continuation pins its resolved schema and rejects conflicting or unsafe cursors', async () => {
+  let configReads = 0;
+  const headers = [];
+  await withFetch(async (url, opts) => {
+    headers.push(opts.headers['x-schema-id']);
+    return response(new URL(String(url)).searchParams.has('start')
+      ? { results: [{ id: 'later' }] }
+      : { results: [{ id: 'first' }], _links: { next: { href: '/offer-items?limit=50&start=next' } } });
+  }, async () => {
+    const options = {
+      ...AUTH, entityType: 'offer-items',
+      getCatalogConfig: async () => ({ schemaId: ++configReads === 1 ? 'schema-a' : 'schema-b' }),
+    };
+    const first = await listCatalogEntities(options);
+    const next = await listCatalogEntities({ ...options, cursor: first.nextCursor });
+    assert.equal(next.ok, true);
+    assert.equal(next.schema.schemaId, 'schema-a');
+    assert.deepEqual(headers, ['schema-a', 'schema-a']);
+    assert.equal(configReads, 1);
+    const mismatch = await listCatalogEntities({ ...options, cursor: first.nextCursor, schemaId: 'schema-b' });
+    assert.equal(mismatch.status, 400);
+    assert.match(mismatch.error, /does not match/);
+    assert.equal(headers.length, 2);
+
+    const legacy = Buffer.from(JSON.stringify({
+      entityType: 'offer-items', params: { limit: ['50'], start: ['next'] },
+    })).toString('base64url');
+    const unsafe = await listCatalogEntities({ ...options, cursor: legacy });
+    assert.equal(unsafe.status, 400);
+    assert.match(unsafe.error, /requires an explicit schemaId/);
+    const safe = await listCatalogEntities({ ...options, cursor: legacy, schemaId: 'schema-a' });
+    assert.equal(safe.ok, true);
+    assert.equal(headers.at(-1), 'schema-a');
+
+    const malformed = Buffer.from(JSON.stringify({
+      entityType: 'offer-items', params: { limit: ['50'], start: ['next'] }, schemaId: 'schema\nbad',
+    })).toString('base64url');
+    const invalid = await listCatalogEntities({ ...options, cursor: malformed });
+    assert.equal(invalid.status, 400);
+    assert.match(invalid.error, /invalid catalog schema/);
+    assert.equal(headers.length, 3);
+  });
+});
+
 test('raw list rows are opt-in and retain collection rules', async () => {
   const raw = { id: 'c1', name: 'Collection', constraints: [{ uiModel: '{"operator":"in"}' }] };
   await withFetch(async () => response({ results: [raw] }), async () => {
