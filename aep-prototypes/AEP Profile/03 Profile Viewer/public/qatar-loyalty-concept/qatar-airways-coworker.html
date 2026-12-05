@@ -1041,11 +1041,15 @@ dialog.comparison-modal { width: min(1450px, 97vw); }
 .output-assets .asset input { accent-color: #247bc2; }
 .output-ajo .product-output-bar { background: #f4f1fb; }
 .output-ajo .journey { background-color: #f8f7fc; background-image: radial-gradient(#ded9e9 .8px, transparent .8px); background-size: 16px 16px; padding: 24px; border: 1px solid #e1dbea; border-radius: 4px; }
-.journey-preview { display: block; width: 100%; padding: 0; border: 0; background: transparent; text-align: left; }
+.journey-preview { display: block; width: 100%; text-align: left; }
 .journey-preview:hover .ajo-flow-window { border-color: var(--blue); }
-.journey-preview-label { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0 8px; color: var(--purple); font-size: 13px; font-weight: 600; }
+.journey-preview-label { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin: 16px 0 8px; color: var(--purple); font-size: 13px; font-weight: 600; }
+.journey-preview-label button { border: 0; padding: 0; background: transparent; color: var(--purple); font-weight: 600; }
+.journey-inline-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.journey-inline-controls .button { padding: 5px 12px; }
+.journey-inline-controls small { color: var(--muted); }
 .ajo-flow-window { display: block; max-width: 100%; overflow: hidden; border: 1px solid var(--line); background: color-mix(in srgb, var(--line) 65%, var(--canvas)); }
-.journey-dialog .ajo-flow-window { overflow-x: auto; }
+.journey-preview .ajo-flow-window, .journey-dialog .ajo-flow-window { overflow-x: auto; }
 .ajo-flow { display: block; position: relative; width: 2040px; height: 660px; color: var(--text); text-align: left; }
 .ajo-flow-wires { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--muted); stroke-width: 1.5; }
 .ajo-flow-start, .ajo-flow-branch { position: absolute; display: block; background: var(--muted); color: var(--canvas); border-radius: 3px; font-size: 11px; padding: 3px 7px; }
@@ -2012,7 +2016,7 @@ function published(){
   return card('aem','Planning page published','Authorised publication · Reviewed EDS page',`<div class="status-line"><span class="status-dot"></span>Publisher confirmation recorded for page version 1.0</div>${details([['Published by','Samira · Authorised AEM publisher'],['Review trail','Adam’s copy review + Omar’s commercial wording + Samira’s transport-source review + Preflight reanalysis excerpt'],['Live destination','/en/offers/qatar-grand-prix.html'],['Human experience','The reviewed stay-and-race-day guidance and FAQs are now part of the published origin page.'],['Live technical follow-up','Web / SEO owner verifies robots directives, canonical URL, response status and approved AI-agent access after publication.'],['Brand Visibility follow-up','At the later checkpoint, review content-visibility gaps and preview the AI-agent response. CDN deployment requires separate authorisation. No visibility improvement or sentiment change is measured here.'],['Activation handoff','AJO content can reference the approved page version and campaign tracking IDs. The next steps cover the separate CDN optimisation.']])}<div class="actions"><button class="button" data-action="page" data-revised="true" data-optimized="true" data-ai-ready="true">View approved human page ↗</button></div>`,'Published','good');
 }
 function journey(){
-  return `<button type="button" class="journey-preview" data-action="journey-canvas" aria-label="Open simulated journey canvas"><span class="journey-preview-label"><span>Journey canvas · Draft</span><span>Open full canvas ↗</span></span>${journeyDiagram()}</button><p class="sample">Illustrative journey logic · Not a live or executable AJO configuration</p>`;
+  return `<div class="journey-preview"><div class="journey-preview-label"><span>Journey canvas · Draft</span><button type="button" data-action="journey-canvas" aria-label="Open simulated journey canvas">Open full canvas ↗</button></div><div class="journey-inline-controls" role="group" aria-label="Move across embedded journey"><button type="button" class="button" data-action="journey-inline-pan" data-direction="-1">← Earlier steps</button><button type="button" class="button" data-action="journey-inline-pan" data-direction="1">Later steps →</button><small>Scroll across, or open the full canvas to preview message content.</small></div>${journeyDiagram()}</div><p class="sample">Illustrative journey logic · Not a live or executable AJO configuration</p>`;
 }
 function journeyIcon(type){
   const icons={
@@ -2036,7 +2040,7 @@ function journeyMessageNode(channel,follow,expanded){
   return `<${tag} class="ajo-flow-node message ${follow?'followup':'initial'} channel-${channel}" ${expanded?`type="button" data-action="journey-message" data-channel="${channel}" data-follow="${follow}" aria-label="Preview ${stage.toLowerCase()} ${item.name} content"`:''}>${journeyIcon(channel)}<span><b>${stage} ${item.name} · ${item.id}</b><small>${item.timing}</small>${expanded?'<small>Open content preview ↗</small>':''}</span></${tag}>`;
 }
 function journeyDiagram(expanded=false){
-  return `<span class="ajo-flow-window" ${expanded?'tabindex="0" role="region" aria-label="Journey canvas, scroll horizontally to view all activities"':''}><span class="ajo-flow" data-journey-diagram>
+  return `<span class="ajo-flow-window" tabindex="0" role="region" aria-label="Journey canvas, scroll horizontally to view all activities"><span class="ajo-flow" data-journey-diagram>
     <svg class="ajo-flow-wires" viewBox="0 0 2040 660" aria-hidden="true">
       <path d="M70 267 H90 M270 267 H310 M490 267 H530 M710 267 H750 M710 267 C730 267 730 107 750 107 M710 267 C730 267 730 427 750 427 M930 107 C950 107 950 267 970 267 M930 267 H970 M930 427 C950 427 950 267 970 267 M1150 267 H1190 M1370 267 H1410 M1590 267 H1630 M1590 267 C1610 267 1610 107 1630 107 M1590 267 C1610 267 1610 427 1630 427 M1810 107 C1830 107 1830 267 1850 267 M1810 267 H1850 M1810 427 C1830 427 1830 267 1850 267 M490 267 C510 267 500 577 530 577 M1370 267 C1390 267 1380 577 1410 577 M1500 309 V535"/>
     </svg>
@@ -2939,6 +2943,11 @@ document.addEventListener('click',event=>{
     case 'wf-history-view':openWorkfrontHistory(button.dataset.section||'Tasks',button.dataset.task?Number(button.dataset.task):null);break;
     case 'coworker-artifact':openCoworkerArtifact(button.closest('[data-coworker-artifact]'));break;
     case 'product-open':openProductDestination(button.closest('.card[data-product]'));break;
+    case 'journey-inline-pan':{
+      const scroller=button.closest('.journey-preview').querySelector('.ajo-flow-window');
+      scroller.scrollLeft+=Number(button.dataset.direction)*scroller.clientWidth*.75;
+      break;
+    }
     case 'journey-message':{
       const channel=button.dataset.channel,follow=button.dataset.follow==='true';
       const names={email:'Email',push:'Push',whatsapp:'WhatsApp'};
@@ -3050,7 +3059,7 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('keydown',event=>{
   if($('modal').open)return;
-  if(event.target.closest('button,input,select,textarea,a,summary,[contenteditable=true]'))return;
+  if(event.target.closest('button,input,select,textarea,a,summary,[contenteditable=true],.ajo-flow-window'))return;
   if(event.altKey||event.metaKey||event.ctrlKey)return;
   if(event.key==='v'||event.key==='V'){event.preventDefault();setValueNotes(!valueNotesOn);return;}
   if(event.key==='r'||event.key==='R'){event.preventDefault();restart();return;}
