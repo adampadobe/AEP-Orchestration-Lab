@@ -114,12 +114,16 @@ function cursorParamsFromHref(href, entityType, config) {
   return { ok: true, params };
 }
 
-function encodeCatalogCursor(entityType, href, config) {
+function encodeCatalogCursor(entityType, href, config, schemaId) {
   const parsed = cursorParamsFromHref(href, entityType, config);
   if (!parsed.ok) return parsed;
+  const cursor = Buffer.from(JSON.stringify({
+    entityType, params: parsed.params, ...(schemaId ? { schemaId } : {}),
+  })).toString('base64url');
+  if (cursor.length > 4096) return { ok: false, error: 'DPS returned a catalog cursor exceeding the size limit.' };
   return {
     ok: true,
-    cursor: Buffer.from(JSON.stringify({ entityType, params: parsed.params })).toString('base64url'),
+    cursor,
   };
 }
 
@@ -138,6 +142,13 @@ function decodeCatalogCursor(cursor, entityType) {
   }
   if (!value || value.entityType !== entityType || !value.params || typeof value.params !== 'object' || Array.isArray(value.params)) {
     return { ok: false, error: 'cursor does not belong to this catalog entity type.' };
+  }
+  if (value.schemaId !== undefined && (
+    entityType !== 'offer-items' || typeof value.schemaId !== 'string'
+    || !value.schemaId || value.schemaId.trim() !== value.schemaId
+    || /[\u0000-\u001f\u007f]/.test(value.schemaId)
+  )) {
+    return { ok: false, error: 'cursor contains an invalid catalog schema.' };
   }
 
   const params = {};
@@ -160,7 +171,7 @@ function decodeCatalogCursor(cursor, entityType) {
     return { ok: false, error: 'cursor is missing required catalog paging parameters.' };
   }
 
-  return { ok: true, params };
+  return { ok: true, params, schemaId: value.schemaId };
 }
 
 function isAllowedPath(path) {
@@ -493,9 +504,20 @@ async function listCatalogEntities(opts) {
 
   let limit = clampLimit(opts.limit);
   let params = { limit };
+  let cursorSchemaId;
   if (opts.cursor != null) {
     const cursor = decodeCatalogCursor(opts.cursor, resolved.entityType);
     if (!cursor.ok) return { ...cursor, status: 400 };
+    cursorSchemaId = cursor.schemaId;
+    if (resolved.config.requiresSchema) {
+      const requestedSchemaId = opts.schemaId != null ? String(opts.schemaId).trim() : '';
+      if (!cursorSchemaId && !requestedSchemaId) {
+        return { ok: false, status: 400, error: 'Legacy offer cursor requires an explicit schemaId; restart the scan if it is unknown.' };
+      }
+      if (cursorSchemaId && requestedSchemaId && cursorSchemaId !== requestedSchemaId) {
+        return { ok: false, status: 400, error: 'schemaId does not match the catalog cursor.' };
+      }
+    }
     params = cursor.params;
     limit = Number(params.limit[0]);
   } else if (opts.params && typeof opts.params === 'object') {
@@ -512,7 +534,7 @@ async function listCatalogEntities(opts) {
       accessToken: opts.accessToken,
       clientId: opts.clientId,
       orgId: opts.orgId,
-      schemaId: opts.schemaId,
+      schemaId: cursorSchemaId || opts.schemaId,
       autoDetect: opts.autoDetect,
       getCatalogConfig: opts.getCatalogConfig,
     });
@@ -544,15 +566,24 @@ async function listCatalogEntities(opts) {
     };
   }
 
-  const rawItems = extractItems(fetchResult.data);
-  const items = rawItems.map((item) => normalizeEntity(resolved.entityType, item));
   const source = fetchResult.data && fetchResult.data.platform_response
     ? fetchResult.data.platform_response
     : fetchResult.data;
-  const nextHref = source && source._links && source._links.next && source._links.next.href;
+  const embedded = source && source._embedded;
+  if (!Array.isArray(source) && !Array.isArray(source && source.results)
+      && !(embedded && typeof embedded === 'object' && Object.values(embedded).some(Array.isArray))) {
+    return { ok: false, status: 502, entityType: resolved.entityType, error: 'DPS returned an invalid catalog page.' };
+  }
+  const rawItems = extractItems(fetchResult.data);
+  const items = rawItems.map((item) => normalizeEntity(resolved.entityType, item));
+  const nextLink = source && source._links && source._links.next;
+  if (nextLink != null && (typeof nextLink.href !== 'string' || !nextLink.href)) {
+    return { ok: false, status: 502, entityType: resolved.entityType, error: 'DPS returned an invalid catalog next-page link.' };
+  }
+  const nextHref = nextLink && nextLink.href;
   let nextCursor = null;
   if (nextHref != null) {
-    const encoded = encodeCatalogCursor(resolved.entityType, nextHref, resolved.config);
+    const encoded = encodeCatalogCursor(resolved.entityType, nextHref, resolved.config, schemaMeta && schemaMeta.schemaId);
     if (!encoded.ok) return { ...encoded, status: 502, entityType: resolved.entityType };
     nextCursor = encoded.cursor;
   }
@@ -568,6 +599,7 @@ async function listCatalogEntities(opts) {
     nextCursor,
     schema: schemaMeta,
     items,
+    ...(opts.includeRaw === true ? { rawItems } : {}),
   };
 }
 
@@ -576,13 +608,19 @@ async function listAllCatalogEntities(opts) {
   const seenCursors = new Set();
   let cursor = opts.cursor;
   let lastResult = null;
+  let schemaId = opts.schemaId;
+  let firstSchema = null;
 
   for (let page = 0; page < MAX_INTERNAL_CATALOG_PAGES; page += 1) {
-    const result = await listCatalogEntities({ ...opts, limit: MAX_LIMIT, cursor });
+    const result = await listCatalogEntities({ ...opts, schemaId, limit: MAX_LIMIT, cursor });
     if (!result.ok) return result;
+    if (result.schema && !firstSchema) {
+      firstSchema = result.schema;
+      schemaId = result.schema.schemaId;
+    }
     lastResult = result;
     items.push(...result.items);
-    if (!result.nextCursor) return { ...result, count: items.length, items };
+    if (!result.nextCursor) return { ...result, schema: firstSchema, count: items.length, items };
     if (seenCursors.has(result.nextCursor)) {
       return { ok: false, status: 502, error: 'DPS repeated a catalog page cursor; the complete catalog could not be read.' };
     }

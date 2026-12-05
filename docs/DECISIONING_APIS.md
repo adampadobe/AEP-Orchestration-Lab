@@ -139,8 +139,44 @@ documents `_links.next.href` with `limit` and `start` query parameters. The cata
 returns one page plus `hasMore` and an opaque `nextCursor`; pass that cursor back as `cursor`
 to continue. The cursor is bound to the entity type, and returned links are restricted to
 the same Adobe host, resource path, and documented paging parameters. Continue until
-`hasMore` is false. Internal exact-name and collection scans follow the same links, stop
+`hasMore` is false. Offer cursors carry the first page's resolved schema; a
+conflicting explicit schema is rejected. Legacy offer cursors without a schema
+require an explicit `schemaId` matching the schema used for the previous page;
+restart the scan if that value is unknown. Cursors are not signed and do not
+grant access or prove provenance. Internal exact-name and collection scans follow the same links, stop
 after 100 pages, and fail rather than returning a partial catalog.
+The Profile Viewer catalog uses this proxy with `includeRaw: true` to retain
+the original rows needed for its tables and raw JSON view; the default response
+remains normalized only. It follows up to 100 pages for the selected inventory,
+tags, and ranking formulas. Collection tag labels come from the tags catalog,
+including tags not attached to any offer. A failed, malformed, repeated, or
+over-limit page stops the load rather than presenting a partial inventory.
+Responses that finish after a sandbox or tab change are discarded. The offer
+schema field is cleared on sandbox change; a late schema lookup is ignored, and
+an auto-detected schema is saved only to the sandbox in which it was detected.
+Once the user edits the schema field, automatic configuration no longer
+overwrites or saves it; use **Save** to persist the typed value.
+Because `/api/catalog/config` is last-write-wins, the page sends schema saves
+for a sandbox one at a time, so a later Save is sent only after the earlier
+response; a queued automatic save is dropped if the user has since edited the
+field. An already-sent request cannot be cancelled, and saves from other tabs
+are not ordered.
+Catalog assessment likewise scans all three inventories and returns an error
+instead of a health verdict if any scan is incomplete. Offer scans pin the first
+resolved schema for all subsequent pages, even if the sandbox configuration changes.
+The Python local lab advertises a loopback-only fallback to its `/api/aep`
+proxy when the catalog endpoint is absent; the viewer validates every page link
+and sends the selected sandbox and pinned schema. This Python proxy does not
+persist `/api/catalog/config`; set the schema again after reloading if auto-detection
+is unavailable. Its `/api/aep` accepts browser requests only from the same
+loopback origin; sandbox overrides additionally require that origin and are
+restricted to GETs of the catalog and schema list paths and segment lookups used
+by the viewer, without following redirects.
+Origin-less local clients can still use the configured sandbox, not an override.
+These checks do not authenticate other local processes, which can forge headers.
+The separate Express Profile
+Viewer does not implement these catalog or AEP proxy endpoints. These changes require
+both the Functions and Hosting releases; local changes are not live.
 
 **id-or-name resolution.** Every write/delete/get tool accepts either a literal DPS id or an
 exact display name — `resolveEntityIdOrName` tries the value as an id first, and on either

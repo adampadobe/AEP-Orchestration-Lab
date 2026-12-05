@@ -1875,6 +1875,7 @@ exports.decisioningCatalogListProxy = grantedOnRequest('decisioningCatalogListPr
       entityType: body.entityType || body.entity_type,
       limit: body.limit,
       cursor: body.cursor,
+      includeRaw: body.includeRaw === true,
       schemaId: body.schemaId || body.schema_id,
       autoDetect: body.autoDetect !== false && body.auto_detect !== false,
       getCatalogConfig: catalogConfigStore.getCatalogConfig,
@@ -2044,6 +2045,10 @@ exports.decisioningCatalogAssessProxy = grantedOnRequest('decisioningCatalogAsse
       autoDetect: body.autoDetect !== false && body.auto_detect !== false,
       getCatalogConfig: catalogConfigStore.getCatalogConfig,
     });
+    if (!report.ok) {
+      res.status(502).json({ sandbox, ...report });
+      return;
+    }
     res.status(200).json({ sandbox, ...report });
   } catch (e) {
     res.status(500).json({ error: String(e.message || e), sandbox });

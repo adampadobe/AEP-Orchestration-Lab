@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
@@ -28,6 +29,15 @@ BASE_PLATFORM = "https://platform.adobe.io"
 LAB_PATH_PREFIX = "/aep-decisioning-lab"
 # SSRF guard: only this host may be fetched by /api/webhook-listener
 WEBHOOK_LISTENER_ALLOWED_NETLOC = "webhooklistener-pscg5c4cja-uc.a.run.app"
+SANDBOX_OVERRIDE_PATHS = frozenset({
+    "/data/core/dps/offer-items",
+    "/data/core/dps/item-collections",
+    "/data/core/dps/selection-strategies",
+    "/data/core/dps/ranking-formulas",
+    "/data/core/dps/tags",
+    "/data/foundation/schemaregistry/tenant/schemas",
+})
+SEGMENT_DEFINITION_PATH = re.compile(r"/data/core/ups/segment/definitions/[A-Za-z0-9_-]{1,200}\Z")
 
 
 def _streaming_collect_url_allowed(url: str) -> bool:
@@ -54,6 +64,9 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path_only = parsed.path
+        if path_only == "/api/local-proxy/capabilities":
+            self._json_response(200, {"ok": True, "decisioningCatalogViaAep": True})
+            return
         if path_only == "/api/webhook-listener":
             self._serve_webhook_listener()
             return
@@ -86,7 +99,23 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         super().end_headers()
 
+    def _trusted_local_request(self, require_origin=False):
+        hosts = self.headers.get_all("Host", [])
+        origins = self.headers.get_all("Origin", [])
+        port = self.server.server_port
+        allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if port == 80:
+            allowed_hosts.update({"127.0.0.1", "localhost"})
+        if len(hosts) != 1 or hosts[0].lower() not in allowed_hosts or len(origins) > 1:
+            return False
+        if not origins:
+            return not require_origin
+        return origins[0].lower() == f"http://{hosts[0].lower()}"
+
     def do_OPTIONS(self):
+        if urlparse(self.path).path == "/api/aep" and not self._trusted_local_request():
+            self._json_response(403, {"error": "Untrusted local proxy origin or host"})
+            return
         self.send_response(204)
         self.end_headers()
 
@@ -97,6 +126,9 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if parsed.path != "/api/aep":
             self.send_error(404, "Not Found")
+            return
+        if not self._trusted_local_request():
+            self._json_response(403, {"error": "Untrusted local proxy origin or host"})
             return
         length = int(self.headers.get("Content-Length", "0") or 0)
         raw = self.rfile.read(length) if length else b"{}"
@@ -115,13 +147,26 @@ class Handler(SimpleHTTPRequestHandler):
             self._json_response(400, {"error": "platform_headers must be an object"})
             return
 
+        overrides = [(key, val) for key, val in (extra or {}).items() if key.lower() == "x-sandbox-name" and val is not None and str(val).strip()]
+        if overrides:
+            if (len(overrides) != 1 or not self._trusted_local_request(require_origin=True)
+                    or method != "GET"
+                    or (path not in SANDBOX_OVERRIDE_PATHS and not SEGMENT_DEFINITION_PATH.fullmatch(path))):
+                self._json_response(403, {"error": "Sandbox overrides require a trusted local origin and a read-only catalog request"})
+                return
+            sandbox = overrides[0][1]
+            if (not isinstance(sandbox, str) or len(sandbox) > 256 or sandbox.strip() != sandbox
+                    or any(ord(char) < 32 or ord(char) == 127 for char in sandbox)):
+                self._json_response(400, {"error": "Invalid sandbox override"})
+                return
+
         if not path.startswith("/"):
             self._json_response(400, {"error": "path must start with /"})
             return
 
         url = BASE_PLATFORM.rstrip("/") + path
         if params:
-            url = url + ("&" if "?" in url else "?") + urlencode(params)
+            url = url + ("&" if "?" in url else "?") + urlencode(params, doseq=True)
 
         try:
             auth = AdobeAuth()
@@ -129,6 +174,7 @@ class Handler(SimpleHTTPRequestHandler):
             if isinstance(extra, dict):
                 allowed = (
                     "x-schema-id",
+                    "x-sandbox-name",
                     "accept",
                     "content-type",
                     "if-match",
@@ -139,7 +185,7 @@ class Handler(SimpleHTTPRequestHandler):
                         continue
                     lk = key.lower()
                     if lk in allowed:
-                        headers[key] = str(val)
+                        headers[lk if lk == "x-sandbox-name" else key] = str(val)
             if method in ("POST", "PUT", "PATCH"):
                 headers.setdefault("Content-Type", "application/json")
         except Exception as ex:
@@ -153,6 +199,7 @@ class Handler(SimpleHTTPRequestHandler):
                 headers=headers,
                 json=json_body if json_body is not None else None,
                 timeout=60,
+                **({"allow_redirects": False} if overrides else {}),
             )
         except requests.RequestException as ex:
             self._json_response(502, {"error": str(ex)})
