@@ -1874,6 +1874,7 @@ exports.decisioningCatalogListProxy = grantedOnRequest('decisioningCatalogListPr
       orgId: ADOBE_IMS_ORG.value(),
       entityType: body.entityType || body.entity_type,
       limit: body.limit,
+      cursor: body.cursor,
       schemaId: body.schemaId || body.schema_id,
       autoDetect: body.autoDetect !== false && body.auto_detect !== false,
       getCatalogConfig: catalogConfigStore.getCatalogConfig,

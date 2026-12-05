@@ -27,7 +27,7 @@ const decisioningCatalogService = require('./decisioningCatalogService');
 const decisioningTagFormatStore = require('./decisioningTagFormatStore');
 const { stable, digest } = require('./decisioningCatalogWriteService');
 
-const { platformFetch, resolveCatalogSchema, resolveEntityIdOrName, listCatalogEntities, getCatalogEntity, MAX_LIMIT } = decisioningCatalogService;
+const { platformFetch, resolveCatalogSchema, resolveEntityIdOrName, listAllCatalogEntities, getCatalogEntity, MAX_LIMIT } = decisioningCatalogService;
 
 const JSON_PATCH_CONTENT_TYPE = 'application/json-patch+json';
 const ITEM_TAGS_PATH = '/_experience/decisioning/decisionitem/itemTags';
@@ -203,7 +203,7 @@ async function resolveOfferSelector(opts, selector) {
     return { ok: true, offers };
   }
 
-  const listResult = await listCatalogEntities({ ...opts, entityType: 'offer-items', limit: MAX_LIMIT });
+  const listResult = await listAllCatalogEntities({ ...opts, entityType: 'offer-items', limit: MAX_LIMIT });
   if (!listResult.ok) return listResult;
 
   if (selector.name_prefix) {
@@ -256,7 +256,7 @@ async function resolveOfferSelector(opts, selector) {
     return {
       ok: false,
       status: 501,
-      error: `Collection "${selector.collection}" references offer names not present on the first catalog page: ${missingNames.join(', ')}. Use explicit offer ids or name_prefix.`,
+      error:       `Collection "${selector.collection}" references offer names not present in the scanned catalog: ${missingNames.join(', ')}. Use explicit offer ids or name_prefix.`,
     };
   }
   const offers = collectionItems.names.map((name) => {

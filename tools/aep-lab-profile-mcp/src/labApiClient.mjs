@@ -665,6 +665,7 @@ export async function decisioningCatalogList(params) {
       sandbox: params.sandbox,
       entityType: params.entity_type,
       limit: params.limit,
+      cursor: params.cursor,
       schemaId: params.schema_id,
       autoDetect: params.auto_detect,
     },
