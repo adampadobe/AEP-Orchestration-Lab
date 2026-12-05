@@ -1,5 +1,5 @@
 const LAB_BASE_URL = 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app';
-const LAB_ACCESS = 'Adobe IMS in Coworker marketplace; X-AEP-Lab-Mcp-Key in other clients';
+const LAB_ACCESS = 'Coworker v2 and other API-key clients use X-AEP-Lab-Mcp-Key; legacy Coworker v1 uses validated Adobe IMS passthrough';
 
 export const MCP_CONTEXTS = Object.freeze([
   {
@@ -476,6 +476,6 @@ export function recommendMcpContexts(goal) {
     suggestedPrompt: contexts.length === 1
       ? `Use the ${contexts[0].id} MCP for this task. Begin with its access/readiness check and follow its governed workflow.`
       : `Use these configured MCPs in order: ${contexts.map((context) => context.id).join(' -> ')}. Keep outputs from each step as context for the next.`,
-    hostLimitation: 'This guide cannot connect, switch, or invoke another MCP server. The Coworker marketplace already installs all focused Lab contexts; use the matching integration directly because Coworker does not refresh dynamically loaded tools.',
+    hostLimitation: 'This guide cannot connect, switch, or invoke another MCP server. Coworker marketplace v2 and legacy v1 install focused Lab contexts; use the matching configured integration directly. Client refresh of dynamically loaded tools remains unverified.',
   };
 }

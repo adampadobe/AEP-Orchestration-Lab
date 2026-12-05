@@ -75,6 +75,32 @@ test('profile workflow prompts explicitly select AEP and require complete stored
   }
 });
 
+test('Coworker guidance preserves persona mappings and v2 campaign and pagination safeguards', async () => {
+  for (const root of [
+    join(pluginRoot, 'skills', 'aep-lab-profile-mcp'),
+    join(repoRoot, 'tools', 'coworker-marketplace-v2', 'aep-lab-v2', 'skills', 'aep-lab-profile-mcp-v2'),
+  ]) {
+    for (const file of ['SKILL.md', 'references/workflows.md']) {
+      const text = await readFile(join(root, file), 'utf8');
+      assert.doesNotMatch(text, /join keys only|generated independently|operational CRM attributes need not equal/i);
+      assert.match(text, /supported supplied persona/i);
+    }
+  }
+  const root = join(repoRoot, 'tools', 'coworker-marketplace-v2', 'aep-lab-v2', 'skills', 'aep-lab-profile-mcp-v2');
+  for (const file of ['SKILL.md', 'references/workflows.md']) {
+    const text = await readFile(join(root, file), 'utf8');
+    for (const name of [
+      'lab_ajo_campaign_draft_preview', 'lab_ajo_campaign_draft_apply', 'lab_ajo_campaign_draft_status',
+      'lab_ajo_campaign_validation', 'lab_ajo_campaign_package_preview', 'lab_ajo_campaign_policy_preview',
+      'lab_ajo_campaign_attachment_apply', 'lab_ajo_campaign_attachment_status',
+      'non_atomic_write_acknowledged:true', 'report.additionalContext.errorLevel', 'nextCursor', 'hasMore', 'schemaId',
+    ]) assert.ok(text.includes(name), `${file} should document ${name}`);
+    assert.match(text, /explicit confirmation/i);
+    assert.match(text, /not (?:campaign )?readiness|does not establish readiness/i);
+    assert.match(text, /do not\s+publish, activate or send/i);
+  }
+});
+
 test('Coworker MCP manifest uses Integration schema for General and all focused endpoints', async () => {
   const config = await readJson(join(pluginRoot, '.mcp.json'));
   const providers = config.auth_providers;

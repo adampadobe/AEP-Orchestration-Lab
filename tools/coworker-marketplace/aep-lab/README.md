@@ -11,7 +11,7 @@ it remains disabled until its administrator-managed policy is configured.
 | Connection | Endpoint | Purpose |
 |---|---|---|
 | `aep-lab-entry` | `/mcp/entry` | Capability directory and workflow recommender |
-| `lab-all` | `/mcp` | Complete 242-tool catalog, including advanced onboarding, infrastructure, Snowflake, Commerce, Commerce Optimizer, Firefly, creative production, Adobe API discovery, measurement diagnostics, geo insights, AJO Orchestrated Campaign datasets, and administration |
+| `lab-all` | `/mcp` | Complete catalog, including advanced onboarding, infrastructure, Snowflake, Commerce, Commerce Optimizer, Firefly, creative production, Adobe API discovery, measurement diagnostics, geo insights, AJO Orchestrated Campaign datasets, and administration |
 | `aep-lab-snowflake` | `/mcp/snowflake` | SQL jobs, metadata, data checks, separately approved table/data/grant changes, Cortex Agent delegation |
 | `aep-lab-profiles` | `/mcp/profile` | Profile lifecycle, industry events, Snowflake dual-load |
 | `aep-lab-demo-prep` | `/mcp/demo-prep` | Brand scrape, customer switch, RTDB demo config |
@@ -36,7 +36,7 @@ Use a focused connection for ordinary tasks and `lab-all` when a required advanc
 
 The Coworker connection names for General, Decisioning, and Commerce Optimizer are now `lab-all`, `lab-dps`, and `lab-aco`. Their endpoints and tool names are unchanged. The old names made `<connection>__<tool>` exceed a 64-character callable-name budget for offer-eligibility preview and five Optimizer tools (attribute metadata plus the four ingestion lifecycle tools), matching the observed Coworker omissions. The shorter names also leave room for an additional `mcp__` namespace. Claude/API-key configuration names and the execution framework's context IDs remain unchanged; the directory supplies `coworkerConnectionName` for these three contexts.
 
-Refresh the marketplace and update the plugin (or reinstall it if Coworker retains the old connections), then start a new chat to discover the new endpoint and tools. Plugin 1.10.0 adds the focused read-only Orchestrated Campaign dataset connection; preview/apply remain in `lab-all`. Existing users upgrading from 1.8.0 should also remove or disconnect the old `aep-lab-general`, `aep-lab-decisioning`, and `aep-lab-commerce-optimizer` names. Confirm discovery shows General 242 tools, Orchestrated Campaign datasets 4 tools, Commerce Optimizer 15, and Decisioning 24. Do not paste a Portal key or change IMS settings to resolve tool discovery.
+Refresh the marketplace and update the plugin (or reinstall it if Coworker retains the old connections), then start a new chat to discover the new endpoint and tools. Plugin 1.10.0 adds the focused read-only Orchestrated Campaign dataset connection; preview/apply remain in `lab-all`. Existing users upgrading from 1.8.0 should also remove or disconnect the old `aep-lab-general`, `aep-lab-decisioning`, and `aep-lab-commerce-optimizer` names. Compare discovery with the current source catalog in `tools/aep-lab-profile-mcp/README.md`; deployed versions and client discovery may differ. Do not paste a Portal key or change IMS settings to resolve tool discovery.
 
 ## Setup: signed-in Adobe IMS
 
