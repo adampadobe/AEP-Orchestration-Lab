@@ -1,6 +1,6 @@
 /**
  * Decisioning catalog — browse DPS offer items, item collections, and selection strategies.
- * Uses the same /api/aep proxy and global sandbox as the Decisioning lab.
+ * Uses the catalog proxy for paginated DPS inventories and the global sandbox.
  */
 (function () {
   'use strict';
@@ -24,14 +24,14 @@
   }
 
   (function initCatalogExplorer() {
-    var CATALOG_PRESETS = {
-      'offer-items':          { path: '/data/core/dps/offer-items',          params: { limit: 50 } },
-      'item-collections':     { path: '/data/core/dps/item-collections',     params: { limit: 50 } },
-      'selection-strategies':  { path: '/data/core/dps/selection-strategies', params: { limit: 50 } },
-    };
+    var CATALOG_TYPES = ['offer-items', 'item-collections', 'selection-strategies'];
 
     var activeCatalog = 'offer-items';
     var lastCatalogRaw = null;
+    var catalogRequestId = 0;
+    var schemaRequestId = 0;
+    var schemaEditedByUser = false;
+    var schemaSaveQueues = {};
 
     /* ── Sandbox selector init ── */
     var catalogSandboxSelect = document.getElementById('sandboxSelect');
@@ -76,6 +76,37 @@
       return fetch(url, Object.assign({}, opts, { headers: Object.assign({}, extra, opts.headers || {}) }));
     }
 
+    async function readCatalog(entityType, sandbox, schemaId, includeRaw) {
+      var items = [];
+      var pages = [];
+      var cursor = null;
+      var seen = new Set();
+      for (var page = 0; page < 100; page++) {
+        var body = { sandbox: sandbox, entityType: entityType, limit: 50, includeRaw: includeRaw };
+        if (schemaId) body.schemaId = schemaId;
+        if (cursor) body.cursor = cursor;
+        var res = await catalogAuthFetch('/api/decisioning/catalog/list', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        var data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Catalog request failed (HTTP ' + res.status + ').');
+        var rows = includeRaw ? data.rawItems : data.items;
+        if (!Array.isArray(rows) || typeof data.hasMore !== 'boolean' ||
+            (data.hasMore ? typeof data.nextCursor !== 'string' || !data.nextCursor : data.nextCursor != null)) {
+          throw new Error('Catalog returned an invalid paging response.');
+        }
+        items.push.apply(items, rows);
+        pages.push(data);
+        if (!data.hasMore) return { items: items, pages: pages };
+        if (seen.has(data.nextCursor)) throw new Error('Catalog repeated a page cursor; inventory is incomplete.');
+        seen.add(data.nextCursor);
+        cursor = data.nextCursor;
+      }
+      throw new Error('Catalog exceeded 100 pages; inventory is incomplete.');
+    }
+
     function catalogAepCall(payload) {
       var sandbox = getCatalogSandbox();
       if (sandbox) {
@@ -88,14 +119,14 @@
 
     var OFFER_SCHEMA_TITLE = 'Personalized Offer Items - Experience Decisioning';
 
-    async function autoDetectSchemaId() {
-      dcLog('Auto-detecting offer items schema in sandbox:', getCatalogSandbox());
+    async function autoDetectSchemaId(sandbox) {
+      dcLog('Auto-detecting offer items schema in sandbox:', sandbox);
       try {
-        var result = await catalogAepCall({
+        var result = await aepCall({
           method: 'GET',
           path: '/data/foundation/schemaregistry/tenant/schemas',
           params: { limit: 100, orderby: 'title', property: 'title==' + OFFER_SCHEMA_TITLE },
-          platform_headers: { accept: 'application/vnd.adobe.xed-id+json' },
+          platform_headers: { accept: 'application/vnd.adobe.xed-id+json', 'x-sandbox-name': sandbox },
         });
         if (!result.httpOk) {
           dcLog('Schema search failed:', result.data);
@@ -121,60 +152,86 @@
     }
 
     async function loadSchemaConfig() {
+      var requestId = ++schemaRequestId;
       var sandbox = getCatalogSandbox();
+      // Never let the previous sandbox's schema be used or saved for this one.
+      schemaInput.value = '';
+      schemaEditedByUser = false;
       if (!sandbox) return;
+      // Automatic config must not overwrite or save a value the user has typed.
+      function isCurrent() {
+        return requestId === schemaRequestId && sandbox === getCatalogSandbox() && !schemaEditedByUser;
+      }
       if (window.__aepLabSyncReady) {
         try {
           await window.__aepLabSyncReady;
         } catch (e) {}
       }
+      if (!isCurrent()) return;
       try {
         var res = await catalogAuthFetch('/api/catalog/config?sandbox=' + encodeURIComponent(sandbox));
         var data = await res.json().catch(function () { return {}; });
+        if (!isCurrent()) return;
         if (data.ok && data.record && data.record.schemaId) {
           schemaInput.value = data.record.schemaId;
           collapseSchema();
           return;
         }
       } catch (e) {
+        if (!isCurrent()) return;
         dcLog('Catalog config load error:', e);
       }
 
-      var detected = await autoDetectSchemaId();
+      var detected = await autoDetectSchemaId(sandbox);
+      if (!isCurrent()) return;
       if (detected) {
         schemaInput.value = detected;
-        await saveSchemaToFirebase();
-        collapseSchema();
+        await saveSchemaToFirebase(sandbox, detected, isCurrent);
+        if (isCurrent()) collapseSchema();
       } else {
         expandSchema();
       }
     }
 
-    async function saveSchemaToFirebase() {
-      var sandbox = getCatalogSandbox();
-      var val = schemaInput.value.trim();
-      if (!sandbox) return;
-      try {
-        await catalogAuthFetch('/api/catalog/config', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sandbox: sandbox, schemaId: val }),
-        });
-        if (val) collapseSchema();
-        dcLog('Schema ID saved to Firebase:', val);
-      } catch (e) {
-        dcLog('Schema save error:', e);
-      }
+    // The config route is last-write-wins, so saves for a sandbox are sent one at a
+    // time. Each waits for the previous response, and an automatic save is skipped
+    // if it is no longer wanted when its turn arrives.
+    function saveSchemaToFirebase(sandbox, val, stillWanted) {
+      sandbox = sandbox || getCatalogSandbox();
+      val = val == null ? schemaInput.value.trim() : val;
+      if (!sandbox) return Promise.resolve();
+      var previous = schemaSaveQueues[sandbox] || Promise.resolve();
+      var current = previous.then(async function () {
+        if (stillWanted && !stillWanted()) return;
+        try {
+          await catalogAuthFetch('/api/catalog/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sandbox: sandbox, schemaId: val }),
+          });
+          if (val && sandbox === getCatalogSandbox()) collapseSchema();
+          dcLog('Schema ID saved to Firebase:', val);
+        } catch (e) {
+          dcLog('Schema save error:', e);
+        }
+      });
+      schemaSaveQueues[sandbox] = current;
+      return current;
+    }
+
+    if (schemaInput) {
+      schemaInput.addEventListener('input', function () { schemaEditedByUser = true; });
     }
 
     if (btnSchemaSave) {
-      btnSchemaSave.addEventListener('click', saveSchemaToFirebase);
+      btnSchemaSave.addEventListener('click', function () { saveSchemaToFirebase(); });
     }
 
     loadSchemaConfig();
 
     if (catalogSandboxSelect) {
       catalogSandboxSelect.addEventListener('change', function () {
+        catalogRequestId++;
         tagNameMap = {};
         rankingFunctionMap = {};
         segmentNameMap = {};
@@ -185,6 +242,7 @@
       });
     }
     window.addEventListener('aep-global-sandbox-change', function () {
+      catalogRequestId++;
       tagNameMap = {};
       rankingFunctionMap = {};
       segmentNameMap = {};
@@ -201,9 +259,11 @@
 
     tabs.forEach(function (tab) {
       tab.addEventListener('click', function () {
+        catalogRequestId++;
         tabs.forEach(function (t) { t.setAttribute('aria-selected', 'false'); });
         tab.setAttribute('aria-selected', 'true');
         activeCatalog = tab.getAttribute('data-catalog');
+        statusEl.textContent = '';
         updateSchemaVisibility();
       });
     });
@@ -212,23 +272,6 @@
       var d = document.createElement('div');
       d.textContent = s;
       return d.innerHTML;
-    }
-
-    function extractItems(data) {
-      var pr = data && data.platform_response;
-      var source = pr || data;
-      if (!source) return [];
-      if (Array.isArray(source.results)) return source.results;
-      if (Array.isArray(source._embedded && source._embedded.results)) return source._embedded.results;
-      if (source._embedded) {
-        var keys = Object.keys(source._embedded);
-        for (var i = 0; i < keys.length; i++) {
-          var v = source._embedded[keys[i]];
-          if (Array.isArray(v)) return v;
-        }
-      }
-      if (Array.isArray(source)) return source;
-      return [];
     }
 
     function itemName(item) {
@@ -369,45 +412,13 @@
     var lastCollItems = [];
     var tagNameMap = {};
 
-    async function resolveTagNames(collections) {
-      var catalogIds = {};
-      collections.forEach(function (c) {
-        (c.constraints || []).forEach(function (con) {
-          if (con.itemCatalogId) catalogIds[con.itemCatalogId] = true;
-        });
+    async function resolveTagNames(sandbox) {
+      var result = await readCatalog('tags', sandbox, '', false);
+      var names = {};
+      result.items.forEach(function (tag) {
+        if (tag.id && tag.name && tag.name !== '(unnamed)') names[tag.id] = tag.name;
       });
-      var ids = Object.keys(catalogIds);
-      if (!ids.length) return;
-
-      for (var i = 0; i < ids.length; i++) {
-        try {
-          var catResult = await catalogAepCall({ method: 'GET', path: '/data/core/dps/decision-catalogs/' + ids[i] });
-          if (!catResult.httpOk) continue;
-          var catData = catResult.data.platform_response || catResult.data;
-          var schemaId = catData.schema;
-          if (!schemaId) continue;
-
-          var itemResult = await catalogAepCall({
-            method: 'GET',
-            path: '/data/core/dps/offer-items',
-            params: { limit: 100 },
-            platform_headers: { 'x-schema-id': schemaId },
-          });
-          if (!itemResult.httpOk) continue;
-          var items = extractItems(itemResult.data);
-          items.forEach(function (it) {
-            var di = (it._experience && it._experience.decisioning && it._experience.decisioning.decisionitem) || {};
-            (di.itemTagDetails || []).forEach(function (td) {
-              var tid = td.tagId || td.id || '';
-              var tname = td.tagName || td.name || '';
-              if (tid && tname) tagNameMap[tid] = tname;
-            });
-          });
-        } catch (e) {
-          dcLog('Tag resolve error:', e);
-        }
-      }
-      dcLog('Tag names resolved:', Object.keys(tagNameMap).length);
+      return names;
     }
 
     var COLL_COLS = [
@@ -557,44 +568,40 @@
     var rankingFunctionMap = {};
     var segmentNameMap = {};
 
-    async function loadRankingFunctions() {
-      try {
-        var result = await catalogAepCall({ method: 'GET', path: '/data/core/dps/ranking-formulas', params: { limit: 100 } });
-        if (result.httpOk) {
-          var items = extractItems(result.data);
-          items.forEach(function (fn) {
-            if (fn.id) rankingFunctionMap[fn.id] = fn;
-          });
-          dcLog('Ranking functions loaded:', Object.keys(rankingFunctionMap).length);
-        }
-      } catch (e) {
-        dcLog('Ranking functions load failed:', e);
-      }
+    async function loadRankingFunctions(sandbox) {
+      var result = await readCatalog('ranking-formulas', sandbox, '', false);
+      var functions = {};
+      result.items.forEach(function (fn) {
+        if (fn.id) functions[fn.id] = fn;
+      });
+      return functions;
     }
 
     async function resolveSegmentNames(strategies) {
       var ids = {};
+      var names = Object.assign({}, segmentNameMap);
       strategies.forEach(function (s) {
         var pc = s.profileConstraint;
         if (pc && (pc.profileConstraintType === 'allSegments' || pc.profileConstraintType === 'anySegments')) {
           (pc.segmentIdentities || []).forEach(function (seg) {
-            if (seg.id && !segmentNameMap[seg.id]) ids[seg.id] = true;
+            if (seg.id && !names[seg.id]) ids[seg.id] = true;
           });
         }
       });
       var uniqueIds = Object.keys(ids);
-      if (!uniqueIds.length) return;
+      if (!uniqueIds.length) return names;
       dcLog('Resolving', uniqueIds.length, 'segment name(s)…');
       await Promise.all(uniqueIds.map(async function (id) {
         try {
           var result = await catalogAepCall({ method: 'GET', path: '/data/core/ups/segment/definitions/' + id });
           if (result.httpOk) {
             var pr = result.data.platform_response || result.data;
-            if (pr.name) segmentNameMap[id] = pr.name;
+            if (pr.name) names[id] = pr.name;
           }
         } catch (e) { /* skip */ }
       }));
-      dcLog('Segment names resolved:', Object.keys(segmentNameMap).length);
+      dcLog('Segment names resolved:', Object.keys(names).length);
+      return names;
     }
 
     function formatRanking(rank) {
@@ -791,60 +798,46 @@
 
     if (btnFetch) {
       btnFetch.addEventListener('click', async function () {
-        var cfg = CATALOG_PRESETS[activeCatalog];
-        if (!cfg) return;
+        var catalogKey = activeCatalog;
+        var sandbox = getCatalogSandbox();
+        var requestId = ++catalogRequestId;
+        if (CATALOG_TYPES.indexOf(catalogKey) === -1) return;
         statusEl.textContent = 'Loading…';
         statusEl.className = 'status';
         countEl.textContent = '';
         resultsEl.innerHTML = '';
         lastCatalogRaw = null;
 
-        var payload = { method: 'GET', path: cfg.path, params: cfg.params };
-        if (activeCatalog === 'offer-items') {
-          var sid = schemaInput.value.trim();
-          if (sid) payload.platform_headers = { 'x-schema-id': sid };
-        }
-
-        dcLog('Catalog →', activeCatalog, payload.path, 'sandbox:', getCatalogSandbox());
-        var result = await catalogAepCall(payload);
-        lastCatalogRaw = result.data;
-
-        if (!result.httpOk) {
-          var errMsg = 'Request failed';
-          if (result.data && result.data.platform_response) {
-            var pr = result.data.platform_response;
-            if (pr.title) errMsg = pr.title;
-            else if (pr.detail) errMsg = pr.detail;
-            else if (pr.message) errMsg = pr.message;
+        try {
+          var result = await readCatalog(catalogKey, sandbox, catalogKey === 'offer-items' ? schemaInput.value.trim() : '', true);
+          if (requestId !== catalogRequestId || sandbox !== getCatalogSandbox()) return;
+          var items = result.items;
+          if (catalogKey === 'selection-strategies') {
+            var ranking = await loadRankingFunctions(sandbox);
+            if (requestId !== catalogRequestId || sandbox !== getCatalogSandbox()) return;
+            var segments = await resolveSegmentNames(items);
+            if (requestId !== catalogRequestId || sandbox !== getCatalogSandbox()) return;
+            rankingFunctionMap = ranking;
+            segmentNameMap = segments;
           }
-          if (activeCatalog === 'offer-items' && !schemaInput.value.trim()) {
-            errMsg += ' — try setting x-schema-id for offer-items.';
+          if (catalogKey === 'item-collections') {
+            statusEl.textContent = 'Resolving tag names…';
+            var names = await resolveTagNames(sandbox);
+            if (requestId !== catalogRequestId || sandbox !== getCatalogSandbox()) return;
+            tagNameMap = names;
           }
-          dcLog('Catalog ✗', errMsg);
-          statusEl.textContent = errMsg;
+          if (requestId !== catalogRequestId || sandbox !== getCatalogSandbox()) return;
+          lastCatalogRaw = result.pages;
+          countEl.textContent = items.length + ' item' + (items.length !== 1 ? 's' : '');
+          statusEl.textContent = 'Loaded.';
+          statusEl.className = 'status ok';
+          renderCards(items, catalogKey);
+        } catch (e) {
+          if (requestId !== catalogRequestId || sandbox !== getCatalogSandbox()) return;
+          dcLog('Catalog ✗', e);
+          statusEl.textContent = 'Catalog could not be fully loaded: ' + e.message;
           statusEl.className = 'status err';
-          return;
         }
-
-        var items = extractItems(result.data);
-        dcLog('Catalog ✓', activeCatalog, items.length + ' items');
-
-        if (activeCatalog === 'selection-strategies') {
-          await Promise.all([
-            Object.keys(rankingFunctionMap).length ? Promise.resolve() : loadRankingFunctions(),
-            resolveSegmentNames(items),
-          ]);
-        }
-
-        if (activeCatalog === 'item-collections' && !Object.keys(tagNameMap).length) {
-          statusEl.textContent = 'Resolving tag names…';
-          await resolveTagNames(items);
-        }
-
-        countEl.textContent = items.length + ' item' + (items.length !== 1 ? 's' : '');
-        statusEl.textContent = 'Loaded.';
-        statusEl.className = 'status ok';
-        renderCards(items, activeCatalog);
       });
     }
   })();

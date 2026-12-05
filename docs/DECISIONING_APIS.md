@@ -141,6 +141,25 @@ to continue. The cursor is bound to the entity type, and returned links are rest
 the same Adobe host, resource path, and documented paging parameters. Continue until
 `hasMore` is false. Internal exact-name and collection scans follow the same links, stop
 after 100 pages, and fail rather than returning a partial catalog.
+The Profile Viewer catalog uses this proxy with `includeRaw: true` to retain
+the original rows needed for its tables and raw JSON view; the default response
+remains normalized only. It follows up to 100 pages for the selected inventory,
+tags, and ranking formulas. Collection tag labels come from the tags catalog,
+including tags not attached to any offer. A failed, malformed, repeated, or
+over-limit page stops the load rather than presenting a partial inventory.
+Responses that finish after a sandbox or tab change are discarded. The offer
+schema field is cleared on sandbox change; a late schema lookup is ignored, and
+an auto-detected schema is saved only to the sandbox in which it was detected.
+Once the user edits the schema field, automatic configuration no longer
+overwrites or saves it; use **Save** to persist the typed value.
+Because `/api/catalog/config` is last-write-wins, the page sends schema saves
+for a sandbox one at a time, so a later Save is sent only after the earlier
+response; a queued automatic save is dropped if the user has since edited the
+field. An already-sent request cannot be cancelled, and saves from other tabs
+are not ordered.
+Catalog assessment likewise scans all three inventories and returns an error
+instead of a health verdict if any scan is incomplete. These changes require
+both the Functions and Hosting releases; local changes are not live.
 
 **id-or-name resolution.** Every write/delete/get tool accepts either a literal DPS id or an
 exact display name — `resolveEntityIdOrName` tries the value as an id first, and on either

@@ -544,12 +544,21 @@ async function listCatalogEntities(opts) {
     };
   }
 
-  const rawItems = extractItems(fetchResult.data);
-  const items = rawItems.map((item) => normalizeEntity(resolved.entityType, item));
   const source = fetchResult.data && fetchResult.data.platform_response
     ? fetchResult.data.platform_response
     : fetchResult.data;
-  const nextHref = source && source._links && source._links.next && source._links.next.href;
+  const embedded = source && source._embedded;
+  if (!Array.isArray(source) && !Array.isArray(source && source.results)
+      && !(embedded && typeof embedded === 'object' && Object.values(embedded).some(Array.isArray))) {
+    return { ok: false, status: 502, entityType: resolved.entityType, error: 'DPS returned an invalid catalog page.' };
+  }
+  const rawItems = extractItems(fetchResult.data);
+  const items = rawItems.map((item) => normalizeEntity(resolved.entityType, item));
+  const nextLink = source && source._links && source._links.next;
+  if (nextLink != null && (typeof nextLink.href !== 'string' || !nextLink.href)) {
+    return { ok: false, status: 502, entityType: resolved.entityType, error: 'DPS returned an invalid catalog next-page link.' };
+  }
+  const nextHref = nextLink && nextLink.href;
   let nextCursor = null;
   if (nextHref != null) {
     const encoded = encodeCatalogCursor(resolved.entityType, nextHref, resolved.config);
@@ -568,6 +577,7 @@ async function listCatalogEntities(opts) {
     nextCursor,
     schema: schemaMeta,
     items,
+    ...(opts.includeRaw === true ? { rawItems } : {}),
   };
 }
 

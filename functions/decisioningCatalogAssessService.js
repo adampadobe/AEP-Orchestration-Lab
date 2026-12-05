@@ -2,7 +2,7 @@
  * Rule-based Decisioning catalog health report for MCP Coworker suggestions.
  */
 
-const { listCatalogEntities } = require('./decisioningCatalogService');
+const { listAllCatalogEntities } = require('./decisioningCatalogService');
 
 /**
  * @param {object} catalog
@@ -127,19 +127,22 @@ function assessCatalogHealth(catalog) {
 
 /**
  * Fetch all three catalog entity types and run health assessment.
- * @param {object} opts — passed through to listCatalogEntities
+ * @param {object} opts — passed through to listAllCatalogEntities
  */
 async function assessDecisioningCatalog(opts) {
   const [offersResult, collectionsResult, strategiesResult] = await Promise.all([
-    listCatalogEntities({ ...opts, entityType: 'offer-items' }),
-    listCatalogEntities({ ...opts, entityType: 'item-collections' }),
-    listCatalogEntities({ ...opts, entityType: 'selection-strategies' }),
+    listAllCatalogEntities({ ...opts, entityType: 'offer-items' }),
+    listAllCatalogEntities({ ...opts, entityType: 'item-collections' }),
+    listAllCatalogEntities({ ...opts, entityType: 'selection-strategies' }),
   ]);
 
   const errors = [];
   if (!offersResult.ok) errors.push({ entityType: 'offer-items', error: offersResult.error });
   if (!collectionsResult.ok) errors.push({ entityType: 'item-collections', error: collectionsResult.error });
   if (!strategiesResult.ok) errors.push({ entityType: 'selection-strategies', error: strategiesResult.error });
+  if (errors.length) {
+    return { ok: false, error: 'Catalog assessment could not read complete inventories.', fetchErrors: errors };
+  }
 
   const report = assessCatalogHealth({
     offers: offersResult.ok ? offersResult.items : [],
@@ -149,7 +152,6 @@ async function assessDecisioningCatalog(opts) {
 
   return {
     ...report,
-    fetchErrors: errors.length ? errors : undefined,
     schema: offersResult.ok ? offersResult.schema : undefined,
     counts: {
       offers: offersResult.ok ? offersResult.count : 0,

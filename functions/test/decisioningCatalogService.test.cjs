@@ -13,7 +13,7 @@ const {
   listCatalogEntities,
   resolveEntityIdOrName,
 } = require('../decisioningCatalogService');
-const { assessCatalogHealth } = require('../decisioningCatalogAssessService');
+const { assessCatalogHealth, assessDecisioningCatalog } = require('../decisioningCatalogAssessService');
 
 function response(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -105,6 +105,46 @@ test('listCatalogEntities follows DPS next links through an opaque entity-scoped
   });
 });
 
+test('raw list rows are opt-in and retain collection rules', async () => {
+  const raw = { id: 'c1', name: 'Collection', constraints: [{ uiModel: '{"operator":"in"}' }] };
+  await withFetch(async () => response({ results: [raw] }), async () => {
+    const standard = await listCatalogEntities({ ...AUTH, entityType: 'item-collections' });
+    const viewer = await listCatalogEntities({ ...AUTH, entityType: 'item-collections', includeRaw: true });
+    assert.equal(standard.rawItems, undefined);
+    assert.deepEqual(viewer.rawItems, [raw]);
+  });
+});
+
+test('assessment includes later pages and refuses incomplete scans', async () => {
+  let failSecondPage = false;
+  await withFetch(async (url) => {
+    const parsed = new URL(String(url));
+    const type = parsed.pathname.split('/').pop();
+    if (type === 'offer-items' && parsed.searchParams.has('start')) {
+      if (failSecondPage) return response({ message: 'page unavailable' }, 503);
+      return response({ results: [{ id: 'late', _experience: { decisioning: { decisionitem: {
+        itemName: 'Expired', itemCalendarConstraints: { endDate: '2020-01-01T00:00:00Z' },
+      } } } }] });
+    }
+    if (type === 'offer-items') return response({
+      results: [{ id: 'active' }],
+      _links: { next: { href: '/offer-items?limit=50&start=next' } },
+    });
+    if (type === 'selection-strategies') return response({ results: [{ id: 's1', rank: { order: { orderEvaluationType: 'static' } } }] });
+    return response({ results: [] });
+  }, async () => {
+    const report = await assessDecisioningCatalog({ ...AUTH, schemaId: 'schema-1' });
+    assert.equal(report.ok, true);
+    assert.equal(report.counts.offers, 2);
+    assert.equal(report.findings.expiredOffers[0].id, 'late');
+    failSecondPage = true;
+    const incomplete = await assessDecisioningCatalog({ ...AUTH, schemaId: 'schema-1' });
+    assert.equal(incomplete.ok, false);
+    assert.equal(incomplete.summary, undefined);
+    assert.equal(incomplete.fetchErrors[0].entityType, 'offer-items');
+  });
+});
+
 test('listCatalogEntities rejects unsafe or malformed DPS pagination links', async () => {
   await withFetch(async () => response({
     results: [],
@@ -115,6 +155,17 @@ test('listCatalogEntities rejects unsafe or malformed DPS pagination links', asy
     assert.equal(result.status, 502);
     assert.match(result.error, /unsupported next-page link/);
   });
+});
+
+test('listCatalogEntities rejects malformed pages and next links', async () => {
+  for (const data of [{}, { results: [], _links: { next: {} } }]) {
+    await withFetch(async () => response(data), async () => {
+      const result = await listCatalogEntities({ ...AUTH, entityType: 'tags' });
+      assert.equal(result.ok, false);
+      assert.equal(result.status, 502);
+      assert.match(result.error, /invalid catalog/);
+    });
+  }
 });
 
 test('listCatalogEntities rejects forged cursors outside the bounded paging contract', async () => {
