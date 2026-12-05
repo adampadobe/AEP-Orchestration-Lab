@@ -48,6 +48,13 @@ describe('decisioning MCP tools', () => {
     }
   });
 
+  it('catalog list accepts a bounded continuation cursor', () => {
+    const schema = registerAll().get('lab_decisioning_catalog_list').definition.inputSchema.cursor;
+    assert.doesNotThrow(() => schema.parse('opaque-next-page'));
+    assert.throws(() => schema.parse(''));
+    assert.throws(() => schema.parse('x'.repeat(4097)));
+  });
+
   it('frames delete_apply as destructive and irreversible, matching lab_audience_delete tone', () => {
     const tools = registerAll();
     assert.match(tools.get('lab_decisioning_catalog_delete_audit').definition.description, /explicit confirmation/i);
