@@ -9,12 +9,13 @@ import { annotationsForTool } from '../src/toolAnnotations.mjs';
 test('registers guarded campaign draft tools', () => {
   const tools = new Map();
   registerAjoCampaignDraftTools({ registerTool(name, definition) { tools.set(name, definition); } });
-  assert.deepEqual([...tools.keys()], ['lab_ajo_campaign_draft_preview', 'lab_ajo_campaign_draft_apply', 'lab_ajo_campaign_draft_status']);
+  assert.deepEqual([...tools.keys()], ['lab_ajo_campaign_draft_preview', 'lab_ajo_campaign_draft_apply', 'lab_ajo_campaign_draft_status', 'lab_ajo_campaign_validation']);
   const schema = z.object(tools.get('lab_ajo_campaign_draft_apply').inputSchema);
   const input = { sandbox: 'apalmer', operation_id: '11111111-2222-4333-8444-555555555555', confirmation_phrase: 'confirmed', confirmed: true };
   assert.equal(schema.safeParse(input).success, true);
   assert.equal(schema.safeParse({ ...input, confirmed: false }).success, false);
   assert.equal(annotationsForTool('lab_ajo_campaign_draft_apply').idempotentHint, false);
+  assert.equal(annotationsForTool('lab_ajo_campaign_validation').readOnlyHint, true);
 });
 
 test('ambiguous apply is submitted only once', async () => {

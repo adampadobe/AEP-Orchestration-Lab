@@ -11,7 +11,7 @@ test('context directory exposes copy-ready unique names and URLs', () => {
   assert.equal(contexts.find((context) => context.id === 'aep-lab-entry').url.endsWith('/mcp/entry'), true);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-entry').toolCount, 5);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-ajo-oc-datasets').url.endsWith('/mcp/ajo-oc-datasets'), true);
-  assert.equal(contexts.find((context) => context.id === 'aep-lab-general').toolCount, 274);
+  assert.equal(contexts.find((context) => context.id === 'aep-lab-general').toolCount, 275);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-ajo-oc-datasets').toolCount, 4);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-profiles').toolCount, 23);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-decisioning').toolCount, 29);
@@ -168,7 +168,7 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
   ]) assert.ok(html.includes(name), `${name} should be documented on the page`);
   assert.match(html, /Mobile and other-platform variants are unsupported/i);
   assert.match(html, /never automatically retry a write/i);
-  assert.match(html, /mcp-servers\.js\?v=20261204-campaign-drafts/);
+  assert.match(html, /mcp-servers\.js\?v=20261205-general-275/);
   for (const [pageId, contextId] of [
     ['aep-orchestration-lab-mcp', 'aep-lab-general'],
     ['aep-lab-demo-prep', 'aep-lab-demo-prep'],
@@ -178,9 +178,7 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
     ['aep-lab-firefly', 'aep-lab-firefly'],
   ]) {
     const entry = catalog.split(`id: '${pageId}'`)[1]?.split('\n    },')[0];
-    const count = contextId === 'aep-lab-general'
-      ? 275 // The hosted catalog documents the 3.61.0 release, which adds the campaign tool.
-      : listMcpContexts().find((context) => context.id === contextId).toolCount;
+    const count = listMcpContexts().find((context) => context.id === contextId).toolCount;
     assert.ok(entry?.includes(`toolCount: ${count},`), `${pageId} toolCount should match the expected catalog`);
     assert.ok(entry?.includes(`${count} tools`), `${pageId} visible count should match the expected catalog`);
   }
