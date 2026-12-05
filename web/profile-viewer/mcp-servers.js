@@ -29,7 +29,7 @@
       section: 'lab',
       dropdownLabel: 'General demo prep',
       name: 'AEP Lab — General demo preparation',
-      product: 'Complete Lab MCP · 274 tools',
+      product: 'Complete Lab MCP · 275 tools',
       mcpUrl: 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app/mcp',
       summary:
         'The complete, backward-compatible Lab MCP for broad and multi-step demo preparation. Existing connections continue to work unchanged.',
@@ -47,7 +47,7 @@
       configNotes:
         'Choose this key-based connection for broad work, first-run setup, infrastructure, Snowflake, or administration. AJO channel inventory and inspection are read-only. Web, In-App, Content Cards, and Code-Based Experience drafts require preview and explicit confirmation; the three non-Web types support only directly verified web-platform payloads. Scheduled marketing campaign drafts and code-message policy attachments are limited to verified shapes and require confirmation; attachments have a non-atomic race. Mobile and other-platform variants, publishing, and activation are unsupported. The Adobe CX Coworker v2 and GitHub Copilot CLI marketplace plugins also install all eighteen focused integrations.',
       connectionKind: 'Complete · backward compatible',
-      toolCount: 274,
+      toolCount: 275,
       docUrl:
         'https://github.com/adampadobe/AEP-Orchestration-Lab/blob/main/tools/aep-lab-profile-mcp/README.md',
       docLabel: 'AEP Orchestration Lab MCP README',
