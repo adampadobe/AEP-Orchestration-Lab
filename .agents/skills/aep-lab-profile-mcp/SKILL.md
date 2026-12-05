@@ -117,6 +117,13 @@ audience, disabled schedule and no packages. It cannot publish, activate or send
 Adobe after uncertainty; never automatically replay creation. Other campaign
 types remain unverified.
 
+After both releases and a fresh client catalog, `lab_ajo_campaign_validation`
+reads one Adobe publish-validation response for an exact draft ID without
+publishing. Review each finding's `report.additionalContext.errorLevel` and
+pagination metadata; HTTP success does not prove readiness. Draft status can
+change between reads. Campaign name search covers only one response page and
+an absent result does not prove absence; audit a known exact ID directly.
+
 After both releases, a code package or one message decision policy can be
 prepared via `lab_ajo_campaign_package_preview` or
 `lab_ajo_campaign_policy_preview`, followed by
@@ -126,7 +133,9 @@ user or API can publish the draft in that gap. Do not claim atomic protection,
 edit a live campaign or retry an uncertain submission. Verify the asynchronous
 workflow and exact readback through `lab_ajo_campaign_attachment_status`.
 Only the tested scheduled marketing/code/message-policy shape is supported;
-activation and sending remain separate and unsupported.
+the package has no configured surface or content modifications and verification
+does not establish campaign readiness. Web package and content-authoring write
+contracts remain unverified. Activation and sending remain separate and unsupported.
 
 ## Framework knowledge (server-side — no manual retraining)
 
