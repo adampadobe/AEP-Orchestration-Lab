@@ -115,7 +115,8 @@ async function main() {
       window.previousExchange === $('thread').firstElementChild.nextElementSibling
     ), true, 'Earlier exchanges must not be rebuilt');
     assert.equal(await page.locator('.exchange').count(), 2);
-    assert.match(await page.evaluate(() => scenes[1].prompt), /Lina.*CRM/i);
+    assert.match(await page.evaluate(() => scenes[1].prompt),
+      /scope.*capacity.*deliverables.*dependencies.*approval milestones/i);
     const executionPlan = page.locator('.exchange:last-child .flow-detail').filter({ hasText: 'Review the draft execution plan' });
     await executionPlan.locator('summary').click();
     const crmRow = executionPlan.locator('tr').filter({ hasText: 'Configure audience and email journey' });
@@ -153,7 +154,7 @@ async function main() {
     assert.deepEqual(await flow.evaluate(() => scenes.map(scene => scene.phase)),
       [0, 1, 1, 2, 2, 3, 4, 4, 5, 6, 7], 'The flow includes a separate branding correction prompt');
     assert.match(await flow.evaluate(() => scenes[2].prompt), /ask maya/i);
-    assert.match(await flow.evaluate(() => scenes[7].prompt), /ask omar.*samira/i);
+    assert.match(await flow.evaluate(() => scenes[7].prompt), /have omar.*samira review/i);
     await flow.evaluate(() => jump(2));
     assert.match(await flow.locator('.exchange:last-child').innerText(), /large red F1 mark.*rear/i);
     await flow.evaluate(() => advance(false));
@@ -170,43 +171,42 @@ async function main() {
     assert.equal(await correctionPanel.evaluate(panel => getComputedStyle(panel).backgroundColor), 'rgb(23, 23, 23)', 'The correction uses the dark brand-review background');
     assert.equal(await correctionPanel.locator('.aircraft-mark-detail p').first().evaluate(text => getComputedStyle(text).color), 'rgb(243, 243, 243)', 'Aircraft detail remains readable against the dark background');
     await flow.evaluate(() => jump(3));
-    assert.match(await flow.locator('.exchange:last-child').innerText(), /missing or expiring rights/i);
+    const assetReview = flow.locator('.exchange:last-child');
+    assert.match(await assetReview.innerText(), /approved campaign assets/i);
+    assert.match(await assetReview.innerText(), /Nadia’s rights and usage approval recorded in Workfront task 2\.3/i);
+    assert.match(await assetReview.innerText(), /UK and Germany.*campaign page and follow-up/i);
+    assert.match(await assetReview.innerText(), /490 × 220/i);
     await flow.evaluate(() => jump(4));
-    const pageDetails = flow.locator('.exchange:last-child');
-    await pageDetails.getByText('Review traveller questions and source evidence').click();
-    assert.match(await pageDetails.innerText(), /Reddit.*YouTube/s);
-    await flow.evaluate(() => { state.index++; render(); });
+    const pageDraft = flow.locator('.exchange:last-child');
+    assert.match(await pageDraft.innerText(), /page remains unpublished/i);
+    await pageDraft.locator('.flow-detail').filter({ hasText: 'Review SEO and accessibility findings and recheck' }).locator('summary').first().click();
+    const preflight = pageDraft.locator('[data-preflight]');
+    assert.equal(await preflight.count(), 2);
+    assert.equal(await preflight.nth(0).getAttribute('data-fixed'), 'false');
+    assert.equal(await preflight.nth(0).locator('[data-opportunities]').getAttribute('data-opportunities'), '4');
+    assert.equal(await preflight.nth(1).getAttribute('data-fixed'), 'true');
+    assert.equal(await preflight.nth(1).locator('[data-opportunities]').getAttribute('data-opportunities'), '0');
+
+    await flow.evaluate(() => { jump(4); state.index++; render(); });
     const combinedReview = flow.locator('.exchange:last-child');
-    assert.match(await flow.evaluate(() => scenes[7].prompt), /seo.*accessibility.*ai-agent.*do not deploy/i);
-    assert.match(await combinedReview.innerText(), /search, accessibility and ai-agent review/i);
-    assert.match(await combinedReview.innerText(), /human view[\s\S]*ai-agent view[\s\S]*before and proposed after/i);
-    assert.match(await combinedReview.innerText(), /concept preview.*example page and findings, not a live analysis/i);
-    assert.match(await combinedReview.innerText(), /publication.*live analysis.*cdn deployment.*separate authorised/i);
-    assert.equal(await combinedReview.locator('[data-human-page-view] iframe').count(), 1);
-    assert.equal(await combinedReview.locator('[data-agent-page-view] [data-missing-content]').isVisible(), true);
+    await combinedReview.getByText('Review traveller questions and source evidence').click();
+    assert.match(await combinedReview.innerText(), /Reddit.*YouTube/s);
+    assert.match(await combinedReview.innerText(), /page-update brief/i);
+    assert.match(await combinedReview.innerText(), /AI-agent HTML before and after Recover Content Visibility/i);
+    assert.match(await combinedReview.innerText(), /nothing has been published or deployed/i);
+    assert.equal(await combinedReview.locator('[data-agent-comparison] [data-missing-content]').isVisible(), true);
     assert.equal(await combinedReview.locator('[data-agent-comparison] [data-recovered-content]').isVisible(), true);
-    const humanPage = combinedReview.frameLocator('[data-human-page-view] iframe');
-    const agentPage = combinedReview.frameLocator('[data-agent-page-view] iframe');
-    const agentBefore = combinedReview.frameLocator('[data-agent-comparison] [data-agent-version="before"] iframe');
-    const agentAfter = combinedReview.frameLocator('[data-agent-comparison] [data-agent-version="after"] iframe');
-    for (const preview of [humanPage, agentPage, agentBefore, agentAfter]) {
-      assert.equal(await preview.locator('.brand-logo').count(), 1, 'Each view renders the Qatar page');
-      assert.equal(await preview.locator('.hero img').evaluate(image => image.complete && image.naturalWidth > 0), true, 'Campaign artwork renders in each view');
+    const agentBefore = combinedReview.frameLocator('[data-agent-version="before"] iframe');
+    const agentAfter = combinedReview.frameLocator('[data-agent-version="after"] iframe');
+    for (const preview of [agentBefore, agentAfter]) {
+      assert.equal(await preview.locator('.brand-logo').count(), 1, 'Agent preview renders the Qatar page');
+      assert.equal(await preview.locator('.hero img').evaluate(image => image.complete && image.naturalWidth > 0), true, 'Campaign artwork renders in the agent preview');
     }
-    assert.equal(await humanPage.locator('.race-planning').count(), 1);
-    assert.equal(await agentPage.locator('.race-planning').count(), 0);
     assert.equal(await agentBefore.locator('.race-planning').count(), 0);
     assert.equal(await agentAfter.locator('.race-planning').count(), 1);
     assert.equal(await agentBefore.locator('a[href="#race-day-planning"]').count(), 0);
     assert.equal(await agentAfter.locator('script[type="application/ld+json"]').count(), 1);
     assert.match(await combinedReview.innerText(), /rendered examples of agent-readable HTML, not AI-generated answers/i);
-    assert.equal(await combinedReview.locator('.qa-comparison [aria-label="After human-content edits"] iframe').count(), 1, 'The human-page before/after remains available');
-    await combinedReview.getByRole('button', { name: /explore SEO and accessibility/i }).click();
-    const preflight = flow.getByRole('dialog');
-    assert.equal(await preflight.locator('[data-preflight]').count(), 2);
-    assert.equal(await preflight.locator('[data-preflight][data-fixed="false"] [data-opportunities]').getAttribute('data-opportunities'), '4');
-    assert.equal(await preflight.locator('[data-preflight][data-fixed="true"] [data-opportunities]').getAttribute('data-opportunities'), '0');
-    await preflight.getByRole('button', { name: /close/i }).click();
     await combinedReview.getByRole('button', { name: /expand AI-agent before/i }).click();
     const agentPreview = flow.getByRole('dialog');
     assert.match(await agentPreview.innerText(), /illustrative draft preview only/i);
@@ -216,7 +216,7 @@ async function main() {
     assert.equal(await agentPreview.frameLocator('[data-agent-version="after"] iframe').locator('.race-planning').count(), 1);
     await agentPreview.getByRole('button', { name: /close/i }).click();
     await flow.evaluate(() => jump(6));
-    assert.match(await flow.locator('.exchange:last-child').innerText(), /Draft.*Not active/s);
+    assert.match(await flow.locator('.exchange:last-child').innerText(), /Illustrative journey logic.*Not a live or executable/i);
     await flow.evaluate(() => jump(7));
     assert.equal(await flow.locator('.exchange:last-child [data-skill-suggestion]').count(), 1, 'The learning loop proposes a reusable skill');
     assert.match(await flow.locator('.exchange:last-child').innerText(), /hypothetical approved launch/i);
@@ -449,14 +449,14 @@ async function main() {
       if (viewport.width === 1440) {
         const coverage = [
           [/calendar.*CJA.*Workfront.*brief/i, /campaign.*launch/i],
-          [/capacity.*CRM.*dependencies.*Lina.*draft.*capacity.*dates/i, /owners.*review.*project/i],
+          [/capacity.*CRM.*dependencies.*Lina.*assigned.*capacity.*dates/i, /owners.*review.*project/i],
           [/Maya.*scope.*capacity.*milestones/i, /owners.*human decision/i],
           [/artwork.*aircraft.*Brand Intelligence/i, /brand.*correction/i],
           [/correction.*recheck.*Nadia.*separate/i, /human control.*approval/i],
-          [/approved.*AEM.*coverage.*Dynamic Media.*Workfront/i, /web.*CRM.*versions/i],
-          [/page.*SEO.*accessibility.*questions.*unpublished/i, /travellers.*quality/i],
-          [/Omar.*Samira.*SEO.*accessibility.*AI-agent.*authorisation/i, /travellers.*page quality.*AI-agent.*owners/i],
-          [/CJA.*AEP.*audience.*channels.*AJO.*email.*push.*timing.*scenarios/i, /eligible.*guaranteed uplift/i],
+          [/Illustrative coverage.*approved.*AEM.*Dynamic Media.*Workfront/i, /approved version.*usage scope.*rights.*placements/i],
+          [/approved assets.*verified offer details.*Preflight.*SEO.*accessibility.*unpublished/i, /SEO.*accessibility.*before release/i],
+          [/Omar.*Samira.*AI-agent.*preview.*guidance.*FAQs/i, /discovery surface.*retrieval.*citations.*not guaranteed/i],
+          [/CJA.*AEP.*audience.*channels.*STO.*AJO.*email.*push.*timing.*scenarios/i, /eligible.*guaranteed uplift/i],
           [/audience.*email.*push.*WhatsApp.*consent.*timing.*follow-up.*tests.*publication/i, /cross-channel.*preferences.*opted out/i],
           [/later-launch.*channel attribution.*booking value.*campaign results.*Workfront.*brief.*skill/i, /controlled test.*future planning.*fresh evidence/i]
         ];
@@ -464,6 +464,11 @@ async function main() {
           await notes.evaluate(index => { state.index = index; renderValueNote(); }, index);
           assert.match(await notes.locator('#vn-proof').textContent(), proof, `Scene ${index + 1} explains what Coworker shows`);
           assert.match(await notes.locator('#vn-qr').textContent(), value, `Scene ${index + 1} explains the Qatar Airways value`);
+          if (index === 1) {
+            const planProof = await notes.locator('#vn-proof').textContent();
+            assert.match(planProof, /Lina is assigned to the CRM task/i);
+            assert.doesNotMatch(planProof, /proposed CRM owner/i);
+          }
         }
         await notes.evaluate(() => { state.index = -1; renderValueNote(); });
       }
