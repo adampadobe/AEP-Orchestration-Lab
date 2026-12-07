@@ -35,6 +35,7 @@ async function main() {
             '</head><body class="home-dashboard-concierge aep-profile-drawer-open">' +
             '<input id="customerEmail"><div id="profileViewerModalMount"></div>' +
             '<script src="/profile-viewer/email-engagement-metrics.js"></script>' +
+            '<script src="/profile-viewer/tui-decisioning-attribution.js"></script>' +
             '<script src="/profile-viewer/' + runtime + '.js"></script>' +
             '<script src="/profile-viewer/shared/profile-viewer-modal.js"></script></body></html>',
         });
@@ -251,6 +252,27 @@ async function main() {
         assert.match(await page.locator('#profileDrawerEvents').textContent(), /Replacement Profile Activity/i,
           'A delayed previous-member response cannot overwrite current events or email totals');
         assert.doesNotMatch(await page.locator('#profileDrawerEvents').textContent(), /Challenge Joined/i);
+        const cardRows = [
+          { path: '_experience.decisioning.propositions.0.scope',
+            value: 'web://example.test/page#ContentCardContainerLoyalty' },
+          { path: '_experience.decisioning.propositions.0.scopeDetails.decisionProvider', value: 'AJO' },
+          { path: '_experience.decisioning.propositions.0.items.0.id', value: 'fixture-content-item' },
+        ];
+        activityEvents = ['send', 'display', 'interact'].map((kind, index) => ({
+          entityId: 'content-card-' + kind, eventName: 'Lloyds Loyalty', timestamp: current + 10 - index,
+          rows: [...cardRows, { path: '_experience.decisioning.propositionEventType.' + kind, value: 1 }],
+        }));
+        for (const eventTimeline of ['classic', 'compact']) {
+          await page.evaluate(async eventTimeline => {
+            window.DemoProfileDrawer.init({ realtimeEvents: true, eventTimeline });
+            await window.DemoProfileDrawer.refreshDrawerEventsForLoadedProfile();
+          }, eventTimeline);
+          assert.deepEqual(await page.locator('.aep-profile-drawer-event-title').allTextContents(),
+            ['Proposition delivery', 'Content Card viewed', 'Content Card clicked']);
+          assert.ok((await page.locator('.aep-profile-drawer-event-sub').allTextContents())
+            .every(text => text.startsWith('Content Card')), 'Friendly channel is shown beneath each event');
+          assert.doesNotMatch(await page.locator('#profileDrawerEvents').textContent(), /ContentCardContainer/);
+        }
       }
       assert.deepEqual(errors, []);
       assert.deepEqual(writes, [], 'Identifier display and copying never writes profile or Adobe state');

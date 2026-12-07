@@ -52,6 +52,7 @@
   let profileLookupFailed = false, diagnosticSequence = 0;
   let pushContext = null, locationReceipt = null;
   const locationDemo = () => document.body.classList.contains('lloyds-location-demo');
+  const demoControlsEnabled = () => document.body.classList.contains('loyalty-demo-controls');
   const diagnostics = [];
   function diagnose(level, event, details = {}) {
     const record = { at: new Date().toISOString(), event, ...details };
@@ -458,7 +459,7 @@
     $('loyaltyRefresh').disabled = busy || visitorBlocked || !loaded;
     $('loyaltyAbandon').disabled = busy || visitorBlocked || !loaded;
     if ($(prefix + 'WebPushRetryBtn')) $(prefix + 'WebPushRetryBtn').disabled = busy || visitorBlocked || !loaded;
-    if (locationDemo()) syncDemoControls();
+    if (demoControlsEnabled()) syncDemoControls();
     if ($('queryProfileBtn')) $('queryProfileBtn').disabled = busy || visitorBlocked;
     if ($('loyaltyRetryProfile')) {
       $('loyaltyRetryProfile').hidden = !profileLookupFailed;
@@ -2010,16 +2011,16 @@
       },
     });
     same(ctx, token);
-    if (accepted && locationDemo()) {
+    if (accepted && demoControlsEnabled()) {
       pushContext = { profile: profileKey(), alloy: captured.alloy, edgeSnapshot: captured.edgeSnapshot,
         ecid: captured.eventXdm[ctx.tenant].identification.core.ecid };
     }
-    if (!accepted && locationDemo()) {
+    if (!accepted && demoControlsEnabled()) {
       existingPushCheck = { key: JSON.stringify([profileKey(), token, captured.edgeSnapshot]), alloy: captured.alloy,
         profile: profileKey(), state: 'failed' };
     }
     diagnose(accepted ? 'info' : 'warn', 'web-push-subscription', { sdkAccepted: accepted, deliveryVerified: false });
-    if (locationDemo()) $('loyaltyNotificationStatus').textContent = accepted ? 'Notifications enabled \u2713' :
+    if (demoControlsEnabled()) $('loyaltyNotificationStatus').textContent = accepted ? 'Notifications enabled \u2713' :
       global.Notification?.permission === 'denied' ? 'Notifications are blocked in this browser.' :
         'Notifications could not be enabled. See Advanced / Debug for details.';
     message(accepted ?
@@ -2146,7 +2147,7 @@
       throw error;
     }
   }
-  function initLocationDemo() {
+  function initDemoControls() {
     const profile = $('aepDemoProfileSection');
     profile.querySelector('.spectrum-env-card__body').append($('loyaltyProfileControls').content);
     const loadButton = $('queryProfileBtn');
@@ -2170,6 +2171,8 @@
       });
     });
     global.addEventListener('focus', () => { existingPushCheck = null; syncDemoControls(); });
+  }
+  function initLocationDemo() {
     const notification = $('loyaltyPushNotification'), benefit = $('loyaltyFreeCoffee'),
       surface = $('loyaltyPushSurface'), scrim = $('loyaltyPushScrim');
     function openBenefit() {
@@ -2754,7 +2757,7 @@
   }
   global.TuiDecisioningDrawer = {
     getSignals: () => loaded ? global.TuiDecisioningProfile.signals(loaded.rows) : null,
-    getNotificationStatus: () => locationDemo() ? notificationStatus() : null,
+    getNotificationStatus: () => demoControlsEnabled() ? notificationStatus() : null,
   };
   function syncParticipation() {
     const participation = $('loyaltyParticipation').value;
@@ -2868,6 +2871,7 @@
       pushButton.title = 'Allow notifications and register web push for the loaded test profile using the current Web SDK.';
       pushButton.addEventListener('click', () => void work(registerWebPush));
     }
+    if (demoControlsEnabled()) initDemoControls();
     if (locationDemo()) initLocationDemo();
     const tags = global.DemoTagsInjection.init({ storagePrefix: prefix, identityEventType: 'lloyds.loyalty.identity.stitch',
       messageSetter: (text, type) => message(text, type === 'error'), infoEcidId: 'infoEcid',

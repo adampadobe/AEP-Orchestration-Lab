@@ -3607,7 +3607,11 @@ function appendDrawerEventTimelineItem(ev) {
   titleEl.className = 'aep-profile-drawer-event-title';
   const titleText = formatExperienceEventDisplayTitle(ev);
   titleEl.textContent = titleText && String(titleText).trim() ? titleText : drawerEventTitleFallback(ev);
-  if (global.TuiDecisioningAttribution?.kind?.(ev) === 'send') titleEl.textContent = 'Proposition delivery';
+  const decisionKind = global.TuiDecisioningAttribution?.kind?.(ev);
+  const contentCard = global.TuiDecisioningAttribution?.contentCard?.(ev);
+  if (decisionKind === 'send') titleEl.textContent = 'Proposition delivery';
+  if (contentCard && decisionKind === 'display') titleEl.textContent = 'Content Card viewed';
+  if (contentCard && decisionKind === 'interact') titleEl.textContent = 'Content Card clicked';
 
   const subEl = document.createElement('span');
   subEl.className = 'aep-profile-drawer-event-sub';
@@ -3620,7 +3624,7 @@ function appendDrawerEventTimelineItem(ev) {
       subEl.classList.add('aep-profile-drawer-event-sub--armcom-main');
     }
   }
-  const subText = formatDrawerEventChannelDisplay(ev);
+  const subText = contentCard ? 'Content Card' : formatDrawerEventChannelDisplay(ev);
   subEl.textContent = subText && String(subText).trim() ? subText : 'Digital touchpoint';
 
   textWrap.appendChild(timeEl);
@@ -3632,7 +3636,7 @@ function appendDrawerEventTimelineItem(ev) {
     textWrap.appendChild(detailEl);
   });
   appendLoyaltyEventContext(textWrap, ev);
-  if (String((ev && ev.eventType) || (ev && ev.eventName) || '').trim().toLowerCase() !== 'decisioning.propositiondisplay') {
+  if (contentCard || String((ev && ev.eventType) || (ev && ev.eventName) || '').trim().toLowerCase() !== 'decisioning.propositiondisplay') {
     textWrap.appendChild(subEl);
   }
   item.appendChild(thumb);
@@ -3838,9 +3842,8 @@ function renderCompactEventTimeline(events) {
     const title = text.querySelector('.aep-profile-drawer-event-title');
     title.title = title.textContent;
     text.querySelectorAll('.aep-profile-drawer-event-decision-detail').forEach(node => node.remove());
-    const loyaltyJourney = ev.rows?.some(row => /\.scope$/.test(row.path || '') &&
-      String(row.value).endsWith('#ContentCardContainerLoyalty'));
-    if (isDisplay && !loyaltyJourney || ['send', 'interact'].includes(decisionKind) &&
+    const contentCard = global.TuiDecisioningAttribution?.contentCard?.(ev);
+    if (isDisplay && !contentCard || ['send', 'interact'].includes(decisionKind) &&
         global.TuiDecisioningAttribution?.items(ev).some(item => item.wrapperItemId || String(item.offerId).startsWith('dps:'))) {
       appendTuiDecisionItems(text, title, ev);
       appendTuiAttribution(text, ev);
@@ -3851,7 +3854,8 @@ function renderCompactEventTimeline(events) {
     const eventType = ({ display: 'PropositionDisplay', send: 'PropositionDelivery (send)',
       interact: 'PropositionInteract', dismiss: 'PropositionDismiss' })[decisionKind] ||
       (isDisplay ? 'PropositionDisplay' : String(ev.eventType || ev.eventName || 'Experience event'));
-    sub.textContent = formatDrawerEventChannelDisplay(ev) + ' · ' + eventType + ' · ' + fullDate.split(', ')[0];
+    sub.textContent = (contentCard ? 'Content Card' : formatDrawerEventChannelDisplay(ev)) +
+      ' · ' + eventType + ' · ' + fullDate.split(', ')[0];
     sub.title = sub.textContent;
     text.appendChild(sub);
   }

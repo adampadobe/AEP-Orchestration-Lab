@@ -84,12 +84,10 @@ async function main() {
       });
       const page = await context.newPage();
       const clickAction = async id => {
-        if (customer === 'lloyds') {
-          await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
-          if (!await page.locator('#loyaltyLocationPanel').isVisible()) await page.locator('#loyaltyLocationToggle').click();
-        }
+        await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
+        if (!await page.locator('#loyaltyLocationPanel').isVisible()) await page.locator('#loyaltyLocationToggle').click();
         await page.locator(id).click();
-        if (customer === 'lloyds') await page.evaluate(() => document.getElementById('loyaltyLocationPanel').hidePopover());
+        await page.evaluate(() => document.getElementById('loyaltyLocationPanel').hidePopover());
       };
       const consoleMessages = [];
       page.on('console', message => consoleMessages.push(message.text()));

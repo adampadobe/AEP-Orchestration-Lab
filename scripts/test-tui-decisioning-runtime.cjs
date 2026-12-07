@@ -6,6 +6,33 @@ const { test } = require('node:test');
 
 const root = path.join(__dirname, '..', 'web', 'profile-viewer');
 const source = fs.readFileSync(path.join(root, 'tui-decisioning-runtime.js'), 'utf8');
+test('Content Card channel requires stored AJO surface evidence and preserves event kind', () => {
+  const attribution = require(path.join(root, 'tui-decisioning-attribution.js'));
+  for (const prefix of ['_experience.decisioning.propositions.0.', 'xdm._experience.decisioning.proposition.0.']) {
+    const rows = [
+      { path: prefix + 'scope', value: 'web://example.test/page#ContentCardContainerLoyalty' },
+      { path: prefix + 'scopeDetails.decisionProvider', value: 'AJO' },
+    ];
+    for (const [type, kind] of [['Send', 'send'], ['Display', 'display'], ['Interact', 'interact']]) {
+      const event = { eventType: 'decisioning.proposition' + type, rows };
+      assert.equal(attribution.contentCard(event), true);
+      assert.equal(attribution.kind(event), kind);
+    }
+    assert.equal(attribution.contentCard({ rows: [...rows,
+      { path: '_experience.decisioning.propositionEventType.send', value: 1 }] }), true);
+    for (const scope of ['web://example.test/#hero-banner', 'web://example.test/#ContentCardContainerLoyalty-other']) {
+      assert.equal(attribution.contentCard({ eventType: 'decisioning.propositionDisplay',
+        rows: [{ ...rows[0], value: scope }, rows[1]] }), false);
+    }
+    assert.equal(attribution.contentCard({ eventType: 'commerce.purchases', rows }), false);
+    assert.equal(attribution.contentCard({ eventType: 'decisioning.propositionDisplay', rows: [rows[0]] }), false);
+    assert.equal(attribution.contentCard({ eventType: 'decisioning.propositionDisplay', rows: [...rows,
+      { path: '_experience.decisioning.propositions.1.scope', value: 'web://example.test/#hero-banner' },
+      { path: '_experience.decisioning.propositions.1.scopeDetails.decisionProvider', value: 'AJO' }] }), false,
+    'Mixed delivery channels are not all labelled Content Card');
+  }
+});
+
 test('Featured display attribution retains wrapper identity and distinguishes delivery from impressions', () => {
   const attribution = require(path.join(root, 'tui-decisioning-attribution.js'));
   const prefix = '_experience.decisioning.propositions.0.items.0.';

@@ -69,6 +69,12 @@ Never include credentials, private customer identities or production tokens.
    The historical Lloyds class is the shared layout hook, not customer content.
    Load `aep-theme.css` last. Define customer `--dash-*` palette tokens with
    customer-scoped light/dark selectors; preserve semantic error/success states.
+   Preserve Jet2's `loyalty-demo-controls` class, `loyaltyProfileControls` template,
+   Demo actions popover and `webPush: true` for shared full/profile-only/docked
+   configuration, adjacent Load profile/Enable notifications buttons and the
+   Loyalty drawer's read-only subscription status. Mount these controls before
+   Tags restoration. The separate `lloyds-location-demo` class opts into Lloyds'
+   coffee redemption preview only; do not copy it to another brand.
 4. Rebrand both mobile Home/Rewards and web previews, toolbar, document title,
    accessibility names, navigation/footer and illustrative placeholder content.
    Do not represent invented balances/bookings/points as real profile data.
@@ -101,6 +107,10 @@ Never include credentials, private customer identities or production tokens.
   guards, hidden-page pauses and error evidence. Test close/reopen with new stored
   events/email feedback and delayed responses during a profile switch. Adobe
   indexing latency remains separate from the UI refresh interval.
+  In the event drawer use the friendly **Content Card** channel for confirmed
+  AJO/CJM Content Card surfaces, not their container names. Use **Content Card
+  viewed** / **Content Card clicked** only for stored display/interact kinds;
+  delivery remains delivery. Do not relabel ordinary or mixed-surface decisions.
 - Only resolved AEP test profiles can send events. `prepareProfileEvent` obtains
   the active SDK ECID, checks selected ECID/tenant/datastream and uses the existing
   identity-map builder. Email and scalar Loyalty ID accompany ECID in the

@@ -73,6 +73,19 @@
       return '';
     }
   }
+  function contentCard(event) {
+    if (!kind(event)) return false;
+    const propositions = new Map();
+    for (const row of Array.isArray(event?.rows) ? event.rows : []) {
+      const match = String(row.path || '').match(/^(?:xdm\.)?_experience\.decisioning\.propositions?\.(\d+)\.(.+)$/);
+      if (!match) continue;
+      if (!propositions.has(match[1])) propositions.set(match[1], {});
+      propositions.get(match[1])[match[2]] = String(row.value || '').trim();
+    }
+    return propositions.size > 0 && [...propositions.values()].every(fields =>
+      ['AJO', 'CJM'].includes(fields['scopeDetails.decisionProvider']) &&
+      /^web:\/\/[^#]+#ContentCardContainer(?:Loyalty)?$/i.test(fields.scope || ''));
+  }
   function loyalty(event) {
     const fields = {};
     for (const row of Array.isArray(event?.rows) ? event.rows : []) {
@@ -84,7 +97,7 @@
       metadata: Object.fromEntries(Object.entries(fields).filter(([key]) => key.startsWith('metadata.'))
         .map(([key, value]) => [key.slice(9), value])) };
   }
-  const api = { details, preview, items, loyalty, kind };
+  const api = { details, preview, items, loyalty, kind, contentCard };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TuiDecisioningAttribution = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
