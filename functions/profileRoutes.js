@@ -1043,6 +1043,7 @@ routes.profileConsentProxy = grantedOnRequest('profileConsentProxy', { ...PUBLIC
 /** GET /api/profile/events */
 routes.profileEventsProxy = grantedOnRequest('profileEventsProxy', { ...PUBLIC_DEMO })(profileFnOpts, async (req, res) => {
   setCors(res);
+  res.set('Cache-Control', 'private, no-store, max-age=0');
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
     return;
@@ -1068,7 +1069,9 @@ routes.profileEventsProxy = grantedOnRequest('profileEventsProxy', { ...PUBLIC_D
   const clientId = ADOBE_CLIENT_ID.value();
   const orgId = ADOBE_IMS_ORG.value();
   try {
-    const payload = await profileEventsService.buildEventsPayload(identifier, namespace, sandbox, accessToken, clientId, orgId);
+    const payload = await profileEventsService.buildEventsPayload(identifier, namespace, sandbox, accessToken, clientId, orgId, {
+      realtime: req.query.realtime === 'true',
+    });
     res.status(200).json(payload);
   } catch (e) {
     res.status(500).json({ error: String(e.message || e), events: [] });

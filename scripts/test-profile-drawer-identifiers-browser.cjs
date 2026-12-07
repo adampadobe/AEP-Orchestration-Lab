@@ -15,6 +15,8 @@ async function main() {
     ]) {
       const context = await browser.newContext({ viewport: { width: 1600, height: 1100 } });
       const errors = [], writes = [];
+      let activityEvents = [], holdNextEvents = false, releaseEvents, eventsHeld;
+      const eventReads = [];
       let entity = {
         person: { name: { firstName: 'Alex' } },
         personalEmail: { address: 'first@example.invalid' },
@@ -32,13 +34,23 @@ async function main() {
             '<link rel="stylesheet" href="/profile-viewer/aep-theme.css">' +
             '</head><body class="home-dashboard-concierge aep-profile-drawer-open">' +
             '<input id="customerEmail"><div id="profileViewerModalMount"></div>' +
+            '<script src="/profile-viewer/email-engagement-metrics.js"></script>' +
             '<script src="/profile-viewer/' + runtime + '.js"></script>' +
             '<script src="/profile-viewer/shared/profile-viewer-modal.js"></script></body></html>',
         });
         if (!url.pathname.startsWith('/api/')) return route.continue();
         if (request.method() !== 'GET') writes.push(url.pathname);
+        const eventSnapshot = activityEvents;
+        if (url.pathname === '/api/profile/events') {
+          eventReads.push({ identifier: url.searchParams.get('identifier'), namespace: url.searchParams.get('namespace'),
+            realtime: url.searchParams.get('realtime') });
+          if (holdNextEvents) {
+            holdNextEvents = false;
+            await new Promise(resolve => { releaseEvents = resolve; eventsHeld(); });
+          }
+        }
         const data = url.pathname === '/api/profile/consent' ? buildConsentGetPayload('', { profile: { entity } })
-          : url.pathname === '/api/profile/events' ? { events: [] }
+          : url.pathname === '/api/profile/events' ? { events: eventSnapshot }
           : url.pathname === '/api/profile/audiences' ? { realized: [], exited: [] } : { targets: [] };
         return route.fulfill({ json: data });
       });
@@ -183,6 +195,63 @@ async function main() {
       assert.equal(await page.locator(loyaltyCopy).isVisible(), false, 'Reset removes the old Loyalty ID');
       assert.equal(await page.locator(loyaltyCopy).isDisabled(), true);
       assert.equal(await page.locator('#tuiCopyEcid').isDisabled(), true);
+      if (loyaltyModel) {
+        await page.evaluate(() => {
+          document.getElementById('customerEmail').value = 'first@example.invalid';
+          window.DemoProfileDrawer.init({ emailGetter: () => document.getElementById('customerEmail').value,
+            realtimeEvents: true });
+          window.DemoProfileDrawer.initHover();
+        });
+        eventReads.length = 0;
+        await lookup();
+        const open = () => page.locator('#profileHoverZone').dispatchEvent('mouseenter');
+        const close = async () => {
+          await page.locator('#profileDrawer').dispatchEvent('mouseleave');
+          await page.waitForFunction(() => !document.body.classList.contains('aep-profile-drawer-open'));
+        };
+        await open();
+        await close();
+        await open();
+        const current = Date.now();
+        activityEvents = [{ entityId: 'live-challenge', eventType: 'decisioning.propositionInteract',
+          eventName: 'Challenge joined', timestamp: current, rows: [] },
+        { entityId: 'live-email', eventType: 'message.feedback', eventName: 'message.feedback', timestamp: current - 1,
+          rows: [{ path: '_experience.customerJourneyManagement.emailChannelContext.namespace', value: 'Email' },
+            { path: '_experience.customerJourneyManagement.messageDeliveryfeedback.feedbackStatus', value: 'sent' }] }];
+        await page.waitForFunction(() => window.DemoProfileDrawer.getLastLookedUpProfile()?.emailSendsLast24h === 1,
+          null, { timeout: 5000 });
+        assert.match(await page.locator('#profileDrawerEvents').textContent(), /Challenge Joined/i,
+          'Reopening the drawer resumes automatic event reads without another profile load');
+        assert.equal(await page.locator('#profileDrawerMessageSentValue').textContent(), '1',
+          'The email block is recalculated from the same refreshed event list');
+        await page.evaluate(() => window.DemoProfileDrawer.refreshBrowserEcidFromAlloy({
+          ecid: '99999999999999999999999999999999999999', force: true,
+        }));
+        await close();
+        await open();
+        await page.waitForFunction(() => window.DemoProfileDrawer.getLastLookedUpProfile()?.events?.length === 2);
+        assert.ok(eventReads.every(read => read.identifier === 'first@example.invalid' &&
+          read.namespace === 'email' && read.realtime === 'true'),
+        'Reopen and late browser identity restoration never replace the selected email with a legacy ECID');
+
+        await close();
+        holdNextEvents = true;
+        const held = new Promise(resolve => { eventsHeld = resolve; });
+        await page.evaluate(() => { window.__pendingEvents = window.DemoProfileDrawer.refreshDrawerEventsForLoadedProfile(); });
+        await held;
+        activityEvents = [{ entityId: 'replacement-event', eventType: 'rewards.interest',
+          eventName: 'Replacement profile activity', timestamp: current + 1, rows: [] }];
+        await page.evaluate(async () => {
+          document.getElementById('customerEmail').value = 'replacement@example.invalid';
+          await window.DemoProfileDrawer.loadProfileDataForDrawer('replacement@example.invalid');
+        });
+        releaseEvents();
+        await page.evaluate(() => window.__pendingEvents);
+        assert.equal(await page.locator('#profileDrawerMessageSentValue').textContent(), '0');
+        assert.match(await page.locator('#profileDrawerEvents').textContent(), /Replacement Profile Activity/i,
+          'A delayed previous-member response cannot overwrite current events or email totals');
+        assert.doesNotMatch(await page.locator('#profileDrawerEvents').textContent(), /Challenge Joined/i);
+      }
       assert.deepEqual(errors, []);
       assert.deepEqual(writes, [], 'Identifier display and copying never writes profile or Adobe state');
       await context.close();
