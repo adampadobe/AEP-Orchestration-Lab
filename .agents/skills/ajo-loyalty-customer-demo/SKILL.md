@@ -110,6 +110,16 @@ Never include credentials, private customer identities or production tokens.
 
 ### Signup and AJO Journey Content Cards
 
+- On the Lloyds location-enabled page, keep **Enable notifications** beside
+  **Load profile**. Profile loads check only the existing worker/browser
+  subscription and saved SDK ECID/datastream; do not request permission, stitch
+  identity or register automatically. Show browser/profile subscription status
+  in the drawer's **Loyalty** tab, separate from marketing consent/delivery.
+  Missing, blocked, unverified and failed checks must remain explicit and stale
+  profile results must be discarded. Keep **Customer arrives nearby** inside
+  the right-side **Location moment** popout, not the top bar. Preserve its real
+  event/receipt guards, keyboard dismissal and focus restoration.
+
 - Generic explicit signup uses the existing Loyalty Signup API handler and its
   receipt/unknown-outcome guards. Keep signup separate from state reads. Do not
   introduce automatic signup, replay a timed-out write, or claim Journey entry.

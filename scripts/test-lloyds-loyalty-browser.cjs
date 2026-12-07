@@ -222,7 +222,42 @@ async function main() {
       'The requested demonstration badge and phone caption stay removed');
     assert.equal(await page.locator('#loyaltyAuto').isChecked(), false, 'Task polling requires explicit opt-in');
     assert.equal(await page.locator('#loyaltyNotificationControl #lloydsLoyaltyWebPushRetryBtn').count(), 1,
-      'Reuse the shared push button inside the existing configuration, not the customer preview');
+      'Reuse the shared push button, not another subscription control');
+    assert.equal(await page.locator('#loyaltyProfileActions #queryProfileBtn + #loyaltyNotificationControl').count(), 1,
+      'Load profile and enable notifications share the same action row');
+    assert.equal(await page.locator('#loyaltyDemoBar #loyaltyLocationEntry').count(), 0, 'Arrival no longer appears in the top bar');
+    assert.equal(await page.locator('#loyaltyLocationPanel #loyaltyLocationEntry').count(), 1);
+    assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false);
+    await page.locator('#loyaltyAdvanced > summary').click();
+    await page.locator('#loyaltyLocationToggle').click();
+    await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'true');
+    assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), true);
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Close location moment');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'false');
+    assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'loyaltyLocationToggle');
+    for (const width of [390, 1500]) {
+      await page.setViewportSize({ width, height: 1100 });
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
+        await page.locator('#loyaltyLocationToggle').click();
+        const geometry = await page.locator('#loyaltyLocationPanel').boundingBox();
+        assert.ok(geometry.x >= 0 && geometry.x + geometry.width <= width, 'Popout fits viewport in both themes');
+        const loadGeometry = await page.locator('#queryProfileBtn').boundingBox();
+        const enableGeometry = await page.locator('#lloydsLoyaltyWebPushRetryBtn').boundingBox();
+        assert.ok(Math.abs(loadGeometry.y - enableGeometry.y) < 3, 'Load and enable stay beside each other on mobile and desktop');
+        if (process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT) await page.screenshot({
+          path: process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT.replace(/\.png$/, '-' + width + '-' + theme + '.png'),
+        });
+        await page.getByRole('button', { name: 'Close location moment', exact: true }).click();
+      }
+    }
+    await page.locator('#loyaltyLocationToggle').click();
+    await page.locator('#loyaltyDemoProfileTitle').click();
+    await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'false');
+    assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false, 'Outside click dismisses the popout');
+    await page.evaluate(() => document.documentElement.setAttribute('data-aep-theme', 'light'));
     assert.equal(await page.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), true, 'Push requires a resolved profile');
     const homeTab = page.locator('.loyalty-phone-nav [data-phone-view="home"]');
     const rewardsTab = page.locator('.loyalty-phone-nav [data-phone-view="rewards"]');
@@ -2544,6 +2579,7 @@ async function main() {
     assert.deepEqual(await pushPage.evaluate(() => window.__pushCalls), [], 'Denied permission never sends a subscription or identity event');
     assert.equal(await pushButton.isDisabled(), true, 'Denied permission does not repeatedly prompt');
     assert.match(await pushPage.locator('#loyaltyNotificationStatus').textContent(), /blocked in this browser/);
+    await pushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications')?.textContent.includes('blocked in this browser'));
     await pushPage.evaluate(() => { window.__pushPermission = 'default'; window.dispatchEvent(new Event('focus')); });
     const readsBeforePush = reads.length, signupsBeforePush = signupRequests.length;
     await subscribe();
@@ -2566,7 +2602,9 @@ async function main() {
     assert.ok((await pushPage.evaluate(() => window.__pushRegistrations)).every(reg =>
       reg.url === '/profile-viewer/alloyServiceWorker.min.js' && reg.options.scope === '/profile-viewer/'));
     assert.match(await pushPage.locator('#loyaltyNotificationStatus').textContent(), /Notifications enabled/);
+    await pushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications')?.textContent.includes('Notifications enabled'));
     assert.equal(await pushButton.isDisabled(), true, 'An accepted subscription is not repeatedly submitted');
+    await pushPage.locator('#loyaltyLocationToggle').click();
     await pushPage.locator('#loyaltyLocationEntry').click();
     await pushPage.waitForFunction(() => document.getElementById('loyaltyLocationStatus').textContent.includes('Location event sent'));
     const locationCalls = await pushPage.evaluate(() => window.__pushCalls.filter(call => call.payload?.xdm?.eventType === 'location.entry'));
@@ -2647,7 +2685,7 @@ async function main() {
       window.__existingPushCalls = [];
       window.alloy = async (command, payload) => {
         window.__existingPushCalls.push({ command, payload });
-        if (command === 'getIdentity') return { identity: { ECID: '12345678901234567890123456789012345678' } };
+        if (command === 'getIdentity') return { identity: { ECID: window.__existingVisitorEcid || '12345678901234567890123456789012345678' } };
         if (payload?.xdm?.eventType === 'location.entry') throw new Error('Fixture: location send not confirmed');
         return {};
       };
@@ -2656,6 +2694,10 @@ async function main() {
     await existingPushPage.locator('#customerEmail').fill('existing-subscription@example.invalid');
     await existingPushPage.locator('#queryProfileBtn').click();
     await existingPushPage.waitForFunction(() => document.getElementById('loyaltyNotificationStatus').textContent.includes('Notifications enabled'));
+    await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications')?.textContent.includes('Notifications enabled'));
+    const loyaltyTabId = await existingPushPage.getByRole('tab', { name: 'Loyalty', exact: true }).getAttribute('aria-controls');
+    assert.equal(await existingPushPage.locator('#' + loyaltyTabId + ' #tuiPhLoyaltyNotifications').count(), 1,
+      'Live browser subscription status is in the Loyalty drawer tab');
     assert.equal(await existingPushPage.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), true);
     assert.equal(await existingPushPage.evaluate(() => window.__existingPushCalls.filter(call =>
       call.command === 'sendPushSubscription' || call.payload?.xdm?.eventType === 'lloyds.loyalty.identity.stitch').length), 0,
@@ -2663,6 +2705,7 @@ async function main() {
     assert.equal(await existingPushPage.evaluate(() => window.AepDemoWebPush.hasCurrentSubscription({
       ecid: '99999999999999999999999999999999999999', datastreamId: 'existing-push-fixture-stream',
     })), false, 'A stored subscription for another SDK visitor is not treated as current');
+    await existingPushPage.locator('#loyaltyLocationToggle').click();
     await existingPushPage.locator('#loyaltyLocationEntry').click();
     await existingPushPage.waitForFunction(() => document.getElementById('loyaltyLocationStatus').textContent.includes('not confirmed'));
     assert.equal(await existingPushPage.locator('#loyaltyLocationEntry').isDisabled(), true);
@@ -2673,6 +2716,50 @@ async function main() {
     assert.equal(await existingPushPage.evaluate(() => window.__existingPushCalls.filter(call =>
       call.payload?.xdm?.eventType === 'location.entry').length), 1,
     'An uncertain location write is never replayed by a duplicate action');
+    await existingPushPage.keyboard.press('Escape');
+    const reloadExisting = async () => {
+      await existingPushPage.locator('#queryProfileBtn').click();
+      await existingPushPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled &&
+        !document.getElementById('loyaltyNotificationStatus').textContent.startsWith('Checking'));
+    };
+    await existingPushPage.evaluate(() => { window.__existingVisitorEcid = '99999999999999999999999999999999999999'; });
+    await reloadExisting();
+    await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.includes('not verified'));
+    assert.equal(await existingPushPage.locator('#loyaltyLocationEntry').isDisabled(), true, 'Different browser visitor cannot inherit enabled status');
+    await existingPushPage.evaluate(() => {
+      delete window.__existingVisitorEcid;
+      window.__originalSubscriptionCheck = AepDemoWebPush.hasCurrentSubscription;
+      AepDemoWebPush.hasCurrentSubscription = async () => false;
+    });
+    await reloadExisting();
+    await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.includes('No matching'));
+    assert.equal(await existingPushPage.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), false);
+    await existingPushPage.evaluate(() => { AepDemoWebPush.hasCurrentSubscription = async () => { throw new Error('Offline read failure'); }; });
+    await reloadExisting();
+    await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.includes('could not be checked'));
+    await existingPushPage.evaluate(() => {
+      window.__notificationSetTimeout = window.setTimeout;
+      window.setTimeout = (callback, delay, ...args) => __notificationSetTimeout(callback, delay === 10000 ? 50 : delay, ...args);
+      AepDemoWebPush.hasCurrentSubscription = async () => new Promise(() => {});
+    });
+    await reloadExisting();
+    await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.includes('could not be checked'));
+    assert.equal(await existingPushPage.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), false, 'A stalled read times out without permanently disabling enable');
+    await existingPushPage.evaluate(() => {
+      window.setTimeout = window.__notificationSetTimeout;
+      AepDemoWebPush.hasCurrentSubscription = async () => new Promise(resolve => { window.__releaseSubscriptionCheck = resolve; });
+    });
+    await existingPushPage.locator('#queryProfileBtn').click();
+    await existingPushPage.waitForFunction(() => typeof window.__releaseSubscriptionCheck === 'function');
+    await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.startsWith('Checking'));
+    assert.equal(await existingPushPage.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), true, 'No competing enable while existing subscription is checked');
+    await existingPushPage.locator('#customerEmail').fill('other-subscription@example.invalid');
+    await existingPushPage.evaluate(() => __releaseSubscriptionCheck(true));
+    await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.includes('Load a profile'));
+    assert.equal(await existingPushPage.locator('#loyaltyLocationEntry').isDisabled(), true, 'Stale check cannot enable another profile');
+    assert.equal(await existingPushPage.evaluate(() => window.__existingPushCalls.filter(call =>
+      call.command === 'sendPushSubscription' || call.payload?.xdm?.eventType === 'lloyds.loyalty.identity.stitch').length), 0,
+    'All notification checks remain read-only, including mismatches and failures');
     await existingPushPage.close();
     const continuationPage = await context.newPage();
     continuationPage.on('pageerror', error => errors.push(error.message));

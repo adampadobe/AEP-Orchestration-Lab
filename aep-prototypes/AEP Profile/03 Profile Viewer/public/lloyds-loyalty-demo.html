@@ -12,25 +12,19 @@
   <link rel="stylesheet" href="shared/profile-viewer-modal.css">
   <link rel="stylesheet" href="decisioning-profile-hero.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="tui-decisioning-demo.css?v=20261028-single-row-tabs">
-  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=20261128-location-moment">
+  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=20261207-notification-controls">
   <link rel="stylesheet" href="aep-theme.css?v=20261119-loyalty-palette">
 </head>
 <body class="mod-demo-page home-dashboard-concierge tui-demo-shell lloyds-loyalty-page lloyds-location-demo">
   <div class="mod-demo-top-anchor">
     <div id="loyaltyDemoBar" class="loyalty-demo-bar" aria-label="Demo control bar">
       <section aria-labelledby="loyaltyDemoProfileTitle"><h2 id="loyaltyDemoProfileTitle">Customer</h2><div id="loyaltyDemoProfile"></div>
+        <div id="loyaltyProfileActions" class="loyalty-profile-actions">
+          <div id="loyaltyNotificationControl"></div>
+        </div>
         <p id="loyaltyCustomerName" hidden></p>
         <p id="loyaltyCustomerStatus" role="status" aria-live="polite">Load your customer to begin.</p>
-      </section>
-      <section aria-labelledby="loyaltyNotificationsTitle"><h2 id="loyaltyNotificationsTitle">Rewards notifications</h2>
-        <p>Get useful updates when your Rewards are relevant.</p><div id="loyaltyNotificationControl"></div>
         <p id="loyaltyNotificationStatus" role="status" aria-live="polite">Load a profile to enable notifications.</p>
-      </section>
-      <section aria-labelledby="loyaltyLocationTitle"><h2 id="loyaltyLocationTitle">Location moment</h2>
-        <p><strong>Black Sheep Coffee</strong><br>Edinburgh</p>
-        <button id="loyaltyLocationEntry" type="button" disabled>Customer arrives nearby</button>
-        <small>Simulated physical event</small>
-        <p id="loyaltyLocationStatus" role="status" aria-live="polite">Ready after notifications are enabled.</p>
       </section>
     </div>
     <details id="loyaltyAdvanced" class="loyalty-advanced"><summary>Advanced / Debug</summary>
@@ -57,6 +51,22 @@
       <button id="loyaltyAbandon" type="button" disabled title="Send rewards.interest for the loaded test profile. AEP must evaluate the event before audience membership is confirmed.">Show interest in Rewards</button>
     </div>
   </header>
+  <button id="loyaltyLocationToggle" class="loyalty-location-toggle" type="button"
+    popovertarget="loyaltyLocationPanel" aria-controls="loyaltyLocationPanel" aria-expanded="false"
+    aria-haspopup="dialog" aria-label="Location moment" title="Location moment">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+    </svg>
+  </button>
+  <section id="loyaltyLocationPanel" class="loyalty-location-panel" popover role="dialog" aria-labelledby="loyaltyLocationTitle">
+    <div class="loyalty-location-heading"><h2 id="loyaltyLocationTitle">Location moment</h2>
+      <button type="button" popovertarget="loyaltyLocationPanel" popovertargetaction="hide" aria-label="Close location moment" autofocus>&times;</button>
+    </div>
+    <p><strong>Black Sheep Coffee</strong><br>Edinburgh</p>
+    <button id="loyaltyLocationEntry" type="button" disabled>Customer arrives nearby</button>
+    <small>Simulated physical event</small>
+    <p id="loyaltyLocationStatus" role="status" aria-live="polite">Ready after notifications are enabled.</p>
+  </section>
   <main class="loyalty-workspace">
     <section id="TopRibbon" aria-label="Personalized ribbon"></section>
     <section id="hero-banner" class="loyalty-hero" data-hero-mount data-ajo-insert-section="Loyalty welcome">
@@ -319,7 +329,7 @@
   <script src="lloyds-loyalty-model.js?v=20261129-spend-guard"></script>
   <script src="schema-viewer-demo-check.js?v=20261130-demo-schema-check"></script>
   <script src="tui-decisioning-profile.js?v=20261109-hospitality"></script>
-  <script src="tui-profile-hero.js?v=20261130-loyalty-tab"></script>
+  <script src="tui-profile-hero.js?v=20261207-notification-controls"></script>
   <script src="aep-demo-web-push.js?v=20261128-location-moment"></script>
   <script>
     window.envBarConfig = {
@@ -327,7 +337,7 @@
       features: { webPush: true, bc: false, target: false, decisioning: true },
       decisioning: { useParentDocument: true, manageMounts: false, mountLayoutPreset: 'generic',
         runtimeScript: 'tui-decisioning-runtime.js', autoRunDecisioning: false, viewName: 'Lloyds Loyalty' },
-      labCoreScript: 'lloyds-loyalty-demo.js?v=20261201-featured-creative'
+      labCoreScript: 'lloyds-loyalty-demo.js?v=20261207-notification-controls'
     };
   </script>
   <script src="shared/env-bar.js?v=20261029-customer-evolution"></script>

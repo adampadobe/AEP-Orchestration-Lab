@@ -3,7 +3,21 @@ body.lloyds-loyalty-page { display: flow-root; }
 .lloyds-location-demo header.tui-live-actions { position: relative; inset: auto; }
 .lloyds-location-demo .lab-env-toolbar { position: relative; inset: auto; }
 .lloyds-location-demo .loyalty-workspace { margin-top: 24px; }
-.lloyds-location-demo .loyalty-demo-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 16px 24px; background: var(--dash-surface); color: var(--dash-text); }
+.lloyds-location-demo .loyalty-demo-bar { padding: 16px 24px; background: var(--dash-surface); color: var(--dash-text); }
+.loyalty-demo-bar > section { max-width: 720px; }
+.loyalty-profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px; }
+.loyalty-profile-actions #loyaltyNotificationControl > * { margin: 0; }
+.loyalty-location-toggle { position: fixed; top: calc(50% - var(--lab-env-midrail-pair-step, 18px) - var(--lab-env-midrail-slot, 41px)); right: var(--lab-env-midrail-right, .85rem); z-index: 7152; display: grid; place-items: center; width: var(--lab-env-midrail-btn-size, 2rem); height: var(--lab-env-midrail-btn-size, 2rem); padding: 0; border: 1px solid var(--dash-border); border-radius: 50%; background: var(--dash-surface); color: var(--dash-blue); box-shadow: var(--dash-shadow); transform: translateY(-50%); cursor: pointer; }
+.loyalty-location-toggle:hover { background: var(--dash-hover); }
+.loyalty-location-panel { position: fixed; inset: auto; top: 50%; right: calc(var(--lab-env-midrail-right, .85rem) + var(--lab-env-midrail-btn-size, 2rem) + 10px); width: min(320px, calc(100vw - 70px)); max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box; margin: 0; padding: 18px; border: 1px solid var(--dash-border); border-radius: var(--dash-radius); background: var(--dash-surface); color: var(--dash-text); box-shadow: var(--dash-shadow); transform: translateY(-50%); font-size: 13px; }
+.loyalty-location-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.loyalty-location-heading h2 { margin: 0; font-size: 16px; }
+.loyalty-location-panel button { border: 1px solid var(--dash-success-border); border-radius: var(--dash-radius-sm); padding: 9px 14px; background: var(--dash-success-bg); color: var(--dash-success-text); font: inherit; font-weight: 700; cursor: pointer; }
+.loyalty-location-panel button:disabled { opacity: .6; cursor: default; }
+.loyalty-location-heading button { padding: 3px 9px; background: var(--dash-surface-alt); color: var(--dash-text); border-color: var(--dash-border); font-size: 20px; }
+.loyalty-location-panel p, .loyalty-location-panel small { color: var(--dash-text-secondary); }
+.loyalty-location-panel small { display: block; margin-top: 8px; }
+.loyalty-location-toggle:focus-visible, .loyalty-location-panel :focus-visible { outline: 3px solid var(--dash-blue); outline-offset: 3px; }
 .loyalty-demo-bar h2 { font-size: 12px; margin: 0 0 8px; }
 .loyalty-demo-bar p { font-size: 12px; margin: 6px 0; color: var(--dash-text-secondary); }
 .loyalty-demo-bar small { display: block; margin-top: 6px; color: var(--dash-muted); font-size: 10px; }
@@ -12,7 +26,7 @@ body.lloyds-loyalty-page { display: flow-root; }
 .loyalty-demo-bar button:disabled { opacity: .6; cursor: default; }
 .loyalty-demo-bar input { width: 100%; box-sizing: border-box; border: 1px solid var(--dash-input-border); border-radius: var(--dash-radius-sm); padding: 9px; background: var(--dash-input-bg); color: var(--dash-text); font: inherit; font-size: 12px; }
 .loyalty-demo-bar label { display: block; font-size: 11px; margin-bottom: 6px; }
-.loyalty-demo-bar #queryProfileBtn { margin-top: 6px; }
+.loyalty-demo-bar #queryProfileBtn { margin-top: 0; }
 .loyalty-advanced { padding: 8px 24px; background: var(--dash-surface); color: var(--dash-muted); font-size: 12px; }
 .loyalty-advanced > summary { cursor: pointer; }
 .lloyds-location-demo #loyaltyStatus { display: block; margin-top: 12px; }
@@ -54,7 +68,8 @@ body.lloyds-loyalty-page { display: flow-root; }
   .loyalty-push-surface { transition: none; }
   .loyalty-push-surface[data-state="notification"] { animation: loyalty-push-fade 220ms ease-out both; }
 }
-@media (max-width: 720px) { .lloyds-location-demo .loyalty-demo-bar { grid-template-columns: 1fr; gap: 12px; padding: 12px; } }
+@media (max-width: 720px) { .lloyds-location-demo .loyalty-demo-bar { padding: 12px; } }
+@media (max-width: 480px) { .loyalty-location-toggle { right: .5rem; } .loyalty-location-panel { right: calc(.5rem + var(--lab-env-midrail-btn-size, 2rem) + 10px); } }
 .lloyds-loyalty-page .mod-demo-top-anchor { height: auto; }
 .lloyds-loyalty-page .mod-demo-top-anchor::after { display: none !important; }
 .lloyds-loyalty-page #aepLabEnvOverlayPanel { position: relative; inset: auto !important; width: 100%; max-height: min(680px, calc(100dvh - var(--loyalty-config-chrome, 180px))); overflow-y: auto; transform: none; }
