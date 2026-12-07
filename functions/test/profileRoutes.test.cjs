@@ -8,6 +8,7 @@ describe('registerProfileRoutes', () => {
   it('registers profile handlers with the bound continuation secret and read-only readiness', async () => {
     let signingSecret = 'offline-signing-secret';
     let readError = null;
+    const eventReads = [];
     const profileTableHelpers = {
       async fetchUpsProfileEntities() {
         if (readError) throw readError;
@@ -62,7 +63,7 @@ describe('registerProfileRoutes', () => {
       consentInfraService: {},
       profileAudiences: {},
       profileConsentPayload: {},
-      profileEventsService: {},
+      profileEventsService: { async buildEventsPayload(...args) { eventReads.push(args); return { events: [] }; } },
     });
 
     for (const name of [
@@ -109,6 +110,19 @@ describe('registerProfileRoutes', () => {
         send() {},
       });
       assert.equal(headers['Cache-Control'], 'private, no-store, max-age=0', `${method} ${expectedStatus}`);
+    }
+    for (const realtime of [undefined, 'true', 'false']) {
+      const headers = {};
+      await routes.profileEventsProxy.__handler({
+        method: 'GET', query: { identifier: 'member@example.test', namespace: 'email', realtime },
+      }, {
+        set(name, value) { headers[name] = value; return this; },
+        status(code) { assert.equal(code, 200); return this; },
+        json(body) { assert.deepEqual(body, { events: [] }); },
+      });
+      assert.equal(headers['Cache-Control'], 'private, no-store, max-age=0');
+      assert.deepEqual(eventReads.at(-1), ['member@example.test', 'email', 'apalmer', 'token', 'client', 'org',
+        { realtime: realtime === 'true' }]);
     }
   });
 

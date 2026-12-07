@@ -2880,6 +2880,7 @@
       brandConcierge: { enabled: false } });
     global.envBar.registerTagsInjection(tags);
     global.DemoProfileDrawer.init({ emailInputId: 'customerEmail', profileOpenClass: 'mod-demo-page--profile-open',
+      realtimeEvents: true,
       viewName, eventTimeline: 'compact', emailGetter: () => email.value, messageSetter: (text, type) => message(text, type === 'error'),
       getSelectedGeneratorTarget: getTarget, fetchBrowserEcidOnInit: true });
     global.AepDemoGeneratorTargets.bindGeneratorTargetLifecycle(async () => {

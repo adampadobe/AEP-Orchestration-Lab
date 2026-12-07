@@ -71,10 +71,29 @@ a saved SDK and ECID can call its message/readiness handler synchronously. Other
 initialization stops before Tags properties/environments load and before the docked
 layout replaces its 48px initial toolbar offset. Browser regressions cover saved
 configuration, actual property choices, environment restoration and docked reload.
+The Demo actions rail button preserves its fixed `translateY(-50%)` while pressed,
+matching the configuration rail instead of inheriting the global button scale.
 All sandbox, Tags, namespace, datastream, Loyalty API
 options remain in shared configuration. **Advanced / Debug: event and delivery
 diagnostics** is in its footer, hidden along with other setup details in profile-only
 or docked mode.
+
+### Live drawer activity
+
+Loyalty pages opt into `realtimeEvents` on the shared decisioning drawer. This uses
+`GET /api/profile/events?...&realtime=true` to read the selected identity's paginated
+UPS Experience Event index directly (`Email` for an email lookup), without a Query
+Service job or substitution of a historical scalar ECID from the merged profile.
+Other callers retain the existing default event source. Recent activity must not
+be replaced by the browser ECID when an SDK restoration finishes or the drawer opens.
+
+The open drawer reads events every second, recomputes email/push totals from that
+same returned list and checks audiences every five seconds. Closing stops polling;
+reopening or returning focus to an open drawer resumes it. Hidden documents skip
+polls, overlapping reads share the pending request, and superseded profile results
+are discarded. Failures retain the previous successful activity and log the error.
+Only stored Adobe events count: SDK acceptance is not evidence of ingestion or an
+email send, and Adobe indexing latency still bounds how soon new activity appears.
 Denied permission shows **Notifications are blocked in this browser.** and disables
 repeated prompts. Granted permission alone is not considered registration.
 On a resolved-profile visit with an already injected SDK, a read-only check can

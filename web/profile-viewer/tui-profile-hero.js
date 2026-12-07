@@ -150,7 +150,6 @@
         value.id = 'tuiPhLoyaltyNotifications'; value.setAttribute('role', 'status');
         pair.append(el('dt', 'Rewards notifications (this browser)'), value);
         list.append(pair);
-        panel.append(el('p', 'Browser/profile subscription status only. Marketing consent and AJO delivery are separate.'));
       }
       if (label === 'Consent') {
         for (const channel of ['Sms', 'Push']) {

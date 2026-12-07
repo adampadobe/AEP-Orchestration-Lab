@@ -359,6 +359,7 @@ let audiencesLastRefreshAt = 0;
 function startEventsPoll() {
   stopEventsPoll();
   _eventsPollInterval = setInterval(function () {
+    if (document.hidden) return;
     const id = _lastEventsPollIdentifier || _lastLoadedIdentifier || '';
     if (!id) return;
     const ns =
@@ -4149,7 +4150,8 @@ async function fetchProfileEventsList(email, namespaceOverride) {
         encodeURIComponent(email) +
         '&namespace=' +
         encodeURIComponent(ns) +
-        getSandboxParam(),
+        getSandboxParam() +
+        (_config.realtimeEvents ? '&realtime=true' : ''),
       { cache: 'no-store' },
     );
     if (!res.ok) throw new Error('Events lookup failed (HTTP ' + res.status + ')');
@@ -4844,6 +4846,7 @@ function applyBrowserEcidResolved(ecid, options) {
   if (!digits) return false;
   persistResolvedLabEcid(digits);
   setBrowserEcidDisplay(digits);
+  if (_lastLoadedIdentifier && lastLookedUpProfile && profileContextVersion > 0) return true;
   const patch = {
     ecid: digits,
     identities: [{ namespace: 'ECID', value: digits }],
@@ -4974,12 +4977,9 @@ function initAepProfileDrawerHover() {
       const email = String(drawerGetEmail() || '').trim();
       if (email) {
         if (email === _lastLoadedIdentifier && lastLookedUpProfile) {
-          const ecid =
-            lastLookedUpProfile.ecid != null && String(lastLookedUpProfile.ecid).length >= 10
-              ? String(lastLookedUpProfile.ecid)
-              : '';
-          if (ecid) void refreshDrawerEventsForIdentity(ecid, 'ecid');
-          else void refreshDrawerEventsForIdentity(email);
+          void refreshDrawerEventsForLoadedProfile();
+          void refreshDrawerAudiencesForIdentity(email, _lastEventsPollNamespace);
+          startEventsPoll();
         } else {
           void loadProfileDataForDrawer(email, { updateMessage: false, sendApplicationLogin: false });
         }
@@ -5038,6 +5038,7 @@ function init(config) {
       const id = _lastEventsPollIdentifier || _lastLoadedIdentifier;
       const ns = _lastEventsPollNamespace ? String(_lastEventsPollNamespace).trim().toLowerCase() : getNamespaceForDrawer(id);
       void refreshDrawerAudiencesForIdentity(id, ns);
+      if (document.body.classList.contains(_config.profileOpenClass || 'aep-profile-drawer-open')) startEventsPoll();
     };
     window.addEventListener('focus', resume);
     document.addEventListener('visibilitychange', resume);

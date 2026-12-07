@@ -93,6 +93,14 @@ Never include credentials, private customer identities or production tokens.
 ### Profile, identity and member state
 
 - Profile lookup/runtime/drawer and identity selection stay shared.
+  Loyalty uses the drawer's `realtimeEvents` option: read the selected identity's
+  paginated UPS event index via `realtime=true`, not a Query Service job or a
+  historical scalar ECID. Reopening resumes one-second event/email-total refresh
+  and five-second audience reads; late browser SDK identity restoration must not
+  replace the selected member. Keep pending-read deduplication, profile-version
+  guards, hidden-page pauses and error evidence. Test close/reopen with new stored
+  events/email feedback and delayed responses during a profile switch. Adobe
+  indexing latency remains separate from the UI refresh interval.
 - Only resolved AEP test profiles can send events. `prepareProfileEvent` obtains
   the active SDK ECID, checks selected ECID/tenant/datastream and uses the existing
   identity-map builder. Email and scalar Loyalty ID accompany ECID in the
@@ -132,6 +140,8 @@ Never include credentials, private customer identities or production tokens.
   nearby** in the right-side **Demo actions** popout, not the top bar. The arrival
   action remains under **Location moment**. Preserve all original event/receipt
   guards, keyboard dismissal and focus restoration.
+  Preserve the rail button's translation in its `:active` state, like configuration;
+  test actual pointer-down geometry so the generic button scale cannot cause a jump.
 
 - Generic explicit signup uses the existing Loyalty Signup API handler and its
   receipt/unknown-outcome guards. Keep signup separate from state reads. Do not
