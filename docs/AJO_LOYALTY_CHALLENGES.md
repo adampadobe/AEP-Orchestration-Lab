@@ -94,6 +94,13 @@ polls, overlapping reads share the pending request, and superseded profile resul
 are discarded. Failures retain the previous successful activity and log the error.
 Only stored Adobe events count: SDK acceptance is not evidence of ingestion or an
 email send, and Adobe indexing latency still bounds how soon new activity appears.
+
+The event drawer shows **Content Card** as the channel beneath a proposition
+delivery, and **Content Card viewed** / **Content Card clicked** for the actual
+display/interact kinds. Classification requires stored AJO/CJM provider and the
+known Content Card surface on every proposition; an unrelated or mixed surface
+does not qualify. Container names are not shown in these labels. This changes
+presentation only, not the underlying event or its original attribution.
 Denied permission shows **Notifications are blocked in this browser.** and disables
 repeated prompts. Granted permission alone is not considered registration.
 On a resolved-profile visit with an already injected SDK, a read-only check can

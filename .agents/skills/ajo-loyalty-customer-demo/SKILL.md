@@ -101,6 +101,10 @@ Never include credentials, private customer identities or production tokens.
   guards, hidden-page pauses and error evidence. Test close/reopen with new stored
   events/email feedback and delayed responses during a profile switch. Adobe
   indexing latency remains separate from the UI refresh interval.
+  In the event drawer use the friendly **Content Card** channel for confirmed
+  AJO/CJM Content Card surfaces, not their container names. Use **Content Card
+  viewed** / **Content Card clicked** only for stored display/interact kinds;
+  delivery remains delivery. Do not relabel ordinary or mixed-surface decisions.
 - Only resolved AEP test profiles can send events. `prepareProfileEvent` obtains
   the active SDK ECID, checks selected ECID/tenant/datastream and uses the existing
   identity-map builder. Email and scalar Loyalty ID accompany ECID in the
