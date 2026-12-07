@@ -32,6 +32,10 @@ GitHub and deployment require explicit authorization and the repository's
 release gates. No credential values belong in this document, logs or source
 control.
 
+An unverified Lab user can request a verification email from the engagement
+page, follow the link, then reload the page. This does not bypass the server's
+owner check.
+
 An interrupted credential transition intentionally remains locked with no
 automatic timeout. Operator reconciliation is required before clearing that
 gate; never unlock it merely because the request timed out. An HTTP action

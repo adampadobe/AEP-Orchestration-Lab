@@ -3,11 +3,11 @@
 
   var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
-  ids.concat(['gmail-auth-status', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-approval']).forEach(function (id) { el[id] = document.getElementById(id); });
+  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-approval']).forEach(function (id) { el[id] = document.getElementById(id); });
   var callback = window.gmailEngagementCallback;
   delete window.gmailEngagementCallback;
   var storageKey = 'aepGmailEngagementOAuth';
-  var user = null, busy = false, available = false, connected = false, enabled = false, blocked = false, previewReady = false, credentialTransitionActive = false, automationAvailable = false, config = null;
+  var user = null, verificationUser = null, busy = false, available = false, connected = false, enabled = false, blocked = false, previewReady = false, credentialTransitionActive = false, automationAvailable = false, config = null;
   var reviewId = null, nextPageToken = null, approvalPending = false, authGeneration = 0;
   var errors = {
     GMAIL_OWNER_REQUIRED: 'A verified, non-anonymous authorized Lab owner sign-in is required.',
@@ -22,6 +22,7 @@
 
   function setControls() {
     var ready = !!user && available && !busy && !credentialTransitionActive;
+    el['gmail-verify-email'].disabled = !verificationUser || busy;
     el['gmail-refresh'].disabled = !user || busy;
     el['gmail-connect'].disabled = !ready || connected;
     el['gmail-disconnect'].disabled = !ready || !connected;
@@ -286,6 +287,16 @@
   function loadReview(token) { run(async function () { var data = await request('list_review', token ? { pageToken: token } : {}); showResult(data); }); }
   el['gmail-review'].addEventListener('click', function () { clearReview(); loadReview(); });
   el['gmail-review-next'].addEventListener('click', function () { if (nextPageToken) loadReview(nextPageToken); });
+  el['gmail-verify-email'].addEventListener('click', function () {
+    var current = verificationUser, generation = authGeneration;
+    if (!current) return;
+    run(async function () {
+      try { await current.sendEmailVerification(); }
+      catch (_) { throw new Error('Could not send the Lab verification email. Try again later.'); }
+      if (generation !== authGeneration || current !== verificationUser) return;
+      el['gmail-auth-status'].textContent = 'Verification email sent. Follow its link, then reload this page.';
+    });
+  });
 
   if (!window.firebase || !firebase.auth || !window.firebaseDatabaseConfig) {
     el['gmail-auth-status'].textContent = 'Lab sign-in is unavailable. Reload the page.'; setControls(); return;
@@ -294,12 +305,16 @@
   firebase.auth().onAuthStateChanged(function (current) {
     authGeneration += 1;
     user = current && !current.isAnonymous && current.emailVerified === true ? current : null;
+    verificationUser = current && !current.isAnonymous && current.emailVerified !== true ? current : null;
+    el['gmail-verify-email'].hidden = !verificationUser;
     available = false; connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; config = null; clearReview(); el['gmail-recovery-status'].textContent = '';
     if (!user) {
-      el['gmail-auth-status'].textContent = 'A verified, non-anonymous authorized Lab owner sign-in is required. The existing unverified password account cannot use this feature.';
+      el['gmail-auth-status'].textContent = verificationUser
+        ? 'Verify your Lab email before using this feature. Send a verification email, then follow its link.'
+        : 'A verified, non-anonymous authorized Lab owner sign-in is required.';
       el['gmail-state'].textContent = 'Status unavailable. Controls are disabled.'; setControls(); return;
     }
     el['gmail-auth-status'].textContent = 'Verified Lab sign-in detected. Server authorization is still required.';
     run(async function () { if (callback) await finishCallback(); else await refresh(); });
-  }, function () { authGeneration += 1; user = null; available = false; el['gmail-auth-status'].textContent = 'Could not check Lab sign-in.'; setControls(); });
+  }, function () { authGeneration += 1; user = null; verificationUser = null; el['gmail-verify-email'].hidden = true; available = false; el['gmail-auth-status'].textContent = 'Could not check Lab sign-in.'; setControls(); });
 })();

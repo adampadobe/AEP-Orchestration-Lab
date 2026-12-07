@@ -27,13 +27,15 @@ class Element {
   fire(type = 'click') { if (this.listeners[type]) this.listeners[type]({ preventDefault() {} }); }
 }
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-function setup({ verified = true, replies = {}, confirm = true } = {}) {
-  const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-approval'];
+function setup({ verified = true, replies = {}, confirm = true, verificationError = false } = {}) {
+  const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-approval'];
   const elements = Object.fromEntries(ids.map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
   form.elements = Object.fromEntries(['timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
   for (let i = 0; i < 7; i++) { const day = new Element('input'); day.name = 'day'; day.value = String(i); form.appendChild(day); }
-  const user = { emailVerified: verified, isAnonymous: false, getIdToken: async () => 'firebase-token' };
+  let verificationRequests = 0;
+  const user = { emailVerified: verified, isAnonymous: false, getIdToken: async () => 'firebase-token',
+    sendEmailVerification: async () => { verificationRequests++; if (verificationError) throw new Error('private'); } };
   const auth = { onAuthStateChanged(fn) { fn(user); } };
   const firebase = { apps: [{}], auth: () => auth };
   const location = { origin: 'https://lab.example', assign(url) { this.assigned = url; } };
@@ -51,7 +53,7 @@ function setup({ verified = true, replies = {}, confirm = true } = {}) {
     document: { getElementById: (id) => elements[id], createElement: (tag) => new Element(tag) },
     sessionStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); } }, location,
   });
-  return { elements, calls, storage, location };
+  return { elements, calls, storage, location, verificationRequests: () => verificationRequests };
 }
 function descendants(element) { return element.children.flatMap((child) => [child, ...descendants(child)]); }
 
@@ -59,9 +61,25 @@ test('requires a verified owner and never calls the endpoint for unverified acco
   const ui = setup({ verified: false });
   await settle();
   assert.equal(ui.calls.length, 0);
-  assert.match(ui.elements['gmail-auth-status'].textContent, /verified.*owner/i);
+  assert.match(ui.elements['gmail-auth-status'].textContent, /verify your lab email/i);
   assert.equal(ui.elements['gmail-connect'].disabled, true);
   assert.equal(ui.elements['gmail-start'].disabled, true);
+  assert.equal(ui.verificationRequests(), 0);
+  ui.elements['gmail-verify-email'].fire();
+  await settle();
+  assert.equal(ui.verificationRequests(), 1);
+  assert.match(ui.elements['gmail-auth-status'].textContent, /verification email sent/i);
+  assert.equal(ui.calls.length, 0);
+});
+
+test('verification delivery errors are visible without enabling Gmail controls', async () => {
+  const ui = setup({ verified: false, verificationError: true });
+  ui.elements['gmail-verify-email'].fire();
+  await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /could not send/i);
+  assert.doesNotMatch(ui.elements['gmail-result'].textContent, /private/);
+  assert.equal(ui.elements['gmail-connect'].disabled, true);
+  assert.equal(ui.calls.length, 0);
 });
 
 test('endpoint failures are visible and keep action controls disabled', async () => {
