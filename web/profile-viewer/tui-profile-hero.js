@@ -145,7 +145,7 @@
         if (isSignals) list.append(pair); else list.append(...pair.childNodes);
       }
       panel.append(list);
-      if (label === 'Loyalty' && doc.body.classList.contains('lloyds-location-demo')) {
+      if (label === 'Loyalty' && doc.body.classList.contains('loyalty-demo-controls')) {
         const pair = el('div', undefined, 'dph-signal'), value = el('dd', 'Not loaded');
         value.id = 'tuiPhLoyaltyNotifications'; value.setAttribute('role', 'status');
         pair.append(el('dt', 'Rewards notifications (this browser)'), value);

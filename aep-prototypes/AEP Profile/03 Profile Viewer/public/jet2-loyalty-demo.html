@@ -12,21 +12,29 @@
   <link rel="stylesheet" href="shared/profile-viewer-modal.css">
   <link rel="stylesheet" href="decisioning-profile-hero.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="tui-decisioning-demo.css?v=20261028-single-row-tabs">
-  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=20261123-customer-spend">
+  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=20261207-shared-controls">
   <link rel="stylesheet" href="jet2-loyalty-demo.css?v=20261123-loyalty">
   <link rel="stylesheet" href="aep-theme.css?v=20261119-loyalty-palette">
 </head>
-<body class="mod-demo-page home-dashboard-concierge tui-demo-shell lloyds-loyalty-page jet2-loyalty-page">
+<body class="mod-demo-page home-dashboard-concierge tui-demo-shell lloyds-loyalty-page loyalty-demo-controls jet2-loyalty-page">
   <div class="mod-demo-top-anchor">
     <section class="mod-demo-id-banner" aria-label="Shared site configuration">
       <div class="aep-demo-id-inner" data-demo-env-strip-mount="site-clone-shell"
         data-demo-env-strip-variant="spectrum" data-demo-env-strip-prefix="jet2Loyalty"
         data-demo-env-strip-title="Jet2holidays Loyalty" data-demo-env-strip-subtitle="Active Configuration"
         data-demo-env-strip-bc-bottom="1"
-        data-demo-env-strip-message-id="jet2LoyaltyMessage"
+        data-demo-env-strip-message-id="jet2LoyaltyMessage" data-demo-env-strip-profile-btn-label="Load profile"
         data-demo-env-strip-disclaimer="Demo only. No Portal sign-in is needed for kirkham or apalmer test profiles; other sandboxes require enrollment. Task progress is read from Adobe, never simulated by a card click."></div>
     </section>
   </div>
+  <template id="loyaltyProfileControls">
+    <div id="loyaltyProfileActions" class="loyalty-profile-actions">
+      <div id="loyaltyNotificationControl"></div>
+    </div>
+    <div id="loyaltyDemoBar" class="loyalty-demo-bar">
+      <p id="loyaltyNotificationStatus" role="status" aria-live="polite">Load a profile to enable notifications.</p>
+    </div>
+  </template>
   <header class="tui-live-actions" aria-label="Loyalty demo controls">
     <div class="tui-lab-brand"><img class="jet2-logo" src="jet2-loyalty/logo.png" alt="Jet2holidays"><span>Loyalty lab</span></div>
     <div class="tui-action-controls">
@@ -34,12 +42,31 @@
         <button type="button" data-loyalty-preview="mobile" aria-pressed="true" aria-controls="loyaltyMobilePreview">Mobile app</button>
         <button type="button" data-loyalty-preview="web" aria-pressed="false" aria-controls="loyaltyWebPreview">Web page</button>
       </div>
-      <span id="loyaltyStatus" role="status" aria-live="polite">Look up a profile to begin.</span>
+    </div>
+  </header>
+  <button id="loyaltyLocationToggle" class="loyalty-location-toggle" type="button"
+    popovertarget="loyaltyLocationPanel" aria-controls="loyaltyLocationPanel" aria-expanded="false"
+    aria-haspopup="dialog" aria-label="Demo actions" title="Demo actions">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
+    </svg>
+  </button>
+  <section id="loyaltyLocationPanel" class="loyalty-location-panel" popover role="dialog" aria-labelledby="loyaltyLocationTitle">
+    <div class="loyalty-location-heading"><h2 id="loyaltyLocationTitle">Demo actions</h2>
+      <button type="button" popovertarget="loyaltyLocationPanel" popovertargetaction="hide" aria-label="Close demo actions" autofocus>&times;</button>
+    </div>
+    <div class="loyalty-demo-actions" role="group" aria-label="Loyalty actions">
       <button id="loyaltyRun" type="button" disabled title="Refresh the challenge Content Card and Featured Offers for the loaded profile.">Refresh card &amp; offers</button>
       <button id="loyaltyRefresh" type="button" disabled>Get task status</button>
       <button id="loyaltyAbandon" type="button" disabled title="Send rewards.interest for the loaded test profile. AEP must evaluate the event before audience membership is confirmed.">Show interest in Rewards</button>
     </div>
-  </header>
+    <p id="loyaltyStatus" role="status" aria-live="polite">Look up a profile to begin.</p>
+    <h3>Location moment</h3>
+    <p><strong>Black Sheep Coffee</strong><br>Edinburgh</p>
+    <button id="loyaltyLocationEntry" type="button" disabled>Customer arrives nearby</button>
+    <small>Simulated physical event</small>
+    <p id="loyaltyLocationStatus" role="status" aria-live="polite">Ready after notifications are enabled.</p>
+  </section>
   <main class="loyalty-workspace">
     <section id="TopRibbon" aria-label="Personalized ribbon"></section>
     <section id="hero-banner" class="loyalty-hero" data-hero-mount data-ajo-insert-section="Loyalty welcome">
@@ -258,17 +285,18 @@
   <script src="lloyds-loyalty-model.js?v=20261129-spend-guard"></script>
   <script src="schema-viewer-demo-check.js?v=20261130-demo-schema-check"></script>
   <script src="tui-decisioning-profile.js?v=20261109-hospitality"></script>
-  <script src="tui-profile-hero.js?v=20261130-loyalty-tab"></script>
+  <script src="tui-profile-hero.js?v=20261207-shared-controls"></script>
+  <script src="aep-demo-web-push.js?v=20261128-location-moment"></script>
   <script>
     window.LoyaltyDemoConfig = {
       prefix: 'jet2Loyalty', viewName: 'Jet2holidays Loyalty', homeLabel: 'Your holidays', homeAvatar: 'J'
     };
     window.envBarConfig = {
       prefix: 'jet2Loyalty', variant: 'spectrum', localOverride: true, firestoreListen: false,
-      features: { webPush: false, bc: false, target: false, decisioning: true },
+      features: { webPush: true, bc: false, target: false, decisioning: true },
       decisioning: { useParentDocument: true, manageMounts: false, mountLayoutPreset: 'generic',
         runtimeScript: 'tui-decisioning-runtime.js', autoRunDecisioning: false, viewName: 'Jet2holidays Loyalty' },
-      labCoreScript: 'lloyds-loyalty-demo.js?v=20261207-live-drawer'
+      labCoreScript: 'lloyds-loyalty-demo.js?v=20261207-shared-controls'
     };
   </script>
   <script src="shared/env-bar.js?v=20261029-customer-evolution"></script>
