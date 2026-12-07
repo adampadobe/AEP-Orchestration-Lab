@@ -8,6 +8,7 @@ body.lloyds-loyalty-page { display: flow-root; }
 .loyalty-location-panel { position: fixed; inset: auto; top: 50%; right: calc(var(--lab-env-midrail-right, .85rem) + var(--lab-env-midrail-btn-size, 2rem) + 10px); width: min(320px, calc(100vw - 70px)); max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box; margin: 0; padding: 18px; border: 1px solid var(--dash-border); border-radius: var(--dash-radius); background: var(--dash-surface); color: var(--dash-text); box-shadow: var(--dash-shadow); transform: translateY(-50%); font-size: 13px; }
 .loyalty-location-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .loyalty-location-heading h2 { margin: 0; font-size: 16px; }
+.loyalty-demo-actions { display: grid; gap: 8px; margin-top: 16px; }
 .loyalty-location-panel button { border: 1px solid var(--dash-success-border); border-radius: var(--dash-radius-sm); padding: 9px 14px; background: var(--dash-success-bg); color: var(--dash-success-text); font: inherit; font-weight: 700; cursor: pointer; }
 .loyalty-location-panel button:disabled { opacity: .6; cursor: default; }
 .loyalty-location-heading button { padding: 3px 9px; background: var(--dash-surface-alt); color: var(--dash-text); border-color: var(--dash-border); font-size: 20px; }

@@ -2159,7 +2159,6 @@
     $('loyaltyLocationPanel').addEventListener('toggle', event => {
       $('loyaltyLocationToggle').setAttribute('aria-expanded', String(event.newState === 'open'));
     });
-    $('loyaltyDemoBar').prepend($('loyaltyStatus'));
     document.querySelector('.loyalty-settings summary').textContent = 'Loyalty integration settings';
     document.querySelector('.loyalty-evidence > summary').textContent = 'Advanced / Debug: event and delivery diagnostics';
     document.querySelector('#aepLabEnvOverlayPanel [data-env-overlay-footer]').append(document.querySelector('.loyalty-evidence'));
@@ -2845,8 +2844,7 @@
     initPhoneApp();
     initPreviewMode();
     $('aepDemoEnvSection').append($('loyaltyApiOptions').content.cloneNode(true));
-    const panel = $('aepLabEnvOverlayPanel');
-    panel.prepend($('aepDemoProfileSection'));
+    $('aepLabEnvOverlayPanel').prepend($('aepDemoProfileSection'));
     const restoreEventTenant = initEventTenantHistory();
     const restoreRegion = initRegionMemory();
     selectedProfileKey = profileKey();
@@ -2864,6 +2862,13 @@
     });
     global.AepIdentityPicker.init('customerEmail', prefix + 'Ns'); global.attachEmailDatalist?.('customerEmail', 'recentEmails', prefix + 'Ns');
     const webPushEnabled = global.envBarConfig?.features?.webPush === true;
+    if (webPushEnabled) {
+      const pushButton = $(prefix + 'WebPushRetryBtn');
+      $('aepDemoEnvSection').querySelector('.loyalty-settings').append(pushButton.parentElement);
+      pushButton.title = 'Allow notifications and register web push for the loaded test profile using the current Web SDK.';
+      pushButton.addEventListener('click', () => void work(registerWebPush));
+    }
+    if (locationDemo()) initLocationDemo();
     const tags = global.DemoTagsInjection.init({ storagePrefix: prefix, identityEventType: 'lloyds.loyalty.identity.stitch',
       messageSetter: (text, type) => message(text, type === 'error'), infoEcidId: 'infoEcid',
       tagsCompanyId: prefix + 'TagsCompany', tagsPropertyInputId: prefix + 'TagsProperty', tagsPropertyListId: prefix + 'TagsPropertyList',
@@ -2874,13 +2879,6 @@
       webPush: { enabled: webPushEnabled, subscribeAfterInject: false, requestPermissionOnInject: false },
       brandConcierge: { enabled: false } });
     global.envBar.registerTagsInjection(tags);
-    if (webPushEnabled) {
-      const pushButton = $(prefix + 'WebPushRetryBtn');
-      $('aepDemoEnvSection').querySelector('.loyalty-settings').append(pushButton.parentElement);
-      pushButton.title = 'Allow notifications and register web push for the loaded test profile using the current Web SDK.';
-      pushButton.addEventListener('click', () => void work(registerWebPush));
-    }
-    if (locationDemo()) initLocationDemo();
     global.DemoProfileDrawer.init({ emailInputId: 'customerEmail', profileOpenClass: 'mod-demo-page--profile-open',
       viewName, eventTimeline: 'compact', emailGetter: () => email.value, messageSetter: (text, type) => message(text, type === 'error'),
       getSelectedGeneratorTarget: getTarget, fetchBrowserEcidOnInit: true });
