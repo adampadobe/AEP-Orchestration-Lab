@@ -53,7 +53,7 @@ SDK's subscription request/response; SDK acceptance is not proof of stored AJO
 subscription or notification delivery. Prove delivery with a separately reviewed
 AJO push to the selected test profile.
 
-Lloyds uses the same shared Spectrum configuration flow as MOD (`mod-demo.html`),
+Lloyds and Jet2 use the same shared Spectrum configuration flow as MOD (`mod-demo.html`),
 not a separate always-visible Customer bar or Advanced wrapper. Full configuration
 contains sandbox/Tags/datastream, Loyalty settings and the existing profile lookup.
 After configuration, the shared minimize action leaves only profile lookup, with
@@ -77,6 +77,15 @@ All sandbox, Tags, namespace, datastream, Loyalty API
 options remain in shared configuration. **Advanced / Debug: event and delivery
 diagnostics** is in its footer, hidden along with other setup details in profile-only
 or docked mode.
+
+Both pages opt into these controls with the `loyalty-demo-controls` body class,
+the shared profile-controls template and Demo actions popover, and `webPush: true`.
+The shared engine mounts controls before Tags restoration and exposes notification
+status to the Loyalty drawer tab. The separate `lloyds-location-demo` class only
+enables Lloyds' customer-facing push/coffee redemption preview; Jet2 keeps its
+branded Home/Rewards screens. Jet2 reuses the existing explicitly labelled Black
+Sheep Coffee location-event demonstration, not a new holiday-specific journey or
+an automatically displayed reward. Other Loyalty pages retain their current setup.
 
 ### Live drawer activity
 
