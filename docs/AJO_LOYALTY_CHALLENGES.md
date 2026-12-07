@@ -25,8 +25,8 @@ Application ID, VAPID public key and push tracking dataset remain in the selecte
 Adobe Tags/Web SDK `pushNotifications` configuration, never the page.
 
 Inject the existing configured Tags library, look up the current AEP test profile,
-then select **Enable notifications** in the **Rewards notifications** section of
-the Lloyds presentation bar and allow browser notifications. Registration is explicit, not automatic on Tags
+then select **Enable notifications** beside **Load profile** in the Lloyds
+shared profile lookup panel and allow browser notifications. Registration is explicit, not automatic on Tags
 injection, because the selected customer must first be resolved. The button uses
 the existing profile-event identity builder and SDK, links that profile to the
 active browser ECID through `lloyds.loyalty.identity.stitch`, then calls the shared
@@ -53,12 +53,20 @@ SDK's subscription request/response; SDK acceptance is not proof of stored AJO
 subscription or notification delivery. Prove delivery with a separately reviewed
 AJO push to the selected test profile.
 
-The presentation bar retains the shared customer input and Load profile action.
-It shows **Customer loaded / ready**, notification permission/subscription status,
-and the **Location moment**. All sandbox, Tags, namespace, datastream, Loyalty API
-options and detailed response diagnostics remain under collapsed **Advanced / Debug**.
-When a technical identity namespace is selected, its existing input returns to
-Advanced rather than exposing an ECID in the customer bar.
+Lloyds uses the same shared Spectrum configuration flow as MOD (`mod-demo.html`),
+not a separate always-visible Customer bar or Advanced wrapper. Full configuration
+contains sandbox/Tags/datastream, Loyalty settings and the existing profile lookup.
+After configuration, the shared minimize action leaves only profile lookup, with
+**Load profile** and **Enable notifications** beside each other and browser
+subscription status beneath. The shared hide-bar control removes the entire strip;
+the existing floating configuration gear restores it without reserved blank space.
+Namespace and identifier selection remain in that same shared profile lookup panel.
+**Location moment** is a right-side popout beside the configuration rail, with the
+existing **Customer arrives nearby** action, close button, Escape/outside dismissal
+and keyboard focus restoration. All sandbox, Tags, namespace, datastream, Loyalty API
+options remain in shared configuration. **Advanced / Debug: event and delivery
+diagnostics** is in its footer, hidden along with other setup details in profile-only
+or docked mode.
 Denied permission shows **Notifications are blocked in this browser.** and disables
 repeated prompts. Granted permission alone is not considered registration.
 On a resolved-profile visit with an already injected SDK, a read-only check can
@@ -66,6 +74,14 @@ restore **Notifications enabled ✓** when the existing worker, real browser
 subscription, worker's saved ECID/datastream and loaded profile's ECID all match
 the current SDK. No subscription, identity stitch or event is sent by that check.
 A different/unverified profile uses the existing explicit registration flow.
+Each fresh profile load rechecks the existing subscription read-only. The drawer's
+**Loyalty** tab shows **Rewards notifications (this browser)**, including checking,
+enabled, blocked, missing, unverified and unavailable states. Pending checks are
+profile/version/SDK/datastream guarded and time out after 10 seconds without
+automatic retries; changing customer discards late results.
+This is browser/profile registration evidence, not stored marketing consent,
+proof of notification delivery or evidence that another device is registered.
+The existing Consent tab retains its separate Adobe consent values.
 
 ### Lloyds real location moment and push-click continuation
 

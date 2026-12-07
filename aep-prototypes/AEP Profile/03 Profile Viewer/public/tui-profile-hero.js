@@ -64,6 +64,9 @@
       $('tuiPhConsent-' + name).textContent = values
         ? state === undefined || state === null ? 'Not set / not granted' : String(state) : 'Not loaded';
     }
+    if ($('tuiPhLoyaltyNotifications')) {
+      $('tuiPhLoyaltyNotifications').textContent = global.TuiDecisioningDrawer?.getNotificationStatus?.() || 'Not loaded';
+    }
     $('tuiPhDesktopId').title = $('tuiPhDesktopId').textContent;
     for (const [name, label] of [['Email', 'email'], ['Phone', 'phone number'], ['LoyaltyId', 'Loyalty ID']]) {
       global.DemoProfileDrawer.attachIdentifierCopy($('tuiPh' + name), 'tuiPh' + name + 'Copy', label);
@@ -142,6 +145,13 @@
         if (isSignals) list.append(pair); else list.append(...pair.childNodes);
       }
       panel.append(list);
+      if (label === 'Loyalty' && doc.body.classList.contains('lloyds-location-demo')) {
+        const pair = el('div', undefined, 'dph-signal'), value = el('dd', 'Not loaded');
+        value.id = 'tuiPhLoyaltyNotifications'; value.setAttribute('role', 'status');
+        pair.append(el('dt', 'Rewards notifications (this browser)'), value);
+        list.append(pair);
+        panel.append(el('p', 'Browser/profile subscription status only. Marketing consent and AJO delivery are separate.'));
+      }
       if (label === 'Consent') {
         for (const channel of ['Sms', 'Push']) {
           const pair = el('div', undefined, 'dph-signal'), value = el('dd', 'Not loaded');
@@ -166,6 +176,7 @@
       observer.observe(block, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['src', 'checked'] }));
     global.addEventListener('tui-profile-changed', schedule);
     global.addEventListener('aep-profile-drawer-loaded', schedule);
+    global.addEventListener('loyalty-notification-status-changed', schedule);
     render(); return true;
   }
   if (!classic()) {

@@ -51,7 +51,7 @@
   let eventContextEvidence = null;
   let profileLookupFailed = false, diagnosticSequence = 0;
   let pushContext = null, locationReceipt = null;
-  const locationDemo = () => !!$('loyaltyDemoBar');
+  const locationDemo = () => document.body.classList.contains('lloyds-location-demo');
   const diagnostics = [];
   function diagnose(level, event, details = {}) {
     const record = { at: new Date().toISOString(), event, ...details };
@@ -493,6 +493,7 @@
     if (notify) global.dispatchEvent(new CustomEvent('tui-profile-changed'));
   };
   function clearResults() {
+    pushContext = null; existingPushCheck = null;
     clearFeaturedDisplay();
     stopSpendPolling(); stopCardRefresh('Context changed'); cardLifecycle = null;
     spendMessages.clear(); spendEvidence = null;
@@ -2013,6 +2014,10 @@
       pushContext = { profile: profileKey(), alloy: captured.alloy, edgeSnapshot: captured.edgeSnapshot,
         ecid: captured.eventXdm[ctx.tenant].identification.core.ecid };
     }
+    if (!accepted && locationDemo()) {
+      existingPushCheck = { key: JSON.stringify([profileKey(), token, captured.edgeSnapshot]), alloy: captured.alloy,
+        profile: profileKey(), state: 'failed' };
+    }
     diagnose(accepted ? 'info' : 'warn', 'web-push-subscription', { sdkAccepted: accepted, deliveryVerified: false });
     if (locationDemo()) $('loyaltyNotificationStatus').textContent = accepted ? 'Notifications enabled \u2713' :
       global.Notification?.permission === 'denied' ? 'Notifications are blocked in this browser.' :
@@ -2026,60 +2031,79 @@
       pushContext.alloy === global.alloy && global.Notification?.permission === 'granted' &&
       pushContext.edgeSnapshot === JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides());
   }
-  let existingPushCheck = null, customerField, customerFieldOrigin;
+  let existingPushCheck = null, lastNotificationLabel = null;
   async function restoreExistingPushContext() {
     if (busy || !loaded || global.Notification?.permission !== 'granted' || typeof global.alloy !== 'function' ||
         !global.AepDemoWebPush?.hasCurrentSubscription || currentPushContext()) return;
     const profile = loaded, profileIdentity = profileKey(), token = version, alloy = global.alloy;
-    if (!profile.ecid) return;
     const edgeOptions = global.DemoLabEdgeConfig.edgeConfigOverrides(), edgeSnapshot = JSON.stringify(edgeOptions);
     const key = JSON.stringify([profileKey(), token, edgeSnapshot]);
     if (existingPushCheck?.key === key && existingPushCheck.alloy === alloy) return;
-    existingPushCheck = { key, alloy };
+    const check = { key, alloy, state: 'checking', profile: profileIdentity };
+    existingPushCheck = check;
+    syncDemoControls();
+    let timeout;
     try {
-      const identity = await alloy('getIdentity', { namespaces: ['ECID'] });
-      const ecid = identity?.identity?.ECID;
-      // A saved browser subscription alone cannot establish a different customer's identity.
-      if (!ecid || profile.ecid !== ecid) return;
-      const present = await global.AepDemoWebPush.hasCurrentSubscription({
-        ecid, datastreamId: edgeOptions.edgeConfigOverrides?.datastreamId,
-      });
-      if (!present || token !== version || loaded !== profile || profileKey() !==
+      const read = async () => {
+        const identity = await alloy('getIdentity', { namespaces: ['ECID'] });
+        const ecid = identity?.identity?.ECID;
+        // A saved browser subscription alone cannot establish a different customer's identity.
+        if (!ecid || !profile.ecid || profile.ecid !== ecid) return { state: 'unverified' };
+        const present = await global.AepDemoWebPush.hasCurrentSubscription({
+          ecid, datastreamId: edgeOptions.edgeConfigOverrides?.datastreamId,
+        });
+        return { state: present ? 'enabled' : 'missing', ecid };
+      };
+      const result = await Promise.race([read(), new Promise((resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error('Existing notification check timed out.')), 10000);
+      })]);
+      if (existingPushCheck !== check || token !== version || loaded !== profile || profileKey() !==
           profileIdentity || alloy !== global.alloy ||
           edgeSnapshot !== JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides())) return;
-      pushContext = { profile: profileKey(), alloy, edgeSnapshot, ecid };
-      syncDemoControls();
+      check.state = result.state;
+      if (result.state !== 'enabled' || global.Notification?.permission !== 'granted') return;
+      pushContext = { profile: profileKey(), alloy, edgeSnapshot, ecid: result.ecid };
     } catch (error) {
-      if (token === version && loaded === profile) {
-        $('loyaltyNotificationStatus').textContent = 'Notification status could not be checked. See Advanced / Debug.';
+      if (existingPushCheck === check && token === version && loaded === profile) {
+        check.state = 'unavailable';
         diagnose('warn', 'web-push-status-unavailable', { sdkAccepted: false, automaticRetry: false });
       }
+    } finally {
+      clearTimeout(timeout);
+      if (existingPushCheck === check && token === version && loaded === profile) syncDemoControls();
     }
+  }
+  function notificationStatus() {
+    if (!loaded) return 'Load a profile to enable notifications.';
+    if (global.Notification?.permission === 'denied') return 'Notifications are blocked in this browser.';
+    if (currentPushContext()) return 'Notifications enabled \u2713';
+    if (global.Notification?.permission !== 'granted') return 'Notifications are not enabled in this browser.';
+    if (existingPushCheck?.profile === profileKey()) {
+      const labels = {
+        checking: 'Checking existing notifications for this profile...',
+        unverified: 'Notifications are not verified for this profile and browser.',
+        missing: 'No matching notification subscription in this browser.',
+        unavailable: 'Notification status could not be checked. See Advanced / Debug.',
+        failed: 'Notifications could not be enabled. See Advanced / Debug for details.',
+      };
+      if (labels[existingPushCheck.state]) return labels[existingPushCheck.state];
+    }
+    return 'Notification status not yet verified for this profile.';
   }
   function syncDemoControls() {
     const blocked = busy || !!global.AepDemoVisitorReset?.isBlocked();
     const active = currentPushContext(), denied = global.Notification?.permission === 'denied';
-    $(prefix + 'WebPushRetryBtn').disabled = blocked || !loaded || denied || !!active;
-    if (denied) $('loyaltyNotificationStatus').textContent = 'Notifications are blocked in this browser.';
-    else if (active) $('loyaltyNotificationStatus').textContent = 'Notifications enabled \u2713';
-    else if (!loaded || pushContext) {
-      $('loyaltyNotificationStatus').textContent = loaded ? 'Enable notifications for this profile.' : 'Load a profile to enable notifications.';
+    $(prefix + 'WebPushRetryBtn').disabled = blocked || !loaded || denied || !!active ||
+      existingPushCheck?.state === 'checking';
+    const label = notificationStatus();
+    if ($('loyaltyNotificationStatus').textContent !== label) $('loyaltyNotificationStatus').textContent = label;
+    if (lastNotificationLabel !== label) {
+      lastNotificationLabel = label;
+      global.dispatchEvent(new CustomEvent('loyalty-notification-status-changed'));
     }
     if (locationReceipt && locationReceipt.profile !== profileKey()) locationReceipt = null;
     $('loyaltyLocationEntry').disabled = blocked || !active || !!locationReceipt;
     if (!locationReceipt && !busy) $('loyaltyLocationStatus').textContent = active ? 'Ready' : 'Ready after notifications are enabled.';
-    $('loyaltyCustomerStatus').textContent = blocked ? 'Working...' :
-      loaded ? 'Customer loaded / ready' : profileLookupFailed ? 'Customer could not be loaded. Retry or open Advanced / Debug.' :
-        'Load your customer to begin.';
-    if (customerField) {
-      const technicalIdentity = context().namespace !== 'email';
-      if (technicalIdentity && customerField.parentNode !== customerFieldOrigin.parentNode) customerFieldOrigin.after(customerField);
-      else if (!technicalIdentity && customerField.parentElement !== $('loyaltyDemoProfile')) $('loyaltyDemoProfile').prepend(customerField);
-      customerField.querySelector('label').textContent = technicalIdentity ? 'Profile identifier' : 'Customer';
-      $('customerEmail').placeholder = technicalIdentity ? 'Enter profile identifier' : 'Enter customer email';
-      $('loyaltyCustomerName').hidden = !technicalIdentity;
-      $('loyaltyCustomerName').textContent = loaded ? $('loyaltyHomeName').textContent : 'Select a customer in Advanced / Debug.';
-    }
     void restoreExistingPushContext();
   }
   async function sendLocationEntry(ctx, token) {
@@ -2123,26 +2147,22 @@
     }
   }
   function initLocationDemo() {
-    const email = $('customerEmail');
-    const field = email.closest('.form-row');
-    customerField = field;
-    customerFieldOrigin = document.createComment('Shared profile identifier field');
-    field.before(customerFieldOrigin);
-    field.querySelector('label').textContent = 'Customer';
-    $('loyaltyDemoProfile').append(field, $('queryProfileBtn'));
-    $('queryProfileBtn').textContent = 'Load profile';
+    const profile = $('aepDemoProfileSection');
+    profile.querySelector('.spectrum-env-card__body').append($('loyaltyProfileControls').content);
+    const loadButton = $('queryProfileBtn');
+    loadButton.before($('loyaltyProfileActions'));
+    $('loyaltyProfileActions').prepend(loadButton);
     $('loyaltyNotificationControl').append($(prefix + 'WebPushRetryBtn').parentElement);
     const pushButton = $(prefix + 'WebPushRetryBtn');
     pushButton.textContent = 'Enable notifications';
     pushButton.title = 'Enable Rewards notifications for the loaded profile.';
-    $('loyaltyAdvanced').addEventListener('toggle', () => {
-      if ($('loyaltyAdvanced').open) global.envBar.openOverlay();
-      else global.EnvBarCompact.closeOverlay({ force: true });
+    $('loyaltyLocationPanel').addEventListener('toggle', event => {
+      $('loyaltyLocationToggle').setAttribute('aria-expanded', String(event.newState === 'open'));
     });
-    $('loyaltyAdvanced').append($('loyaltyStatus'));
+    $('loyaltyDemoBar').prepend($('loyaltyStatus'));
     document.querySelector('.loyalty-settings summary').textContent = 'Loyalty integration settings';
-    document.querySelector('.loyalty-evidence > summary').textContent = 'Event and delivery diagnostics';
-    $('loyaltyAdvanced').append(document.querySelector('.loyalty-evidence'));
+    document.querySelector('.loyalty-evidence > summary').textContent = 'Advanced / Debug: event and delivery diagnostics';
+    document.querySelector('#aepLabEnvOverlayPanel [data-env-overlay-footer]').append(document.querySelector('.loyalty-evidence'));
     $('loyaltyLocationEntry').addEventListener('click', () => {
       void work(sendLocationEntry).then(() => {
         if (!locationReceipt && $('loyaltyStatus').dataset.error === 'true') {
@@ -2733,7 +2753,10 @@
     restoreParticipation();
     await displayContentCard(presentation);
   }
-  global.TuiDecisioningDrawer = { getSignals: () => loaded ? global.TuiDecisioningProfile.signals(loaded.rows) : null };
+  global.TuiDecisioningDrawer = {
+    getSignals: () => loaded ? global.TuiDecisioningProfile.signals(loaded.rows) : null,
+    getNotificationStatus: () => locationDemo() ? notificationStatus() : null,
+  };
   function syncParticipation() {
     const participation = $('loyaltyParticipation').value;
     document.querySelectorAll('[data-loyalty-participation]').forEach(button => {
