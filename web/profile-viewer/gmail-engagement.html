@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script>(function(){try{var d=document.documentElement;if(localStorage.getItem('aepTheme')==='dark')d.setAttribute('data-aep-theme','dark');if(localStorage.getItem('aepSidebarCollapsed')==='1')d.setAttribute('data-sidebar-collapsed','');}catch(e){}})();</script>
+  <script>(function(){var p=new URLSearchParams(location.search);if(p.has('code')||p.has('error')){window.gmailEngagementCallback={code:p.get('code'),state:p.get('state'),error:p.has('error')};history.replaceState(null,'',location.pathname);}})();</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Gmail engagement – AEP Profile Viewer</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="gmail-engagement.css">
+  <link rel="stylesheet" href="home.css?v=20260602">
+  <link rel="stylesheet" href="aep-theme.css?v=20260602">
+</head>
+<body class="gmail-engagement-page home-dashboard-concierge">
+  <div class="dashboard-shell">
+    <aside class="dashboard-sidebar" aria-label="Primary"></aside>
+    <div class="dashboard-main-wrap">
+      <header class="dashboard-topbar"><h1 class="dashboard-topbar-title">AEP Profile Viewer</h1><div class="dashboard-topbar-right"><a href="home.html" class="dashboard-topbar-link">Home</a></div></header>
+      <main class="dashboard-main app-page">
+        <section class="dashboard-hero dashboard-hero--page-banner"><div class="dashboard-hero-inner"><header class="dashboard-hero-header">
+          <h2 class="dashboard-hero-title">Gmail engagement</h2>
+          <p class="dashboard-hero-subtitle">Preview and control the demo inbox simulator.</p>
+        </header></div></section>
+        <section class="gmail-engagement-panel" aria-labelledby="connection-heading">
+          <h2 id="connection-heading">Connection and status</h2>
+          <p>A verified, non-anonymous authorized Lab owner sign-in is required. The server independently checks ownership.</p>
+          <p id="gmail-auth-status" role="status">Checking Lab sign-in…</p>
+          <p id="gmail-state" role="status">Unavailable until status is checked. Automation is not assumed to be running.</p>
+          <div class="gmail-actions">
+            <button type="button" class="btn btn-primary" id="gmail-connect" disabled>Connect Gmail</button>
+            <button type="button" class="btn" id="gmail-disconnect" disabled>Disconnect</button>
+            <button type="button" class="btn" id="gmail-refresh" disabled>Refresh status</button>
+            <a href="home.html">Sign in to the Lab</a>
+          </div>
+        </section>
+        <section class="gmail-engagement-panel" aria-labelledby="settings-heading">
+          <h2 id="settings-heading">Configuration</h2>
+          <p>Automated link actions and scheduled engagement are currently disabled because public email links may cause unintended actions, including purchases. Inbox preview and manual Trash review remain available. Unsubscribes affect real subscriptions; a completed HTTP request does not prove an AJO click or successful unsubscribe. The scheduler never moves mail to Trash.</p>
+          <form id="gmail-config">
+            <fieldset id="gmail-config-fields" disabled>
+              <div class="gmail-grid">
+                <label>Time zone <input name="timezone" type="text" required placeholder="Europe/London"></label>
+                <label>Start time <input name="start" type="time" required></label>
+                <label>End time (00:00 means midnight) <input name="end" type="time" required></label>
+                <label>Maximum messages <input name="maxMessages" type="number" min="1" max="50" required></label>
+                <label>Lookback (hours) <input name="queryWindowHours" type="number" min="1" max="168" required></label>
+                <label>Click probability (%) <input name="clickProbability" type="number" min="0" max="100" step="any" required></label>
+                <label>Unsubscribe probability (%) <input name="unsubscribeProbability" type="number" min="0" max="100" step="any" required></label>
+                <label>Delay (milliseconds) <input name="delayMs" type="number" min="0" max="30000" required></label>
+                <label>Minimum interval (minutes) <input name="intervalMinutes" type="number" min="1" max="1440" required></label>
+              </div>
+              <fieldset class="gmail-days"><legend>Schedule days</legend>
+                <label><input type="checkbox" name="day" value="0"> Sun</label><label><input type="checkbox" name="day" value="1"> Mon</label><label><input type="checkbox" name="day" value="2"> Tue</label><label><input type="checkbox" name="day" value="3"> Wed</label><label><input type="checkbox" name="day" value="4"> Thu</label><label><input type="checkbox" name="day" value="5"> Fri</label><label><input type="checkbox" name="day" value="6"> Sat</label>
+              </fieldset>
+              <div class="gmail-actions"><button type="submit" class="btn">Save configuration</button></div>
+            </fieldset>
+          </form>
+          <div class="gmail-actions">
+            <button type="button" class="btn" id="gmail-preview" disabled>Preview inbox</button>
+            <button type="button" class="btn btn-primary" id="gmail-start" disabled>Start automation</button>
+            <button type="button" class="btn" id="gmail-pause" disabled>Pause automation</button>
+            <button type="button" class="btn" id="gmail-recover" disabled>Recover blocked scheduler</button>
+          </div>
+          <p id="gmail-recovery-status" role="status"></p>
+          <ul id="gmail-preview-list" aria-live="polite"></ul>
+        </section>
+        <section class="gmail-engagement-panel" aria-labelledby="review-heading">
+          <h2 id="review-heading">Review read messages</h2>
+          <p>Review already-read inbox messages individually. You must confirm each move to Trash; Google may also request approval for the move or for reads. No batch approval is inferred.</p>
+          <div class="gmail-actions"><button type="button" class="btn" id="gmail-review" disabled>Load read messages</button><button type="button" class="btn" id="gmail-review-next" disabled>Next page</button></div>
+          <p id="gmail-review-status" role="status"></p><ul id="gmail-review-list"></ul>
+          <div id="gmail-approval" hidden aria-live="polite"></div>
+        </section>
+        <section class="gmail-engagement-panel" aria-labelledby="trace-heading">
+          <h2 id="trace-heading">Status and sanitized trace</h2>
+          <p>Only bounded status codes, counts and timestamps are shown; message bodies, URLs and credentials are excluded.</p>
+          <p id="gmail-result" role="status"></p><ol id="gmail-trace"></ol>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script src="firebase-database-config.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="gmail-engagement.js"></script>
+  <script defer src="aep-theme.js"></script>
+  <script defer src="aep-lab-nav.js"></script>
+</body>
+</html>

@@ -1,0 +1,350 @@
+'use strict';
+
+const { createHash, randomUUID } = require('node:crypto');
+
+const LEASE_MS = 10 * 60 * 1000;
+const HISTORY_LIMIT = 30;
+const DEFAULT_CONFIG = Object.freeze({
+  enabled: false, timezone: 'UTC', days: [0, 1, 2, 3, 4, 5, 6],
+  startMinute: 0, endMinute: 1440, maxMessages: 10, queryWindowHours: 24,
+  clickProbability: 0, unsubscribeProbability: 0, delayMs: 0, intervalMinutes: 15,
+});
+const error = (code) => Object.assign(new Error(code), { code });
+const hash = (value) => createHash('sha256').update(value).digest('hex');
+
+function ownerKey(ownerId) {
+  if (typeof ownerId !== 'string' || !ownerId || ownerId.length > 256) throw error('GMAIL_SCHEDULER_INVALID_OWNER');
+  return hash(ownerId);
+}
+
+function validateGmailSchedulerConfig(input = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw error('GMAIL_SCHEDULER_INVALID_CONFIG');
+  const keys = Object.keys(DEFAULT_CONFIG);
+  if (Object.keys(input).some((key) => !keys.includes(key))) throw error('GMAIL_SCHEDULER_INVALID_CONFIG');
+  const c = { ...DEFAULT_CONFIG, ...input };
+  const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
+  if (typeof c.enabled !== 'boolean' || typeof c.timezone !== 'string' || c.timezone.length > 100 ||
+      !Array.isArray(c.days) || !c.days.length || c.days.length > 7 ||
+      c.days.some((day) => !integer(day, 0, 6)) || new Set(c.days).size !== c.days.length ||
+      !integer(c.startMinute, 0, 1439) || !integer(c.endMinute, 1, 1440) || c.startMinute >= c.endMinute ||
+      !integer(c.maxMessages, 1, 50) || !integer(c.queryWindowHours, 1, 168) ||
+      !integer(c.delayMs, 0, 30000) || !integer(c.intervalMinutes, 1, 1440) ||
+      [c.clickProbability, c.unsubscribeProbability].some((n) => typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 1)) {
+    throw error('GMAIL_SCHEDULER_INVALID_CONFIG');
+  }
+  try { new Intl.DateTimeFormat('en-US', { timeZone: c.timezone }).format(0); }
+  catch { throw error('GMAIL_SCHEDULER_INVALID_CONFIG'); }
+  return { ...c, days: [...c.days] };
+}
+
+function inWindow(config, now) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: config.timezone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now);
+  const get = (type) => parts.find((part) => part.type === type)?.value;
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
+  const minute = Number(get('hour')) * 60 + Number(get('minute'));
+  return config.days.includes(day) && minute >= config.startMinute && minute < config.endMinute;
+}
+
+function createGmailSchedulerStore(db) {
+  const root = (ownerId) => db.collection('labGmailSchedules').doc(ownerKey(ownerId));
+  const nowMs = (now) => {
+    const time = now instanceof Date ? now.getTime() : NaN;
+    if (!Number.isFinite(time)) throw error('GMAIL_SCHEDULER_INVALID_TIME');
+    return time;
+  };
+  const history = (state, event) => [...(Array.isArray(state.history) ? state.history : []), event].slice(-HISTORY_LIMIT);
+  const ensure = (state) => {
+    const revision = state.revision === undefined ? 0 : state.revision;
+    const nextRunAt = state.nextRunAt === undefined ? 0 : state.nextRunAt;
+    const recoverAfter = state.recoverAfter === undefined ? null : state.recoverAfter;
+    const previewRevision = state.previewRevision === undefined ? null : state.previewRevision;
+    const credentialTransition = state.credentialTransition === undefined ? null : state.credentialTransition;
+    if (!Number.isSafeInteger(revision) || revision < 0 ||
+        !Number.isFinite(nextRunAt) || nextRunAt < 0 ||
+        (recoverAfter !== null && (!Number.isFinite(recoverAfter) || recoverAfter < 0)) ||
+        (previewRevision !== null && (!Number.isSafeInteger(previewRevision) || previewRevision < 0)) ||
+        (credentialTransition !== null &&
+          (typeof credentialTransition !== 'object' || Array.isArray(credentialTransition) ||
+           typeof credentialTransition.id !== 'string' ||
+           !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(credentialTransition.id))) ||
+        (state.blocked !== undefined && typeof state.blocked !== 'boolean') ||
+        (state.lease != null && (typeof state.lease !== 'object' || Array.isArray(state.lease))) ||
+        (state.history !== undefined && !Array.isArray(state.history))) throw error('GMAIL_SCHEDULER_INVALID_STATE');
+    return {
+      config: validateGmailSchedulerConfig(state.config === undefined ? {} : state.config),
+      revision, previewRevision, credentialTransition, blocked: state.blocked === true,
+      lease: state.lease || null, nextRunAt, recoverAfter,
+      history: state.history ? state.history.slice(-HISTORY_LIMIT) : [],
+    };
+  };
+  const block = (state, reason, now) => ({
+    ...state, config: { ...state.config, enabled: false }, blocked: true, lease: null, previewRevision: null,
+    recoverAfter: Number.isFinite(state.lease?.expiresAt) ? state.lease.expiresAt : null,
+    history: history(state, { at: now.toISOString(), event: 'paused', reason }),
+  });
+  async function getConfig(ownerId) {
+    const snapshot = await root(ownerId).get();
+    const state = ensure(snapshot.data() || {});
+    return { config: state.config, blocked: state.blocked, history: state.history,
+      credentialTransitionActive: state.credentialTransition !== null,
+      previewReady: state.previewRevision === state.revision && !state.config.enabled &&
+        !state.blocked && !state.credentialTransition,
+      recoveryEligibleAt: state.recoverAfter === null ? null : new Date(state.recoverAfter).toISOString() };
+  }
+  async function saveConfig(ownerId, config) {
+    const validated = validateGmailSchedulerConfig(config);
+    if (validated.enabled) throw error('GMAIL_SCHEDULER_START_REQUIRED');
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const state = ensure((await tx.get(ref)).data() || {});
+      tx.set(ref, { ...state, config: validated, revision: state.revision + 1, previewRevision: null });
+      return validated;
+    });
+  }
+  async function beginPreview(ownerId) {
+    const state = ensure((await root(ownerId).get()).data() || {});
+    if (state.credentialTransition) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+    if (state.config.enabled) throw error('GMAIL_SCHEDULER_PAUSE_REQUIRED');
+    return { config: state.config, revision: state.revision };
+  }
+  // The trusted preview adapter calls this only after a complete, successful preview.
+  async function markPreview(ownerId, revision) {
+    if (!Number.isSafeInteger(revision) || revision < 0) throw error('GMAIL_SCHEDULER_INVALID_PREVIEW');
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const state = ensure((await tx.get(ref)).data() || {});
+      if (state.credentialTransition) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+      if (state.config.enabled || state.revision !== revision) throw error('GMAIL_SCHEDULER_PREVIEW_STALE');
+      tx.set(ref, { ...state, previewRevision: revision });
+      return { status: 'preview_ready' };
+    });
+  }
+  async function invalidatePreview(ownerId) {
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const state = ensure((await tx.get(ref)).data() || {});
+      tx.set(ref, { ...state, config: { ...state.config, enabled: false },
+        revision: state.revision + 1, previewRevision: null });
+      return { status: 'paused' };
+    });
+  }
+  async function start(ownerId) {
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const state = ensure((await tx.get(ref)).data() || {});
+      if (state.blocked) throw error('GMAIL_SCHEDULER_ATTENTION_REQUIRED');
+      if (state.credentialTransition) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+      if (state.lease || state.config.enabled) throw error('GMAIL_SCHEDULER_START_UNAVAILABLE');
+      if (state.previewRevision !== state.revision) throw error('GMAIL_SCHEDULER_PREVIEW_REQUIRED');
+      tx.set(ref, { ...state, config: { ...state.config, enabled: true },
+        revision: state.revision + 1, previewRevision: null });
+      return { status: 'started' };
+    });
+  }
+  async function beginCredentialTransition(ownerId) {
+    const id = randomUUID();
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const state = ensure((await tx.get(ref)).data() || {});
+      if (state.credentialTransition) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+      tx.set(ref, {
+        ...state, config: { ...state.config, enabled: false }, revision: state.revision + 1,
+        previewRevision: null, credentialTransition: { id },
+      });
+      return { transitionId: id };
+    });
+  }
+  async function finishCredentialTransition(ownerId, transitionId) {
+    if (typeof transitionId !== 'string') throw error('GMAIL_SCHEDULER_TRANSITION_MISMATCH');
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const state = ensure((await tx.get(ref)).data() || {});
+      if (!state.credentialTransition || state.credentialTransition.id !== transitionId) {
+        throw error('GMAIL_SCHEDULER_TRANSITION_MISMATCH');
+      }
+      tx.set(ref, {
+        ...state, config: { ...state.config, enabled: false }, revision: state.revision + 1,
+        previewRevision: null, credentialTransition: null,
+      });
+      return { status: 'paused' };
+    });
+  }
+  async function claim(ownerId, now) {
+    const time = nowMs(now);
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const state = ensure((await tx.get(ref)).data() || {});
+      if (state.lease) {
+        if (!Number.isFinite(state.lease.expiresAt) || state.lease.expiresAt <= time) {
+          tx.set(ref, block(state, 'interrupted', now));
+          return { status: 'attention_required' };
+        }
+        return { status: 'busy' };
+      }
+      if (state.blocked) return { status: 'attention_required' };
+      if (state.credentialTransition) return { status: 'credential_transition' };
+      if (!state.config.enabled) return { status: 'paused' };
+      if (!inWindow(state.config, now)) return { status: 'outside_window' };
+      if (state.nextRunAt > time) return { status: 'backoff' };
+      const lease = { id: randomUUID(), revision: state.revision, expiresAt: time + LEASE_MS };
+      tx.set(ref, { ...state, lease, nextRunAt: time + state.config.intervalMinutes * 60_000 });
+      return { status: 'claimed', lease, config: state.config };
+    });
+  }
+  async function reserve(ownerId, lease, messageId, kind, now) {
+    const time = nowMs(now);
+    if (typeof messageId !== 'string' || !messageId || messageId.length > 256 ||
+        !['click', 'unsubscribe'].includes(kind)) throw error('GMAIL_SCHEDULER_INVALID_ACTION');
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const actionRef = ref.collection('actions').doc(hash(JSON.stringify([messageId, kind])));
+      const [snapshot, action] = await Promise.all([tx.get(ref), tx.get(actionRef)]);
+      const state = ensure(snapshot.data() || {});
+      if (!state.lease || state.lease.id !== lease.id || state.lease.expiresAt <= time ||
+          state.blocked || state.credentialTransition || !state.config.enabled ||
+          state.revision !== lease.revision || !inWindow(state.config, now)) {
+        return { status: 'stopped' };
+      }
+      if (action.exists) return { status: 'duplicate' };
+      tx.set(actionRef, { status: 'pending', kind, at: now.toISOString() });
+      return { status: 'reserved' };
+    });
+  }
+  async function finishAction(ownerId, lease, messageId, kind, outcome, now) {
+    nowMs(now);
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const actionRef = ref.collection('actions').doc(hash(JSON.stringify([messageId, kind])));
+      const [snapshot, action] = await Promise.all([tx.get(ref), tx.get(actionRef)]);
+      const state = ensure(snapshot.data() || {});
+      if (!state.lease || state.lease.id !== lease.id || !action.exists || action.data().status !== 'pending') {
+        throw error('GMAIL_SCHEDULER_LEASE_LOST');
+      }
+      const safe = ['completed', 'unsupported'].includes(outcome);
+      tx.set(actionRef, { status: outcome, kind, at: now.toISOString() });
+      if (!safe) tx.set(ref, block(state, outcome, now));
+    });
+  }
+  async function end(ownerId, lease, reason, now) {
+    nowMs(now);
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const state = ensure((await tx.get(ref)).data() || {});
+      if (!state.lease || state.lease.id !== lease.id) return;
+      if (reason !== 'completed' && reason !== 'stopped') {
+        tx.set(ref, block(state, reason, now));
+      } else {
+        tx.set(ref, { ...state, lease: null, history: history(state, { at: now.toISOString(), event: reason }) });
+      }
+    });
+  }
+  // Pausing prevents new reservations but cannot cancel a request already in flight.
+  async function recover(ownerId, acknowledgement, now) {
+    const time = nowMs(now);
+    if (!acknowledgement || acknowledgement.acknowledgeUnknownOutcomes !== true ||
+        Object.keys(acknowledgement).length !== 1) throw error('GMAIL_SCHEDULER_ACK_REQUIRED');
+    return db.runTransaction(async (tx) => {
+      const ref = root(ownerId);
+      const state = ensure((await tx.get(ref)).data() || {});
+      if (!state.blocked || state.lease || state.recoverAfter === null || time < state.recoverAfter) {
+        throw error('GMAIL_SCHEDULER_RECOVERY_UNAVAILABLE');
+      }
+      tx.set(ref, {
+        ...state, blocked: false, recoverAfter: null, revision: state.revision + 1, previewRevision: null,
+        config: { ...state.config, enabled: false },
+        history: history(state, { at: now.toISOString(), event: 'recovered' }),
+      });
+      return { status: 'recovered', enabled: false };
+    });
+  }
+  return { getConfig, saveConfig, beginPreview, markPreview, invalidatePreview, start,
+    beginCredentialTransition, finishCredentialTransition, claim, reserve, finishAction, end, recover };
+}
+
+function createGmailScheduler({ store, actions, clock = () => new Date(), random = Math.random,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), logger = console }) {
+  const log = (event, status, counts) => {
+    try { logger.info?.({ component: 'gmail_scheduler', event, status, ...(counts ? { counts } : {}) }); } catch { /* Diagnostics cannot affect safety. */ }
+  };
+  async function run(ownerId) {
+    ownerKey(ownerId);
+    let lease;
+    const counts = { examined: 0, completed: 0, unsupported: 0, duplicate: 0 };
+    try {
+      const claim = await store.claim(ownerId, clock());
+      if (claim.status !== 'claimed') {
+        log('run', claim.status);
+        return { status: claim.status, counts };
+      }
+      lease = claim.lease;
+      const config = validateGmailSchedulerConfig(claim.config);
+      const list = await actions.listMessages({ ownerId, queryWindowHours: config.queryWindowHours, maxMessages: config.maxMessages });
+      if (list?.status !== 'complete') {
+        const status = list?.status === 'approval_required' ? 'approval_required' : 'list_failed';
+        await store.end(ownerId, lease, status, clock());
+        log('run', status, counts);
+        return { status, counts };
+      }
+      if (!Array.isArray(list.messages) || list.messages.length > config.maxMessages ||
+          list.messages.some((m) => !m || typeof m.id !== 'string' || !m.id || m.id.length > 256)) {
+        throw error('GMAIL_SCHEDULER_INVALID_MESSAGES');
+      }
+      const seen = new Set();
+      for (const message of list.messages) {
+        if (seen.has(message.id)) continue;
+        seen.add(message.id);
+        counts.examined++;
+        for (const [kind, probability] of [['click', config.clickProbability], ['unsubscribe', config.unsubscribeProbability]]) {
+          const sample = random();
+          if (typeof sample !== 'number' || !Number.isFinite(sample) || sample < 0 || sample >= 1) throw error('GMAIL_SCHEDULER_INVALID_RANDOM');
+          if (sample >= probability) continue;
+          const reservation = await store.reserve(ownerId, lease, message.id, kind, clock());
+          if (reservation.status === 'duplicate') { counts.duplicate++; continue; }
+          if (reservation.status !== 'reserved') {
+            await store.end(ownerId, lease, 'stopped', clock());
+            log('run', 'stopped', counts);
+            return { status: 'stopped', counts };
+          }
+          let outcome;
+          try {
+            const result = await actions.execute({ ownerId, messageId: message.id, kind });
+            outcome = ['completed', 'unsupported', 'approval_required', 'failed', 'unknown'].includes(result?.status)
+              ? result.status : 'unknown';
+          } catch { outcome = 'unknown'; }
+          await store.finishAction(ownerId, lease, message.id, kind, outcome, clock());
+          if (outcome !== 'completed' && outcome !== 'unsupported') {
+            log('run', outcome, counts);
+            return { status: outcome, counts };
+          }
+          counts[outcome]++;
+          if (config.delayMs) await sleep(config.delayMs);
+        }
+      }
+      await store.end(ownerId, lease, 'completed', clock());
+      log('run', 'completed', counts);
+      return { status: 'completed', counts };
+    } catch {
+      if (lease) {
+        try { await store.end(ownerId, lease, 'internal_error', clock()); } catch { /* Lease remains to fail closed. */ }
+      }
+      log('run', 'internal_error', counts);
+      return { status: 'internal_error', counts };
+    }
+  }
+  return {
+    getConfig: (ownerId) => store.getConfig(ownerId),
+    saveConfig: (ownerId, config) => store.saveConfig(ownerId, config),
+    beginPreview: (ownerId) => store.beginPreview(ownerId),
+    markPreview: (ownerId, revision) => store.markPreview(ownerId, revision),
+    invalidatePreview: (ownerId) => store.invalidatePreview(ownerId),
+    start: (ownerId) => store.start(ownerId),
+    beginCredentialTransition: (ownerId) => store.beginCredentialTransition(ownerId),
+    finishCredentialTransition: (ownerId, transitionId) => store.finishCredentialTransition(ownerId, transitionId),
+    recover: (ownerId, acknowledgement) => store.recover(ownerId, acknowledgement, clock()),
+    run,
+  };
+}
+
+module.exports = { createGmailScheduler, createGmailSchedulerStore, validateGmailSchedulerConfig, DEFAULT_CONFIG, LEASE_MS };

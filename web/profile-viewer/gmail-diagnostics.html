@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script>(function(){try{var d=document.documentElement;if(localStorage.getItem('aepTheme')==='dark')d.setAttribute('data-aep-theme','dark');if(localStorage.getItem('aepSidebarCollapsed')==='1')d.setAttribute('data-sidebar-collapsed','');}catch(e){}})();</script>
+  <script>(function(){var p=new URLSearchParams(location.search);if(p.has('code')||p.has('error')){window.gmailDiagnosticCallback={code:p.get('code'),state:p.get('state'),error:p.has('error')};history.replaceState(null,'',location.pathname);}})();</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Gmail diagnostics – AEP Profile Viewer</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="gmail-diagnostics.css">
+  <link rel="stylesheet" href="home.css?v=20260602">
+  <link rel="stylesheet" href="aep-theme.css?v=20260602">
+</head>
+<body class="gmail-diagnostics-page home-dashboard-concierge">
+  <div class="dashboard-shell">
+    <aside class="dashboard-sidebar" aria-label="Primary"></aside>
+    <div class="dashboard-main-wrap">
+      <header class="dashboard-topbar">
+        <h1 class="dashboard-topbar-title">AEP Profile Viewer</h1>
+        <div class="dashboard-topbar-right"><a href="home.html" class="dashboard-topbar-link">Home</a></div>
+      </header>
+      <main class="dashboard-main app-page">
+        <section class="dashboard-hero dashboard-hero--page-banner">
+          <div class="dashboard-hero-inner">
+            <header class="dashboard-hero-header">
+              <h2 class="dashboard-hero-title">Gmail diagnostics</h2>
+              <p class="dashboard-hero-subtitle">Manually verify a read-only Google sign-in and Gmail MCP connection.</p>
+            </header>
+          </div>
+        </section>
+        <section class="gmail-panel" aria-labelledby="gmail-heading">
+          <h2 id="gmail-heading">Connection test</h2>
+          <p>Sign in to the Lab with the authorized owner account, then select the configured demo Gmail account in Google. This test checks offline refresh and searches for one inbox thread.</p>
+          <p>This diagnostic does not save Google tokens or message content. It does not click, unsubscribe, move or delete email. Your Google consent remains until you revoke it in Google Account settings.</p>
+          <p id="gmail-auth-status" role="status">Checking Lab sign-in…</p>
+          <button type="button" class="btn btn-primary" id="gmail-test" disabled>Sign in and test Gmail</button>
+          <a href="home.html">Sign in to the Lab</a>
+        </section>
+        <section class="gmail-panel" aria-labelledby="gmail-trace-heading">
+          <h2 id="gmail-trace-heading">Diagnostic trace</h2>
+          <p>Only connection stages and sanitized error codes are shown. No email contents or credentials are displayed.</p>
+          <ol id="gmail-trace" aria-live="polite"></ol>
+          <p id="gmail-result" role="status"></p>
+        </section>
+        <section class="gmail-panel">
+          <h2>Availability</h2>
+          <p>This is a manual diagnostic, not a connected scheduler. A hosted callback and server configuration must be registered before this page can run. Automated actions and Trash review are not available here yet.</p>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script src="firebase-database-config.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="gmail-diagnostics.js"></script>
+  <script defer src="aep-theme.js"></script>
+  <script defer src="aep-lab-nav.js"></script>
+</body>
+</html>

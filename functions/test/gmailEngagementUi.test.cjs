@@ -1,0 +1,271 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+const script = fs.readFileSync(path.join(__dirname, '../../web/profile-viewer/gmail-engagement.js'), 'utf8');
+const config = {
+  enabled: false, timezone: 'Europe/London', days: [1, 2], startMinute: 480, endMinute: 1440,
+  maxMessages: 10, queryWindowHours: 24, clickProbability: 0, unsubscribeProbability: 1, delayMs: 1000, intervalMinutes: 15,
+};
+
+class Element {
+  constructor(tag = '') { this.tag = tag; this.children = []; this.listeners = {}; this.textContent = ''; this.disabled = false; this.value = ''; this.hidden = false; this.checked = false; }
+  appendChild(child) { this.children.push(child); return child; }
+  replaceChildren(...children) { this.children = children; }
+  addEventListener(type, fn) { this.listeners[type] = fn; }
+  querySelectorAll(selector) {
+    const all = this.children.flatMap((child) => [child, ...child.querySelectorAll(selector)]);
+    if (selector === 'button') return all.filter((child) => child.tag === 'button');
+    if (selector === 'input[name="day"]') return all.filter((child) => child.name === 'day');
+    if (selector === 'input[name="day"]:checked') return all.filter((child) => child.name === 'day' && child.checked);
+    return [];
+  }
+  fire(type = 'click') { if (this.listeners[type]) this.listeners[type]({ preventDefault() {} }); }
+}
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+function setup({ verified = true, replies = {}, confirm = true } = {}) {
+  const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-approval'];
+  const elements = Object.fromEntries(ids.map((id) => [id, new Element()]));
+  const form = elements['gmail-config'];
+  form.elements = Object.fromEntries(['timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
+  for (let i = 0; i < 7; i++) { const day = new Element('input'); day.name = 'day'; day.value = String(i); form.appendChild(day); }
+  const user = { emailVerified: verified, isAnonymous: false, getIdToken: async () => 'firebase-token' };
+  const auth = { onAuthStateChanged(fn) { fn(user); } };
+  const firebase = { apps: [{}], auth: () => auth };
+  const location = { origin: 'https://lab.example', assign(url) { this.assigned = url; } };
+  const storage = new Map();
+  const calls = [];
+  const fetch = async (url, init) => {
+    const body = JSON.parse(init.body); calls.push({ url, init, body });
+    let reply = replies[body.action] === undefined ? { ok: true, connected: true, config, previewReady: true, automationAvailable: true } : replies[body.action];
+    if (typeof reply === 'function') reply = reply(body);
+    if (reply instanceof Error) throw reply;
+    return { ok: reply.httpStatus ? reply.httpStatus < 400 : true, status: reply.httpStatus || 200, json: async () => reply };
+  };
+  vm.runInNewContext(script, {
+    window: { firebase, firebaseDatabaseConfig: {}, confirm: () => confirm }, firebase, fetch, URL,
+    document: { getElementById: (id) => elements[id], createElement: (tag) => new Element(tag) },
+    sessionStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); } }, location,
+  });
+  return { elements, calls, storage, location };
+}
+function descendants(element) { return element.children.flatMap((child) => [child, ...descendants(child)]); }
+
+test('requires a verified owner and never calls the endpoint for unverified accounts', async () => {
+  const ui = setup({ verified: false });
+  await settle();
+  assert.equal(ui.calls.length, 0);
+  assert.match(ui.elements['gmail-auth-status'].textContent, /verified.*owner/i);
+  assert.equal(ui.elements['gmail-connect'].disabled, true);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+});
+
+test('endpoint failures are visible and keep action controls disabled', async () => {
+  const ui = setup({ replies: { status: { ok: false, httpStatus: 503 } } });
+  await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /failed.*503/);
+  assert.match(ui.elements['gmail-state'].textContent, /unknown/);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+  assert.equal(ui.elements['gmail-connect'].disabled, true);
+});
+
+test('paused status and configuration render safely, including midnight and probability extremes', async () => {
+  const ui = setup({ replies: { status: { ok: true, connected: true, config, previewReady: true, automationAvailable: true, trace: [{ status: 'completed', count: 3, url: 'https://secret', code: '<script>bad</script>' }] } } });
+  await settle();
+  const el = ui.elements;
+  assert.match(el['gmail-state'].textContent, /paused/);
+  assert.equal(el['gmail-start'].disabled, false);
+  assert.equal(el['gmail-pause'].disabled, true);
+  assert.equal(el['gmail-config'].elements.end.value, '00:00');
+  el['gmail-config'].fire('submit');
+  await settle();
+  const request = ui.calls.find((call) => call.body.action === 'configure');
+  assert.equal(request.body.config.endMinute, 1440);
+  assert.equal(request.body.config.clickProbability, 0);
+  assert.equal(request.body.config.unsubscribeProbability, 1);
+  assert.equal(request.body.config.enabled, false);
+  assert.equal(el['gmail-trace'].children[0].textContent, 'completed · count: 3');
+  assert.equal(request.init.headers.Authorization, 'Bearer firebase-token');
+});
+
+test('renders messages as text and asks Google for a specific message only', async () => {
+  const ui = setup({ replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1', subject: '<img src=x onerror=alert(1)>', from: 'sender' }], nextPageToken: 'next', incomplete: true },
+    request_trash: { ok: true, status: 'stale' },
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle();
+  const list = ui.elements['gmail-review-list'];
+  assert.equal(list.children[0].children[0].textContent, '<img src=x onerror=alert(1)> · sender');
+  assert.equal(ui.elements['gmail-review-next'].disabled, false);
+  list.children[0].children[1].fire(); await settle();
+  assert.deepEqual(ui.calls.find((call) => call.body.action === 'request_trash').body, { action: 'request_trash', reviewId: 'review', messageId: 'm1' });
+  assert.match(ui.elements['gmail-result'].textContent, /no longer eligible/);
+});
+
+test('Google approval choices are rendered verbatim and never sent without explicit selection', async () => {
+  const challenge = { ok: true, status: 'approval_required', reviewId: 'review', approvalId: 'approval', inputRequests: {
+    approval_choice: { method: 'elicitation/create', params: { mode: 'form', message: '<b>Google question</b>', requestedSchema: { properties: {
+      approval_choice: { title: 'Choose', enum: ['allow_once', 'deny_once'], enumNames: ['Allow once', '<deny>'] },
+    } } } },
+  } };
+  const ui = setup({ replies: { list_review: challenge, respond_approval: { ok: true, status: 'denied' } } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle();
+  const box = ui.elements['gmail-approval'];
+  assert.equal(box.children[0].textContent, '<b>Google question</b>');
+  const nodes = descendants(box);
+  const submit = nodes.find((x) => x.textContent === 'Submit selected response');
+  submit.fire(); await settle();
+  assert.equal(ui.calls.filter((call) => call.body.action === 'respond_approval').length, 0);
+  const radio = nodes.find((x) => x.tag === 'input' && x.value === 'deny_once');
+  radio.fire('change'); submit.fire(); await settle();
+  const body = ui.calls.find((call) => call.body.action === 'respond_approval').body;
+  assert.deepEqual(body, { action: 'respond_approval', reviewId: 'review', approvalId: 'approval', inputResponses: { approval_choice: { action: 'accept', content: { approval_choice: 'deny_once' } } } });
+  assert.match(ui.elements['gmail-result'].textContent, /denied/);
+});
+
+test('unsupported approval form fails closed without sending a response', async () => {
+  const ui = setup({ replies: { list_review: { ok: true, status: 'approval_required', reviewId: 'review', approvalId: 'approval', inputRequests: { other: {} } } } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /unsupported approval/);
+  assert.equal(ui.elements['gmail-review'].disabled, true);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'respond_approval').length, 0);
+});
+
+test('start requires explicit confirmation and a blocked scheduler cannot be started', async () => {
+  const cancelled = setup({ confirm: false });
+  await settle(); cancelled.elements['gmail-start'].fire(); await settle();
+  assert.equal(cancelled.calls.filter((call) => call.body.action === 'start').length, 0);
+  const blocked = setup({ replies: { status: { ok: true, connected: true, config, blocked: true } } });
+  await settle();
+  assert.equal(blocked.elements['gmail-start'].disabled, true);
+  assert.match(blocked.elements['gmail-state'].textContent, /blocked/);
+});
+
+test('uncertain trash outcome requires a fresh review rather than silently retrying', async () => {
+  const ui = setup({ replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }], incomplete: false },
+    request_trash: new Error('network failure'),
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle();
+  ui.elements['gmail-review-list'].children[0].children[1].fire(); await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /outcome is unknown/);
+  assert.equal(ui.elements['gmail-review-list'].children.length, 0);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'request_trash').length, 1);
+});
+
+test('OAuth redirects only to Google with the same-origin engagement callback', async () => {
+  const status = { ok: true, connected: false, config };
+  const callback = 'https://lab.example/profile-viewer/gmail-engagement.html';
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?state=state1&redirect_uri=' + encodeURIComponent(callback);
+  const ui = setup({ replies: { status, start_oauth: { ok: true, authorizationUrl: url } } });
+  await settle(); ui.elements['gmail-connect'].fire(); await settle();
+  assert.equal(ui.location.assigned, url);
+  assert.equal(JSON.parse(ui.storage.get('aepGmailEngagementOAuth')).state, 'state1');
+  const bad = setup({ replies: { status, start_oauth: { ok: true, authorizationUrl: url.replace('lab.example', 'evil.example') } } });
+  await settle(); bad.elements['gmail-connect'].fire(); await settle();
+  assert.equal(bad.location.assigned, undefined);
+  assert.match(bad.elements['gmail-result'].textContent, /invalid Google authorization/);
+});
+
+test('recovery requires acknowledgement and remains paused until explicit restart', async () => {
+  let blocked = true;
+  const responses = {
+    status: () => ({ ok: true, connected: true, config, blocked, recoveryEligibleAt: '2026-12-07T10:00:00.000Z' }),
+    recover: () => { blocked = false; return { ok: true }; },
+  };
+  const cancelled = setup({ replies: responses, confirm: false });
+  await settle();
+  assert.match(cancelled.elements['gmail-recovery-status'].textContent, /2026-12-07T10:00:00.000Z/);
+  cancelled.elements['gmail-recover'].fire(); await settle();
+  assert.equal(cancelled.calls.filter((call) => call.body.action === 'recover').length, 0);
+
+  const ui = setup({ replies: responses });
+  await settle();
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+  ui.elements['gmail-recover'].fire(); await settle();
+  assert.deepEqual(ui.calls.find((call) => call.body.action === 'recover').body, { action: 'recover', acknowledgeUnknownOutcomes: true });
+  assert.match(ui.elements['gmail-state'].textContent, /disabled pending link-safety review/);
+  assert.match(ui.elements['gmail-result'].textContent, /remains paused/);
+  assert.equal(ui.elements['gmail-recover'].disabled, true);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'start').length, 0);
+});
+
+test('error diagnostics expose only safe request identifiers and codes', async () => {
+  const ui = setup({ replies: { status: { ok: false, httpStatus: 503, code: 'GMAIL_UNAVAILABLE', requestId: 'req-123', error: 'private body', token: 'secret' } } });
+  await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /Code: GMAIL_UNAVAILABLE · Request ID: req-123/);
+  assert.doesNotMatch(ui.elements['gmail-result'].textContent, /private body|secret/);
+  const malicious = setup({ replies: { status: { ok: false, httpStatus: 500, code: '<script>', requestId: 'id?token=secret' } } });
+  await settle();
+  assert.doesNotMatch(malicious.elements['gmail-result'].textContent, /script|secret/);
+});
+
+test('a completed server-confirmed preview is required before Start', async () => {
+  let previewReady = false;
+  const ui = setup({ replies: {
+    status: () => ({ ok: true, connected: true, config, previewReady, automationAvailable: true }),
+    preview: () => { previewReady = true; return { ok: true, status: 'complete', messages: [] }; },
+  } });
+  await settle();
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+  ui.elements['gmail-preview'].fire(); await settle();
+  assert.equal(ui.elements['gmail-start'].disabled, false);
+  assert.match(ui.elements['gmail-result'].textContent, /Preview completed/);
+
+  const unconfirmed = setup({ replies: {
+    status: { ok: true, connected: true, config },
+    preview: { ok: true, status: 'complete', messages: [] },
+  } });
+  await settle();
+  unconfirmed.elements['gmail-preview'].fire(); await settle();
+  assert.equal(unconfirmed.elements['gmail-start'].disabled, true);
+  assert.match(unconfirmed.elements['gmail-result'].textContent, /did not confirm/);
+});
+
+test('active credential transition locks controls while retaining status refresh', async () => {
+  const ui = setup({ replies: { status: { ok: true, connected: true, config, previewReady: true, automationAvailable: true, credentialTransitionActive: true } } });
+  await settle();
+  assert.match(ui.elements['gmail-state'].textContent, /locked during credential transition/);
+  for (const id of ['gmail-start', 'gmail-preview', 'gmail-review', 'gmail-disconnect', 'gmail-recover', 'gmail-config-fields']) {
+    assert.equal(ui.elements[id].disabled, true, id);
+  }
+  assert.equal(ui.elements['gmail-refresh'].disabled, false);
+});
+
+test('automation stays disabled unless the server explicitly enables it', async () => {
+  const ui = setup({ replies: { status: { ok: true, connected: true, config, previewReady: true, automationAvailable: false } } });
+  await settle();
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+  assert.match(ui.elements['gmail-state'].textContent, /disabled pending link-safety review/);
+});
+
+test('preview approval without a resumable request is explained without sending an answer', async () => {
+  const ui = setup({ replies: {
+    status: { ok: true, connected: true, config, automationAvailable: true },
+    preview: { ok: true, status: 'approval_required', previewReady: false },
+  } });
+  await settle();
+  ui.elements['gmail-preview'].fire();
+  await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /cannot resume that approval/i);
+  assert.equal(ui.calls.some((call) => call.body.action === 'respond_approval'), false);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+});
+
+test('disconnect reports when Google did not confirm remote revocation', async () => {
+  let statusCalls = 0;
+  const ui = setup({ replies: {
+    status: () => ({
+      ok: true, connected: statusCalls++ === 0, config, previewReady: false, automationAvailable: false,
+    }),
+    disconnect: { ok: true, status: 'disconnected', remoteRevocation: 'not_confirmed' },
+  } });
+  await settle();
+  ui.elements['gmail-disconnect'].fire();
+  await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /did not confirm remote revocation/i);
+});

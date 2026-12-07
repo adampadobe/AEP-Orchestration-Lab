@@ -1,0 +1,393 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  createGmailScheduler, createGmailSchedulerStore, validateGmailSchedulerConfig, LEASE_MS,
+} = require('../gmailScheduler');
+
+function memoryDb() {
+  const docs = new Map();
+  let queue = Promise.resolve();
+  const ref = (path) => ({
+    path,
+    collection: (name) => ({ doc: (id) => ref(`${path}/${name}/${id}`) }),
+    async get() { return snapshot(path); },
+  });
+  const snapshot = (path) => ({
+    exists: docs.has(path),
+    data: () => docs.has(path) ? structuredClone(docs.get(path)) : undefined,
+  });
+  return {
+    docs,
+    collection: (name) => ({ doc: (id) => ref(`${name}/${id}`) }),
+    runTransaction(fn) {
+      const execute = async () => {
+        const writes = [];
+        const result = await fn({
+          get: async (target) => snapshot(target.path),
+          set: (target, value) => writes.push([target.path, structuredClone(value)]),
+        });
+        for (const [path, value] of writes) docs.set(path, value);
+        return result;
+      };
+      const current = queue.then(execute);
+      queue = current.catch(() => {});
+      return current;
+    },
+  };
+}
+
+function fixture(overrides = {}) {
+  const db = memoryDb();
+  const store = createGmailSchedulerStore(db);
+  let time = new Date('2026-12-07T12:00:00.000Z');
+  const calls = [];
+  const logs = [];
+  const actions = {
+    listMessages: async () => ({ status: 'complete', messages: [{ id: 'secret-message-id' }] }),
+    execute: async (action) => { calls.push(action); return { status: 'completed' }; },
+    ...overrides,
+  };
+  const scheduler = createGmailScheduler({ store, actions, clock: () => time, random: () => 0.5,
+    sleep: async () => {}, logger: { info: (event) => logs.push(event) } });
+  return { db, store, scheduler, calls, logs, setTime: (date) => { time = date; } };
+}
+const enabled = { enabled: true, clickProbability: 1, unsubscribeProbability: 1 };
+async function configureAndStart(scheduler, owner, config = enabled) {
+  await scheduler.saveConfig(owner, { ...config, enabled: false });
+  const { revision } = await scheduler.beginPreview(owner);
+  await scheduler.markPreview(owner, revision);
+  await scheduler.start(owner);
+}
+
+test('default is paused, owners isolated, and config validated', async () => {
+  const { scheduler, calls } = fixture();
+  assert.equal((await scheduler.getConfig('owner-a')).config.enabled, false);
+  assert.equal((await scheduler.run('owner-a')).status, 'paused');
+  await configureAndStart(scheduler, 'owner-a');
+  assert.equal((await scheduler.run('owner-b')).status, 'paused');
+  assert.equal(calls.length, 0);
+  for (const invalid of [{ enabled: 'true' }, { timezone: 'not/a-zone' }, { startMinute: 20, endMinute: 20 },
+    { days: [1, 1] }, { clickProbability: NaN }, { unsubscribeProbability: 1.1 },
+    { maxMessages: 51 }, { queryWindowHours: 0 }, { delayMs: -1 }, { intervalMinutes: 0 }, { extra: true }]) {
+    assert.throws(() => validateGmailSchedulerConfig(invalid), { code: 'GMAIL_SCHEDULER_INVALID_CONFIG' });
+  }
+});
+
+test('start requires a completed preview for the exact current revision', async () => {
+  const { scheduler } = fixture();
+  await scheduler.saveConfig('a', { ...enabled, enabled: false });
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_PREVIEW_REQUIRED' });
+  await assert.rejects(() => scheduler.saveConfig('a', enabled), { code: 'GMAIL_SCHEDULER_START_REQUIRED' });
+  const old = await scheduler.beginPreview('a');
+  await scheduler.saveConfig('a', { ...enabled, enabled: false, maxMessages: 2 });
+  await assert.rejects(() => scheduler.markPreview('a', old.revision), { code: 'GMAIL_SCHEDULER_PREVIEW_STALE' });
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_PREVIEW_REQUIRED' });
+  const current = await scheduler.beginPreview('a');
+  await scheduler.markPreview('a', current.revision);
+  assert.equal((await scheduler.getConfig('a')).previewReady, true);
+  assert.equal((await scheduler.start('a')).status, 'started');
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_START_UNAVAILABLE' });
+  await scheduler.saveConfig('a', { ...current.config, enabled: false });
+  await assert.rejects(() => scheduler.markPreview('a', current.revision), { code: 'GMAIL_SCHEDULER_PREVIEW_STALE' });
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_PREVIEW_REQUIRED' });
+});
+
+test('reconnect invalidates a preview and pauses running automation', async () => {
+  const { scheduler } = fixture();
+  await scheduler.saveConfig('a', { ...enabled, enabled: false });
+  const preview = await scheduler.beginPreview('a');
+  await scheduler.markPreview('a', preview.revision);
+  await scheduler.invalidatePreview('a');
+  assert.equal((await scheduler.getConfig('a')).previewReady, false);
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_PREVIEW_REQUIRED' });
+  await assert.rejects(() => scheduler.markPreview('a', preview.revision), { code: 'GMAIL_SCHEDULER_PREVIEW_STALE' });
+  await configureAndStart(scheduler, 'a');
+  await scheduler.invalidatePreview('a');
+  assert.equal((await scheduler.run('a')).status, 'paused');
+});
+
+test('preview, configuration and simultaneous start races cannot reuse a receipt', async () => {
+  const { scheduler } = fixture();
+  await scheduler.saveConfig('a', { ...enabled, enabled: false });
+  let preview = await scheduler.beginPreview('a');
+  await Promise.allSettled([
+    scheduler.markPreview('a', preview.revision),
+    scheduler.saveConfig('a', { ...enabled, enabled: false, maxMessages: 3 }),
+  ]);
+  assert.equal((await scheduler.getConfig('a')).previewReady, false);
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_PREVIEW_REQUIRED' });
+  preview = await scheduler.beginPreview('a');
+  await scheduler.markPreview('a', preview.revision);
+  const starts = await Promise.allSettled([scheduler.start('a'), scheduler.start('a')]);
+  assert.equal(starts.filter((result) => result.status === 'fulfilled').length, 1);
+  await scheduler.saveConfig('a', { ...enabled, enabled: false });
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_PREVIEW_REQUIRED' });
+  preview = await scheduler.beginPreview('a');
+  await scheduler.markPreview('a', preview.revision);
+  await Promise.allSettled([scheduler.start('a'), scheduler.invalidatePreview('a')]);
+  const state = await scheduler.getConfig('a');
+  assert.equal(state.config.enabled, false);
+  assert.equal(state.previewReady, false);
+  preview = await scheduler.beginPreview('a');
+  await scheduler.markPreview('a', preview.revision);
+  await Promise.allSettled([
+    scheduler.start('a'),
+    scheduler.saveConfig('a', { ...enabled, enabled: false, maxMessages: 4 }),
+  ]);
+  assert.equal((await scheduler.getConfig('a')).config.enabled, false);
+  assert.equal((await scheduler.getConfig('a')).previewReady, false);
+});
+
+test('credential transition fences in-flight previews and requires a fresh preview afterwards', async () => {
+  const { scheduler, logs } = fixture();
+  await scheduler.saveConfig('a', { ...enabled, enabled: false });
+  const preview = await scheduler.beginPreview('a');
+  const { transitionId } = await scheduler.beginCredentialTransition('a');
+  assert.equal((await scheduler.getConfig('a')).credentialTransitionActive, true);
+  assert.ok(!JSON.stringify(await scheduler.getConfig('a')).includes(transitionId));
+  await assert.rejects(() => scheduler.beginPreview('a'), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
+  await assert.rejects(() => scheduler.markPreview('a', preview.revision), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
+  assert.equal((await scheduler.run('a')).status, 'credential_transition');
+  assert.deepEqual(await scheduler.finishCredentialTransition('a', transitionId), { status: 'paused' });
+  await assert.rejects(() => scheduler.markPreview('a', preview.revision), { code: 'GMAIL_SCHEDULER_PREVIEW_STALE' });
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_PREVIEW_REQUIRED' });
+  assert.ok(!JSON.stringify(logs).includes(transitionId));
+});
+
+test('competing transition/start and duplicate transition races are serialized', async () => {
+  const { scheduler } = fixture();
+  await scheduler.saveConfig('a', { ...enabled, enabled: false });
+  const preview = await scheduler.beginPreview('a');
+  await scheduler.markPreview('a', preview.revision);
+  const [start, transition] = await Promise.allSettled([
+    scheduler.start('a'), scheduler.beginCredentialTransition('a'),
+  ]);
+  assert.equal(transition.status, 'fulfilled');
+  if (start.status === 'rejected') assert.equal(start.reason.code, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+  let state = await scheduler.getConfig('a');
+  assert.equal(state.config.enabled, false);
+  assert.equal(state.previewReady, false);
+  assert.equal(state.credentialTransitionActive, true);
+  await scheduler.finishCredentialTransition('a', transition.value.transitionId);
+  const attempts = await Promise.allSettled([
+    scheduler.beginCredentialTransition('a'), scheduler.beginCredentialTransition('a'),
+  ]);
+  assert.equal(attempts.filter((entry) => entry.status === 'fulfilled').length, 1);
+  assert.equal(attempts.filter((entry) => entry.status === 'rejected').length, 1);
+  const active = attempts.find((entry) => entry.status === 'fulfilled').value.transitionId;
+  await assert.rejects(() => scheduler.finishCredentialTransition('a', transition.value.transitionId), { code: 'GMAIL_SCHEDULER_TRANSITION_MISMATCH' });
+  await assert.rejects(() => scheduler.finishCredentialTransition('b', active), { code: 'GMAIL_SCHEDULER_TRANSITION_MISMATCH' });
+  state = await scheduler.getConfig('a');
+  assert.equal(state.credentialTransitionActive, true);
+  await scheduler.finishCredentialTransition('a', active);
+  await assert.rejects(() => scheduler.finishCredentialTransition('a', active), { code: 'GMAIL_SCHEDULER_TRANSITION_MISMATCH' });
+});
+
+test('abandoned credential transition does not expire or resume on restart', async () => {
+  const { scheduler, db, setTime } = fixture();
+  await configureAndStart(scheduler, 'a');
+  const { transitionId } = await scheduler.beginCredentialTransition('a');
+  setTime(new Date('2027-01-07T12:00:00Z'));
+  const restarted = createGmailScheduler({
+    store: createGmailSchedulerStore(db), actions: {}, logger: { info() {} },
+  });
+  assert.equal((await restarted.getConfig('a')).credentialTransitionActive, true);
+  await assert.rejects(() => restarted.start('a'), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
+  await assert.rejects(() => restarted.beginCredentialTransition('a'), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
+  await restarted.finishCredentialTransition('a', transitionId);
+  assert.equal((await restarted.getConfig('a')).config.enabled, false);
+});
+
+test('credential change prevents subsequent actions without cancelling an in-flight action', async () => {
+  let enter;
+  const entered = new Promise((resolve) => { enter = resolve; });
+  let release;
+  const wait = new Promise((resolve) => { release = resolve; });
+  let executed = 0;
+  const { scheduler } = fixture({
+    execute: async () => { executed++; enter(); await wait; return { status: 'completed' }; },
+  });
+  await configureAndStart(scheduler, 'a');
+  const run = scheduler.run('a');
+  await entered;
+  const { transitionId } = await scheduler.beginCredentialTransition('a');
+  await scheduler.finishCredentialTransition('a', transitionId);
+  release();
+  assert.equal((await run).status, 'stopped');
+  assert.equal(executed, 1);
+});
+
+test('independent probabilities and durable message/action idempotency', async () => {
+  const { scheduler, calls, db, logs, setTime } = fixture();
+  await configureAndStart(scheduler, 'owner-a', { ...enabled, unsubscribeProbability: 0 });
+  assert.deepEqual((await scheduler.run('owner-a')).counts, { examined: 1, completed: 1, unsupported: 0, duplicate: 0 });
+  assert.equal((await scheduler.run('owner-a')).status, 'backoff');
+  setTime(new Date('2026-12-07T12:15:00Z'));
+  assert.equal((await scheduler.run('owner-a')).counts.duplicate, 1);
+  setTime(new Date('2026-12-07T12:30:00Z'));
+  await configureAndStart(scheduler, 'owner-a', { ...enabled, clickProbability: 0 });
+  assert.equal((await scheduler.run('owner-a')).counts.completed, 1);
+  await configureAndStart(scheduler, 'owner-b');
+  assert.equal((await scheduler.run('owner-b')).counts.completed, 2);
+  assert.deepEqual(calls.map((x) => x.kind), ['click', 'unsubscribe', 'click', 'unsubscribe']);
+  const stored = JSON.stringify([...db.docs]);
+  assert.ok(!stored.includes('secret-message-id'));
+  assert.ok(!JSON.stringify(logs).includes('secret-message-id'));
+});
+
+test('overlapping runs use one lease and changed configuration stops the next action', async () => {
+  let enter;
+  const entered = new Promise((resolve) => { enter = resolve; });
+  let release;
+  const wait = new Promise((resolve) => { release = resolve; });
+  const { scheduler } = fixture({
+    execute: async () => { enter(); await wait; return { status: 'completed' }; },
+  });
+  await configureAndStart(scheduler, 'a');
+  const first = scheduler.run('a');
+  await entered;
+  assert.equal((await scheduler.run('a')).status, 'busy');
+  await scheduler.saveConfig('a', { ...enabled, enabled: false });
+  release();
+  const result = await first;
+  assert.equal(result.status, 'stopped');
+  assert.equal(result.counts.completed, 1);
+  assert.equal((await scheduler.run('a')).status, 'paused');
+});
+
+test('unknown outcome pauses and cannot be restarted or repeated', async () => {
+  let calls = 0;
+  const { scheduler, logs } = fixture({ execute: async () => { calls++; throw new Error('sensitive URL and content'); } });
+  await configureAndStart(scheduler, 'a');
+  assert.equal((await scheduler.run('a')).status, 'unknown');
+  assert.equal((await scheduler.getConfig('a')).blocked, true);
+  assert.equal((await scheduler.run('a')).status, 'attention_required');
+  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_ATTENTION_REQUIRED' });
+  assert.equal(calls, 1);
+  assert.ok(!JSON.stringify(logs).includes('sensitive'));
+});
+
+test('abandoned lease never replays and pauses on expiry', async () => {
+  const { scheduler, store, setTime } = fixture();
+  await configureAndStart(scheduler, 'a');
+  const now = new Date('2026-12-07T12:00:00.000Z');
+  const claim = await store.claim('a', now);
+  assert.equal(claim.status, 'claimed');
+  await store.reserve('a', claim.lease, 'id', 'click', now);
+  setTime(new Date(now.getTime() + LEASE_MS));
+  assert.equal((await scheduler.run('a')).status, 'attention_required');
+  assert.equal((await scheduler.getConfig('a')).config.enabled, false);
+});
+
+test('manual recovery requires acknowledgement and lease expiry, and remains paused', async () => {
+  const { scheduler, setTime, calls } = fixture({ execute: async () => ({ status: 'unknown' }) });
+  await configureAndStart(scheduler, 'a');
+  assert.equal((await scheduler.run('a')).status, 'unknown');
+  assert.equal((await scheduler.getConfig('a')).recoveryEligibleAt, '2026-12-07T12:10:00.000Z');
+  await assert.rejects(() => scheduler.recover('a', {}), { code: 'GMAIL_SCHEDULER_ACK_REQUIRED' });
+  await assert.rejects(() => scheduler.recover('a', { acknowledgeUnknownOutcomes: true }), { code: 'GMAIL_SCHEDULER_RECOVERY_UNAVAILABLE' });
+  await assert.rejects(() => scheduler.recover('b', { acknowledgeUnknownOutcomes: true }), { code: 'GMAIL_SCHEDULER_RECOVERY_UNAVAILABLE' });
+  setTime(new Date('2026-12-07T12:10:00Z'));
+  assert.deepEqual(await scheduler.recover('a', { acknowledgeUnknownOutcomes: true }), { status: 'recovered', enabled: false });
+  assert.equal((await scheduler.getConfig('a')).blocked, false);
+  assert.equal((await scheduler.run('a')).status, 'paused');
+  assert.equal(calls.length, 0);
+});
+
+test('recovery never removes or retries a stale pending action', async () => {
+  const { scheduler, store, db, setTime, calls } = fixture();
+  await configureAndStart(scheduler, 'a', { ...enabled, intervalMinutes: 1, unsubscribeProbability: 0 });
+  const now = new Date('2026-12-07T12:00:00Z');
+  const claim = await store.claim('a', now);
+  assert.equal((await store.reserve('a', claim.lease, 'secret-message-id', 'click', now)).status, 'reserved');
+  const actionKey = [...db.docs.keys()].find((key) => key.includes('/actions/'));
+  const before = structuredClone(db.docs.get(actionKey));
+  setTime(new Date(now.getTime() + LEASE_MS));
+  assert.equal((await scheduler.run('a')).status, 'attention_required');
+  await scheduler.recover('a', { acknowledgeUnknownOutcomes: true });
+  await assert.rejects(() => store.finishAction('a', claim.lease, 'secret-message-id', 'click', 'completed',
+    new Date(now.getTime() + LEASE_MS)), { code: 'GMAIL_SCHEDULER_LEASE_LOST' });
+  await configureAndStart(scheduler, 'a', { ...enabled, intervalMinutes: 1, unsubscribeProbability: 0 });
+  assert.equal((await scheduler.run('a')).counts.duplicate, 1);
+  assert.deepEqual(db.docs.get(actionKey), before);
+  assert.equal(calls.length, 0);
+});
+
+test('read approval, action approval, and malformed results pause rather than succeed', async () => {
+  for (const [actions, expected] of [
+    [{ listMessages: async () => ({ status: 'approval_required' }) }, 'approval_required'],
+    [{ execute: async () => ({ status: 'approval_required' }) }, 'approval_required'],
+    [{ execute: async () => ({ status: 'something_else' }) }, 'unknown'],
+    [{ listMessages: async () => ({ status: 'complete', messages: [{ id: '' }] }) }, 'internal_error'],
+  ]) {
+    const { scheduler } = fixture(actions);
+    await configureAndStart(scheduler, 'a');
+    assert.equal((await scheduler.run('a')).status, expected);
+    assert.equal((await scheduler.getConfig('a')).blocked, true);
+  }
+});
+
+test('schedule honors timezone and bounds, including day and end-exclusive minute', async () => {
+  const { scheduler, setTime } = fixture();
+  await configureAndStart(scheduler, 'a', { ...enabled, timezone: 'America/New_York', days: [1], startMinute: 420, endMinute: 421 });
+  assert.equal((await scheduler.run('a')).status, 'completed');
+  setTime(new Date('2026-12-07T12:01:00Z'));
+  assert.equal((await scheduler.run('a')).status, 'outside_window');
+  setTime(new Date('2026-12-08T12:00:00Z'));
+  assert.equal((await scheduler.run('a')).status, 'outside_window');
+});
+
+test('storage read errors are fail closed and never call actions', async () => {
+  let count = 0;
+  const scheduler = createGmailScheduler({
+    store: { claim: async () => { throw new Error('private data'); } },
+    actions: { listMessages: async () => { count++; } }, logger: { info() {} },
+  });
+  assert.equal((await scheduler.run('a')).status, 'internal_error');
+  assert.equal(count, 0);
+});
+
+test('reservation failures and failed outcome persistence fail closed', async () => {
+  for (const failedMethod of ['reserve', 'finishAction']) {
+    const db = memoryDb();
+    const durable = createGmailSchedulerStore(db);
+    const store = { ...durable, [failedMethod]: async () => { throw new Error('private data'); } };
+    let attempts = 0;
+    const scheduler = createGmailScheduler({
+      store, clock: () => new Date('2026-12-07T12:00:00Z'), random: () => 0,
+      actions: {
+        listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }] }),
+        execute: async () => { attempts++; return { status: 'completed' }; },
+      }, logger: { info() {} },
+    });
+    await configureAndStart(scheduler, 'a');
+    assert.equal((await scheduler.run('a')).status, 'internal_error');
+    assert.equal((await scheduler.getConfig('a')).blocked, true);
+    assert.equal((await scheduler.run('a')).status, 'attention_required');
+    assert.equal(attempts, failedMethod === 'reserve' ? 0 : 1);
+  }
+});
+
+test('corrupt persisted control fails closed rather than treating it as unblocked', async () => {
+  const { scheduler, db, calls } = fixture();
+  await configureAndStart(scheduler, 'a');
+  const root = [...db.docs.keys()].find((key) => key.split('/').length === 2);
+  db.docs.get(root).blocked = 'invalid';
+  assert.equal((await scheduler.run('a')).status, 'internal_error');
+  assert.equal(calls.length, 0);
+});
+
+test('unsupported is recorded without retry and oversized batches fail closed', async () => {
+  const { scheduler, setTime } = fixture({ execute: async () => ({ status: 'unsupported' }) });
+  await configureAndStart(scheduler, 'a', { ...enabled, unsubscribeProbability: 0 });
+  assert.equal((await scheduler.run('a')).counts.unsupported, 1);
+  setTime(new Date('2026-12-07T12:15:00Z'));
+  assert.equal((await scheduler.run('a')).counts.duplicate, 1);
+  const second = fixture({ listMessages: async () => ({ status: 'complete', messages: [{ id: 'a' }, { id: 'b' }] }) });
+  await configureAndStart(second.scheduler, 'a', { ...enabled, maxMessages: 1 });
+  assert.equal((await second.scheduler.run('a')).status, 'internal_error');
+  assert.equal((await second.scheduler.getConfig('a')).blocked, true);
+});

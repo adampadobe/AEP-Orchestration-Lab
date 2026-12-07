@@ -84,6 +84,24 @@
       "tracked": true
     },
     {
+      "route": "/profile-viewer/gmail-engagement.html",
+      "label": "Gmail engagement",
+      "navGroup": "Tools",
+      "navGroupId": "tools",
+      "subgroup": null,
+      "inNav": true,
+      "tracked": true
+    },
+    {
+      "route": "/profile-viewer/gmail-diagnostics.html",
+      "label": "Gmail diagnostics",
+      "navGroup": "Tools",
+      "navGroupId": "tools",
+      "subgroup": null,
+      "inNav": true,
+      "tracked": true
+    },
+    {
       "route": "/profile-viewer/journeys.html",
       "label": "Journeys",
       "navGroup": "Tools",
