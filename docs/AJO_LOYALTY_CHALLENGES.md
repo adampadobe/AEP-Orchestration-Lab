@@ -26,7 +26,7 @@ Adobe Tags/Web SDK `pushNotifications` configuration, never the page.
 
 Inject the existing configured Tags library, look up the current AEP test profile,
 then select **Enable notifications** beside **Load profile** in the Lloyds
-presentation bar and allow browser notifications. Registration is explicit, not automatic on Tags
+shared profile lookup panel and allow browser notifications. Registration is explicit, not automatic on Tags
 injection, because the selected customer must first be resolved. The button uses
 the existing profile-event identity builder and SDK, links that profile to the
 active browser ECID through `lloyds.loyalty.identity.stitch`, then calls the shared
@@ -53,14 +53,20 @@ SDK's subscription request/response; SDK acceptance is not proof of stored AJO
 subscription or notification delivery. Prove delivery with a separately reviewed
 AJO push to the selected test profile.
 
-The presentation bar retains the shared customer input and Load profile action.
-It shows **Customer loaded / ready** and notification permission/subscription status.
+Lloyds uses the same shared Spectrum configuration flow as MOD (`mod-demo.html`),
+not a separate always-visible Customer bar or Advanced wrapper. Full configuration
+contains sandbox/Tags/datastream, Loyalty settings and the existing profile lookup.
+After configuration, the shared minimize action leaves only profile lookup, with
+**Load profile** and **Enable notifications** beside each other and browser
+subscription status beneath. The shared hide-bar control removes the entire strip;
+the existing floating configuration gear restores it without reserved blank space.
+Namespace and identifier selection remain in that same shared profile lookup panel.
 **Location moment** is a right-side popout beside the configuration rail, with the
 existing **Customer arrives nearby** action, close button, Escape/outside dismissal
 and keyboard focus restoration. All sandbox, Tags, namespace, datastream, Loyalty API
-options and detailed response diagnostics remain under collapsed **Advanced / Debug**.
-When a technical identity namespace is selected, its existing input returns to
-Advanced rather than exposing an ECID in the customer bar.
+options remain in shared configuration. **Advanced / Debug: event and delivery
+diagnostics** is in its footer, hidden along with other setup details in profile-only
+or docked mode.
 Denied permission shows **Notifications are blocked in this browser.** and disables
 repeated prompts. Granted permission alone is not considered registration.
 On a resolved-profile visit with an already injected SDK, a read-only check can

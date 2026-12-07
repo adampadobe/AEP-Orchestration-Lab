@@ -51,7 +51,7 @@
   let eventContextEvidence = null;
   let profileLookupFailed = false, diagnosticSequence = 0;
   let pushContext = null, locationReceipt = null;
-  const locationDemo = () => !!$('loyaltyDemoBar');
+  const locationDemo = () => document.body.classList.contains('lloyds-location-demo');
   const diagnostics = [];
   function diagnose(level, event, details = {}) {
     const record = { at: new Date().toISOString(), event, ...details };
@@ -2031,7 +2031,7 @@
       pushContext.alloy === global.alloy && global.Notification?.permission === 'granted' &&
       pushContext.edgeSnapshot === JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides());
   }
-  let existingPushCheck = null, lastNotificationLabel = null, customerField, customerFieldOrigin;
+  let existingPushCheck = null, lastNotificationLabel = null;
   async function restoreExistingPushContext() {
     if (busy || !loaded || global.Notification?.permission !== 'granted' || typeof global.alloy !== 'function' ||
         !global.AepDemoWebPush?.hasCurrentSubscription || currentPushContext()) return;
@@ -2104,18 +2104,6 @@
     if (locationReceipt && locationReceipt.profile !== profileKey()) locationReceipt = null;
     $('loyaltyLocationEntry').disabled = blocked || !active || !!locationReceipt;
     if (!locationReceipt && !busy) $('loyaltyLocationStatus').textContent = active ? 'Ready' : 'Ready after notifications are enabled.';
-    $('loyaltyCustomerStatus').textContent = blocked ? 'Working...' :
-      loaded ? 'Customer loaded / ready' : profileLookupFailed ? 'Customer could not be loaded. Retry or open Advanced / Debug.' :
-        'Load your customer to begin.';
-    if (customerField) {
-      const technicalIdentity = context().namespace !== 'email';
-      if (technicalIdentity && customerField.parentNode !== customerFieldOrigin.parentNode) customerFieldOrigin.after(customerField);
-      else if (!technicalIdentity && customerField.parentElement !== $('loyaltyDemoProfile')) $('loyaltyDemoProfile').prepend(customerField);
-      customerField.querySelector('label').textContent = technicalIdentity ? 'Profile identifier' : 'Customer';
-      $('customerEmail').placeholder = technicalIdentity ? 'Enter profile identifier' : 'Enter customer email';
-      $('loyaltyCustomerName').hidden = !technicalIdentity;
-      $('loyaltyCustomerName').textContent = loaded ? $('loyaltyHomeName').textContent : 'Select a customer in Advanced / Debug.';
-    }
     void restoreExistingPushContext();
   }
   async function sendLocationEntry(ctx, token) {
@@ -2159,15 +2147,11 @@
     }
   }
   function initLocationDemo() {
-    const email = $('customerEmail');
-    const field = email.closest('.form-row');
-    customerField = field;
-    customerFieldOrigin = document.createComment('Shared profile identifier field');
-    field.before(customerFieldOrigin);
-    field.querySelector('label').textContent = 'Customer';
-    $('loyaltyDemoProfile').append(field);
-    $('loyaltyProfileActions').prepend($('queryProfileBtn'));
-    $('queryProfileBtn').textContent = 'Load profile';
+    const profile = $('aepDemoProfileSection');
+    profile.querySelector('.spectrum-env-card__body').append($('loyaltyProfileControls').content);
+    const loadButton = $('queryProfileBtn');
+    loadButton.before($('loyaltyProfileActions'));
+    $('loyaltyProfileActions').prepend(loadButton);
     $('loyaltyNotificationControl').append($(prefix + 'WebPushRetryBtn').parentElement);
     const pushButton = $(prefix + 'WebPushRetryBtn');
     pushButton.textContent = 'Enable notifications';
@@ -2175,14 +2159,10 @@
     $('loyaltyLocationPanel').addEventListener('toggle', event => {
       $('loyaltyLocationToggle').setAttribute('aria-expanded', String(event.newState === 'open'));
     });
-    $('loyaltyAdvanced').addEventListener('toggle', () => {
-      if ($('loyaltyAdvanced').open) global.envBar.openOverlay();
-      else global.EnvBarCompact.closeOverlay({ force: true });
-    });
-    $('loyaltyAdvanced').append($('loyaltyStatus'));
+    $('loyaltyDemoBar').prepend($('loyaltyStatus'));
     document.querySelector('.loyalty-settings summary').textContent = 'Loyalty integration settings';
-    document.querySelector('.loyalty-evidence > summary').textContent = 'Event and delivery diagnostics';
-    $('loyaltyAdvanced').append(document.querySelector('.loyalty-evidence'));
+    document.querySelector('.loyalty-evidence > summary').textContent = 'Advanced / Debug: event and delivery diagnostics';
+    document.querySelector('#aepLabEnvOverlayPanel [data-env-overlay-footer]').append(document.querySelector('.loyalty-evidence'));
     $('loyaltyLocationEntry').addEventListener('click', () => {
       void work(sendLocationEntry).then(() => {
         if (!locationReceipt && $('loyaltyStatus').dataset.error === 'true') {
