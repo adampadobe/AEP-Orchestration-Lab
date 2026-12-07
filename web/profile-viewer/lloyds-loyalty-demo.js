@@ -3,11 +3,36 @@
   const $ = id => document.getElementById(id), model = global.LloydsLoyalty;
   const brand = global.LoyaltyDemoConfig || {};
   const prefix = brand.prefix || 'lloydsLoyalty', viewName = brand.viewName || 'Lloyds Loyalty';
+  const campaignOfferPresentation = brand.campaignOfferPresentation === true;
+  const currency = brand.currency || 'GBP', spendAmount = 10;
+  const singleTransactionSpendAmount = brand.singleTransactionSpendAmount;
+  if (singleTransactionSpendAmount !== undefined &&
+      (typeof singleTransactionSpendAmount !== 'number' || !Number.isFinite(singleTransactionSpendAmount) ||
+        singleTransactionSpendAmount <= 0)) {
+    throw new Error('singleTransactionSpendAmount must be a positive number.');
+  }
+  const spendAmountFormatter = new Intl.NumberFormat('en-GB', {
+    style: 'currency', currency, maximumFractionDigits: 2, minimumFractionDigits: 0,
+  });
+  const spendAmountLabel = amount => spendAmountFormatter.format(amount);
+  const spendTask = (task, definition) => model.spendTask(task, definition, currency);
+  const spendPurchase = (spend, challenge, definition) => {
+    const singleTrans = spend?.variables?.singleTrans === true ||
+      [challenge, definition].some(item => item?.singleTrans === true);
+    const amount = singleTrans && spend?.goal > spendAmount && singleTransactionSpendAmount !== undefined
+      ? singleTransactionSpendAmount : spendAmount;
+    const sku = model.spendPurchaseSku(spend, currency, amount, [challenge, definition]);
+    return sku ? { amount, sku } : null;
+  };
+  const partnerOffers = brand.usePartnerOffers === false ? [] : model.partnerOffers;
   // Match the reviewed Kirkham event schema used by TUI / Center Parcs.
   const defaultEventTenant = () => global.AepGlobalSandbox.getSandboxName() === 'kirkham' ? '_demoemea' : '';
+  const validEventTenant = value => /^_[A-Za-z][A-Za-z0-9]*$/.test(value) &&
+    !['_id', '_repo', '_experience', '_links'].includes(value);
   const cardMount = () => $('ContentCardContainerLoyalty');
   const defaultCardSurface = () => {
-    const page = new URL('content-decision-live-edge.html', location.href);
+    const page = brand.contentCardSurfacePage === 'current' ? new URL(location.href) :
+      new URL('content-decision-live-edge.html', location.href);
     return 'web://' + page.host + page.pathname + '#ContentCardContainerLoyalty';
   };
   const completedState = state => /^(complete|completed|sent)$/i.test(String(state));
@@ -24,6 +49,19 @@
   let cardLifecycle = null, cardRefresh = null, cardRefreshEvidence = null;
   let spendPoll = null, spendEvidence = null;
   let eventContextEvidence = null;
+  let profileLookupFailed = false, diagnosticSequence = 0;
+  let pushContext = null, locationReceipt = null;
+  const locationDemo = () => !!$('loyaltyDemoBar');
+  const diagnostics = [];
+  function diagnose(level, event, details = {}) {
+    const record = { at: new Date().toISOString(), event, ...details };
+    diagnostics.push(record);
+    if (diagnostics.length > 60) diagnostics.shift();
+    console[level]('[Loyalty diagnostics]', record);
+  }
+  global.LoyaltyDemoDiagnostics = Object.freeze({
+    getRecent: () => structuredClone(diagnostics),
+  });
   const eventContextSchemaChecks = new Map();
   const spendMessages = new Map();
   global.LloydsLoyaltySpendDebug = Object.freeze({
@@ -59,6 +97,7 @@
   let featuredPrimary = 0, featuredDisplayContext = null, featuredDisplayObserver = null;
   let featuredDisplayTimer = null, featuredDisplayFlight = null, featuredDisplayEvidence = null;
   const featuredVisibility = new Map(), featuredDisplayReceipts = new Map(), featuredDisplaySchemas = new Map();
+  const featuredOffersSurface = 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers';
   global.LoyaltyDemoFeaturedDisplayDebug = Object.freeze({
     getLatest: () => featuredDisplayEvidence?.token === version ? structuredClone(featuredDisplayEvidence) : null,
   });
@@ -67,7 +106,50 @@
     const url = safeUrl(raw);
     return url ? 'url("' + url.replace(/["\\\n\r\f]/g, character => '\\' + character.charCodeAt(0).toString(16) + ' ') + '")' : '';
   };
-  // Data Collection owns the featured-offers Code-based Experience; consume its ranked items only.
+  function parseFeaturedContent(content) {
+    if (typeof content !== 'string') return content;
+    try { return JSON.parse(content); } catch { return null; }
+  }
+  function offersInFeaturedContent(content) {
+    const parsed = parseFeaturedContent(content);
+    if (Array.isArray(parsed)) return parsed;
+    if (!parsed || typeof parsed !== 'object') return [];
+    if (Array.isArray(parsed.offers)) return parsed.offers;
+    if (parsed.offer && typeof parsed.offer === 'object' && !Array.isArray(parsed.offer)) return [parsed.offer];
+    return [parsed];
+  }
+  function propositionsInFeaturedResult(result) {
+    return Array.isArray(result?.decisions) && result.decisions.length ?
+      result.decisions : Array.isArray(result?.propositions) ? result.propositions : [];
+  }
+  function extractFeaturedOffers(result) {
+    const propositions = propositionsInFeaturedResult(result);
+    return propositions.flatMap(proposition => {
+      if (proposition?.scope !== featuredOffersSurface || !Array.isArray(proposition.items)) return [];
+      return proposition.items.flatMap(item => {
+        const data = item?.data;
+        if (!data || (data.contentType && (typeof data.contentType !== 'string' ||
+          data.contentType.split(';', 1)[0].trim().toLowerCase() !== 'application/json'))) return [];
+        const content = parseFeaturedContent(data.content);
+        return offersInFeaturedContent(content).map(offer => ({
+          ...(offer === content && item.schema === 'https://ns.adobe.com/personalization/json-content-item' &&
+              typeof item.id === 'string' && item.id.trim() &&
+              typeof offer?.text === 'string' && offer.text.trim() &&
+              typeof offer?.title === 'string' && offer.title.trim() &&
+              typeof offer?.image === 'string' && typeof offer?.url === 'string' &&
+              offer.id == null && offer.merchant == null ?
+            { ...offer, id: item.id, idSource: 'wrapper-item', merchant: 'Adobe offer',
+              title: offer.text, cta: offer.title } : offer),
+          propositionId: offer?.propositionId ?? proposition.id,
+          propositionScope: offer?.propositionScope ?? proposition.scope,
+          propositionScopeDetails: offer?.propositionScopeDetails ?? proposition.scopeDetails,
+          propositionItemId: offer?.propositionItemId ?? item.id,
+        }));
+      });
+    }).filter(offer => offer && typeof offer === 'object' && !Array.isArray(offer) &&
+      ['id', 'merchant', 'title'].every(key => typeof offer[key] === 'string' && offer[key].trim()));
+  }
+  // Keep the event contract for integrations, but render known JSON offers directly from the SDK response.
   global.addEventListener('ajo:featured-offers', event => {
     const detail = event.detail, items = detail?.offers;
     if (!Array.isArray(items) || !items.length) {
@@ -89,8 +171,11 @@
     queueFeaturedDisplay();
   });
   function renderAjoFeaturedOffers() {
-    const signature = JSON.stringify(pendingFeaturedOffers.map(offer => offer.id));
-    // ID order is the strategy ranking; duplicate deliveries must not reset carousel state.
+    const signature = JSON.stringify(pendingFeaturedOffers.map(offer =>
+      ['id', 'idSource', 'key', 'merchant', 'initials', 'title', 'detailTitle', 'detailSubtitle',
+        'detailDescription', 'description', 'image', 'logo', 'badge', 'channel', 'expiry', 'endDate',
+        'cta', 'url', 'sku', 'priority'].map(key => offer[key])));
+    // Keep the carousel stable for duplicate content, but refresh changed creative for the same item.
     if (signature === lastAjoSignature) return;
     renderFeaturedOffers(pendingFeaturedOffers);
     renderReturnedOffers(pendingFeaturedOffers);
@@ -107,8 +192,10 @@
     $('loyaltyOfferCarousel').setAttribute('aria-busy', 'true');
     // Five-second development fallback; a later valid AJO delivery always replaces these previews.
     featuredFallbackTimer = setTimeout(() => {
-      renderFeaturedOffers(decisionItems);
-      $('loyaltyFeaturedStatus').textContent = 'Preview offers: no personalised offers received after 5 seconds.';
+      renderFeaturedOffers(brand.useFallbackOffers === false ? [] : decisionItems);
+      $('loyaltyFeaturedStatus').textContent = brand.useFallbackOffers === false ?
+        'No personalised offers received for this context.' :
+        'Preview offers: no personalised offers received after 5 seconds.';
     }, 5000);
   }
   function renderFeaturedOffers(items) {
@@ -117,8 +204,10 @@
     const cards = document.createDocumentFragment(), pagination = document.createDocumentFragment();
     currentItems.forEach((offer, index) => {
       const card = node('article', undefined, 'loyalty-featured-offer');
+      const merchant = campaignOfferPresentation && offer.idSource === 'wrapper-item' ? '' : offer.merchant;
+      const offerLabel = merchant || offer.title;
       card.dataset.art = offer.key || offer.id; card.setAttribute('role', 'listitem');
-      card.setAttribute('aria-label', (index + 1) + ' of ' + currentItems.length + ': ' + offer.merchant);
+      card.setAttribute('aria-label', (index + 1) + ' of ' + currentItems.length + ': ' + offerLabel);
       card.tabIndex = 0;
       card.addEventListener('click', () => openOfferDetail(offer));
       card.addEventListener('keydown', event => {
@@ -128,27 +217,52 @@
       });
       const art = node('div', undefined, 'loyalty-featured-art'); art.setAttribute('aria-hidden', 'true');
       const image = cssUrl(offer.image);
-      if (image) { art.style.backgroundImage = image; art.style.backgroundSize = 'cover'; art.style.backgroundPosition = 'center'; }
+      if (image) {
+        art.classList.add('has-image');
+        art.style.backgroundImage = campaignOfferPresentation ?
+          image + ', linear-gradient(135deg, var(--dash-qatar-burgundy), var(--dash-qatar-rose))' : image;
+        art.style.backgroundSize = 'cover'; art.style.backgroundPosition = 'center';
+      }
       if (offer.badge) art.append(node('span', typeof offer.badge === 'string' ? offer.badge : 'NEW', 'loyalty-featured-badge'));
-      const logo = node('span', offer.initials || offer.merchant.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join(''), 'loyalty-merchant-logo');
-      logo.setAttribute('aria-hidden', 'true');
-      const logoImage = cssUrl(offer.logo);
-      if (logoImage) {
-        logo.textContent = ''; logo.style.backgroundImage = logoImage;
-        logo.style.backgroundSize = 'contain'; logo.style.backgroundPosition = 'center'; logo.style.backgroundRepeat = 'no-repeat';
+      let logo = null;
+      if (merchant) {
+        logo = node('span', offer.initials || merchant.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join(''), 'loyalty-merchant-logo');
+        logo.setAttribute('aria-hidden', 'true');
+        const logoImage = cssUrl(offer.logo);
+        if (logoImage) {
+          logo.textContent = ''; logo.style.backgroundImage = logoImage;
+          logo.style.backgroundSize = 'contain'; logo.style.backgroundPosition = 'center'; logo.style.backgroundRepeat = 'no-repeat';
+        }
       }
       const body = node('div', undefined, 'loyalty-featured-body');
-      body.append(node('span', offer.merchant), node('h4', offer.title),
-        node('p', 'Channel: ' + (offer.channel || 'Not specified')), node('p', 'Expires: ' + (offer.expiry || 'Not specified')));
+      if (campaignOfferPresentation) {
+        if (!merchant) card.classList.add('loyalty-featured-no-merchant');
+        if (merchant) body.append(node('span', merchant));
+        body.append(node('h4', offer.title));
+        const description = offer.detailDescription || offer.description;
+        if (typeof description === 'string' && description.trim()) body.append(node('p', description, 'loyalty-featured-description'));
+        if (offer.channel) body.append(node('p', 'Channel: ' + offer.channel));
+        if (offer.expiry || offer.endDate) body.append(node('p', 'Expires: ' + (offer.expiry || offer.endDate)));
+        const destination = safeUrl(offer.url);
+        if (destination && typeof offer.cta === 'string' && offer.cta.trim()) {
+          const link = node('a', offer.cta, 'loyalty-featured-cta');
+          link.href = destination; link.target = '_blank'; link.rel = 'noopener noreferrer';
+          link.addEventListener('click', event => event.stopPropagation());
+          body.append(link);
+        }
+      } else {
+        body.append(node('span', offer.merchant), node('h4', offer.title),
+          node('p', 'Channel: ' + (offer.channel || 'Not specified')), node('p', 'Expires: ' + (offer.expiry || 'Not specified')));
+      }
       const save = node('button', '+', 'loyalty-featured-save'); save.type = 'button'; save.dataset.savePreviewOffer = offer.id;
-      save.title = 'Send demo purchase for ' + offer.merchant;
+      save.title = 'Send demo purchase for ' + offerLabel;
       save.addEventListener('click', async event => {
         event.stopPropagation();
         await sendOfferPurchase(offer, save);
       });
-      body.append(save); card.append(art, logo, body); cards.append(card);
+      body.append(save); card.append(art); if (logo) card.append(logo); card.append(body); cards.append(card);
       const dot = node('button'); dot.type = 'button';
-      dot.setAttribute('aria-label', 'Show ' + offer.merchant + ' offer'); dot.setAttribute('aria-controls', carousel.id);
+      dot.setAttribute('aria-label', 'Show ' + offerLabel + ' offer'); dot.setAttribute('aria-controls', carousel.id);
       dot.addEventListener('click', () => moveFeaturedOffer(index)); pagination.append(dot);
     });
     track.replaceChildren(cards); dots.replaceChildren(pagination);
@@ -174,7 +288,7 @@
     const card = $('loyaltyFeaturedOffers').children[featuredPrimary];
     if (!source?.propositions || source.token !== version || document.visibilityState !== 'visible' ||
         !rendered || !card?.isConnected || !card.getClientRects().length || !featuredVisibility.get(card) ||
-        JSON.stringify(source.ctx) !== JSON.stringify(context())) return null;
+        !sameContext(source.ctx)) return null;
     const offer = pendingFeaturedOffers?.find(item => item.id === rendered.id);
     if (!offer) return null;
     const key = JSON.stringify([source.ctx.sandbox, source.ctx.namespace, source.ctx.identifier,
@@ -202,12 +316,16 @@
         if (config.record?.datastreamId !== datastreamId || !config.record?.schemaId) {
           throw new Error('The Featured Offers datastream does not match the registered Event Tool schema.');
         }
+        const unsupported = 'The event schema does not support original item IDs and displayed-offer string characteristics.';
+        const narrow = await demoSchemaCheck('loyalty-display', entry.ctx.sandbox, datastreamId, config.record.schemaId, headers);
+        if (narrow === 'unsupported') throw new Error(unsupported);
+        if (narrow === 'supported') return config.record.schemaId;
         const registry = await json('/api/schema-viewer/registry?' +
           new URLSearchParams({ sandbox: entry.ctx.sandbox, schemaId: config.record.schemaId }), { headers });
         const fields = registry.schema?.properties?._experience?.properties?.decisioning?.properties?.propositions?.items?.properties?.items?.items?.properties;
         if (fields?.id?.type !== 'string' || fields?.name?.type !== 'string' ||
             fields?.characteristics?.type !== 'object' || fields.characteristics.additionalProperties?.type !== 'string') {
-          throw new Error('The event schema does not support original item IDs and displayed-offer string characteristics.');
+          throw new Error(unsupported);
         }
         return config.record.schemaId;
       })();
@@ -222,7 +340,7 @@
   async function readBackFeaturedDisplay(record, ctx) {
     for (const delay of [2000, 5000, 5000]) {
       await new Promise(resolve => setTimeout(resolve, delay));
-      if (record.token !== version || JSON.stringify(ctx) !== JSON.stringify(context())) return;
+      if (record.token !== version || !sameContext(ctx)) return;
       try {
         record.readbackAttempts++;
         const result = await json('/api/profile/events?' + new URLSearchParams({
@@ -242,7 +360,7 @@
           return;
         }
       } catch (error) {
-        if (record.token !== version || JSON.stringify(ctx) !== JSON.stringify(context())) return;
+        if (record.token !== version || !sameContext(ctx)) return;
         record.readbackError = error.message;
         console.warn('[Featured Offers display] Profile readback failed; notification will not be replayed.', error);
       }
@@ -257,12 +375,14 @@
     featuredDisplayReceipts.set(entry.key, record); featuredDisplayEvidence = record;
     try {
       const proposition = entry.propositions.find(value => value.id === entry.offer.propositionId &&
-        value.scope === 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers');
+        value.scope === featuredOffersSurface);
       const item = proposition?.items?.find(value => value.id === entry.offer.propositionItemId);
       if (!item || !proposition.scopeDetails) throw new Error('Original Featured Offers proposition/item attribution is missing. No display notification sent.');
-      const delivered = typeof item.data?.content === 'string' ? JSON.parse(item.data.content) : item.data?.content;
-      const actualOffer = Array.isArray(delivered) && delivered.find(offer => offer?.id === entry.offer.id);
+      const actualOffer = offersInFeaturedContent(item.data?.content).find(offer => offer?.id === entry.offer.id);
       if (!actualOffer || typeof actualOffer.id !== 'string' || !actualOffer.id.trim()) {
+        if (entry.offer.idSource === 'wrapper-item') {
+          throw new Error('Adobe content has no verifiable catalog offer ID. No display notification sent.');
+        }
         throw new Error('The displayed offer ID is not present in original Adobe content. No display notification sent.');
       }
       record.schemaId = await featuredDisplaySchema(entry);
@@ -309,39 +429,68 @@
   const context = () => ({
     sandbox: global.AepGlobalSandbox.getSandboxName(),
     namespace: $(prefix + 'Ns').value.toLowerCase(), identifier: $('customerEmail').value.trim(),
-    region: $('loyaltyRegion').value, member: $('loyaltyMember').value.trim(),
+    region: $('loyaltyRegion').value,
+    member: $('loyaltyMember').value.trim(),
     challenge: $('loyaltyChallenge').value.trim(), test: $('loyaltyTest').checked,
     participation: $('loyaltyParticipation').value, surface: $('loyaltySurface').value.trim(),
     tenant: $('loyaltyTenant').value.trim(), target: $('generatorTarget').value,
   });
+  // Auto-filling the resolved member makes it the override, but it is not a context change for in-flight work.
+  const contextKey = ctx => {
+    const resolved = $('loyaltyMember').dataset.resolved;
+    return JSON.stringify(resolved && ctx.member === resolved ? { ...ctx, member: '' } : ctx);
+  };
+  const clearResolvedMember = () => {
+    const field = $('loyaltyMember');
+    delete field.dataset.resolved; delete field.dataset.resolvedNamespace; field.removeAttribute('title');
+  };
+  const sameContext = ctx => contextKey(ctx) === contextKey(context());
   const profileKey = () => JSON.stringify([global.AepGlobalSandbox.getSandboxName(),
     $(prefix + 'Ns').value.toLowerCase(), $('customerEmail').value.trim()]);
   const same = (ctx, token) => {
-    if (token !== version || JSON.stringify(ctx) !== JSON.stringify(context())) throw new Error('Demo context changed; previous response discarded.');
+    if (token !== version || !sameContext(ctx)) throw new Error('Demo context changed; previous response discarded.');
     if (aborter?.signal.aborted) throw new Error('Request expired or was cancelled; previous response discarded.');
   };
   function message(text, error) {
     $('loyaltyStatus').textContent = text; $('loyaltyStatus').dataset.error = String(!!error);
-    $('loyaltyRun').disabled = busy || !loaded;
-    $('loyaltyRefresh').disabled = busy || !loaded;
-    $('loyaltyAbandon').disabled = busy || !loaded;
-    if ($('queryProfileBtn')) $('queryProfileBtn').disabled = busy;
+    const visitorBlocked = !!global.AepDemoVisitorReset?.isBlocked();
+    $('loyaltyRun').disabled = busy || visitorBlocked || !loaded;
+    $('loyaltyRefresh').disabled = busy || visitorBlocked || !loaded;
+    $('loyaltyAbandon').disabled = busy || visitorBlocked || !loaded;
+    if ($(prefix + 'WebPushRetryBtn')) $(prefix + 'WebPushRetryBtn').disabled = busy || visitorBlocked || !loaded;
+    if (locationDemo()) syncDemoControls();
+    if ($('queryProfileBtn')) $('queryProfileBtn').disabled = busy || visitorBlocked;
+    if ($('loyaltyRetryProfile')) {
+      $('loyaltyRetryProfile').hidden = !profileLookupFailed;
+      $('loyaltyRetryProfile').disabled = busy || visitorBlocked;
+    }
     document.querySelectorAll('[data-loyalty-purchase]').forEach(button => { button.disabled = busy || !loaded; });
     cardMount().querySelectorAll('.loyalty-card-controls button').forEach(button => {
       button.disabled = busy || !loaded || button.dataset.boundaryDisabled === 'true';
     });
     syncSignupButtons();
     syncSpendControls();
+    if (typeof brand.onReadinessChange === 'function') {
+      brand.onReadinessChange({
+        profileLoaded: !!loaded,
+        stateLabel: $('loyaltyUpdated').textContent,
+        joinedCount: $('loyaltyTasks').querySelectorAll('.loyalty-challenge:not(.loyalty-pending-progress)').length,
+        cardEvidence: readContentCardEvidence(contentCardEvidence),
+        renderedCards: cardMount().querySelectorAll('.loyalty-content-card').length,
+        spend: global.LoyaltyDemoSpendDebug.getLatest(),
+        error: error ? text : '',
+      });
+    }
   }
   function closeConfiguration() {
     if (!global.EnvBarCompact.isPinned()) global.EnvBarCompact.closeOverlay({ force: true });
   }
-  const publish = () => {
+  const publish = (notify = true) => {
     const first = loaded?.rows.find(row => row.path === 'person.name.firstName');
     const name = first ? global.TuiDecisioningProfile.scalar(first) : '';
     $('loyaltyHomeName').textContent = typeof name === 'string' && name.trim() ? name : brand.homeLabel || 'Your banking';
     $('loyaltyHomeAvatar').textContent = typeof name === 'string' && name.trim() ? name.trim()[0].toUpperCase() : brand.homeAvatar || 'L';
-    global.dispatchEvent(new CustomEvent('tui-profile-changed'));
+    if (notify) global.dispatchEvent(new CustomEvent('tui-profile-changed'));
   };
   function clearResults() {
     clearFeaturedDisplay();
@@ -371,7 +520,8 @@
     version++; aborter?.abort(); pendingProfile = null; pendingTaskState = false; automaticTaskState = null; autoBlocked = true; clearResults();
     global.DecisioningProfileRuntime?.invalidateProfileLookupCache();
     if (clearProfile) {
-      loaded = null; $('loyaltyMember').value = '';
+      profileLookupFailed = false;
+      loaded = null; $('loyaltyMember').value = ''; clearResolvedMember();
       featuredRequest = null; pendingFeaturedRequest = false;
       pendingFeaturedOffers = null; lastAjoSignature = null;
       if (featuredReady) waitForFeaturedOffers();
@@ -391,7 +541,8 @@
       const card = node('article', undefined, 'loyalty-returned-offer');
       card.dataset.offerId = offer.id;
       const heading = node('div', undefined, 'loyalty-returned-heading');
-      heading.append(node('span', 'Decision item ' + (index + 1)), node('b', offer.merchant));
+      heading.append(node('span', 'Decision item ' + (index + 1)));
+      if (!campaignOfferPresentation || offer.idSource !== 'wrapper-item') heading.append(node('b', offer.merchant));
       card.append(heading);
       const url = safeUrl(offer.image);
       if (url) {
@@ -400,7 +551,7 @@
       }
       card.append(node('h3', offer.title));
       const fields = node('dl', undefined, 'loyalty-returned-fields');
-      for (const [label, value] of [['Description', offer.detailDescription], ['Channel', offer.channel],
+      for (const [label, value] of [['Description', offer.detailDescription || offer.description], ['Channel', offer.channel],
         ['Expires', offer.expiry || offer.endDate], ['Button label', offer.cta], ['Item priority', offer.priority]]) {
         if (value == null || value === '') continue;
         const row = node('div'); row.append(node('dt', label), node('dd', value)); fields.append(row);
@@ -448,6 +599,17 @@
         document.querySelectorAll('[data-loyalty-preview]').forEach(control => {
           control.setAttribute('aria-pressed', String(control.dataset.loyaltyPreview === mode));
         });
+        if (locationDemo()) {
+          const benefit = $('loyaltyFreeCoffee');
+          if (mode === 'web') {
+            $('loyaltyWebBenefits').append(benefit);
+            $('loyaltyPushNotification').hidden = true;
+          } else $('loyaltyReadyTitle').after(benefit);
+          $('loyaltyPushSurface').hidden = true;
+          $('loyaltyPushScrim').hidden = true;
+          // A channel switch retains the benefit, never replays notification arrival.
+          if ($('loyaltyPushSurface').dataset.state) benefit.hidden = false;
+        }
         updateFeaturedCarousel();
       });
     });
@@ -489,15 +651,18 @@
       fragment.append(logo);
     }
     if (!activatedOffers.size) fragment.append(node('span', undefined, 'loyalty-saved-empty'),
-      node('span', undefined, 'loyalty-saved-empty'), node('small', 'Send a demo purchase with + to see it here.'));
+      node('span', undefined, 'loyalty-saved-empty'), node('small', campaignOfferPresentation ?
+        'Send a demo purchase from an offer to see it here.' : 'Send a demo purchase with + to see it here.'));
     $('loyaltySavedOffers').replaceChildren(fragment);
     document.querySelectorAll('[data-save-preview-offer]').forEach(button => {
       const saved = activatedOffers.has(button.dataset.savePreviewOffer);
-      button.setAttribute('aria-pressed', String(saved)); button.textContent = saved ? '\u2713' : '+';
+      button.setAttribute('aria-pressed', String(saved));
+      button.textContent = campaignOfferPresentation ? (saved ? 'Demo purchase sent' : 'Send demo purchase') : (saved ? '\u2713' : '+');
       button.classList.toggle('done', saved);
       button.disabled = saved || button.getAttribute('aria-busy') === 'true';
       const offer = currentItems.find(item => item.id === button.dataset.savePreviewOffer);
-      button.setAttribute('aria-label', (saved ? 'Purchase sent for ' : 'Send demo purchase for ') + offer.merchant);
+      const label = campaignOfferPresentation && offer.idSource === 'wrapper-item' ? offer.title : offer.merchant;
+      button.setAttribute('aria-label', (saved ? 'Purchase sent for ' : 'Send demo purchase for ') + label);
     });
   }
   function initPhoneApp() {
@@ -549,7 +714,7 @@
     let drag = null, suppressClick = false;
     carousel.addEventListener('pointerdown', event => {
       suppressClick = false;
-      if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('button')) return;
+      if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('button, a')) return;
       drag = { id: event.pointerId, x: event.clientX, scroll: carousel.scrollLeft };
     });
     carousel.addEventListener('pointermove', event => {
@@ -583,35 +748,57 @@
     renderSavedOffers(); updateCarousel();
   }
   const repr = value => value === undefined || value === null ? 'Not reported' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  // Prefer the narrow server-bound check; 'unbound' means the caller may use the legacy registry read.
+  function demoSchemaCheck(use, sandbox, datastreamId, schemaId, headers) {
+    const signal = aborter?.signal;
+    return global.SchemaViewerDemoCheck.run(url => fetch(url, { headers, cache: 'no-store', signal }),
+      { sandbox, use, datastreamId, schemaId });
+  }
   async function json(url, options) {
     const loyaltyRead = url.startsWith('/api/ajo-loyalty?');
+    const parsedUrl = new URL(url, location.origin), started = Date.now();
+    const request = ++diagnosticSequence;
+    const details = { request, endpoint: parsedUrl.pathname,
+      action: parsedUrl.searchParams.get('action') || '', method: options?.method || 'GET' };
+    diagnose('info', 'request-start', details);
     const transientStatus = status => [408, 429, 500, 502, 503, 504].includes(status);
-    const failure = (text, status, retryable, details = {}) => Object.assign(new Error(text), {
-      status, retryableLoyaltyRead: loyaltyRead && retryable, ...details,
-    });
+    const failure = (text, status, retryable, extra = {}) => {
+      const category = extra.category || (status === 401 || status === 403 ? 'authorization' :
+        transientStatus(status) ? 'transient-http' : 'api-error');
+      diagnose('error', 'request-failed', { ...details, status, durationMs: Date.now() - started,
+        category, retryableRead: retryable });
+      return Object.assign(new Error(text), {
+        status, category, request, retryableLoyaltyRead: loyaltyRead && retryable, ...extra,
+      });
+    };
     let response;
     try { response = await fetch(url, { ...options, signal: aborter.signal }); }
     catch (error) {
-      throw failure(error.message, null, !aborter.signal.aborted && error instanceof TypeError, { cause: error });
+      throw failure(error.message, null, !aborter.signal.aborted && error instanceof TypeError,
+        { cause: error, category: aborter.signal.aborted ? 'cancelled' : 'network' });
     }
     const type = response.headers.get('content-type') || '';
     if (loyaltyRead && response.status === 404 && !type.includes('application/json')) {
-      throw new Error('Loyalty API is not deployed. An authorized release owner must update aepProxy and the Hosting route; SDK injection does not enable task-status reads.');
+      throw failure('Loyalty API is not deployed. An authorized release owner must update aepProxy and the Hosting route; SDK injection does not enable task-status reads.',
+        response.status, false, { category: 'route-not-deployed' });
     }
     if (!type.includes('application/json')) {
       throw failure('Expected the deployed lab JSON API; HTTP ' + response.status + '. Check the Functions release.',
-        response.status, transientStatus(response.status), { contentType: type });
+        response.status, transientStatus(response.status), { contentType: type, category: 'unexpected-content-type' });
     }
     let data;
     try { data = await response.json(); }
     catch (error) {
       throw failure('Lab API returned an unreadable JSON response; HTTP ' + response.status + ': ' + error.message,
-        response.status, response.ok || transientStatus(response.status), { contentType: type, cause: error });
+        response.status, response.ok || transientStatus(response.status),
+        { contentType: type, cause: error, category: 'invalid-json' });
     }
     if (!response.ok || data?.ok === false || data?.error) {
       throw failure(typeof data?.error === 'string' ? data.error : data?.message || 'HTTP ' + response.status,
-        response.status, transientStatus(response.status));
+        response.status, transientStatus(response.status),
+        data?.code === 'UPS_ENTITY_NOT_FOUND' ? { category: 'profile-not-indexed' } : {});
     }
+    diagnose('info', 'request-complete', { ...details, status: response.status, durationMs: Date.now() - started });
     return data;
   }
   function loyaltyAuthHeaders(ctx) {
@@ -651,7 +838,7 @@
       const panels = [];
       for (const task of challenge?.tasks || []) {
         const definitionTask = definition?.tasks?.find(item => (item.taskId || item._id) === task.taskId);
-        const spend = model.spendTask(task, definitionTask), presentation = model.spendPresentation(spend);
+        const spend = spendTask(task, definitionTask), presentation = model.spendPresentation(spend);
         if (!presentation) continue;
         const completed = completedState(challenge.state) || complete(task);
         const panel = node('div', undefined, 'loyalty-added loyalty-customer-spend');
@@ -825,6 +1012,11 @@
   async function readTasks(ctx, token, resolvedMember = false) {
     if (ctx.participation === 'complete' && ctx.test) throw new Error('Adobe\'s completed-challenges endpoint does not support State API test mode. Turn test mode off or select Active.');
     const config = await loyalty(ctx, { action: 'config' }); same(ctx, token);
+    const field = $('loyaltyMember');
+    if (ctx.member && ctx.member === field.dataset.resolved && field.dataset.resolvedNamespace !== config.namespace) {
+      // A filled member is only valid for the namespace it was resolved from; never send it as a guess.
+      ctx.member = ''; field.value = ''; clearResolvedMember();
+    }
     const member = memberId(resolvedMember ? { ...ctx, member: '' } : ctx, config);
     $('loyaltyNamespace').textContent = 'State member: ' + config.namespace + ' / ' + member;
     const region = ctx.region ? { region: ctx.region } : {};
@@ -834,6 +1026,10 @@
     const state = await loyalty(ctx, input); same(ctx, token);
     if (!Array.isArray(state?.challengeList)) throw new Error('Malformed Loyalty state: challengeList is missing. This is not an empty member-state response.');
     reconcileSignupState(state, ctx, member);
+    if (!ctx.member) {
+      field.value = member; field.dataset.resolved = member; field.dataset.resolvedNamespace = config.namespace;
+      field.title = 'Resolved from ' + config.namespace + ' and used as the member override. Clear it to resolve again, or type a different value.';
+    }
     const metadata = await readChallengeMetadata(state, ctx, token);
     renderTasks(state, metadata, ctx, config.namespace.toLowerCase() === 'loyaltyid' && member === loaded.profileLoyaltyId);
     $('loyaltyUpdated').textContent = 'Read ' + new Date().toLocaleTimeString();
@@ -894,7 +1090,7 @@
         step.setAttribute('aria-hidden', 'true');
         const initialsText = taskName.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
         const logo = node('span', initialsText, 'loyalty-task-logo'); logo.setAttribute('aria-hidden', 'true');
-        const spend = model.spendTask(task, definitionTask);
+        const spend = spendTask(task, definitionTask);
         const spendCopy = model.spendPresentation(spend);
         const progress = spend ? spend.goal && spend.value !== null ? { goal: spend.goal, value: spend.value } : null : model.progress(task);
         const taskCopy = node('div', undefined, 'loyalty-task-copy');
@@ -909,10 +1105,10 @@
           meter.setAttribute('aria-label', (task.taskName || task.taskId) + ' progress');
           card.append(meter);
         }
-        const sku = model.spendPurchaseSku(spend);
-        if (selectedMember && ctx.participation === 'active' && !ctx.test && sku &&
+        const purchase = spendPurchase(spend, challenge, definition);
+        if (selectedMember && ctx.participation === 'active' && !ctx.test && purchase &&
             !complete(task) && !completedState(challenge.state)) {
-          card.append(spendControl(challenge, task, definitionTask, ctx));
+          card.append(spendControl(challenge, task, ctx, purchase.amount));
         }
         section.append(card);
         const row = node('div', undefined, 'loyalty-phone-task');
@@ -947,7 +1143,8 @@
     const details = node('details', undefined, 'loyalty-task-details');
     details.append(node('summary', 'Challenge API details'), node('small', 'Challenge ID: ' + challenge.challenge_id),
       node('small', 'Challenge name: ' + name), node('small', 'State: ' + repr(challenge.state)),
-      node('small', 'Opted in: ' + repr(challenge.optedIn)), node('small', 'Required tasks: ' + repr(challenge.tasksToComplete)));
+      node('small', 'Opted in: ' + repr(challenge.optedIn)), node('small', 'Required tasks: ' + repr(challenge.tasksToComplete)),
+      node('small', 'Challenge single transaction: ' + repr(challenge.singleTrans ?? definition?.singleTrans)));
     for (const key of Object.keys(challenge).filter(key => key.startsWith('accum'))) {
       details.append(node('small', key + ': ' + repr(challenge[key])));
     }
@@ -1092,7 +1289,7 @@
       node('span', 'Live status', 'loyalty-progress-caption'), node('h3', joinedChallenge.title),
       node('p', 'Enrollment confirmed. Awaiting Adobe task progress.', 'loyalty-next-task'));
     summary.append(ring, title); section.append(summary);
-    for (const [index, offer] of model.partnerOffers.entries()) {
+    for (const [index, offer] of partnerOffers.entries()) {
       const row = node('div', undefined, 'loyalty-offer-step');
       row.dataset.partner = offer.key;
       const text = node('div');
@@ -1102,17 +1299,20 @@
       section.append(row);
     }
     const outcome = node('div', undefined, 'loyalty-outcome');
-    outcome.append(node('b', 'Ready when you are'), node('span', 'View the offers on your phone. Get task status for live progress.'));
+    outcome.append(node('b', 'Ready when you are'), node('span', partnerOffers.length ?
+      'View the offers on your phone. Get task status for live progress.' :
+      'Get task status for live progress.'));
     section.append(outcome); $('loyaltyTasks').replaceChildren(section);
   }
   function renderPartnerOffers() {
     const section = $('loyaltyPartnerOffers');
+    if (!partnerOffers.length) { section.replaceChildren(); section.hidden = true; return; }
     section.hidden = false; section.replaceChildren();
     section.dataset.challengeId = joinedChallenge.id;
     section.append(node('h4', joinedChallenge.title),
       node('p', joinedChallenge.confirmed ? 'Participation confirmed by Adobe.' :
         'Get task status to confirm enrollment.', 'loyalty-phone-count'));
-    for (const offer of model.partnerOffers) {
+    for (const offer of partnerOffers) {
       const row = node('div', undefined, 'loyalty-phone-task loyalty-partner-task');
       row.dataset.partner = offer.key;
       const text = node('div');
@@ -1151,24 +1351,37 @@
     close.setAttribute('aria-label', 'Close offer'); close.addEventListener('click', () => closeOfferDetail());
     const hero = node('div', undefined, 'loyalty-offer-hero');
     const title = node('h3', offer.detailTitle || offer.title); title.id = 'loyaltyDecisionOfferTitle';
-    hero.append(close, node('span', offer.merchant, 'loyalty-eyebrow'), title);
+    hero.append(close);
+    if (!campaignOfferPresentation || offer.idSource !== 'wrapper-item') hero.append(node('span', offer.merchant, 'loyalty-eyebrow'));
+    hero.append(title);
     const body = node('div', undefined, 'loyalty-offer-body');
     const imageUrl = safeUrl(offer.image);
     if (imageUrl) {
-      const image = node('img'); image.src = imageUrl; image.alt = offer.merchant + ' offer';
+      const image = node('img'); image.src = imageUrl; image.alt = (campaignOfferPresentation && offer.idSource === 'wrapper-item' ? offer.title : offer.merchant) + ' offer';
       body.append(image);
     }
-    for (const value of [offer.detailSubtitle, offer.detailDescription]) {
+    for (const value of [offer.detailSubtitle, offer.detailDescription || offer.description]) {
       if (typeof value === 'string' && value.trim()) body.append(node('p', value));
     }
     if (offer.expiry) body.append(node('p', 'Expires: ' + offer.expiry));
-    if (offer.cta) body.append(node('small', offer.cta));
-    body.append(node('p', 'Use + on the carousel to send a demo purchase. Viewing this offer sends no purchase event.'));
+    let ctaLink = null;
+    const destination = campaignOfferPresentation && safeUrl(offer.url);
+    if (destination && typeof offer.cta === 'string' && offer.cta.trim()) {
+      ctaLink = node('a', offer.cta, 'loyalty-featured-cta');
+      ctaLink.href = destination; ctaLink.target = '_blank'; ctaLink.rel = 'noopener noreferrer';
+      body.append(ctaLink);
+    } else if (!campaignOfferPresentation && offer.cta) body.append(node('small', offer.cta));
+    body.append(node('p', campaignOfferPresentation ?
+      'Sending a demo purchase is a separate action. Viewing or opening this offer sends no purchase event.' :
+      'Use + on the carousel to send a demo purchase. Viewing this offer sends no purchase event.'));
     sheet.append(hero, body); overlay.replaceChildren(sheet); overlay.hidden = false; close.focus();
     overlay.onclick = event => { if (event.target === overlay) closeOfferDetail(); };
     overlay.onkeydown = event => {
       if (event.key === 'Escape') { event.preventDefault(); closeOfferDetail(); }
-      if (event.key === 'Tab') { event.preventDefault(); close.focus(); }
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        (ctaLink && document.activeElement === close ? ctaLink : close).focus();
+      }
     };
     // Future decisioning.propositionInteract integration uses this offer's original proposition metadata.
   }
@@ -1215,23 +1428,25 @@
     document.querySelectorAll('#loyaltyTasks [data-spend-purchase]').forEach(button => {
       const status = spendMessages.get(button.dataset.spendPurchase);
       const sending = status?.phase === 'sending';
+      const label = spendAmountLabel(Number(button.dataset.spendAmount));
       button.disabled = busy || !loaded || sending;
-      button.textContent = sending ? 'Sending \u00a310 purchase...' : 'Simulate \u00a310 purchase';
+      button.textContent = sending ? 'Sending ' + label + ' purchase...' : 'Simulate ' + label + ' purchase';
       button.setAttribute('aria-busy', String(sending));
       const feedback = button.parentElement.querySelector('[data-spend-feedback]');
       feedback.textContent = status?.message || '';
       feedback.dataset.error = String(status?.phase === 'error');
     });
   }
-  function spendControl(challenge, task, definitionTask, ctx) {
+  function spendControl(challenge, task, ctx, amount) {
     const control = node('div', undefined, 'loyalty-spend-demo');
     control.append(node('b', 'Simulate qualifying purchase'),
-      node('small', 'Send a \u00a310 purchase event for this Loyalty member.'),
+      node('small', 'Send a ' + spendAmountLabel(amount) + ' purchase event for this Loyalty member.'),
       node('small', 'Demo control. Only Adobe Loyalty can confirm qualification.'));
     const button = node('button'); button.type = 'button';
     button.dataset.spendPurchase = spendKey(challenge, task);
+    button.dataset.spendAmount = String(amount);
     const profile = loaded, token = version;
-    button.addEventListener('click', () => void simulateSpendPurchase(challenge, task, definitionTask, ctx, token, profile));
+    button.addEventListener('click', () => void simulateSpendPurchase(challenge, task, ctx, token, profile, amount));
     const feedback = node('small'); feedback.dataset.spendFeedback = '';
     feedback.setAttribute('role', 'status'); feedback.setAttribute('aria-live', 'polite');
     control.append(button, feedback); return control;
@@ -1256,7 +1471,7 @@
     const poll = { status, deadline: Date.now() + 32000, attempts: 0 };
     spendPoll = poll;
     const active = () => spendPoll === poll && token === version && loaded === profile &&
-      JSON.stringify(ctx) === JSON.stringify(context());
+      sameContext(ctx);
     const finish = text => {
       if (!active()) return;
       status.message = text; status.phase = 'idle';
@@ -1344,7 +1559,7 @@
     };
     schedule(2000);
   }
-  async function simulateSpendPurchase(challenge, task, definitionTask, renderContext, renderToken, profile) {
+  async function simulateSpendPurchase(challenge, task, renderContext, renderToken, profile, amount) {
     if (busy) return;
     stopSpendPolling('State refresh superseded by another purchase. Use Get task status if needed.');
     const status = { phase: 'sending', message: '' };
@@ -1353,33 +1568,44 @@
     await work(async (ctx, token) => {
       try {
         same(renderContext, renderToken);
-        const current = memberChallenges.find(item => item.challenge_id === challenge.challenge_id);
-        const currentTask = current?.tasks.find(item => item.taskId === task.taskId);
-        const sku = currentTask && model.spendPurchaseSku(model.spendTask(currentTask, definitionTask));
-        if (profile !== loaded || current?.optedIn !== true || !sku || complete(currentTask) ||
-            completedState(current.state) || ctx.participation !== 'active' || ctx.test) {
-          throw new Error('Resolve this Loyalty member and retrieve an active opted-in Spend task before sending a purchase.');
-        }
+        const currentPurchase = () => {
+          const current = memberChallenges.find(item => item.challenge_id === challenge.challenge_id);
+          const currentTask = current?.tasks.find(item => item.taskId === task.taskId);
+          const definition = memberChallengeMetadata.get(challenge.challenge_id)?.definition;
+          const definitionTask = definition?.tasks?.find(item => (item.taskId || item._id) === task.taskId);
+          const purchase = currentTask && spendPurchase(spendTask(currentTask, definitionTask), current, definition);
+          if (profile !== loaded || current?.optedIn !== true || !purchase || purchase.amount !== amount || complete(currentTask) ||
+              completedState(current.state) || ctx.participation !== 'active' || ctx.test) {
+            throw new Error('Resolve this Loyalty member and retrieve an active opted-in Spend task before sending a purchase.');
+          }
+          return { task: currentTask, sku: purchase.sku };
+        };
+        const selected = currentPurchase();
         const captured = await prepareProfileEvent(ctx, token, 'commerce.purchases', true);
         const payload = await withLoyaltyEventContext(
-          purchasePayload(captured, sku, 'Loyalty Spend demo purchase', 10),
+          purchasePayload(captured, selected.sku, 'Loyalty Spend demo purchase', amount),
           challengeEventContext(challenge.challenge_id, {
-            contextType: 'spendDemoPurchase', taskId: currentTask.taskId, taskName: currentTask.taskName,
+            contextType: 'spendDemoPurchase', taskId: selected.task.taskId, taskName: selected.task.taskName,
             qualification: 'notConfirmed',
           }), ctx, token);
+        same(ctx, token);
+        const latest = currentPurchase();
+        if (latest.task !== selected.task || latest.sku !== selected.sku) {
+          throw new Error('The Spend task changed while preparing the purchase. Refresh its status before trying again.');
+        }
         writeSpendEvidence({ sandbox: ctx.sandbox, member: loaded.profileLoyaltyId,
           challengeId: challenge.challenge_id, taskId: task.taskId, event: payload,
           sdkAccepted: false, qualification: 'Not confirmed', poll: { responses: [] } });
-        console.log('[Loyalty Spend demo] Sending GBP 10 purchase', payload);
+        console.log('[Loyalty Spend demo] Sending ' + currency + ' ' + amount + ' purchase', payload);
         const result = await dispatchProfileEvent(captured, payload, ctx, token);
         same(ctx, token);
         writeSpendEvidence({ ...spendEvidence.snapshot, sdkAccepted: true, sdkResponse: result });
         console.log('[Loyalty Spend demo] SDK accepted; qualification is not confirmed', {
           purchaseID: payload.xdm.commerce.order.purchaseID, sdkResponse: result,
         });
-        status.phase = 'idle'; status.message = '\u00a310 purchase sent. Checking Adobe Loyalty state; qualification is not confirmed.';
-        accepted = true; sentContext = ctx; sentToken = token; sentTask = currentTask;
-        message('GBP 10 purchase accepted by Web SDK. Checking Adobe Loyalty; no progress was changed locally.');
+        status.phase = 'idle'; status.message = spendAmountLabel(amount) + ' purchase sent. Checking Adobe Loyalty state; qualification is not confirmed.';
+        accepted = true; sentContext = ctx; sentToken = token; sentTask = latest.task;
+        message(currency + ' ' + amount + ' purchase accepted by Web SDK. Checking Adobe Loyalty; no progress was changed locally.');
       } catch (error) {
         status.phase = 'error';
         status.message = error.message + (error.cause?.message ? ' ' + error.cause.message : '');
@@ -1404,8 +1630,8 @@
       personalization: { defaultPersonalizationEnabled: false },
       xdm: { _id: global.crypto.randomUUID(), timestamp: new Date().toISOString(),
         eventType: 'commerce.purchases', identityMap: captured.identityMap,
-        commerce: { purchases: { value: 1 }, order: { purchaseID, priceTotal: amount, currencyCode: 'GBP' } },
-        productListItems: [{ SKU: sku, name, quantity: 1, priceTotal: amount, currencyCode: 'GBP' }],
+        commerce: { purchases: { value: 1 }, order: { purchaseID, priceTotal: amount, currencyCode: currency } },
+        productListItems: [{ SKU: sku, name, quantity: 1, priceTotal: amount, currencyCode: currency }],
         ...captured.eventXdm } };
   }
   async function sendOfferPurchase(offer, button) {
@@ -1454,6 +1680,12 @@
   }
   async function work(operation) {
     if (busy) return;
+    if (global.AepDemoVisitorReset?.isBlocked()) {
+      diagnose('warn', 'operation-blocked', { category: 'visitor-reset',
+        resetStatus: global.AepDemoVisitorReset.getState().status });
+      message('Visitor reset is unverified. Use Retry verification or Retry reset in the recovery banner first.', true);
+      return;
+    }
     busy = true; aborter = new AbortController();
     const controller = aborter, ctx = context(), token = version;
     const timeout = setTimeout(() => controller.abort(new Error(
@@ -1468,7 +1700,11 @@
     // Aborting fetch alone cannot release queued SDK commands or shared drawer promises.
     try { return await Promise.race([operation(ctx, token), cancelled]); }
     catch (error) {
+      diagnose('error', 'operation-failed', { operation: operation.name || 'loyalty-action',
+        status: error.status ?? null, category: error.category || 'action-failed',
+        request: error.request ?? null, contextChanged: token !== version, automaticRetry: false });
       if (token === version) {
+        if (operation === lookup || operation === retryProfileLookup) profileLookupFailed = true;
         autoBlocked = true; $('loyaltyUpdated').textContent = 'Refresh failed / previous state may be stale';
         message(error.message + ' No automatic retry.', true);
         if (controller.signal.aborted) { version++; cardSubscription = null; pendingCard = false; pendingFeaturedRequest = false; pendingTaskState = false; }
@@ -1525,7 +1761,7 @@
       edgeSnapshot: JSON.stringify(captured?.edgeOptions || global.DemoLabEdgeConfig.edgeConfigOverrides()) };
     cardRefresh = refresh; cardRefreshEvidence = evidence;
     const active = () => cardRefresh === refresh && token === version && loaded === refresh.profile &&
-      JSON.stringify(context()) === JSON.stringify(ctx) &&
+      sameContext(ctx) &&
       JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides()) === refresh.edgeSnapshot;
     const finish = stopReason => {
       if (cardRefresh !== refresh) return;
@@ -1603,7 +1839,7 @@
       request.display = { ctx, token, captured, propositions: null };
       featuredDisplayContext = request.display;
       message('Requesting Featured Offers from Adobe...');
-      let result;
+      let result, offers = [];
       try {
         result = await captured.alloy('sendEvent', {
           ...captured.edgeOptions, renderDecisions: false,
@@ -1611,8 +1847,27 @@
           xdm: { ...captured.eventXdm, identityMap: captured.identityMap,
             web: { webPageDetails: { URL: location.origin + location.pathname, name: viewName, viewName } } },
         });
+        same(ctx, token);
+        if (global.alloy !== captured.alloy ||
+            JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides()) !== captured.edgeSnapshot) {
+          throw new Error('SDK or datastream changed while awaiting Featured Offers. Previous response discarded.');
+        }
         if (featuredDisplayContext === request.display && token === version) {
-          request.display.propositions = structuredClone(Array.isArray(result.decisions) ? result.decisions : result.propositions || []);
+          request.display.propositions = structuredClone(propositionsInFeaturedResult(result));
+        }
+        offers = extractFeaturedOffers(result);
+        const propositions = propositionsInFeaturedResult(result);
+        if (offers.length) {
+          window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers } }));
+          console.info('[Rewards] Rendered Featured Offers directly from Adobe response', {
+            matchingPropositions: propositions.filter(item => item?.scope === featuredOffersSurface).length,
+            offerCount: offers.length,
+          });
+        } else {
+          console.warn('[Rewards] Adobe response had no renderable Featured Offers JSON items', {
+            propositionCount: propositions.length,
+            matchingPropositions: propositions.filter(item => item?.scope === featuredOffersSurface).length,
+          });
         }
         window.dispatchEvent(
           new CustomEvent("ajo:featured-offers-response", {
@@ -1632,7 +1887,9 @@
       same(ctx, token);
       request.result = result;
       queueFeaturedDisplay();
-      message('Featured Offers request completed. Data Collection processes the response and dispatches ajo:featured-offers.');
+      message(offers.length ?
+        'Featured Offers rendered from Adobe response.' :
+        'Adobe response received, but no renderable Featured Offers were found. Check the JSON offer fields id, merchant and title.');
       return result;
   }
   async function refreshContentAndOffers(ctx, token) {
@@ -1640,37 +1897,55 @@
     same(ctx, token);
     const cardStatus = $('loyaltyStatus').textContent;
     // Explicit refresh alone bypasses automatic same-profile request deduplication.
-    await fetchFeaturedOffers(ctx, token, true);
-    message(cardStatus + ' Featured Offers response refreshed; Data Collection processes the offers.');
+    const result = await fetchFeaturedOffers(ctx, token, true);
+    const renderedCount = extractFeaturedOffers(result).length;
+    message(cardStatus + ' ' + (renderedCount ?
+      'Featured Offers response refreshed from Adobe (' + renderedCount + ' returned).' :
+      'Featured Offers response refreshed; no renderable JSON offers were returned (id, merchant, title required).'));
   }
   global.requestFeaturedOffers = requestFeaturedOffers;
-  async function lookup(ctx, token, drawerReady = false) {
-    loaded = null; clearResults();
-    if (!drawerReady) global.DemoProfileDrawer.clearDrawerVisitorState();
-    publish();
-    if (!ctx.sandbox || !ctx.identifier) throw new Error('Select a sandbox and enter a profile identifier.');
-    const data = await json('/api/profile/table?' + new URLSearchParams({ sandbox: ctx.sandbox, namespace: ctx.namespace, identifier: ctx.identifier }));
-    same(ctx, token);
-    if (data.found !== true || !Array.isArray(data.rows)) throw new Error('No profile found.');
-    data.profileLoyaltyId = global.TuiDecisioningProfile.signals(data.rows).loyaltyId;
-    if (!drawerReady) {
-      let drawerError = '';
-      const drawerLoaded = await global.DemoProfileDrawer.loadProfileDataForDrawer(ctx.identifier, {
-        updateMessage: false, sendApplicationLogin: false,
-        onUserMessage: (text, type) => { if (type === 'error') drawerError = text; },
-      });
+  async function lookup(ctx, token, drawerReady = false, readOnly = false) {
+    profileLookupFailed = false;
+    try {
+      loaded = null; clearResults();
+      if (!drawerReady) global.DemoProfileDrawer.clearDrawerVisitorState();
+      publish();
+      if (!ctx.sandbox || !ctx.identifier) throw new Error('Select a sandbox and enter a profile identifier.');
+      const data = await json('/api/profile/table?' + new URLSearchParams({ sandbox: ctx.sandbox, namespace: ctx.namespace, identifier: ctx.identifier }));
       same(ctx, token);
-      if (!drawerLoaded) throw new Error(drawerError || 'Profile drawer lookup was superseded or cancelled. Look up the current profile.');
+      if (data.found !== true || !Array.isArray(data.rows)) {
+        throw new Error('No profile found. Ingestion or identity indexing may still be pending. Retry profile lookup; do not generate the profile again.');
+      }
+      data.profileLoyaltyId = global.TuiDecisioningProfile.signals(data.rows).loyaltyId;
+      if (!drawerReady) {
+        let drawerError = '';
+        const drawerLoaded = await global.DemoProfileDrawer.loadProfileDataForDrawer(ctx.identifier, {
+          updateMessage: false, sendApplicationLogin: false,
+          onUserMessage: (text, type) => { if (type === 'error') drawerError = text; },
+        });
+        same(ctx, token);
+        if (!drawerLoaded) throw new Error(drawerError || 'Profile drawer lookup was superseded or cancelled. Look up the current profile.');
+      }
+      loaded = data; publish(!readOnly); autoBlocked = true;
+      message('Profile loaded. Select Get task status to read Adobe Loyalty. SDK injection is only needed for content cards and journey events.');
+      if (!readOnly) requestAutomaticCard();
+    } catch (error) {
+      if (token === version) {
+        profileLookupFailed = true;
+        diagnose('warn', 'profile-lookup-unresolved', { status: error.status ?? null,
+          recovery: 'retry-profile-lookup', generatesProfile: false });
+      }
+      throw error;
     }
-    loaded = data; publish(); autoBlocked = true;
-    message('Profile loaded. Select Get task status to read Adobe Loyalty. SDK injection is only needed for content cards and journey events.');
-    requestAutomaticCard();
+  }
+  function retryProfileLookup(ctx, token) {
+    return lookup(ctx, token, false, true);
   }
   async function prepareProfileEvent(ctx, token, eventType, requireLoyaltyId = false) {
     if (!loaded.rows.some(row => /^(xdm:)?testProfile$/.test(row.path) && global.TuiDecisioningProfile.scalar(row) === true)) {
       throw new Error('Only AEP test profiles can send ' + eventType + ', matching the TUI / Center Parcs demo.');
     }
-    if (!/^_[A-Za-z][A-Za-z0-9]*$/.test(ctx.tenant) || ['_id', '_repo', '_experience', '_links'].includes(ctx.tenant)) {
+    if (!validEventTenant(ctx.tenant)) {
       throw new Error('Configure the reviewed event tenant namespace in the top configuration bar before sending ' + eventType + '.');
     }
     if (typeof loaded.profileEmail !== 'string' || !loaded.profileEmail.includes('@')) {
@@ -1706,6 +1981,233 @@
     return { alloy, identityMap, edgeOptions, edgeSnapshot,
       eventXdm: { [ctx.tenant]: { identification: { core: { ecid, email: profileEmail,
         ...(profileLoyaltyId && { loyaltyId: profileLoyaltyId }) } } } } };
+  }
+  async function registerWebPush(ctx, token) {
+    if (!loaded) throw new Error('Look up the current test profile before registering web push.');
+    const captured = await prepareProfileEvent(ctx, token, 'web push');
+    const checkContext = alloy => {
+      same(ctx, token);
+      if (alloy !== captured.alloy || global.alloy !== captured.alloy ||
+          JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides()) !== captured.edgeSnapshot) {
+        throw new Error('Web SDK or datastream changed. No push subscription sent.');
+      }
+    };
+    const accepted = await global.AepDemoWebPush.promptAndSubscribe({
+      storagePrefix: prefix,
+      beforeSend: async alloy => {
+        checkContext(alloy);
+        const identity = await alloy('getIdentity', { namespaces: ['ECID'] });
+        checkContext(alloy);
+        if (identity?.identity?.ECID !== captured.eventXdm[ctx.tenant].identification.core.ecid) {
+          throw new Error('Web SDK visitor changed. No push subscription sent.');
+        }
+        // sendPushSubscription uses the SDK visitor, not a separate identityMap option.
+        await alloy('sendEvent', { ...captured.edgeOptions, renderDecisions: false,
+          personalization: { defaultPersonalizationEnabled: false },
+          xdm: { ...captured.eventXdm, eventType: 'lloyds.loyalty.identity.stitch', identityMap: captured.identityMap } });
+        checkContext(alloy);
+      },
+    });
+    same(ctx, token);
+    if (accepted && locationDemo()) {
+      pushContext = { profile: profileKey(), alloy: captured.alloy, edgeSnapshot: captured.edgeSnapshot,
+        ecid: captured.eventXdm[ctx.tenant].identification.core.ecid };
+    }
+    diagnose(accepted ? 'info' : 'warn', 'web-push-subscription', { sdkAccepted: accepted, deliveryVerified: false });
+    if (locationDemo()) $('loyaltyNotificationStatus').textContent = accepted ? 'Notifications enabled \u2713' :
+      global.Notification?.permission === 'denied' ? 'Notifications are blocked in this browser.' :
+        'Notifications could not be enabled. See Advanced / Debug for details.';
+    message(accepted ?
+      'Web push subscription sent for the current Web SDK visitor and linked profile. AJO delivery is not yet verified.' :
+      'Web push did not complete. Allow notifications and check Tags pushNotifications, the service worker and the [AepDemoWebPush] console errors.', !accepted);
+  }
+  function currentPushContext() {
+    return pushContext && loaded && pushContext.profile === profileKey() &&
+      pushContext.alloy === global.alloy && global.Notification?.permission === 'granted' &&
+      pushContext.edgeSnapshot === JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides());
+  }
+  let existingPushCheck = null, customerField, customerFieldOrigin;
+  async function restoreExistingPushContext() {
+    if (busy || !loaded || global.Notification?.permission !== 'granted' || typeof global.alloy !== 'function' ||
+        !global.AepDemoWebPush?.hasCurrentSubscription || currentPushContext()) return;
+    const profile = loaded, profileIdentity = profileKey(), token = version, alloy = global.alloy;
+    if (!profile.ecid) return;
+    const edgeOptions = global.DemoLabEdgeConfig.edgeConfigOverrides(), edgeSnapshot = JSON.stringify(edgeOptions);
+    const key = JSON.stringify([profileKey(), token, edgeSnapshot]);
+    if (existingPushCheck?.key === key && existingPushCheck.alloy === alloy) return;
+    existingPushCheck = { key, alloy };
+    try {
+      const identity = await alloy('getIdentity', { namespaces: ['ECID'] });
+      const ecid = identity?.identity?.ECID;
+      // A saved browser subscription alone cannot establish a different customer's identity.
+      if (!ecid || profile.ecid !== ecid) return;
+      const present = await global.AepDemoWebPush.hasCurrentSubscription({
+        ecid, datastreamId: edgeOptions.edgeConfigOverrides?.datastreamId,
+      });
+      if (!present || token !== version || loaded !== profile || profileKey() !==
+          profileIdentity || alloy !== global.alloy ||
+          edgeSnapshot !== JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides())) return;
+      pushContext = { profile: profileKey(), alloy, edgeSnapshot, ecid };
+      syncDemoControls();
+    } catch (error) {
+      if (token === version && loaded === profile) {
+        $('loyaltyNotificationStatus').textContent = 'Notification status could not be checked. See Advanced / Debug.';
+        diagnose('warn', 'web-push-status-unavailable', { sdkAccepted: false, automaticRetry: false });
+      }
+    }
+  }
+  function syncDemoControls() {
+    const blocked = busy || !!global.AepDemoVisitorReset?.isBlocked();
+    const active = currentPushContext(), denied = global.Notification?.permission === 'denied';
+    $(prefix + 'WebPushRetryBtn').disabled = blocked || !loaded || denied || !!active;
+    if (denied) $('loyaltyNotificationStatus').textContent = 'Notifications are blocked in this browser.';
+    else if (active) $('loyaltyNotificationStatus').textContent = 'Notifications enabled \u2713';
+    else if (!loaded || pushContext) {
+      $('loyaltyNotificationStatus').textContent = loaded ? 'Enable notifications for this profile.' : 'Load a profile to enable notifications.';
+    }
+    if (locationReceipt && locationReceipt.profile !== profileKey()) locationReceipt = null;
+    $('loyaltyLocationEntry').disabled = blocked || !active || !!locationReceipt;
+    if (!locationReceipt && !busy) $('loyaltyLocationStatus').textContent = active ? 'Ready' : 'Ready after notifications are enabled.';
+    $('loyaltyCustomerStatus').textContent = blocked ? 'Working...' :
+      loaded ? 'Customer loaded / ready' : profileLookupFailed ? 'Customer could not be loaded. Retry or open Advanced / Debug.' :
+        'Load your customer to begin.';
+    if (customerField) {
+      const technicalIdentity = context().namespace !== 'email';
+      if (technicalIdentity && customerField.parentNode !== customerFieldOrigin.parentNode) customerFieldOrigin.after(customerField);
+      else if (!technicalIdentity && customerField.parentElement !== $('loyaltyDemoProfile')) $('loyaltyDemoProfile').prepend(customerField);
+      customerField.querySelector('label').textContent = technicalIdentity ? 'Profile identifier' : 'Customer';
+      $('customerEmail').placeholder = technicalIdentity ? 'Enter profile identifier' : 'Enter customer email';
+      $('loyaltyCustomerName').hidden = !technicalIdentity;
+      $('loyaltyCustomerName').textContent = loaded ? $('loyaltyHomeName').textContent : 'Select a customer in Advanced / Debug.';
+    }
+    void restoreExistingPushContext();
+  }
+  async function sendLocationEntry(ctx, token) {
+    console.log('[LloydsDemo] location.entry requested');
+    if (!currentPushContext()) throw new Error('Enable notifications for the current profile before simulating location entry.');
+    if (locationReceipt) throw new Error('This location submission has already been attempted. Check Advanced / Debug; do not replay an uncertain event.');
+    if (ctx.tenant !== '_demoemea') {
+      throw new Error('LocationEntry requires the reviewed _demoemea event configuration. No location event sent.');
+    }
+    const subscription = pushContext;
+    $('loyaltyLocationStatus').textContent = 'Sending location entry...';
+    const captured = await prepareProfileEvent(ctx, token, 'location.entry');
+    const ecid = captured.eventXdm[ctx.tenant].identification.core.ecid;
+    if (!currentPushContext() || subscription !== pushContext || ecid !== subscription.ecid ||
+        captured.alloy !== subscription.alloy || captured.edgeSnapshot !== subscription.edgeSnapshot) {
+      throw new Error('The browser or notification context changed. Enable notifications for the current profile.');
+    }
+    const identityMap = Object.fromEntries(Object.entries(captured.identityMap).map(([namespace, identities]) =>
+      [namespace, identities.map(identity => ({ ...identity, primary: namespace === 'ECID' }))]));
+    identityMap.ECID = [{ id: ecid, authenticatedState: 'authenticated', primary: true }];
+    identityMap.Email = [{ id: loaded.profileEmail, authenticatedState: 'authenticated', primary: false }];
+    const payload = { ...captured.edgeOptions, renderDecisions: false,
+      personalization: { defaultPersonalizationEnabled: false },
+      xdm: { ...captured.eventXdm, _id: global.crypto.randomUUID(), timestamp: new Date().toISOString(),
+        eventType: 'location.entry', identityMap,
+        placeContext: { POIinteraction: { poiDetail: {
+          poiID: 'BLACK-SHEEP-EDI-001', name: 'Black Sheep Coffee', category: 'Coffee',
+          distanceToPOICenter: 50, locatingType: 'gps',
+        }, poiEntries: { value: 1 } }, geo: { city: 'Edinburgh', countryCode: 'GB' }, ianaTimezone: 'Europe/London' } } };
+    const receipt = locationReceipt = { profile: profileKey(), outcome: 'unknown' };
+    try {
+      await dispatchProfileEvent(captured, payload, ctx, token);
+      receipt.outcome = 'sent';
+      console.log('[LloydsDemo] location.entry sent');
+      $('loyaltyLocationStatus').textContent = 'Location event sent \u2713';
+      message('Location event accepted by Web SDK. Journey entry and push delivery are not verified.');
+    } catch (error) {
+      if (receipt === locationReceipt) $('loyaltyLocationStatus').textContent =
+        'Location submission was not confirmed. Check Advanced / Debug before sending again.';
+      throw error;
+    }
+  }
+  function initLocationDemo() {
+    const email = $('customerEmail');
+    const field = email.closest('.form-row');
+    customerField = field;
+    customerFieldOrigin = document.createComment('Shared profile identifier field');
+    field.before(customerFieldOrigin);
+    field.querySelector('label').textContent = 'Customer';
+    $('loyaltyDemoProfile').append(field, $('queryProfileBtn'));
+    $('queryProfileBtn').textContent = 'Load profile';
+    $('loyaltyNotificationControl').append($(prefix + 'WebPushRetryBtn').parentElement);
+    const pushButton = $(prefix + 'WebPushRetryBtn');
+    pushButton.textContent = 'Enable notifications';
+    pushButton.title = 'Enable Rewards notifications for the loaded profile.';
+    $('loyaltyAdvanced').addEventListener('toggle', () => {
+      if ($('loyaltyAdvanced').open) global.envBar.openOverlay();
+      else global.EnvBarCompact.closeOverlay({ force: true });
+    });
+    $('loyaltyAdvanced').append($('loyaltyStatus'));
+    document.querySelector('.loyalty-settings summary').textContent = 'Loyalty integration settings';
+    document.querySelector('.loyalty-evidence > summary').textContent = 'Event and delivery diagnostics';
+    $('loyaltyAdvanced').append(document.querySelector('.loyalty-evidence'));
+    $('loyaltyLocationEntry').addEventListener('click', () => {
+      void work(sendLocationEntry).then(() => {
+        if (!locationReceipt && $('loyaltyStatus').dataset.error === 'true') {
+          $('loyaltyLocationStatus').textContent = 'Location entry could not be prepared. See Advanced / Debug.';
+        }
+      });
+    });
+    global.addEventListener('focus', () => { existingPushCheck = null; syncDemoControls(); });
+    const notification = $('loyaltyPushNotification'), benefit = $('loyaltyFreeCoffee'),
+      surface = $('loyaltyPushSurface'), scrim = $('loyaltyPushScrim');
+    function openBenefit() {
+      if (previewMode !== 'web') {
+        showPhoneView('rewards');
+        surface.dataset.state = 'benefit';
+        surface.append(benefit);
+        surface.hidden = false;
+      }
+      benefit.hidden = false;
+      $('loyaltyBenefitTitle').focus({ preventScroll: true });
+      if (!notification.hidden) {
+        notification.inert = true;
+        const fade = notification.animate([{ opacity: 1 }, { opacity: 0 }], {
+          duration: global.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180,
+        });
+        fade.onfinish = fade.oncancel = () => { notification.hidden = true; };
+      }
+      if (previewMode === 'web') $('loyaltyBenefitTitle').scrollIntoView({ behavior: phoneMotion(), block: 'center' });
+      console.log('[LloydsPushUX] free coffee benefit opened');
+    }
+    notification.addEventListener('click', openBenefit);
+    $('loyaltyUseReward').addEventListener('click', () => {
+      $('loyaltyBenefitAvailable').hidden = true;
+      $('loyaltyBenefitRedemption').hidden = false;
+      surface.dataset.state = 'redemption';
+      $('loyaltyBenefitTitle').focus({ preventScroll: true });
+      console.log('[LloydsPushUX] reward redemption opened');
+    });
+    $('loyaltyMarkRewardUsed').addEventListener('click', () => {
+      $('loyaltyBenefitRedemption').hidden = true;
+      $('loyaltyBenefitUsed').hidden = false;
+      surface.dataset.state = 'used';
+      $('loyaltyBenefitTitle').focus({ preventScroll: true });
+    });
+    $('loyaltyCloseBenefit').addEventListener('click', () => {
+      surface.hidden = true; scrim.hidden = true;
+      if (previewMode === 'web') $('loyaltyWebBenefits').append(benefit);
+      else $('loyaltyReadyTitle').after(benefit);
+      $('loyaltyBenefitTitle').focus({ preventScroll: true });
+      $('loyaltyBenefitTitle').scrollIntoView({ behavior: phoneMotion(), block: 'center' });
+    });
+    const url = new URL(location.href);
+    if (url.searchParams.get('source') === 'ajo-web-push' && url.searchParams.get('experience') === 'free-coffee') {
+      if (url.searchParams.get('view') === 'web') document.querySelector('[data-loyalty-preview="web"]').click();
+      url.searchParams.delete('source'); url.searchParams.delete('experience');
+      history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+      // Link markers select a continuation; they do not authenticate AJO delivery.
+      console.log('[LloydsPushUX] real AJO push entry detected', { context: 'push-link', deliveryVerified: false });
+      if (previewMode === 'web') openBenefit();
+      else {
+        surface.dataset.state = 'notification';
+        surface.hidden = false; scrim.hidden = false;
+        notification.hidden = false;
+        console.log('[LloydsPushUX] phone notification shown');
+      }
+    }
   }
   async function dispatchProfileEvent(captured, payload, ctx, token) {
     same(ctx, token);
@@ -1774,11 +2276,15 @@
           throw new Error('The active datastream does not match the registered Event Tool schema.');
         }
         const schemaId = config.record.schemaId;
+        const unsupported = 'The registered event schema does not support Loyalty challenge id, name and string metadata.';
+        const narrow = await demoSchemaCheck('loyalty-challenge', ctx.sandbox, datastreamId, schemaId, headers);
+        if (narrow === 'unsupported') throw new Error(unsupported);
+        if (narrow === 'supported') return { schemaId };
         const registry = await json('/api/schema-viewer/registry?' + new URLSearchParams({ sandbox: ctx.sandbox, schemaId }), { headers });
         const fields = registry.schema?.properties?._experience?.properties?.ajo?.properties?.loyalty?.properties?.challenge?.properties;
         if (fields?.id?.type !== 'string' || fields?.name?.type !== 'string' ||
             fields?.metadata?.type !== 'object' || fields.metadata.additionalProperties?.type !== 'string') {
-          throw new Error('The registered event schema does not support Loyalty challenge id, name and string metadata.');
+          throw new Error(unsupported);
         }
         return { schemaId };
       })().then(value => ({ ...value, supported: true }), error => ({ supported: false, error: error.message }));
@@ -2134,9 +2640,9 @@
     const captured = { alloy, identityMap, edgeOptions: global.DemoLabEdgeConfig.edgeConfigOverrides(),
       eventXdm: { [ctx.tenant]: { identification: { core: { ecid, email: loaded.profileEmail,
         ...(loaded.profileLoyaltyId && { loyaltyId: loaded.profileLoyaltyId }) } } } } };
-    const current = () => token === version && JSON.stringify(ctx) === JSON.stringify(context()) &&
+    const current = () => token === version && sameContext(ctx) &&
       JSON.stringify(captured.edgeOptions) === JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides());
-    const subscriptionKey = JSON.stringify([token, ctx, captured.edgeOptions, identityMap]);
+    const subscriptionKey = JSON.stringify([token, contextKey(ctx), captured.edgeOptions, identityMap]);
     if (!cardSubscription || cardSubscription.key !== subscriptionKey || cardSubscription.alloy !== alloy) {
       const subscription = { key: subscriptionKey, alloy, updates: 0 };
       cardSubscription = subscription;
@@ -2235,13 +2741,91 @@
     });
     $('loyaltyPhoneTitle').textContent = participation === 'complete' ? 'Completed challenges' : 'In progress';
   }
+  function initEventTenantHistory() {
+    const input = $('loyaltyTenant'), list = node('datalist');
+    list.id = 'loyaltyTenantHistory';
+    input.setAttribute('list', list.id);
+    input.title = 'Enter a namespace or choose a previous entry. Saved in this browser for the selected sandbox.';
+    input.after(list);
+    let sandbox = '';
+    const key = () => 'aep-loyalty-event-tenants-v1:' + encodeURIComponent(sandbox);
+    function read() {
+      if (!sandbox) return [];
+      try {
+        const values = JSON.parse(localStorage.getItem(key()) || '[]');
+        if (!Array.isArray(values)) throw new TypeError('Expected a namespace history list.');
+        return [...new Set(values.filter(value => typeof value === 'string').map(value => value.trim())
+          .filter(validEventTenant))].slice(0, 20);
+      } catch (error) {
+        diagnose('warn', 'tenant-history-unavailable', { operation: 'read',
+          category: error instanceof SyntaxError || error instanceof TypeError ? 'invalid-cache' : 'browser-storage' });
+        return [];
+      }
+    }
+    function render(values) {
+      list.replaceChildren(...values.map(value => {
+        const option = node('option');
+        option.value = value;
+        return option;
+      }));
+    }
+    function remember() {
+      const value = input.value.trim();
+      if (!sandbox || !validEventTenant(value)) return;
+      const values = [value, ...read().filter(previous => previous !== value)].slice(0, 20);
+      try {
+        localStorage.setItem(key(), JSON.stringify(values));
+        render(values);
+      } catch (error) {
+        diagnose('warn', 'tenant-history-unavailable', { operation: 'write', category: 'browser-storage' });
+      }
+    }
+    function restore() {
+      if (sandbox) remember();
+      sandbox = global.AepGlobalSandbox.getSandboxName();
+      const values = read();
+      input.value = values[0] || defaultEventTenant();
+      render(values);
+    }
+    input.addEventListener('change', remember);
+    input.addEventListener('focus', () => render(read()));
+    global.addEventListener('pagehide', remember);
+    restore();
+    return restore;
+  }
+  function initRegionMemory() {
+    const select = $('loyaltyRegion');
+    let sandbox = '';
+    const key = () => 'aep-loyalty-state-region-v1:' + encodeURIComponent(sandbox);
+    const allowed = value => [...select.options].some(option => option.value === value);
+    function remember() {
+      if (!sandbox || !allowed(select.value)) return;
+      try {
+        if (select.value) localStorage.setItem(key(), select.value);
+        else localStorage.removeItem(key());
+      } catch (error) {
+        diagnose('warn', 'region-memory-unavailable', { operation: 'write', category: 'browser-storage' });
+      }
+    }
+    function restore() {
+      sandbox = global.AepGlobalSandbox.getSandboxName();
+      let value = '';
+      try { value = sandbox ? localStorage.getItem(key()) || '' : ''; }
+      catch (error) { diagnose('warn', 'region-memory-unavailable', { operation: 'read', category: 'browser-storage' }); }
+      select.value = allowed(value) ? value : '';
+    }
+    select.addEventListener('change', remember);
+    restore();
+    return restore;
+  }
   async function init() {
     initPhoneApp();
     initPreviewMode();
     $('aepDemoEnvSection').append($('loyaltyApiOptions').content.cloneNode(true));
     const panel = $('aepLabEnvOverlayPanel');
     panel.prepend($('aepDemoProfileSection'));
-    $('loyaltyTenant').value = defaultEventTenant();
+    const restoreEventTenant = initEventTenantHistory();
+    const restoreRegion = initRegionMemory();
     selectedProfileKey = profileKey();
     const email = $('customerEmail'), getTarget = () => targets.find(target => target.id === $('generatorTarget').value) || null;
     $('loyaltySurface').value = defaultCardSurface();
@@ -2256,6 +2840,7 @@
       });
     });
     global.AepIdentityPicker.init('customerEmail', prefix + 'Ns'); global.attachEmailDatalist?.('customerEmail', 'recentEmails', prefix + 'Ns');
+    const webPushEnabled = global.envBarConfig?.features?.webPush === true;
     const tags = global.DemoTagsInjection.init({ storagePrefix: prefix, identityEventType: 'lloyds.loyalty.identity.stitch',
       messageSetter: (text, type) => message(text, type === 'error'), infoEcidId: 'infoEcid',
       tagsCompanyId: prefix + 'TagsCompany', tagsPropertyInputId: prefix + 'TagsProperty', tagsPropertyListId: prefix + 'TagsPropertyList',
@@ -2263,8 +2848,16 @@
       configFieldsId: prefix + 'SdkConfigFields', configSummaryId: prefix + 'SdkConfigSummary',
       configSummaryTextId: prefix + 'SdkConfigSummaryText', changeConfigButtonId: prefix + 'ChangeSdkConfigBtn',
       getSelectedGeneratorTarget: getTarget, getEmail: () => email.value, iframeIds: [], hideTagsCompanyUi: true,
-      webPush: { enabled: false }, brandConcierge: { enabled: false } });
+      webPush: { enabled: webPushEnabled, subscribeAfterInject: false, requestPermissionOnInject: false },
+      brandConcierge: { enabled: false } });
     global.envBar.registerTagsInjection(tags);
+    if (webPushEnabled) {
+      const pushButton = $(prefix + 'WebPushRetryBtn');
+      $('aepDemoEnvSection').querySelector('.loyalty-settings').append(pushButton.parentElement);
+      pushButton.title = 'Allow notifications and register web push for the loaded test profile using the current Web SDK.';
+      pushButton.addEventListener('click', () => void work(registerWebPush));
+    }
+    if (locationDemo()) initLocationDemo();
     global.DemoProfileDrawer.init({ emailInputId: 'customerEmail', profileOpenClass: 'mod-demo-page--profile-open',
       viewName, eventTimeline: 'compact', emailGetter: () => email.value, messageSetter: (text, type) => message(text, type === 'error'),
       getSelectedGeneratorTarget: getTarget, fetchBrowserEcidOnInit: true });
@@ -2272,6 +2865,18 @@
       targets = await global.AepDemoGeneratorTargets.loadGeneratorTargetsIntoSelect($('generatorTarget'), {});
     });
     $('queryProfileBtn').addEventListener('click', () => void work(lookup));
+    const retryProfile = node('button', 'Retry profile lookup');
+    retryProfile.id = 'loyaltyRetryProfile'; retryProfile.type = 'button'; retryProfile.hidden = true;
+    retryProfile.title = 'Read the selected profile again. Does not generate a profile or resend an event.';
+    retryProfile.addEventListener('click', () => void work(retryProfileLookup));
+    $('loyaltyStatus').after(retryProfile);
+    global.addEventListener('aep-demo-visitor-reset-state', event => {
+      diagnose(event.detail.blocked ? 'warn' : 'info', 'visitor-state',
+        { status: event.detail.status, blocked: event.detail.blocked });
+      message(event.detail.blocked ? 'Visitor reset is unverified. Use the recovery banner before looking up a profile.' :
+        event.detail.status === 'complete' ? 'Visitor verified. Look up the selected test profile to continue.' :
+          $('loyaltyStatus').textContent, event.detail.blocked);
+    });
     const identityChanged = () => {
       const key = profileKey();
       if (key === selectedProfileKey) return;
@@ -2287,7 +2892,7 @@
     global.addEventListener('aep-global-sandbox-change', () => {
       if (selectedProfileKey === profileKey()) return;
       selectedProfileKey = profileKey();
-      $('loyaltyRegion').value = ''; $('loyaltyTenant').value = defaultEventTenant(); $('loyaltyChallenge').value = '';
+      restoreRegion(); restoreEventTenant(); $('loyaltyChallenge').value = '';
       $('loyaltySurface').value = defaultCardSurface();
       $('loyaltyParticipation').value = 'active'; $('loyaltyTest').checked = false;
       invalidate(true);
@@ -2300,7 +2905,10 @@
     global.addEventListener('aep-demo-visitor-reset-start', () => invalidate(true));
     global.addEventListener('aep-demo-visitor-invalidated', () => invalidate(true));
     for (const id of ['loyaltyRegion', 'loyaltyMember', 'loyaltyChallenge', 'loyaltyTenant', 'loyaltySurface', 'loyaltyParticipation', 'loyaltyTest', 'generatorTarget']) {
-      $(id).addEventListener(id === 'loyaltyRegion' || id === 'loyaltyParticipation' || id === 'loyaltyTest' || id === 'generatorTarget' ? 'change' : 'input', () => invalidate(false));
+      $(id).addEventListener(id === 'loyaltyRegion' || id === 'loyaltyParticipation' || id === 'loyaltyTest' || id === 'generatorTarget' ? 'change' : 'input', () => {
+        if (id === 'loyaltyMember') clearResolvedMember();
+        invalidate(false);
+      });
     }
     $('loyaltyRefresh').addEventListener('click', () => void work(async (ctx, token) => {
       closeConfiguration();
@@ -2309,7 +2917,7 @@
     $('loyaltyRun').addEventListener('click', () => { scrollPhoneSection('loyaltyPromotionTitle'); void work(refreshContentAndOffers); });
     $('loyaltyAbandon').addEventListener('click', () => { closeConfiguration(); void work(sendRewardsInterest); });
     document.addEventListener('click', event => {
-      if (event.target.closest('#cdMicroProfileRunBtn')) { event.preventDefault(); event.stopImmediatePropagation(); if (loaded) void work(run); }
+      if (event.target.closest('#cdMicroProfileRunBtn')) { event.preventDefault(); event.stopImmediatePropagation(); if (loaded) void work(refreshContentAndOffers); }
     }, true);
     const anchor = document.querySelector('.mod-demo-top-anchor'), actions = document.querySelector('.tui-live-actions');
     const layout = () => {

@@ -50,6 +50,8 @@
   /** Shown when lab access is pending (login, auth listener, or reopening setup while still signed in). */
   var PENDING_LAB_ACCESS_MSG =
     'Your lab access is pending administrator approval. Wait for an administrator to approve your account, then sign in with Log in below to continue lab setup.';
+  var LAB_ACCESS_CHECK_ERROR_MSG =
+    'Could not verify lab access status. Sign in again or try later.';
   /** After successful Create account + server signup approval request (user is signed out). */
   var POST_SIGNUP_PENDING_MSG =
     'Your registration was submitted. An administrator must approve your account before you can sign in. Wait for approval, then use Log in below to continue lab setup.';
@@ -69,7 +71,7 @@
   var SS_SIGNUP_PENDING_HOLD_KIND = 'aepLabSignupPendingHoldKind';
   var HOLD_KIND_POST_SIGNUP = 'postSignup';
   var HOLD_KIND_LAB_STATUS = 'labStatus';
-  /** Log once when sandbox Hosting bypasses blocked lab-access Cloud Function IAM. */
+  /** Log once when sandbox Hosting uses the workspace provisioning fallback. */
   var sandboxLabAccessBypassWarned = false;
   var step1LoginMode = false;
   var step1SessionExpiredShell = false;
@@ -218,6 +220,7 @@
       '.aep-access-onb-names[hidden]{display:none;}' +
       '.aep-access-onb-grid label{display:block;font-weight:600;margin-bottom:4px;}' +
       '.aep-access-onb-grid input{width:100%;padding:10px 12px;border:1px solid var(--dash-input-border);border-radius:10px;background:var(--dash-input-bg);color:var(--dash-text);}' +
+      '.aep-access-onb-grid select{width:100%;padding:10px 12px;border:1px solid var(--dash-input-border);border-radius:10px;background:var(--dash-input-bg);color:var(--dash-text);}' +
       '.aep-access-onb-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;flex-wrap:wrap;}' +
       '.aep-access-onb-msg{min-height:20px;color:var(--dash-text-secondary);font-size:13px;flex:1 1 220px;}' +
       '.aep-access-onb-msg.err{color:var(--dash-danger);}' +
@@ -524,12 +527,17 @@
         '<div id="aepAccessOnbStepMode" class="aep-access-onb-step" hidden>' +
         '<p class="aep-access-onb-kicker">Step 2 of 2</p>' +
         '<h2 id="aepAccessOnbTitleMode" class="aep-access-onb-title">Choose your lab access mode</h2>' +
-        '<p class="aep-access-onb-copy">After you sign in, choose <strong>Adobe sandbox</strong> (full AEP APIs and sandbox selector) or <strong>no Adobe sandbox</strong> (workspace profile for Brand Scraper and related tools). This step is available once your account is approved.</p>' +
+        '<p class="aep-access-onb-copy">After you sign in, choose <strong>Adobe sandbox</strong> (AEP tools) or <strong>no Adobe sandbox</strong> (workspace profile for Brand Scraper and related tools). Sandbox access is granted separately for one Adobe sandbox after administrator approval.</p>' +
         '<div class="aep-access-onb-choices">' +
         '<label class="aep-access-onb-choice"><input type="radio" name="aepAccessOnbMode" id="aepAccessOnbSandbox" value="sandbox" checked>' +
         '<span><strong>Adobe sandbox</strong><br><small>Use the standard sandbox selector and AEP APIs.</small></span></label>' +
         '<label class="aep-access-onb-choice"><input type="radio" name="aepAccessOnbMode" id="aepAccessOnbWorkspace" value="workspace">' +
         '<span><strong>No Adobe sandbox</strong><br><small>Use non-AEP tools with your own workspace profile.</small></span></label>' +
+        '</div>' +
+        '<div id="aepAccessOnbSandboxGrantPanel" class="aep-access-onb-grid full" style="display:none">' +
+        '<div><label for="aepAccessOnbSandboxGrantSelect">Adobe sandbox access</label><select id="aepAccessOnbSandboxGrantSelect"><option value="">Loading active sandboxes…</option></select></div>' +
+        '<div><label>&nbsp;</label><button type="button" class="dashboard-btn-outline" id="aepAccessOnbSandboxGrantBtn">Request sandbox access</button></div>' +
+        '<p id="aepAccessOnbSandboxGrantStatus" class="full aep-access-onb-copy" role="status" aria-live="polite" style="margin:0"></p>' +
         '</div>' +
         '<div id="aepAccessOnbWorkspaceForm" class="aep-access-onb-grid" style="display:none">' +
         '<div><label for="aepAccessOnbFirstName">First name</label><input id="aepAccessOnbFirstName" type="text" maxlength="80" autocomplete="given-name"></div>' +
@@ -661,6 +669,7 @@
 
   function signOutAndShowPendingApproval(auth, message) {
     var authInst = auth || ensureFirebaseAuth();
+    clearLabGateStorageForPendingLockout();
     try {
       var u = authInst && authInst.currentUser;
       if (u && u.email) {
@@ -695,11 +704,11 @@
     if (sandboxLabAccessBypassWarned) return;
     sandboxLabAccessBypassWarned = true;
     try {
-      console.warn('[sandbox] lab-access API unreachable; allowing Firebase-authenticated access');
+      console.warn('[sandbox] workspace provisioning API unreachable; using the administrator fallback');
     } catch (_w) {}
   }
 
-  /** Sandbox admins: skip pending-approval UI when lab-access API is blocked by org IAM. */
+  /** Sandbox workspace provisioning fallback for the configured lab administrator. */
   function sandboxAutoApproveAdobeEmail(email) {
     var e = String(email || '').trim().toLowerCase();
     return e === 'apalmer@adobe.com';
@@ -724,19 +733,7 @@
     return { ok: true, workspaceName: workspaceName, workspaceSlug: workspaceSlug };
   }
 
-  function applySandboxLabAccessFallback(status, user, httpStatus) {
-    if (!isSandboxLabHosting()) return status;
-    if (!user || !isAdobeLabFirebaseUser(user)) return status;
-    if (status === 'approved' || status === 'pending') return status;
-    var unreachable =
-      status === 'error' || httpStatus === 401 || httpStatus === 403 || httpStatus === 0;
-    if (!unreachable) return status;
-    warnSandboxLabAccessBypassOnce();
-    if (sandboxAutoApproveAdobeEmail(user.email)) return 'approved';
-    return 'missing';
-  }
-
-  function fetchLabAccessStatusWithIdToken(idToken, user) {
+  function fetchLabAccessStatusWithIdToken(idToken) {
     var httpStatus = 0;
     return fetch('/api/lab/lab-access/status', {
       headers: { Authorization: 'Bearer ' + String(idToken || '') },
@@ -755,39 +752,40 @@
       .then(function (pack) {
         httpStatus = pack.httpStatus;
         var body = pack.body;
-        if (!body || body.ok !== true) {
-          return applySandboxLabAccessFallback('error', user, httpStatus);
-        }
-        var status = String(body.status || 'error');
-        if (status === 'error') {
-          return applySandboxLabAccessFallback('error', user, httpStatus);
-        }
-        return status;
+        if (httpStatus < 200 || httpStatus >= 300 || !body || body.ok !== true) return 'error';
+        return String(body.status || 'error');
       })
       .catch(function () {
-        return applySandboxLabAccessFallback('error', user, httpStatus);
+        return 'error';
       });
   }
 
+  function isCurrentFirebaseAuthUser(auth, user) {
+    var current = auth && auth.currentUser;
+    return user ? !!current && current.uid === user.uid : !current;
+  }
+
   function verifyAdobeUserApprovedOrLockout(auth, user) {
+    if (!isCurrentFirebaseAuthUser(auth, user)) return Promise.resolve('stale');
     if (!auth || !user || !isAdobeLabFirebaseUser(user)) {
-      return Promise.resolve(false);
+      return Promise.resolve('skipped');
     }
     return user
       .getIdToken(false)
       .then(function (idToken) {
-        return fetchLabAccessStatusWithIdToken(idToken, user);
+        return fetchLabAccessStatusWithIdToken(idToken);
       })
       .then(function (status) {
+        if (!isCurrentFirebaseAuthUser(auth, user)) return 'stale';
         if (status === 'pending') {
           return signOutAndShowPendingApproval(auth, PENDING_LAB_ACCESS_MSG).then(function () {
-            return true;
+            return 'pending';
           });
         }
-        return false;
+        return status === 'approved' || status === 'missing' ? 'verified' : 'error';
       })
       .catch(function () {
-        return false;
+        return isCurrentFirebaseAuthUser(auth, user) ? 'error' : 'stale';
       });
   }
 
@@ -850,6 +848,7 @@
     if (wrap) {
       wrap.setAttribute('aria-labelledby', isOne ? 'aepAccessOnbTitleSignIn' : 'aepAccessOnbTitleMode');
     }
+    if (!isOne) loadSandboxAccess();
   }
 
   function syncRadiosFromScope() {
@@ -924,7 +923,11 @@
     return expireLabEmailGateAndSignOut(auth);
   }
 
-  function maybeOpenOnboardingAfterAuthCheck(labSessionJustExpired) {
+  function maybeOpenOnboardingAfterAuthCheck(labSessionJustExpired, accessCheckFailed) {
+    if (accessCheckFailed) {
+      show({ accessCheckFailed: true });
+      return;
+    }
     var reauthPending = isLabEmailReauthPending();
     var explicitMode = global.AepAccessScope && global.AepAccessScope.hasExplicitMode();
     var needsFirebase = !hasAdobeLabFirebaseSession();
@@ -975,6 +978,125 @@
   function selectedMode() {
     var workspace = document.getElementById('aepAccessOnbWorkspace');
     return workspace && workspace.checked ? 'workspace' : 'sandbox';
+  }
+
+  var sandboxAccessLoadPromise = null;
+  var sandboxAccessSnapshot = null;
+
+  function sandboxAccessRequest(idToken, method, payload) {
+    var options = {
+      method: method,
+      headers: { Authorization: 'Bearer ' + String(idToken || '') },
+    };
+    if (method === 'POST') {
+      options.headers['Content-Type'] = 'application/json';
+      options.body = JSON.stringify(payload || {});
+    }
+    return fetch('/api/lab/sandbox-access', options).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        if (!res.ok || !body || body.ok !== true) {
+          throw new Error(String((body && body.error) || 'Sandbox access request failed.'));
+        }
+        return body;
+      });
+    });
+  }
+
+  function setSandboxGrantStatus(text, isError) {
+    var status = document.getElementById('aepAccessOnbSandboxGrantStatus');
+    if (!status) return;
+    status.textContent = String(text || '');
+    status.style.color = isError ? 'var(--dash-danger)' : '';
+  }
+
+  function renderSandboxAccessStatus(data) {
+    var select = document.getElementById('aepAccessOnbSandboxGrantSelect');
+    var button = document.getElementById('aepAccessOnbSandboxGrantBtn');
+    if (!select || !button) return;
+    sandboxAccessSnapshot = data;
+    var current = String(select.value || '');
+    var sandboxes = Array.isArray(data.activeSandboxNames) ? data.activeSandboxNames : [];
+    var grants = Array.isArray(data.grantedSandboxes) ? data.grantedSandboxes : [];
+    var requests = Array.isArray(data.requests) ? data.requests : [];
+    while (select.firstChild) select.removeChild(select.firstChild);
+    sandboxes.forEach(function (name) {
+      var option = document.createElement('option');
+      option.value = String(name || '');
+      option.textContent = String(name || '');
+      select.appendChild(option);
+    });
+    if (!sandboxes.length) {
+      var empty = document.createElement('option');
+      empty.value = '';
+      empty.textContent = 'No active Adobe sandboxes available';
+      select.appendChild(empty);
+    } else if (sandboxes.indexOf(current) !== -1) {
+      select.value = current;
+    }
+
+    var sandbox = String(select.value || '');
+    var request = requests.find(function (item) { return item && item.sandbox === sandbox; });
+    var pendingRequest = requests.find(function (item) { return item && item.status === 'pending'; });
+    if (grants.indexOf(sandbox) !== -1) {
+      button.disabled = true;
+      button.textContent = 'Access already granted';
+      setSandboxGrantStatus('This account has an active server-approved grant for this sandbox.', false);
+    } else if (grants.length) {
+      button.disabled = true;
+      button.textContent = 'Another sandbox is granted';
+      setSandboxGrantStatus(
+        'Your account already has an active grant for "' + grants[0] + '". Ask a lab administrator to revoke it before requesting another sandbox.',
+        false,
+      );
+    } else if (pendingRequest && pendingRequest.sandbox !== sandbox) {
+      button.disabled = true;
+      button.textContent = 'Another request is pending';
+      setSandboxGrantStatus(
+        'You already have a pending request for "' + pendingRequest.sandbox + '". Wait for that decision before requesting another sandbox.',
+        false,
+      );
+    } else if (request && request.status === 'pending') {
+      button.disabled = true;
+      button.textContent = 'Request pending';
+      setSandboxGrantStatus('Your request is pending administrator approval for this sandbox.', false);
+    } else {
+      button.disabled = !sandbox;
+      button.textContent = 'Request sandbox access';
+      setSandboxGrantStatus(
+        request && request.status === 'expired'
+          ? 'The previous request expired. You can submit a new request.'
+          : request && request.status === 'notification_failed'
+            ? 'The previous notification failed. You can safely retry.'
+            : 'Request approval for this specific sandbox. Selecting sandbox mode alone does not grant access.',
+        false,
+      );
+    }
+  }
+
+  function loadSandboxAccess() {
+    var select = document.getElementById('aepAccessOnbSandboxGrantSelect');
+    if (!select || sandboxAccessLoadPromise) return sandboxAccessLoadPromise;
+    var session = ensureAdobeLabFirebaseSession();
+    sandboxAccessLoadPromise = Promise.resolve(session).then(function (result) {
+      if (!result || !result.ok || !result.user) {
+        setSandboxGrantStatus((result && result.error) || 'Sign in with your approved Adobe account to request sandbox access.', true);
+        return null;
+      }
+      setSandboxGrantStatus('Loading active Adobe sandboxes…', false);
+      return result.user.getIdToken(true).then(function (idToken) {
+        return sandboxAccessRequest(idToken, 'GET').then(function (data) {
+          renderSandboxAccessStatus(data);
+          return data;
+        });
+      });
+    }).catch(function (error) {
+      setSandboxGrantStatus(String((error && error.message) || error || 'Could not load sandbox access.'), true);
+      return null;
+    }).then(function (value) {
+      sandboxAccessLoadPromise = null;
+      return value;
+    });
+    return sandboxAccessLoadPromise;
   }
 
   function selectWorkspaceMode() {
@@ -1038,7 +1160,7 @@
     });
   }
 
-  function show() {
+  function show(options) {
     migrateLegacyLabLocalStorage();
     var overlay = ensureAccessGateDom();
     var gate = gateLayerElRef || document.getElementById(GATE_LAYER_ID);
@@ -1066,6 +1188,14 @@
       if (emailEl) emailEl.focus();
     }
 
+    if (options && options.accessCheckFailed) {
+      setStep1AuthMode(true, { clearSessionExpired: true });
+      setUiStep(1);
+      setMsg(LAB_ACCESS_CHECK_ERROR_MSG, 'err');
+      focusEmailField();
+      return;
+    }
+
     if (hasAdobeLabFirebaseSession()) {
       var auth0 = ensureFirebaseAuth();
       var user0 = auth0 && auth0.currentUser;
@@ -1078,23 +1208,20 @@
       }
       promiseWithTimeout(
         user0.getIdToken(false).then(function (idToken) {
-          return fetchLabAccessStatusWithIdToken(idToken, user0);
+          return fetchLabAccessStatusWithIdToken(idToken);
         }),
         LAB_ACCESS_TIMEOUT_MS,
         'timeout',
       ).then(function (status) {
+          if (!isCurrentFirebaseAuthUser(auth0, user0)) return;
           if (status === 'timeout') {
-            if (isSandboxLabHosting() && isAdobeLabFirebaseUser(user0)) {
-              status = applySandboxLabAccessFallback('error', user0, 0);
-            } else {
-              if (!isLabEmailReauthPending()) {
-                setMsg('Lab access check timed out. Sign in again or try later.', 'err');
-              }
-              setUiStep(1);
-              syncStep1AuthUi();
-              focusEmailField();
-              return;
+            if (!isLabEmailReauthPending()) {
+              setMsg('Lab access check timed out. Sign in again or try later.', 'err');
             }
+            setUiStep(1);
+            syncStep1AuthUi();
+            focusEmailField();
+            return;
           }
           if (status === 'pending') {
             return signOutAndShowPendingApproval(auth0, PENDING_LAB_ACCESS_MSG);
@@ -1106,13 +1233,14 @@
             if (focusEl) focusEl.focus();
             return;
           }
-          if (!isLabEmailReauthPending()) setMsg('', '');
+          if (!isLabEmailReauthPending()) setMsg(LAB_ACCESS_CHECK_ERROR_MSG, 'err');
           setUiStep(1);
           syncStep1AuthUi();
           focusEmailField();
         })
         .catch(function () {
-          if (!isLabEmailReauthPending()) setMsg('', '');
+          if (!isCurrentFirebaseAuthUser(auth0, user0)) return;
+          if (!isLabEmailReauthPending()) setMsg(LAB_ACCESS_CHECK_ERROR_MSG, 'err');
           setUiStep(1);
           syncStep1AuthUi();
           focusEmailField();
@@ -1545,11 +1673,13 @@
 
   function refreshModeChoiceUi() {
     var workspaceMode = selectedMode() === 'workspace';
+    var grantPanel = document.getElementById('aepAccessOnbSandboxGrantPanel');
     setWorkspaceFormVisible(workspaceMode);
+    if (grantPanel) grantPanel.style.display = workspaceMode ? 'none' : 'grid';
     setMsg(
       workspaceMode
         ? 'No-sandbox mode uses your Adobe lab account; enter your name below for your workspace profile.'
-        : 'Adobe sandbox uses your .env-backed sandbox selector and AEP APIs. You can enable it here once your @adobe.com account is approved.',
+        : 'Adobe sandbox mode is a preference. Request a server-approved grant for one active Adobe sandbox below.',
       '',
     );
   }
@@ -1571,6 +1701,8 @@
     var primaryAuthBtn = document.getElementById('aepAccessOnbPrimaryAuthBtn');
     var secondaryAuthBtn = document.getElementById('aepAccessOnbSecondaryAuthBtn');
     var holdLoginBtn = document.getElementById('aepAccessOnbHoldLoginBtn');
+    var sandboxGrantSelect = document.getElementById('aepAccessOnbSandboxGrantSelect');
+    var sandboxGrantBtn = document.getElementById('aepAccessOnbSandboxGrantBtn');
     if (!sandboxRadio || !workspaceRadio || !saveBtn || !primaryAuthBtn || !secondaryAuthBtn) return;
     syncStep1AuthUi();
 
@@ -1592,6 +1724,42 @@
     }
     sandboxRadio.addEventListener('change', onModeChange);
     workspaceRadio.addEventListener('change', onModeChange);
+    if (sandboxGrantSelect) {
+      sandboxGrantSelect.addEventListener('change', function () {
+        if (sandboxAccessSnapshot) renderSandboxAccessStatus(sandboxAccessSnapshot);
+      });
+    }
+    if (sandboxGrantBtn) {
+      sandboxGrantBtn.addEventListener('click', function () {
+        var sandbox = String((sandboxGrantSelect && sandboxGrantSelect.value) || '').trim();
+        if (!sandbox) return;
+        sandboxGrantBtn.disabled = true;
+        setSandboxGrantStatus('Submitting your request…', false);
+        ensureAdobeLabFirebaseSession().then(function (session) {
+          if (!session || !session.ok || !session.user) {
+            throw new Error((session && session.error) || 'Sign in with your approved Adobe account first.');
+          }
+          return session.user.getIdToken(true).then(function (idToken) {
+            return sandboxAccessRequest(idToken, 'POST', { sandbox: sandbox });
+          });
+        }).then(function (result) {
+          setSandboxGrantStatus(
+            result.status === 'granted'
+              ? 'Access is already granted for this sandbox.'
+              : result.status === 'pending'
+                ? 'Your request was sent to the lab administrators.'
+                : 'Sandbox access request submitted.',
+            false,
+          );
+          return loadSandboxAccess().then(function (data) {
+            if (!data && sandboxGrantBtn) sandboxGrantBtn.disabled = false;
+          });
+        }).catch(function (error) {
+          setSandboxGrantStatus(String((error && error.message) || error || 'Sandbox access request failed.'), true);
+          if (sandboxGrantBtn) sandboxGrantBtn.disabled = false;
+        });
+      });
+    }
 
     function readStep1Fields() {
       var emailEl = document.getElementById('aepAccessOnbEmail');
@@ -1629,18 +1797,15 @@
     function proceedAfterLogin(user) {
       return promiseWithTimeout(
         user.getIdToken(true).then(function (idToken) {
-          return fetchLabAccessStatusWithIdToken(idToken, user);
+          return fetchLabAccessStatusWithIdToken(idToken);
         }),
         LAB_ACCESS_TIMEOUT_MS,
         'timeout',
       ).then(function (status) {
+          if (!isCurrentFirebaseAuthUser(ensureFirebaseAuth(), user)) return;
           if (status === 'timeout') {
-            if (isSandboxLabHosting() && user && isAdobeLabFirebaseUser(user)) {
-              status = applySandboxLabAccessFallback('error', user, 0);
-            } else {
-              setMsg('Lab access check timed out. Try again in a moment.', 'err');
-              return;
-            }
+            setMsg('Lab access check timed out. Try again in a moment.', 'err');
+            return;
           }
           if (status === 'pending') {
             return signOutAndShowPendingApproval(ensureFirebaseAuth(), PENDING_LAB_ACCESS_MSG);
@@ -1658,14 +1823,7 @@
           setMsg('Could not verify lab access status. Try again in a moment.', 'err');
         })
         .catch(function () {
-          if (isSandboxLabHosting() && user && isAdobeLabFirebaseUser(user)) {
-            var fallback = applySandboxLabAccessFallback('error', user, 0);
-            if (fallback === 'approved' || fallback === 'missing') {
-              clearPendingApprovalSessionHold();
-              afterStep1AuthSuccess({ ok: true, user: user });
-              return;
-            }
-          }
+          if (!isCurrentFirebaseAuthUser(ensureFirebaseAuth(), user)) return;
           setMsg('Could not verify lab access status. Try again in a moment.', 'err');
         });
     }
@@ -1804,7 +1962,6 @@
                 return;
               }
               if (reg.pendingApproval) {
-                clearLabGateStorageForPendingLockout();
                 var authInst = ensureFirebaseAuth();
                 return signOutAndShowPendingApproval(authInst, PENDING_LAB_ACCESS_MSG).finally(function () {
                   saveBtn.disabled = false;
@@ -1841,7 +1998,6 @@
           if (!authResult || !authResult.ok) {
             setMsg((authResult && authResult.error) || 'Could not complete workspace signup.', 'err');
             if (authResult && authResult.pending) {
-              clearLabGateStorageForPendingLockout();
               var authInstW = ensureFirebaseAuth();
               return signOutAndShowPendingApproval(authInstW, PENDING_LAB_ACCESS_MSG).finally(function () {
                 saveBtn.disabled = false;
@@ -1923,32 +2079,39 @@
     }
 
     var authGateSettled = false;
-    function finishAuthGate(labSessionJustExpired) {
+    function finishAuthGate(labSessionJustExpired, accessCheckFailed) {
       if (authGateSettled) return;
       authGateSettled = true;
-      maybeOpenOnboardingAfterAuthCheck(!!labSessionJustExpired);
+      maybeOpenOnboardingAfterAuthCheck(!!labSessionJustExpired, !!accessCheckFailed);
     }
 
     var authInitTimer = global.setTimeout(function () {
-      finishAuthGate(false);
+      finishAuthGate(false, isAdobeLabFirebaseUser(auth.currentUser));
     }, AUTH_INIT_TIMEOUT_MS);
 
     auth.onAuthStateChanged(function (user) {
       verifyAdobeUserApprovedOrLockout(auth, user)
-        .then(function (lockedOut) {
-          if (lockedOut) {
+        .then(function (result) {
+          if (result === 'stale') return;
+          if (result === 'pending') {
             global.clearTimeout(authInitTimer);
             authGateSettled = true;
             return;
           }
+          if (result === 'error') {
+            global.clearTimeout(authInitTimer);
+            finishAuthGate(false, true);
+            return;
+          }
           return enforceLabEmailSessionMaxAgeAsync(auth, user).then(function (expired) {
+            if (!expired && !isCurrentFirebaseAuthUser(auth, user)) return;
             global.clearTimeout(authInitTimer);
             finishAuthGate(expired);
           });
         })
         .catch(function () {
           global.clearTimeout(authInitTimer);
-          finishAuthGate(false);
+          finishAuthGate(false, isAdobeLabFirebaseUser(user));
         });
     });
   }

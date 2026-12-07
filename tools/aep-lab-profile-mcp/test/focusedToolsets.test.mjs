@@ -41,6 +41,13 @@ test('initial tools/list exposes focused change workflows equally for IMS and ke
   for (const authSource of ['ims', 'user']) {
     for (const [id, register, required] of [
       ['aep-lab-profiles', registerFocusedProfileTools, ['lab_generate_profile', 'lab_generate_profiles_batch', 'lab_batch_job_status']],
+      ['aep-lab-demo-prep', registerFocusedDemoPrepTools, [
+        'lab_image_library_list', 'lab_image_backup_create', 'lab_image_backup_list',
+        'lab_image_backup_status', 'lab_image_backup_browse',
+        'lab_image_folder_create', 'lab_image_publish_batch_preview', 'lab_image_publish_batch_apply',
+        'lab_image_backup_restore', 'lab_image_upload', 'lab_image_publish',
+        'lab_image_replace', 'lab_image_rename', 'lab_image_operation_status',
+      ]],
       ['aep-lab-decisioning', registerFocusedDecisioningTools, [
         eligibility, 'lab_batch_job_status', 'lab_ajo_loyalty_config',
         'lab_ajo_loyalty_challenge_list', 'lab_ajo_loyalty_challenge_get',
@@ -48,12 +55,22 @@ test('initial tools/list exposes focused change workflows equally for IMS and ke
       ]],
       ['aep-lab-commerce-optimizer', registerFocusedCommerceOptimizerTools, optimizerChanges],
       ['aep-lab-general', registerProfileTools, [
+        'lab_image_library_list', 'lab_image_backup_create', 'lab_image_backup_list',
+        'lab_image_backup_status', 'lab_image_backup_browse',
+        'lab_image_backup_restore', 'lab_image_upload', 'lab_image_publish',
+        'lab_image_replace', 'lab_image_rename', 'lab_image_operation_status',
         eligibility, 'lab_batch_job_status', ...optimizerChanges,
         'lab_platform_asset_list', 'lab_platform_asset_audit', 'lab_platform_asset_delete',
         'lab_platform_cleanup_inventory', 'lab_platform_cleanup_plan',
         'lab_platform_cleanup_apply', 'lab_platform_cleanup_verify',
         'lab_ajo_oc_dataset_status', 'lab_ajo_oc_dataset_validate', 'lab_ajo_oc_dataset_preview',
         'lab_ajo_oc_dataset_apply', 'lab_ajo_oc_dataset_job_status',
+        'lab_ajo_channel_config_list', 'lab_ajo_channel_config_get',
+        'lab_ajo_web_channel_list', 'lab_ajo_web_channel_preview',
+        'lab_ajo_web_channel_apply', 'lab_ajo_web_channel_status',
+        'lab_ajo_campaign_draft_preview', 'lab_ajo_campaign_draft_apply', 'lab_ajo_campaign_draft_status', 'lab_ajo_campaign_validation',
+        'lab_ajo_campaign_package_preview', 'lab_ajo_campaign_policy_preview',
+        'lab_ajo_campaign_attachment_apply', 'lab_ajo_campaign_attachment_status',
         'lab_profile_seed_schedule_skip_preview', 'lab_profile_seed_schedule_skip_apply',
         'lab_ajo_loyalty_config', 'lab_ajo_loyalty_challenge_list', 'lab_ajo_loyalty_challenge_get',
         'lab_ajo_loyalty_profile_state', 'lab_ajo_loyalty_profile_challenges',
@@ -169,7 +186,10 @@ test('loading profile and decisioning in either order registers shared batch pol
 test('focused demo-prep endpoint contains scrape, stable assets, RTDB and orchestration only', () => {
   const focused = registrationRecorder();
   registerFocusedDemoPrepTools(focused.server);
-  assert.equal(focused.names.length, 24);
+  assert.equal(focused.names.length, 38);
+  for (const name of ['lab_image_library_list', 'lab_image_backup_create', 'lab_image_backup_list',
+    'lab_image_backup_status', 'lab_image_backup_browse', 'lab_image_folder_create',
+    'lab_image_publish_batch_preview', 'lab_image_publish_batch_apply']) assert.ok(focused.names.includes(name));
   assert.deepEqual(focused.names.slice(-11), [
     'lab_brand_scrape_classify_images',
     'lab_demo_customer_switch',
@@ -188,7 +208,7 @@ test('focused demo-prep endpoint contains scrape, stable assets, RTDB and orches
 
   const full = registrationRecorder();
   registerProfileTools(full.server);
-  assert.equal(full.names.length, 242);
+  assert.equal(full.names.length, 275);
   assert.equal(full.names.some((name) => name.startsWith('lab_command_centre_')), false);
   assert.equal(full.names.includes('lab_profile_seed_schedule_diagnose'), true);
   assert.equal(full.names.includes('lab_profile_seed_schedule_skip_preview'), true);
@@ -298,7 +318,7 @@ test('focused Firefly endpoint exposes access plus governed image, video, and au
     'lab_firefly_audio_speech_preview', 'lab_firefly_audio_speech_apply',
     'lab_firefly_audio_transcribe_preview', 'lab_firefly_audio_transcribe_apply',
     'lab_firefly_audio_dub_preview', 'lab_firefly_audio_dub_apply',
-    'lab_firefly_job_status', 'lab_firefly_job_cancel',
+    'lab_firefly_job_status', 'lab_firefly_job_get', 'lab_firefly_publish_preview', 'lab_firefly_job_cancel',
   ]);
 });
 

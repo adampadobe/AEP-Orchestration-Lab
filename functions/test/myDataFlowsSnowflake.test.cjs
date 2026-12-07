@@ -31,7 +31,8 @@ function metadata(industry) {
   for (const [name, type] of RECIPIENT_COLUMN_DEFINITIONS) if (!parentDdl.has(name)) parentDdl.set(name, `${name} ${type}`);
   const definitions = [
     { table: BASE_RECIPIENT_TABLE, columnDdl: [...parentDdl.values()] }, config,
-    ...(industry === 'travel' ? travel.filter(({ table }) => /AGENTIC_TRAVEL_EVENT_(BOOKING|DISRUPTION)$/.test(table)) : listIndustryEventTables(industry)),
+    ...(industry === 'travel' ? travel.filter(({ table }) =>
+      /AGENTIC_TRAVEL_EVENT_(WEBSITE|BOOKING|DISRUPTION)$/.test(table)) : listIndustryEventTables(industry)),
   ];
   const rows = definitions.flatMap(({ table, columnDdl }) => ddlMetadata(table, 'AEP_SCHEMA', columnDdl));
   rows.push(...ddlMetadata('RECIPIENT', 'REL', [...parentDdl.values()].filter((line) =>
@@ -129,12 +130,14 @@ test('scheduled batches reuse the pinned no-provisioning adapter with opt-in ong
   const f = fixture();
   const onPrepared = async () => {};
   await f.adapter.generate({
-    uid: 'owner', industry: 'retail', count: 3, samplingMode: 'ongoing', onPrepared,
+    uid: 'owner', industry: 'travel', count: 3, samplingMode: 'ongoing', eventTimeMode: 'recent',
+    travelJourneyMode: 'audience', onPrepared,
     expectedBaseEmail: prefs.baseEmail, expectedMobilePhone: prefs.mobilePhone,
   });
   const input = f.generated();
   assert.equal(input.count, 3);
   assert.equal(input.samplingMode, 'ongoing');
+  assert.equal(input.travelJourneyMode, 'audience');
   assert.equal(input.prepareTables, false);
   assert.equal(input.onPrepared, onPrepared);
   assert.equal(input.expectedDatabase, 'TRAVEL_DATABASE');
@@ -299,6 +302,9 @@ test('inspect binds exact identities, reads every source/REL table and returns b
     assert.equal(result.rel.state, 'verified');
     assert.equal(result.source.evidence.length, INSPECTION_TABLES[industry].source.length);
     assert.equal(result.rel.evidence.length, INSPECTION_TABLES[industry].rel.length);
+    if (industry === 'travel') {
+      assert.ok(result.source.evidence.some(({ table }) => table.endsWith('.AGENTIC_TRAVEL_EVENT_WEBSITE')));
+    }
     for (const { sql, binds } of f.calls) {
       assert.match(sql, /LIMIT 10$/);
       assert.doesNotMatch(sql, /SELECT \*|PHONENUMBER|FIRSTNAME|LASTNAME|PASSWORD/);

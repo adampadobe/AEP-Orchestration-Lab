@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="home.css?v=20260519a">
   <link rel="stylesheet" href="home-spectrum-dark-tokens.css?v=20260711a">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
-  <link rel="stylesheet" href="home-new.css?v=20261122-polish">
+  <link rel="stylesheet" href="home-new.css?v=20261204-releases">
   <link rel="stylesheet" href="marauders-map-egg.css?v=20260419">
   <link rel="stylesheet" href="aep-theme.css?v=20261122-sidebar">
   <noscript><style>.dashboard-shell { visibility: hidden; }</style></noscript>
@@ -54,6 +54,48 @@
           </div>
         </section>
 
+        <section class="home-paths" aria-labelledby="homePathsHeading">
+          <div class="cc-section-header">
+            <h3 class="cc-section-title" id="homePathsHeading"><span class="cc-section-dot" aria-hidden="true"></span>Start a workflow</h3>
+          </div>
+          <p class="home-paths__hint">Check your access mode and selected sandbox before using sandbox-backed tools.</p>
+          <p class="home-paths__hint" id="homePathsSandboxHint">For profile, Snowflake and live Decisioning workflows, <a href="#aepAccessModePanel">configure Adobe sandbox mode</a>.</p>
+          <div class="home-paths__grid">
+            <article class="home-paths__card" data-home-sandbox-path hidden>
+              <h4>Profiles and events</h4>
+              <p>Generate a test profile, send an event, then inspect the profile.</p>
+              <nav aria-label="Profile workflow">
+                <a href="profile-generation.html">Generate profile</a>
+                <a href="event-tool.html">Send event</a>
+                <a href="index.html">Inspect profile</a>
+              </nav>
+            </article>
+            <article class="home-paths__card" data-home-sandbox-path hidden>
+              <h4>Snowflake profiles</h4>
+              <p>Check your connection and generate or inspect CRM data.</p>
+              <nav aria-label="Snowflake workflow">
+                <a href="profile-generation-snowflake.html">Open Snowflake profiles</a>
+              </nav>
+            </article>
+            <article class="home-paths__card" data-home-sandbox-path hidden>
+              <h4>Live Decisioning</h4>
+              <p>Review the catalog, then evaluate an Edge experience.</p>
+              <nav aria-label="Decisioning workflow">
+                <a href="decisioning-catalog.html">Review catalog</a>
+                <a href="content-decision-live-edge.html">Open Decisioning lab</a>
+              </nav>
+            </article>
+            <article class="home-paths__card">
+              <h4>Customer demo</h4>
+              <p>Prepare customer context and explore a decisioning scenario.</p>
+              <nav aria-label="Customer demo workflow">
+                <a href="brand-scraper.html">Open brand scraper</a>
+                <a href="decisioning-visualiser.html">Open visualiser</a>
+              </nav>
+            </article>
+          </div>
+        </section>
+
         <section class="home-pulse" aria-label="Lab pulse">
           <section class="home-pulse__panel" id="homeWhatsNew" aria-labelledby="homeWhatsNewHeading">
             <div class="cc-section-header">
@@ -91,18 +133,16 @@
                 <svg class="home-release-collapse-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
               </button>
               <div>
-              <p class="home-release-panel__eyebrow">Adobe Experience Cloud · <span id="homeReleasePeriod">Latest</span></p>
+              <p class="home-release-panel__eyebrow">Adobe CX Enterprise · <span id="homeReleasePeriod">Current month</span></p>
               <h3 class="home-release-panel__title" id="homeReleaseHeading">
-                Experience Cloud — <span class="home-release-panel__title-accent">Latest releases</span>
+                Product releases — <span class="home-release-panel__title-accent">Current and upcoming</span>
               </h3>
-              <p class="home-release-panel__meta">
-                CDP · AJO-J · AJO-C · Decisioning · AJO · CJA · Campaign v8 Web UI · Concierge · Visibility · Target
-              </p>
+              <p class="home-release-panel__meta" id="homeReleaseCoverage">Official product release notes · AJO grouped by capability</p>
               </div>
             </div>
             <div class="home-release-panel__actions">
               <label class="home-release-period-select-wrap">
-                <span class="home-release-period-select-label">Release</span>
+                <span class="home-release-period-select-label">Month</span>
                 <select id="homeReleasePeriodSelect" class="home-release-period-select" aria-label="Release period"></select>
               </label>
               <span class="home-release-timestamp" id="homeReleaseTimestamp"></span>
@@ -117,10 +157,12 @@
 
           <div id="homeReleaseCollapsible" class="home-release-collapsible">
           <div class="home-release-inline-alert" id="homeReleaseAlert" hidden role="alert"></div>
+          <p class="home-release-health" id="homeReleaseHealth" role="status"></p>
 
           <div class="home-release-sp-tabs" id="homeReleaseTabs" role="tablist" aria-label="Product release notes"></div>
 
           <div class="home-release-panel__body" id="homeReleasePanelBody">
+            <p class="home-release-product-meta" id="homeReleaseProductMeta"></p>
             <div class="home-release-card-grid" id="homeReleaseGrid" aria-live="polite"></div>
           </div>
 
@@ -223,8 +265,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-  <script src="aep-lab-sandbox-sync.js?v=20260520c"></script>
-  <script src="aep-access-onboarding.js?v=20260527b"></script>
+  <script src="aep-lab-sandbox-sync.js?v=20261129-lab-auth-fetch"></script>
+  <script src="aep-access-onboarding.js?v=20261129-sandbox-grants"></script>
   <script>
     (function () {
       if (!window.AepAccessScope) return;
@@ -278,6 +320,12 @@
 
         function syncUi() {
           var scope = window.AepAccessScope.getScope();
+          var showSandboxPaths = window.AepAccessScope.hasExplicitMode() && scope.mode === 'sandbox';
+          document.querySelectorAll('[data-home-sandbox-path]').forEach(function (path) {
+            path.hidden = !showSandboxPaths;
+          });
+          var sandboxHint = document.getElementById('homePathsSandboxHint');
+          if (sandboxHint) sandboxHint.hidden = showSandboxPaths;
           summaryEl.textContent = scope.mode === 'workspace'
             ? ('No-sandbox workspace: ' + (scope.workspaceName || scope.scopeId || 'not configured'))
             : 'Adobe sandbox mode';
@@ -321,12 +369,12 @@
   <script defer src="aep-theme.js?v=20260421-fs-helper"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-ldap-slug.js"></script>
-  <script defer src="home-release-summary-catalog.js?v=20261121-live"></script>
-  <script defer src="home-release-summary.js?v=20261122-polish"></script>
+  <script defer src="home-release-summary-catalog.js?v=20261204-releases"></script>
+  <script defer src="home-release-summary.js?v=20261204-releases"></script>
   <script defer src="home-new-greeting.js?v=20261122-polish"></script>
   <script defer src="home-new-pulse.js?v=20261122-votes"></script>
   <script defer src="home-new-lab-updates.js?v=20261122-polish"></script>
-  <script defer src="aep-lab-nav.js?v=20261110-my-data-flows"></script>
+  <script defer src="aep-lab-nav.js?v=20261202-qatar-coworker"></script>
   <script defer src="marauders-map-egg.js?v=20260519a"></script>
 </body>
 </html>

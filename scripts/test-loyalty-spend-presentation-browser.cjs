@@ -20,14 +20,26 @@ async function main() {
         tasks: [{ ...task, taskClass: 'purchase', accumulators: { spend: 40 } }] };
       const available = { ...spendChallenge, challenge_id: 'available-fixture', optedIn: false,
         tasks: [{ ...task, accumulators: { spend: 30 } }] };
-      let state = [spendChallenge, nonSpend, available], definition = task;
+      let state = [spendChallenge, nonSpend, available], definition = task, challengeSingleTrans = false;
       let events = [], schemaSupported = true, registeredDatastream = 'fixture-stream';
       let lifecycleChallenge = null;
+      // Lloyds exercises a server-bound narrow schema check; Jet2 keeps the unbound legacy registry fallback.
+      const boundDemoCheck = customer === 'lloyds', demoChecks = [], registryReads = [];
       await context.addInitScript(() => localStorage.setItem('aepDemoNavOwnerHandle', 'kirkham'));
       await context.route('**/*', async route => {
         const request = route.request(), url = new URL(request.url());
         if (url.origin !== origin) return route.fulfill({ contentType: 'text/javascript', body: '' });
         if (!url.pathname.startsWith('/api/')) return route.continue();
+        if (url.pathname === '/api/schema-viewer/demo/event-check') {
+          demoChecks.push(Object.fromEntries(url.searchParams));
+          if (!boundDemoCheck) return route.fulfill({ status: 403, json: {
+            ok: false, code: 'DEMO_BINDING_NOT_ENABLED', error: 'Demo schema check is not enabled for this target.' } });
+          return route.fulfill({ json: { ok: true, supported: schemaSupported } });
+        }
+        if (url.pathname === '/api/schema-viewer/registry') {
+          registryReads.push(Object.fromEntries(url.searchParams));
+          if (boundDemoCheck) return route.fulfill({ status: 500, json: { error: 'Bound targets must not read the registry' } });
+        }
         let data = { ok: true };
         if (url.pathname === '/api/aep') data = { status: 200, platform_response: { sandboxes: [
           { name: 'kirkham', title: 'Fixture', type: 'development', state: 'active' },
@@ -47,7 +59,7 @@ async function main() {
         else if (url.pathname === '/api/ajo-loyalty') {
           const action = url.searchParams.get('action');
           data = { ok: true, data: action === 'config' ? { namespace: 'loyaltyId' } : action === 'challenge_get'
-            ? { _id: url.searchParams.get('challenge_id'), name: 'Definition', tasks: [definition] } : { challengeList: state } };
+            ? { _id: url.searchParams.get('challenge_id'), name: 'Definition', singleTrans: challengeSingleTrans, tasks: [definition] } : { challengeList: state } };
         } else if (url.pathname === '/api/env-bar-config') data = { config: null };
         else if (url.pathname === '/api/profile/consent') data = { found: true, channels: {} };
         else if (url.pathname === '/api/profile/events') data = { events };
@@ -139,7 +151,9 @@ async function main() {
         !document.getElementById('queryProfileBtn').disabled);
       await page.mouse.move(0, 0);
       await page.locator('#profileHoverZone').dispatchEvent('mouseleave');
-      if (await page.locator('#customerEmail').isVisible()) await page.locator('#aepLabEnvMinimizeBtn').click();
+      if (await page.locator('#customerEmail').isVisible() && await page.locator('#aepLabEnvMinimizeBtn').isVisible()) {
+        await page.locator('#aepLabEnvMinimizeBtn').click();
+      }
       await page.locator('.loyalty-phone-nav [data-phone-view="rewards"]').click();
       const card = page.locator('#ContentCardContainerLoyalty [data-proposition-id="proposition-0"]');
       const refresh = async () => {
@@ -164,6 +178,17 @@ async function main() {
       assert.equal(await page.evaluate(() => window.__interactions[1].xdm._experience.ajo.loyalty.challenge.metadata.interactId), 'item-0');
       assert.equal(await page.evaluate(() => window.__tracking.filter(event => event.type === 'interact').length), 0,
         'An enriched explicit interaction does not also call native collection');
+      challengeSingleTrans = true;
+      await refresh();
+      assert.equal(await page.locator('#loyaltyTasks [data-spend-purchase]').count(), 0,
+        'Challenge definition singleTrans hides a purchase below the target');
+      challengeSingleTrans = false;
+      spendChallenge.singleTrans = true;
+      await refresh();
+      assert.equal(await page.locator('#loyaltyTasks [data-spend-purchase]').count(), 0,
+        'Challenge state singleTrans hides a purchase below the target');
+      spendChallenge.singleTrans = false;
+      await refresh();
       const purchaseControl = page.locator('#loyaltyTasks [data-spend-purchase]').first();
       await purchaseControl.click();
       await page.waitForFunction(() => typeof window.__releasePurchase === 'function');
@@ -325,6 +350,7 @@ async function main() {
           const proposition = event.detail.propositions?.[0];
           if (!proposition || proposition.id !== __featuredFixture.id) return;
           const item = proposition.items[0];
+          if (!Array.isArray(item.data.content)) return;
           window.__emitFeatured = () => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
             offers: item.data.content.map(offer => ({ ...offer, propositionId: proposition.id, propositionItemId: item.id,
               propositionScope: proposition.scope, propositionScopeDetails: proposition.scopeDetails })),
@@ -410,6 +436,22 @@ async function main() {
       } })));
       await page.waitForFunction(() => LoyaltyDemoFeaturedDisplayDebug.getLatest()?.error?.includes('attribution is missing'));
       assert.equal(await page.evaluate(() => __featuredDisplays.length), 4, 'Invented IDs and stale wrapper attribution never send');
+      await page.evaluate(async () => {
+        window.__eventStream = 'wrapper-content-fixture-stream';
+        window.__featuredFixture = {
+          id: 'fixture-wrapper-proposition',
+          scope: 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers',
+          scopeDetails: { decisionProvider: 'AJO', correlationID: 'fixture-correlation' },
+          items: [{ id: 'fixture-wrapper-id', schema: 'https://ns.adobe.com/personalization/json-content-item',
+            data: { content: { title: 'Claim fixture', text: 'Fixture offer', image: '', url: 'https://example.invalid/offer' } } }],
+        };
+        await window.requestFeaturedOffers();
+      });
+      await page.waitForFunction(() => document.querySelector('.loyalty-featured-body h4')?.textContent === 'Fixture offer');
+      await page.locator('#loyaltyOfferCarousel').evaluate(element => element.scrollIntoView({ block: 'center' }));
+      await page.waitForFunction(() => LoyaltyDemoFeaturedDisplayDebug.getLatest()?.error?.includes('no verifiable catalog offer ID'));
+      assert.equal(await page.evaluate(() => __featuredDisplays.length), 4,
+        'A wrapper-only ID renders content but is never reported as a catalog offer impression');
       assert.deepEqual(await page.evaluate(() => ({ tracking: __tracking.length, purchases: __purchases.length, interactions: __interactions.length })),
         nativeBeforeFeatured, 'Featured displays do not add Content Card events, purchases or interactions');
       assert.deepEqual(writes, []);
@@ -555,6 +597,16 @@ async function main() {
       await page.waitForTimeout(2500);
       assert.equal(await page.evaluate(() => __cardRequests.length), readsBeforeCancel, 'Context changes cancel delayed card retrieval');
       assert.deepEqual(errors, []);
+      assert.deepEqual([...new Set(demoChecks.map(check => check.use))].sort(), ['loyalty-challenge', 'loyalty-display'],
+        'Both Loyalty schema checks prefer the narrow demo route');
+      for (const check of demoChecks) {
+        assert.deepEqual(Object.keys(check).sort(), ['datastreamId', 'sandbox', 'schemaId', 'use']);
+        assert.equal(check.sandbox, 'kirkham'); assert.equal(check.schemaId, 'fixture-schema');
+      }
+      assert.equal(demoChecks.some(check => check.datastreamId === 'mismatch-stream'), false,
+        'A mismatched datastream is rejected before any schema check');
+      if (boundDemoCheck) assert.deepEqual(registryReads, [], 'Bound targets never read the generic registry');
+      else assert.ok(registryReads.length > 0, 'Unbound targets keep the legacy registry fallback');
       await context.close();
       console.log(customer + ': shared real Spend, exact card mapping, completion, no carousel retracking, width controls and collapsed offers passed.');
     }

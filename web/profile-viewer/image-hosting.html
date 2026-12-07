@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css?v=20260514-customer-demos-nav">
   <link rel="stylesheet" href="brand-scraper.css?v=20260420a">
-  <link rel="stylesheet" href="image-hosting.css?v=20261123-folder-icons">
+  <link rel="stylesheet" href="image-hosting.css?v=20261201-exact-restore">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260416c">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
 </head>
@@ -76,6 +76,7 @@
             <aside id="ihTree" class="ih-tree" aria-label="Image folders"></aside>
             <div class="ih-content">
               <p id="ihLocationHint" class="hint"></p>
+              <p id="ihChangeLegend" class="ih-change-legend">Published files: <span>New</span> and <span>Updated</span> highlights remain for 24 hours.</p>
               <div id="ihSelection" class="ih-selection" hidden>
                 <span id="ihSelectionCount"></span>
                 <button id="ihSelectAll" type="button">Select all</button>
@@ -83,10 +84,12 @@
                 <button id="ihDownload" type="button">Download</button>
                 <button id="ihMove" type="button">Move</button>
                 <button id="ihRename" type="button">Rename</button>
+                <button id="ihDuplicate" type="button">Duplicate</button>
                 <button id="ihDelete" type="button">Delete</button>
                 <button id="ihCopy" type="button">Copy CDN URL</button>
                 <button id="ihRestore" type="button">Restore…</button>
               </div>
+              <div id="ihListHeader" class="ih-list-header" hidden><span>Name</span><span>Size</span><span>Updated date/time</span></div>
               <div id="ihItems" class="ih-items"></div>
             </div>
             <aside id="ihDetails" class="ih-details" aria-label="File details"><h3>Details</h3><p>Select a file to preview it and see its details.</p></aside>
@@ -194,7 +197,7 @@
             <input id="imageHostingDropInput" type="file" accept="image/*,.zip,application/zip" multiple hidden />
             <p class="image-hosting-drop-title">Drop files here</p>
             <p class="image-hosting-drop-hint">
-              Auto-rename mode accepts images and ZIPs only. Keep original filename accepts any file type. Choose PNG conversion above as needed. Click to browse.
+              Auto-rename accepts images and ZIPs (image entries only). Keep original filename accepts other files too. PNG conversion applies to images except GIF. Click to browse.
             </p>
           </div>
           <div class="image-hosting-library-toolbar" hidden aria-label="Legacy view controls">
@@ -261,14 +264,23 @@
   </div>
 
   <dialog id="ihBackupDialog" class="ih-dialog" aria-labelledby="ihBackupTitle">
-    <h2 id="ihBackupTitle">Back up published libraries</h2>
-    <p>Choose up to 100 sandboxes to duplicate into your private backups. Published files are not changed. Brand-scrape images are excluded.</p>
+    <h2 id="ihBackupTitle">Back up the whole workspace folder</h2>
+    <p>Save the entire published workspace library, including all images, subfolders and empty folders, into a private backup. Published files are not changed. Brand-scrape images and My drive are separate and excluded.</p>
     <label class="ih-backup-name" for="ihBackupName">Backup name
       <input id="ihBackupName" type="text" maxlength="100" placeholder="e.g. customer-images-flydubai" autocomplete="off">
     </label>
     <div id="ihBackupSandboxes"></div>
-    <progress id="ihBackupProgress" hidden></progress>
-    <p id="ihBackupResult"></p>
+    <section id="ihBackupStatus" class="ih-backup-status" aria-labelledby="ihBackupResult" hidden>
+      <p id="ihBackupResult" class="ih-backup-stage" role="status" aria-live="polite"></p>
+      <progress id="ihBackupProgress" aria-label="Files copied and verified" hidden></progress>
+      <dl class="ih-backup-metrics">
+        <div><dt>Elapsed</dt><dd id="ihBackupElapsed"></dd></div>
+        <div><dt>Estimated time remaining</dt><dd id="ihBackupRemaining"></dd></div>
+        <div><dt>Last worker update</dt><dd id="ihBackupUpdated"></dd></div>
+      </dl>
+      <p id="ihBackupMessage" class="hint"></p>
+      <p id="ihBackupWarning" class="ih-backup-warning" role="alert" hidden></p>
+    </section>
     <div class="ih-dialog-actions">
       <button id="ihBackupStart" type="button" class="dashboard-btn-primary">Create backup</button>
       <button id="ihBackupCheck" type="button" class="dashboard-btn-outline" hidden>Check progress</button>
@@ -277,11 +289,11 @@
   </dialog>
   <dialog id="ihRestoreDialog" class="ih-dialog" aria-labelledby="ihRestoreTitle">
     <h2 id="ihRestoreTitle">Review restore</h2>
-    <p>Review the exact published paths below. Overwrites change the images at existing CDN URLs. Unchanged files are skipped.</p>
+    <p id="ihRestoreDescription"></p>
     <p id="ihRestoreCounts"></p>
     <label><input id="ihRestoreAll" type="checkbox" checked> Restore everything in this preview</label>
     <div id="ihRestoreDiff"></div>
-    <label><input id="ihRestoreConfirm" type="checkbox"> I approve these additions and overwrites to the published libraries.</label>
+    <label><input id="ihRestoreConfirm" type="checkbox"> <span id="ihRestoreConfirmLabel"></span></label>
     <div class="ih-dialog-actions">
       <button id="ihRestoreApply" type="button" class="dashboard-btn-primary" disabled>Confirm restore</button>
       <button id="ihRestoreClose" type="button" class="dashboard-btn-outline">Cancel</button>
@@ -398,10 +410,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="aep-global-sandbox.js"></script>
-  <script src="aep-lab-sandbox-sync.js?v=20260420a"></script>
+  <script src="aep-lab-sandbox-sync.js?v=20261129-lab-auth-fetch"></script>
   <script src="aep-theme.js?v=20260421-fs-helper"></script>
   <script defer src="aep-theme-prefs.js?v=20260420a"></script>
-  <script src="aep-lab-nav.js?v=20261110-my-data-flows"></script>
+  <script src="aep-lab-nav.js?v=20261123-qatar-loyalty"></script>
   <dialog id="customerPreviewDialog" class="image-hosting-restore-dialog image-hosting-customer-dialog" aria-labelledby="customerPreviewTitle" aria-describedby="customerPreviewNotice">
     <div class="image-hosting-restore-dialog-inner">
       <h2 id="customerPreviewTitle">Review customer package</h2>
@@ -416,7 +428,7 @@
       </div>
     </div>
   </dialog>
-  <script src="image-hosting.js?v=20261123-folder-icons"></script>
+  <script src="image-hosting.js?v=20261201-backup-folders"></script>
   <script src="image-hosting-customers.js?v=20261122-explorer"></script>
 </body>
 </html>

@@ -206,7 +206,7 @@
       PV + 'email-cache.js',
       PV + 'identity-picker.js',
       PV + 'shared/profile-viewer-modal.js?v=20260601-modal-central',
-      PV + 'aep-profile-drawer.js?v=20260521-ns-autodetect',
+      PV + 'aep-profile-drawer.js?v=20261129-drawer-identifiers',
       PV + 'aep-demo-web-push.js?v=20260512-lab-push',
       PV + 'aep-demo-generator-targets.js?v=20260508',
       PV + 'site-clone-bc-env.js?v=20261122-library-auth',
@@ -264,7 +264,7 @@
     linkCss(PV + 'style.css');
     linkCss(PV + 'home.css?v=20260514-customer-demos-nav');
     linkCss(PV + 'aviva-target-demo.css?v=20260604-journey-chrome');
-    linkCss(PV + 'aep-profile-drawer.css?v=20260521-refresh-btn-lightfix');
+    linkCss(PV + 'aep-profile-drawer.css?v=20261129-drawer-identifiers');
     linkCss(PV + 'shared/profile-viewer-modal.css?v=20260601-modal-central');
     linkCss(PV + 'aep-theme.css?v=20260423b-fs-helper');
     linkCss(PV + 'aep-theme-palettes.css?v=20260416c');

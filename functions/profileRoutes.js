@@ -9,6 +9,7 @@ const profilePlaceContext = require('./profilePlaceContext');
 const profileUpdateRequestLog = require('./profileUpdateRequestLog');
 const { summarizeProfileStreamReceipt } = require('./profileStreamDiagnostics');
 const { logFunctionEvent, requestCorrelationId } = require('./functionRequestLog');
+const { createGrantedOnRequest } = require('./sandboxGrantGuard');
 
 /**
  * @param {object} deps Shared context from index.js
@@ -57,11 +58,20 @@ function registerProfileRoutes(deps) {
     profileConsentPayload,
     profileEventsService,
     geoMirror,
+    sandboxGrantGuard,
   } = deps;
+
+  const grantedOnRequest = createGrantedOnRequest(onRequest, sandboxGrantGuard, {
+    resolveSandbox: resolveSandboxFromQuery,
+  });
+  // TODO(constrained-demo-routes): public brand demos call these profile routes anonymously,
+  // so they stay soft-allowed (logged) in enforce mode until a constrained demo route exists.
+  const PUBLIC_DEMO = { allowAnonymous: true };
+  const bodySandbox = { resolveSandbox: (req) => resolveSandboxForProfileBody(req) };
 
   const routes = {};
 
-  routes.profileTableProxy = onRequest(
+  routes.profileTableProxy = grantedOnRequest('profileTableProxy', { ...PUBLIC_DEMO })(
     {
       region: REGION,
       secrets: PROFILE_FN_SECRETS,
@@ -156,7 +166,7 @@ function registerProfileRoutes(deps) {
     }
   );
 
-  routes.ipadEventProxy = onRequest(
+  routes.ipadEventProxy = grantedOnRequest('ipadEventProxy', { ...bodySandbox, ...PUBLIC_DEMO, mutating: true })(
     {
       region: REGION,
       secrets: PROFILE_FN_SECRETS,
@@ -207,6 +217,7 @@ function registerProfileRoutes(deps) {
     adobeImsOrgValue: () => ADOBE_IMS_ORG.value(),
     flowLookup: (...args) => consentFlowLookup.lookupConsentHttpFlow(...args),
     serializeFirestoreRecord,
+    sandboxGrantGuard,
   };
 
   const industryConfigs = [
@@ -235,7 +246,7 @@ function registerProfileRoutes(deps) {
     routes[`${exportPrefix}ProfileConnectionStore`] = industryRoutes.connectionStoreHandler;
   }
 
-  routes.profileInfraStatusAll = onRequest(profileFnOpts, async (req, res) => {
+  routes.profileInfraStatusAll = grantedOnRequest('profileInfraStatusAll', {})(profileFnOpts, async (req, res) => {
     setCors(res);
     if (req.method === 'OPTIONS') {
       res.status(204).send('');
@@ -310,7 +321,7 @@ function registerProfileRoutes(deps) {
  * `postLegacyConsentUpdate`). The `body.consent` branch here is a compact programmatic shape via
  * `profileStreamingCore.buildConsentXdm` (no idSpecific tree); no in-repo UI currently sends it.
  */
-routes.profileUpdateProxy = onRequest(profileFnOpts, async (req, res) => {
+routes.profileUpdateProxy = grantedOnRequest('profileUpdateProxy', { ...bodySandbox, ...PUBLIC_DEMO, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res);
   const correlationId = requestCorrelationId(req);
   if (typeof res.set === 'function') res.set('x-aep-lab-correlation-id', correlationId);
@@ -834,7 +845,7 @@ routes.profileUpdateProxy = onRequest(profileFnOpts, async (req, res) => {
 /**
  * POST /api/profile/generate — stream a sample profile (Generate Profiles page). Same body as local Express.
  */
-routes.profileGenerateProxy = onRequest(profileFnOpts, async (req, res) => {
+routes.profileGenerateProxy = grantedOnRequest('profileGenerateProxy', { ...bodySandbox, ...PUBLIC_DEMO, mutating: true })(profileFnOpts, async (req, res) => {
   return profileGenerateService.handleProfileGenerate(req, res, {
     setCors,
     resolveSandboxForProfileBody,
@@ -853,7 +864,7 @@ routes.profileGenerateProxy = onRequest(profileFnOpts, async (req, res) => {
  *
  * Body: { payload: { header, body }, collectionUrl, flowId?, sandbox?, dryRun? }
  */
-routes.consentManagerLegacyUpdate = onRequest(profileFnOpts, async (req, res) => {
+routes.consentManagerLegacyUpdate = grantedOnRequest('consentManagerLegacyUpdate', { ...bodySandbox, ...PUBLIC_DEMO, mutating: true })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -957,7 +968,7 @@ routes.consentManagerLegacyUpdate = onRequest(profileFnOpts, async (req, res) =>
 
 
 /** GET /api/profile/audiences */
-routes.profileAudiencesProxy = onRequest(profileFnOpts, async (req, res) => {
+routes.profileAudiencesProxy = grantedOnRequest('profileAudiencesProxy', { ...PUBLIC_DEMO })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -992,7 +1003,7 @@ routes.profileAudiencesProxy = onRequest(profileFnOpts, async (req, res) => {
 });
 
 /** GET /api/profile/consent */
-routes.profileConsentProxy = onRequest(profileFnOpts, async (req, res) => {
+routes.profileConsentProxy = grantedOnRequest('profileConsentProxy', { ...PUBLIC_DEMO })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');
@@ -1030,7 +1041,7 @@ routes.profileConsentProxy = onRequest(profileFnOpts, async (req, res) => {
 });
 
 /** GET /api/profile/events */
-routes.profileEventsProxy = onRequest(profileFnOpts, async (req, res) => {
+routes.profileEventsProxy = grantedOnRequest('profileEventsProxy', { ...PUBLIC_DEMO })(profileFnOpts, async (req, res) => {
   setCors(res);
   if (req.method === 'OPTIONS') {
     res.status(204).send('');

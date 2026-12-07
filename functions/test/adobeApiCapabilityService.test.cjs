@@ -29,8 +29,18 @@ test('capability catalog keeps 35 unique services and action-specific token prof
 });
 
 test('address redaction masks nested email and domain fields', () => {
-  assert.deepEqual(redactAddresses({ items: [{ address: 'person@example.com', domain: 'example.com', reason: 'manual' }] }), {
-    items: [{ address: 'p***@***.com', domain: '***.com', reason: 'manual' }],
+  assert.deepEqual(redactAddresses({ items: [{
+    address: 'person@example.com',
+    domain: 'example.com',
+    entity: { type: 'email', entityValue: 'person@example.com' },
+    reason: 'manual',
+  }] }), {
+    items: [{
+      address: 'p***@***.com',
+      domain: '***.com',
+      entity: { type: 'email', entityValue: 'p***@***.com' },
+      reason: 'manual',
+    }],
   });
 });
 
@@ -51,9 +61,14 @@ test('read-only probes use fixed hosts, bounded results, narrow scopes, and sand
   global.fetch = async (url, init) => {
     calls.push({ url: String(url), init });
     if (String(url).startsWith(AJO_SUPPRESSION_URL)) {
-      return new Response(JSON.stringify({ items: [{ address: 'person@example.com', reason: 'manual' }] }), { status: 200 });
+      return new Response(JSON.stringify({ items: [{
+        entity: { type: 'email', entityValue: 'person@example.com' }, reason: 'manual',
+      }] }), { status: 200 });
     }
-    return new Response(JSON.stringify({ items: [{ experienceId: 'exp-1', title: 'Approved', channel: 'email' }] }), { status: 200 });
+    return new Response(JSON.stringify({
+      items: [{ experienceId: 'exp-1', title: 'Approved', channel: 'email' }],
+      cursor: 'next-page',
+    }), { status: 200 });
   };
   const service = createAdobeApiCapabilityService({
     getAccessToken: async (requestedScopes) => { scopes.push(requestedScopes); return 'token'; },
@@ -62,21 +77,51 @@ test('read-only probes use fixed hosts, bounded results, narrow scopes, and sand
   });
   try {
     const ajo = await service.listAjoAddresses({ sandbox: 'apalmer', type: 'allowed', limit: 999 });
-    const genstudio = await service.listGenstudioExperiences({ limit: 999, cursor: 'next' });
+    const genstudio = await service.listGenstudioExperiences({ limit: 999, cursor: 'next', language: 'en-US' });
     assert.equal(ajo.limit, 100);
-    assert.equal(ajo.data.items[0].address, 'p***@***.com');
+    assert.equal(ajo.data.items[0].entity.entityValue, 'p***@***.com');
     assert.equal(genstudio.limit, 50);
     assert.equal(genstudio.experiences[0].id, 'exp-1');
-    assert.equal(new URL(calls[0].url).origin + new URL(calls[0].url).pathname, AJO_SUPPRESSION_URL);
+    assert.deepEqual(genstudio.page, { cursor: 'next-page' });
+    const ajoUrl = new URL(calls[0].url);
+    assert.equal(ajoUrl.origin + ajoUrl.pathname, AJO_SUPPRESSION_URL);
+    assert.equal(ajoUrl.searchParams.get('orderby'), '-creationdate');
+    assert.equal(ajoUrl.searchParams.get('limit'), '100');
     assert.equal(calls[0].init.headers['x-sandbox-name'], 'apalmer');
-    assert.equal(new URL(calls[1].url).origin + new URL(calls[1].url).pathname, GENSTUDIO_EXPERIENCES_URL);
+    assert.equal(calls[0].init.redirect, 'manual');
+    const genstudioUrl = new URL(calls[1].url);
+    assert.equal(genstudioUrl.origin + genstudioUrl.pathname, GENSTUDIO_EXPERIENCES_URL);
+    assert.equal(genstudioUrl.searchParams.get('languages'), 'en-US');
+    assert.equal(genstudioUrl.searchParams.has('language'), false);
+    assert.equal(genstudioUrl.searchParams.get('cursor'), 'next');
     assert.equal(calls[1].init.headers['x-sandbox-name'], undefined);
+    assert.equal(calls[1].init.headers['x-ims-org-id'], 'org-id');
+    assert.equal(calls[1].init.headers['x-adobe-accept-experimental'], '1');
+    assert.equal(calls[1].init.headers['Authorization'], 'Bearer token');
+    assert.equal(calls[1].init.headers['x-api-key'], 'client-id');
+    assert.equal(calls[1].init.redirect, 'manual');
     assert.ok(scopes[0].includes('cjm.suppression_service.client.all'));
     assert.equal(scopes[0].includes('cjm.suppression_service.client.delete'), false);
     assert.ok(scopes[1].includes('aem.experimental'));
   } finally {
     global.fetch = previousFetch;
   }
+});
+
+test('malformed successful upstream responses fail instead of appearing empty', async (t) => {
+  const service = createAdobeApiCapabilityService({
+    getAccessToken: async () => 'token',
+    getClientId: () => 'client-id',
+    getImsOrg: () => 'org-id',
+  });
+  t.mock.method(global, 'fetch', async () => new Response('not json', { status: 200 }));
+  await assert.rejects(() => service.listAjoAddresses({ sandbox: 'apalmer' }), {
+    status: 502, message: 'AJO suppression API returned invalid JSON.',
+  });
+  t.mock.method(global, 'fetch', async () => Response.json({ unexpected: true }));
+  await assert.rejects(() => service.listGenstudioExperiences(), {
+    status: 502, message: 'GenStudio Experience API returned an invalid list.',
+  });
 });
 
 test('AJO probe rejects unknown list types before authentication', async () => {

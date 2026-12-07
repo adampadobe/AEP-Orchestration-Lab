@@ -1,3 +1,10 @@
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function () {
   'use strict';
 
@@ -169,7 +176,7 @@
     if (action) body.action = action;
 
     try {
-      var resp = await fetch(AUDIT_URL, {
+      var resp = await aepLabAuthFetch(AUDIT_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

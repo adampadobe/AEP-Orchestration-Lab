@@ -5,22 +5,19 @@ const DEFAULT_PLATFORM_BASE_URL = 'https://platform.adobe.io';
 
 /**
  * @param {unknown} raw
- * @returns {string} HTTPS origin only, no trailing slash
+ * @returns {string|null} HTTPS origin only, or null for an invalid explicit value
  */
 function resolvePlatformBaseUrl(raw) {
-  if (raw == null || String(raw).trim() === '') return DEFAULT_PLATFORM_BASE_URL;
-  const s = String(raw).trim().replace(/\/+$/, '');
-  let hostname = '';
+  if (raw == null || raw === '') return DEFAULT_PLATFORM_BASE_URL;
+  if (typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (!s) return DEFAULT_PLATFORM_BASE_URL;
+  if (!/^https:\/\/platform(?:-[a-z0-9]+)?\.adobe\.io(?::443)?\/?$/i.test(s)) return null;
   try {
-    const u = new URL(s);
-    if (u.protocol !== 'https:') return DEFAULT_PLATFORM_BASE_URL;
-    hostname = u.hostname.toLowerCase();
+    return new URL(s).origin;
   } catch {
-    return DEFAULT_PLATFORM_BASE_URL;
+    return null;
   }
-  if (hostname === 'platform.adobe.io') return s;
-  if (/^platform-[a-z0-9]+\.adobe\.io$/i.test(hostname)) return s;
-  return DEFAULT_PLATFORM_BASE_URL;
 }
 
 module.exports = {

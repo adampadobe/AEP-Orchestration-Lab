@@ -161,6 +161,8 @@ html[data-aep-theme='dark'] .dph-hero {
 }
 .dph-copy:hover { background: var(--dash-hover); }
 .dph-copy:focus-visible { outline: 2px solid var(--dash-focus-ring, var(--dash-blue)); outline-offset: 1px; }
+.dph-copy[hidden] { display: none; }
+.dph-card .aep-profile-drawer-copyable-value-wrap { width: 100%; align-items: center; }
 .dph .aep-profile-drawer-identity-reset-wrap { margin-top: 0.5rem; }
 
 .dph--compact {

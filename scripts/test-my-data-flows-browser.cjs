@@ -187,6 +187,7 @@ async function main() {
           if (['aepXdm', 'aepRel'].includes(stage.id)) { stage.state = 'unavailable'; stage.verification = 'manual'; }
           if (stage.id === 'aepProfile') stage.state = 'unavailable';
         });
+        if (options.stale && window.fixtureTraceRun) window.fixtureTraceRun.createdAt = new Date(Date.now() - 21 * 86400000).toISOString();
         if (options.uncertain && window.fixtureTraceRun) {
           window.fixtureTraceRun.state = 'needs_attention';
           window.fixtureTraceRun.generation = { state: 'unknown', detail: 'Creation outcome is not confirmed.' };
@@ -295,6 +296,8 @@ async function main() {
     assert.deepEqual(requests[0], { url: '/api/architecture/my-data-flows?sandbox=apalmer', method: 'GET',
       credentials: 'omit', cache: 'no-store', authorization: 'Bearer owner-fixture-token', hasSignal: true });
     assert.equal(requests.length, 1, 'No automatic live request or polling');
+    assert.equal(await page.locator('#flowsHealthBar').getAttribute('data-tone'), 'idle', 'Health bar waits for an explicit check');
+    assert.match(await page.locator('#flowsHealthHeadline').textContent(), /Not checked yet/);
     const firstNode = page.locator('.flows-node').first();
     await firstNode.focus(); await page.keyboard.press('Enter');
     assert.match(await page.locator('#flowsInspect').textContent(), /Protected explanation for lab/);
@@ -339,6 +342,13 @@ async function main() {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Mobile page must not overflow');
     assert.ok(await page.locator('#flowsMobileStages').isVisible(), 'Mobile uses readable stages, not a shrunken graph');
     await page.locator('#flowsMonitorMode').click();
+    assert.ok(await page.locator('#flowsScheduleRibbon').isVisible());
+    assert.match(await page.locator('#flowsScheduleRibbon').textContent(), /Not checked/);
+    const readsBeforeScheduleNavigation = await page.evaluate(() => window.requests.length);
+    await page.locator('#flowsScheduleRibbon button').click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'flowsSchedule');
+    assert.equal(await page.evaluate(() => window.requests.length), readsBeforeScheduleNavigation,
+      'The schedule ribbon navigates to explicit controls without fetching');
     await page.locator('#flowsLive').click();
     await page.waitForFunction(() => document.getElementById('flowsLiveStatus').textContent.includes('Partial results'));
     assert.match(await page.locator('#flowsLiveResults').textContent(), /No observations match/, 'A selected unobserved component is not given invented metadata');
@@ -351,6 +361,9 @@ async function main() {
     await page.locator('#flowsSchedule').click();
     await page.waitForFunction(() => document.getElementById('flowsScheduleStatus').textContent.includes('Owner-scoped read completed'));
     const schedulerText = await page.locator('#flowsScheduleResults').textContent();
+    assert.match(await page.locator('#flowsScheduleRibbon').textContent(), /2026-11-17.*source commits/);
+    assert.equal(await page.locator('#flowsScheduleRibbon .flows-slot-bar__segment').count(), 2,
+      'The compact schedule ribbon reuses the reported slots');
     assert.match(schedulerText, /Blocked at 2026-11-17 \/ slot 14/);
     assert.match(schedulerText, /Healthy · complete · 13 flows/);
     assert.match(schedulerText, /Snowflake-committed profiles/);
@@ -358,6 +371,43 @@ async function main() {
     assert.match(schedulerText, /does not verify AEP Profile or REL storage/);
     assert.equal((await page.evaluate(() => window.requests))[2].url, '/api/architecture/my-data-flows?sandbox=apalmer&scheduler=true');
     assert.equal((await page.evaluate(() => window.requests))[2].method, 'GET', 'Scheduler health performs no mutation');
+    assert.equal(await page.locator('#flowsHealthBar').getAttribute('data-tone'), 'bad');
+    assert.match(await page.locator('#flowsHealthHeadline').textContent(), /Dispatcher blocked/);
+    const healthStats = await page.locator('#flowsHealthStats').textContent();
+    assert.match(healthStats, /Blocked/);
+    assert.match(healthStats, /13 flows/);
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => document.documentElement.setAttribute('data-aep-theme', value), theme);
+      let previousWidth = 0;
+      for (const width of [390, 768, 1100, 1440, 2000, 2560]) {
+        await page.setViewportSize({ width, height: 1100 });
+        await page.evaluate(async () => {
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          await Promise.all(document.querySelector('.dashboard-sidebar').getAnimations().map(animation => animation.finished));
+        });
+        const layout = await page.locator('#flowsHealthBar').evaluate(bar => {
+          const stats = bar.querySelector('.flows-health-bar__stats');
+          const bounds = stats.getBoundingClientRect();
+          const tiles = Array.from(stats.children);
+          return {
+            width: bar.getBoundingClientRect().width,
+            noScroll: stats.scrollWidth <= stats.clientWidth + 1 && bar.scrollWidth <= bar.clientWidth + 1,
+            allVisible: tiles.length > 0 && tiles.every(tile => {
+              const rect = tile.getBoundingClientRect();
+              return rect.width > 0 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+                && rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1
+                && tile.scrollWidth <= tile.clientWidth + 1 && tile.scrollHeight <= tile.clientHeight + 1;
+            }),
+          };
+        });
+        assert.ok(layout.noScroll && layout.allVisible, `Every scheduling status fits without scrolling at ${width}px in ${theme}: ${JSON.stringify(layout)}`);
+        assert.ok(layout.width > previousWidth, 'The scheduling health box expands with the viewport');
+        previousWidth = layout.width;
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.match(schedulerText, /Needs attention \(1\)/);
+    assert.equal(await page.locator('#flowsHealthRefresh').textContent(), 'Refresh');
     await page.locator('#flowsReload').click();
     await page.waitForFunction(() => document.getElementById('flowsLiveStatus').textContent.includes('not been requested'));
     assert.equal(await page.locator('#flowsMonitorMode').getAttribute('aria-pressed'), 'true', 'The task preference survives a reference reload');
@@ -595,6 +645,76 @@ async function main() {
     assert.equal(await real.page.locator('.flows-edge').count(), 21);
     assert.equal(await real.page.locator('#flowsIndustries article').count(), 6);
     assert.match(await real.page.locator('#flowsIndustries').textContent(), /rel_fsi_account/);
+    await real.page.waitForFunction(() => document.querySelectorAll('.flows-map-connection').length > 0);
+    const overviewTopology = await real.page.evaluate(() => ({
+      groups: Array.from(document.querySelectorAll('.flows-map-card'), card => ({
+        id: card.dataset.group, members: Array.from(card.querySelectorAll('[data-component]'), button => button.dataset.component),
+      })),
+      edges: Array.from(document.querySelectorAll('.flows-map-connection'), edge => edge.dataset.fromGroup + ':' + edge.dataset.toGroup),
+    }));
+    const membership = new Map(overviewTopology.groups.flatMap(group => group.members.map(id => [id, group.id])));
+    assert.deepEqual([...membership.keys()].sort(), realReference.nodes.map(node => node.id).sort(),
+      'Every protected component is available from the connected overview');
+    const aggregateEdges = realReference.edges.map(edge => [membership.get(edge.from), membership.get(edge.to)])
+      .filter(([from, to]) => from !== to).map(([from, to]) => from + ':' + to);
+    assert.deepEqual([...new Set(overviewTopology.edges)].sort(), [...new Set(aggregateEdges)].sort(),
+      'Overview connections aggregate only declared topology, never invented convergence');
+    async function assertClearConnections(page, overview) {
+      const failures = await page.evaluate(overview => {
+        const viewport = document.getElementById(overview ? 'flowsOverview' : 'flowsGraph');
+        const root = viewport.querySelector(overview ? '.flows-map-links' : 'svg');
+        const boxes = Array.from(viewport.querySelectorAll(overview ? '.flows-map-card' : '.flows-node'), card => {
+          if (overview) {
+            const rect = card.getBoundingClientRect(), board = viewport.querySelector('.flows-map-board').getBoundingClientRect();
+            return { id: card.dataset.group, x: rect.left - board.left, y: rect.top - board.top, width: rect.width, height: rect.height };
+          }
+          const matrix = card.transform.baseVal.consolidate().matrix, box = card.querySelector('rect').getBBox();
+          return { id: card.dataset.nodeId, x: matrix.e, y: matrix.f, width: box.width, height: box.height };
+        });
+        const failures = [];
+        boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => {
+          if (a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height) {
+            failures.push('Overlapping cards: ' + a.id + ' / ' + b.id);
+          }
+        }));
+        root.querySelectorAll(overview ? '.flows-map-connection > path' : '.flows-edge').forEach(path => {
+          const from = overview ? path.parentNode.dataset.fromGroup : path.dataset.from;
+          const to = overview ? path.parentNode.dataset.toGroup : path.dataset.to;
+          const length = path.getTotalLength();
+          boxes.filter(box => box.id !== from && box.id !== to).forEach(box => {
+            for (let distance = 0; distance <= length; distance += 2) {
+              const p = path.getPointAtLength(distance);
+              if (p.x > box.x + 1 && p.x < box.x + box.width - 1 && p.y > box.y + 1 && p.y < box.y + box.height - 1) {
+                failures.push(from + ' → ' + to + ' crosses ' + box.id);
+                break;
+              }
+            }
+          });
+        });
+        return failures;
+      }, overview);
+      assert.deepEqual(failures, [], 'Connections must stay outside unrelated cards');
+    }
+    await assertClearConnections(real.page, true);
+    const overviewReads = await real.page.evaluate(() => window.requests.length);
+    await real.page.locator('.flows-map-members [data-component="rel-datasets"]').focus();
+    await real.page.keyboard.press('Enter');
+    assert.match(await real.page.locator('#flowsInspect').textContent(), /not Real-Time Customer Profile-enabled/);
+    assert.equal(await real.page.locator('.flows-map-card[data-group="person"]').getAttribute('data-context'), 'true',
+      'Focusing REL storage must not imply that it feeds Customer Profile');
+    assert.equal(await real.page.locator('.flows-map-card[data-group="campaign"]').getAttribute('data-context'), 'false');
+    assert.equal(await real.page.locator('.flows-map-members [data-component="rel-datasets"]').getAttribute('aria-pressed'), 'true');
+    await real.page.locator('#flowsScenarios button[data-scenario-id="architecture-overview"]').click();
+    assert.equal(await real.page.locator('.flows-map-members [aria-pressed="true"]').count(), 0,
+      'Choosing a story clears manual focus so its path is visible');
+    assert.equal(await real.page.evaluate(() => window.requests.length), overviewReads,
+      'Exploring overview components and stories does not read or write data');
+    assert.equal(await real.page.locator('.flows-map-connection[data-active="true"] path').first()
+      .evaluate(path => getComputedStyle(path).animationName), 'none');
+    await real.page.locator('#flowsPlay').click();
+    assert.equal(await real.page.locator('.flows-map-connection[data-active="true"] path').first()
+      .evaluate(path => getComputedStyle(path).animationName), 'flows-map-playback');
+    await real.page.locator('#flowsPlay').click();
     if (process.env.MY_DATA_FLOWS_SCREENSHOTS) {
       await fs.mkdir(process.env.MY_DATA_FLOWS_SCREENSHOTS, { recursive: true });
       for (const width of [1440, 390]) {
@@ -604,6 +724,8 @@ async function main() {
           await real.page.locator('.flows-intro').evaluate(element => element.scrollIntoView({ block: 'start' }));
           await real.page.screenshot({ path: path.join(process.env.MY_DATA_FLOWS_SCREENSHOTS, `flows-${width}-${theme}.png`), fullPage: true });
           if (width === 1440) {
+            await assertClearConnections(real.page, true);
+            await real.page.locator('#flowsOverview').screenshot({ path: path.join(process.env.MY_DATA_FLOWS_SCREENSHOTS, `flows-connected-${theme}.png`) });
             await real.page.locator('#flowsDiagramPanel').evaluate(element => element.scrollIntoView({ block: 'start' }));
             await real.page.screenshot({ path: path.join(process.env.MY_DATA_FLOWS_SCREENSHOTS, `flows-workspace-${theme}.png`) });
           }
@@ -654,6 +776,7 @@ async function main() {
         'The fitted architecture must not overflow the page');
     }
     await real.page.locator('#flowsFullView').click();
+    await assertClearConnections(real.page, false);
     await assertFittedDiagram(real.page);
     assert.ok(parseInt(await real.page.locator('#flowsZoom').textContent(), 10) < 100, 'The full architecture must zoom below 100% to fit');
     const canvasWidth = await real.page.locator('#flowsGraph').evaluate(graph => graph.clientWidth);
@@ -811,6 +934,8 @@ async function main() {
     await observations.page.locator('#flowsTraceMode').click();
     assert.match(await observations.page.locator('#flowsTraceStages').textContent(), /Manual verification required/);
     assert.match(await observations.page.locator('#flowsTraceStages').textContent(), /Read unavailable/);
+    assert.match(await observations.page.locator('.flows-map-card[data-group="warehouse"] .flows-map-state').textContent(), /Verified/);
+    assert.match(await observations.page.locator('.flows-map-card[data-group="projections"] .flows-map-state').textContent(), /Manual verification required/);
     assert.ok(await observations.page.locator('#flowsTraceCreate').isDisabled(), 'The current run must remain selected until a separate run is explicitly prepared');
     assert.ok(await observations.page.locator('#flowsTraceNew').isVisible(), 'A committed run offers a separate new-profile action');
     assert.ok(await observations.page.locator('#flowsTraceNew').isEnabled(), 'A committed run older than the cooldown can start another run');
@@ -837,13 +962,14 @@ async function main() {
     await observations.page.locator('#flowsMonitorFilter').selectOption('zero');
     assert.equal(await observations.page.locator('.flows-run-table tbody tr').count(), 1);
     await observations.page.locator('#flowsMonitorFilter').selectOption('all');
-    await observations.page.locator('#flowsOverview [data-system="ingestion"] .flows-observation').click();
+    await observations.page.locator('#flowsOverview [data-system="ingestion"] .flows-system-open').click();
     assert.equal(await observations.page.locator('.flows-run-table tbody tr').count(), 1, 'Selecting an overview observation filters its reviewed flows');
     await observations.page.locator('#flowsClearSelection').click();
     assert.equal(await observations.page.locator('.flows-run-table tbody tr').count(), 3);
     const countBeforeStale = await observations.page.evaluate(() => window.requests.length);
     await observations.page.clock.runFor(5 * 60000 + 1001);
     assert.match(await observations.page.locator('#flowsMonitorSummary').textContent(), /Stale observation/);
+    assert.match(await observations.page.locator('.flows-map-card[data-group="projections"] .flows-map-state').textContent(), /Stale/);
     assert.equal(await observations.page.evaluate(() => window.requests.length), countBeforeStale, 'Freshness expiry never polls');
     await observations.page.evaluate(() => { window.fixtureStatus = 503; });
     await observations.page.locator('#flowsLive').click();
@@ -867,6 +993,50 @@ async function main() {
     assert.ok(await uncertainRun.page.locator('#flowsTraceCreate').isDisabled());
     assert.equal(await uncertainRun.page.evaluate(() => window.traceRequests.filter(request => request.method === 'POST').length), 0);
     await uncertainRun.context.close();
+
+    const staleRun = await open(owner, { run: true, manual: true, stale: true });
+    await staleRun.page.waitForFunction(() => document.getElementById('flowsTraceIdentity').textContent.includes('CRM0042'));
+    await staleRun.page.locator('#flowsTraceMode').click();
+    assert.match(await staleRun.page.locator('#flowsTraceStatus').textContent(), /past its 30-minute watch window/);
+    assert.match(await staleRun.page.locator('#flowsTraceElapsed').textContent(), /created 21 days ago/);
+    assert.ok(await staleRun.page.locator('#flowsTraceNew').isHidden(), 'A finished run needs no extra step before a new profile');
+    assert.ok(await staleRun.page.locator('#flowsTraceIndustry').isEnabled(), 'A finished run leaves the industry selectable');
+    assert.ok(await staleRun.page.locator('#flowsTraceCreate').isDisabled(), 'A new profile after a finished run still requires consent');
+    await staleRun.page.evaluate(() => { window.delayTraceResponse = true; });
+    await staleRun.page.locator('#flowsTraceCheck').click();
+    await staleRun.page.waitForFunction(() => !!window.releaseTraceResponse);
+    assert.equal(await staleRun.page.locator('#flowsTraceCheck').textContent(), 'Checking…', 'A slow check shows visible progress');
+    assert.match(await staleRun.page.locator('#flowsTraceStatus').textContent(), /Checking Snowflake and AEP/);
+    await staleRun.page.evaluate(() => { window.delayTraceResponse = false; window.releaseTraceResponse(); });
+    await staleRun.page.waitForFunction(() => document.getElementById('flowsTraceCheck').textContent === 'Check now');
+    assert.match(await staleRun.page.locator('#flowsTraceStatus').textContent(), /Checked just now/);
+    await staleRun.page.locator('#flowsTraceConfirm').check();
+    assert.ok(await staleRun.page.locator('#flowsTraceCreate').isEnabled(), 'Consent unlocks a new profile after a finished run');
+    await staleRun.page.locator('#flowsTraceCreate').click();
+    await staleRun.page.waitForFunction(() => window.traceRequests.some(request => request.method === 'POST'));
+    assert.equal(await staleRun.page.evaluate(() => window.traceRequests.filter(request => request.method === 'POST').length), 1);
+    await staleRun.context.close();
+    const staleUncertain = await open(owner, { run: true, uncertain: true, stale: true });
+    await staleUncertain.page.waitForFunction(() => document.getElementById('flowsTraceIdentity').textContent.includes('CRM0042'));
+    await staleUncertain.page.locator('#flowsTraceMode').click();
+    assert.ok(await staleUncertain.page.locator('#flowsTraceCreate').isDisabled(), 'An old uncertain creation still blocks a new profile');
+    assert.ok(await staleUncertain.page.locator('#flowsTraceIndustry').isDisabled());
+    assert.ok(await staleUncertain.page.locator('#flowsTraceClear').isHidden(), 'An uncertain creation cannot be cleared');
+    await staleUncertain.context.close();
+    const cleared = await open(owner, { run: true, manual: true, stale: true });
+    await cleared.page.waitForFunction(() => document.getElementById('flowsTraceIdentity').textContent.includes('CRM0042'));
+    await cleared.page.locator('#flowsTraceMode').click();
+    await cleared.page.locator('#flowsTraceClear').click();
+    assert.ok(await cleared.page.locator('#flowsTraceIdentity').isHidden(), 'Clear removes the last profile from the panel');
+    assert.ok(await cleared.page.locator('#flowsTraceClear').isHidden());
+    assert.match(await cleared.page.locator('#flowsTraceStatus').textContent(), /stay in AEP/);
+    assert.ok(await cleared.page.locator('#flowsTraceIndustry').isEnabled());
+    assert.equal(await cleared.page.evaluate(() => window.traceRequests.filter(request => request.method !== 'GET').length), 0, 'Clear never deletes or creates');
+    await cleared.page.reload();
+    await cleared.page.locator('#flowsTraceMode').click();
+    await cleared.page.waitForFunction(() => /Ready/.test(document.getElementById('flowsTraceStatus').textContent));
+    assert.ok(await cleared.page.locator('#flowsTraceIdentity').isHidden(), 'A cleared run stays cleared after reload');
+    await cleared.context.close();
 
     const trace = await open();
     await trace.page.locator('#flowsResults').waitFor();
@@ -979,8 +1149,8 @@ async function main() {
     await resumed.page.clock.runFor(65000);
     assert.equal(await resumed.page.evaluate(() => window.traceRequests.length), boundedCount, 'Thirty-minute limit must stop timers');
     assert.equal(await resumed.page.evaluate(() => window.traceRequests.filter(request => request.method === 'POST').length), 0);
-    assert.ok(await resumed.page.locator('#flowsTraceNew').isEnabled(), 'An older committed run can start a separate profile run');
-    await resumed.page.locator('#flowsTraceNew').click();
+    assert.ok(await resumed.page.locator('#flowsTraceNew').isHidden(), 'A run past its watch window opens the new-profile form directly');
+    assert.match(await resumed.page.locator('#flowsTraceElapsed').textContent(), /Previous run created/);
     await resumed.page.locator('#flowsTraceIndustry').selectOption('retail');
     await resumed.page.locator('#flowsTraceConfirm').check();
     assert.ok(await resumed.page.locator('#flowsTraceCreate').isEnabled());

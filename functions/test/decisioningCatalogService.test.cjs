@@ -10,9 +10,10 @@ const {
   normalizeTag,
   isAllowedPath,
   clampLimit,
+  listCatalogEntities,
   resolveEntityIdOrName,
 } = require('../decisioningCatalogService');
-const { assessCatalogHealth } = require('../decisioningCatalogAssessService');
+const { assessCatalogHealth, assessDecisioningCatalog } = require('../decisioningCatalogAssessService');
 
 function response(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -52,6 +53,206 @@ test('clampLimit defaults to 50 and caps at 50', () => {
   assert.equal(clampLimit(undefined), 50);
   assert.equal(clampLimit(200), 50);
   assert.equal(clampLimit(10), 10);
+});
+
+test('listCatalogEntities follows DPS next links through an opaque entity-scoped cursor', async () => {
+  const calls = [];
+  await withFetch(async (url) => {
+    const parsed = new URL(String(url));
+    calls.push(parsed);
+    if (!parsed.searchParams.has('start')) {
+      return response({
+        results: [{ id: 'offer-1', name: 'One' }, { id: 'offer-2', name: 'Two' }],
+        total: 3,
+        _links: { next: { href: '/offer-items?orderby=-modified&limit=2&start=2026-01-02T03%3A04%3A05.000Z' } },
+      });
+    }
+    return response({ results: [{ id: 'offer-3', name: 'Three' }], total: 3 });
+  }, async () => {
+    const first = await listCatalogEntities({ ...AUTH, entityType: 'offer-items', schemaId: 'schema-1', limit: 2 });
+    assert.equal(first.ok, true);
+    assert.equal(first.count, 2);
+    assert.equal(first.total, 3);
+    assert.equal(first.hasMore, true);
+    assert.equal(typeof first.nextCursor, 'string');
+
+    const second = await listCatalogEntities({
+      ...AUTH,
+      entityType: 'offer-items',
+      schemaId: 'schema-1',
+      limit: 2,
+      cursor: first.nextCursor,
+    });
+    assert.equal(second.ok, true);
+    assert.equal(second.count, 1);
+    assert.equal(second.hasMore, false);
+    assert.equal(second.nextCursor, null);
+    assert.deepEqual(calls.map((url) => url.pathname), [
+      '/data/core/dps/offer-items',
+      '/data/core/dps/offer-items',
+    ]);
+    assert.equal(calls[1].searchParams.get('start'), '2026-01-02T03:04:05.000Z');
+    assert.equal(calls[1].searchParams.get('limit'), '2');
+
+    const wrongEntity = await listCatalogEntities({
+      ...AUTH,
+      entityType: 'item-collections',
+      cursor: first.nextCursor,
+    });
+    assert.equal(wrongEntity.ok, false);
+    assert.equal(wrongEntity.status, 400);
+    assert.equal(calls.length, 2);
+  });
+});
+
+test('offer continuation pins its resolved schema and rejects conflicting or unsafe cursors', async () => {
+  let configReads = 0;
+  const headers = [];
+  await withFetch(async (url, opts) => {
+    headers.push(opts.headers['x-schema-id']);
+    return response(new URL(String(url)).searchParams.has('start')
+      ? { results: [{ id: 'later' }] }
+      : { results: [{ id: 'first' }], _links: { next: { href: '/offer-items?limit=50&start=next' } } });
+  }, async () => {
+    const options = {
+      ...AUTH, entityType: 'offer-items',
+      getCatalogConfig: async () => ({ schemaId: ++configReads === 1 ? 'schema-a' : 'schema-b' }),
+    };
+    const first = await listCatalogEntities(options);
+    const next = await listCatalogEntities({ ...options, cursor: first.nextCursor });
+    assert.equal(next.ok, true);
+    assert.equal(next.schema.schemaId, 'schema-a');
+    assert.deepEqual(headers, ['schema-a', 'schema-a']);
+    assert.equal(configReads, 1);
+    const mismatch = await listCatalogEntities({ ...options, cursor: first.nextCursor, schemaId: 'schema-b' });
+    assert.equal(mismatch.status, 400);
+    assert.match(mismatch.error, /does not match/);
+    assert.equal(headers.length, 2);
+
+    const legacy = Buffer.from(JSON.stringify({
+      entityType: 'offer-items', params: { limit: ['50'], start: ['next'] },
+    })).toString('base64url');
+    const unsafe = await listCatalogEntities({ ...options, cursor: legacy });
+    assert.equal(unsafe.status, 400);
+    assert.match(unsafe.error, /requires an explicit schemaId/);
+    const safe = await listCatalogEntities({ ...options, cursor: legacy, schemaId: 'schema-a' });
+    assert.equal(safe.ok, true);
+    assert.equal(headers.at(-1), 'schema-a');
+
+    const malformed = Buffer.from(JSON.stringify({
+      entityType: 'offer-items', params: { limit: ['50'], start: ['next'] }, schemaId: 'schema\nbad',
+    })).toString('base64url');
+    const invalid = await listCatalogEntities({ ...options, cursor: malformed });
+    assert.equal(invalid.status, 400);
+    assert.match(invalid.error, /invalid catalog schema/);
+    assert.equal(headers.length, 3);
+  });
+});
+
+test('raw list rows are opt-in and retain collection rules', async () => {
+  const raw = { id: 'c1', name: 'Collection', constraints: [{ uiModel: '{"operator":"in"}' }] };
+  await withFetch(async () => response({ results: [raw] }), async () => {
+    const standard = await listCatalogEntities({ ...AUTH, entityType: 'item-collections' });
+    const viewer = await listCatalogEntities({ ...AUTH, entityType: 'item-collections', includeRaw: true });
+    assert.equal(standard.rawItems, undefined);
+    assert.deepEqual(viewer.rawItems, [raw]);
+  });
+});
+
+test('assessment includes later pages and refuses incomplete scans', async () => {
+  let failSecondPage = false;
+  await withFetch(async (url) => {
+    const parsed = new URL(String(url));
+    const type = parsed.pathname.split('/').pop();
+    if (type === 'offer-items' && parsed.searchParams.has('start')) {
+      if (failSecondPage) return response({ message: 'page unavailable' }, 503);
+      return response({ results: [{ id: 'late', _experience: { decisioning: { decisionitem: {
+        itemName: 'Expired', itemCalendarConstraints: { endDate: '2020-01-01T00:00:00Z' },
+      } } } }] });
+    }
+    if (type === 'offer-items') return response({
+      results: [{ id: 'active' }],
+      _links: { next: { href: '/offer-items?limit=50&start=next' } },
+    });
+    if (type === 'selection-strategies') return response({ results: [{ id: 's1', rank: { order: { orderEvaluationType: 'static' } } }] });
+    return response({ results: [] });
+  }, async () => {
+    const report = await assessDecisioningCatalog({ ...AUTH, schemaId: 'schema-1' });
+    assert.equal(report.ok, true);
+    assert.equal(report.counts.offers, 2);
+    assert.equal(report.findings.expiredOffers[0].id, 'late');
+    failSecondPage = true;
+    const incomplete = await assessDecisioningCatalog({ ...AUTH, schemaId: 'schema-1' });
+    assert.equal(incomplete.ok, false);
+    assert.equal(incomplete.summary, undefined);
+    assert.equal(incomplete.fetchErrors[0].entityType, 'offer-items');
+  });
+});
+
+test('assessment pins the first resolved offer schema across pages when config changes', async () => {
+  const headers = [];
+  let configReads = 0;
+  await withFetch(async (url, opts) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith('/offer-items')) {
+      headers.push(opts.headers['x-schema-id']);
+      return response(parsed.searchParams.has('start')
+        ? { results: [{ id: 'later' }] }
+        : { results: [{ id: 'first' }], _links: { next: { href: '/offer-items?limit=50&start=next' } } });
+    }
+    return response({ results: [] });
+  }, async () => {
+    const report = await assessDecisioningCatalog({
+      ...AUTH,
+      getCatalogConfig: async () => ({ schemaId: ++configReads === 1 ? 'schema-a' : 'schema-b' }),
+    });
+    assert.equal(report.ok, true);
+    assert.equal(report.counts.offers, 2);
+    assert.equal(report.schema.schemaId, 'schema-a');
+    assert.equal(report.schema.source, 'firestore');
+    assert.deepEqual(headers, ['schema-a', 'schema-a']);
+    assert.equal(configReads, 1);
+  });
+});
+
+test('listCatalogEntities rejects unsafe or malformed DPS pagination links', async () => {
+  await withFetch(async () => response({
+    results: [],
+    _links: { next: { href: 'https://attacker.example/offer-items?limit=50&start=x' } },
+  }), async () => {
+    const result = await listCatalogEntities({ ...AUTH, entityType: 'item-collections' });
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 502);
+    assert.match(result.error, /unsupported next-page link/);
+  });
+});
+
+test('listCatalogEntities rejects malformed pages and next links', async () => {
+  for (const data of [{}, { results: [], _links: { next: {} } }]) {
+    await withFetch(async () => response(data), async () => {
+      const result = await listCatalogEntities({ ...AUTH, entityType: 'tags' });
+      assert.equal(result.ok, false);
+      assert.equal(result.status, 502);
+      assert.match(result.error, /invalid catalog/);
+    });
+  }
+});
+
+test('listCatalogEntities rejects forged cursors outside the bounded paging contract', async () => {
+  let calls = 0;
+  const cursor = Buffer.from(JSON.stringify({
+    entityType: 'item-collections',
+    params: { limit: ['500'], start: ['next'] },
+  })).toString('base64url');
+  await withFetch(async () => {
+    calls += 1;
+    return response({ results: [] });
+  }, async () => {
+    const result = await listCatalogEntities({ ...AUTH, entityType: 'item-collections', cursor });
+    assert.equal(result.ok, false);
+    assert.equal(result.status, 400);
+    assert.equal(calls, 0);
+  });
 });
 
 test('normalizeOfferItem maps decision item calendar and tags', () => {

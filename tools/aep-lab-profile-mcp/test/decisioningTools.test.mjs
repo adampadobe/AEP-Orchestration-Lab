@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 // tests exercise — mirrors imsAuth.test.mjs's setup.
 process.env.AEP_LAB_MCP_API_KEY = process.env.AEP_LAB_MCP_API_KEY || 'server-held-test-key';
 
-import { registerDecisioningTools } from '../src/tools/decisioningTools.mjs';
+import { buildAudienceEligibilityRule, registerDecisioningTools } from '../src/tools/decisioningTools.mjs';
 
 function registerAll() {
   const tools = new Map();
@@ -46,6 +46,13 @@ describe('decisioning MCP tools', () => {
         assert.doesNotThrow(() => entityType.parse(value), `${name} should accept entity_type=${value}`);
       }
     }
+  });
+
+  it('catalog list accepts a bounded continuation cursor', () => {
+    const schema = registerAll().get('lab_decisioning_catalog_list').definition.inputSchema.cursor;
+    assert.doesNotThrow(() => schema.parse('opaque-next-page'));
+    assert.throws(() => schema.parse(''));
+    assert.throws(() => schema.parse('x'.repeat(4097)));
   });
 
   it('frames delete_apply as destructive and irreversible, matching lab_audience_delete tone', () => {
@@ -96,6 +103,78 @@ describe('decisioning MCP tools', () => {
     assert.match(JSON.stringify(missingItem), /item is required/);
     const missingPatches = await previewHandler({ entity_type: 'ranking-formulas', action: 'update', id: 'x' });
     assert.match(JSON.stringify(missingPatches), /patches is required/);
+  });
+
+  it('preserves nested full offer-item content and supports moment-prefixed tag names', () => {
+    const tools = registerAll();
+    const createSchema = tools.get('lab_decisioning_catalog_change_preview').definition.inputSchema;
+    const item = {
+      name: 'Spring loyalty offer',
+      status: 'approved',
+      characteristics: { rank: 1, priority: 10 },
+      tags: ['moment:spring'],
+      content: { representations: [{ components: [{ type: 'html', content: '<p>Welcome back</p>' }] }] },
+    };
+    assert.deepEqual(createSchema.item.parse(item), item);
+    const tagSchema = tools.get('lab_decisioning_tag_bulk_preview').definition.inputSchema;
+    assert.deepEqual(tagSchema.tags.parse(['moment:spring', 'moment:loyalty:milestone']), [
+      'moment:spring', 'moment:loyalty:milestone',
+    ]);
+  });
+
+  it('builds the RT-CDP eligibility condition with the inSegment PQL form', () => {
+    assert.deepEqual(buildAudienceEligibilityRule({
+      id: '7a8ddb16-591f-43b8-8ab2-a39733167b96',
+      name: 'FSI | Customer - Profile',
+    }), {
+      name: 'Audience: FSI | Customer - Profile',
+      description: 'Auto-generated to gate eligibility on RT-CDP audience "FSI | Customer - Profile" (7a8ddb16-591f-43b8-8ab2-a39733167b96). Reused by name on repeat calls.',
+      condition: {
+        type: 'PQL',
+        format: 'pql/text',
+        value: 'inSegment("7a8ddb16-591f-43b8-8ab2-a39733167b96")',
+      },
+    });
+    assert.throws(() => buildAudienceEligibilityRule({ id: 'audience-id' }), /id and name are required/);
+  });
+
+  it('preserves the canonical _demoemea.content offer-item payload locally', () => {
+    const item = {
+      name: 'Savings Boost',
+      _demoemea: {
+        content: {
+          textContent: {
+            fullTitle: 'Savings Boost',
+            bannerTitle: 'Savings Boost',
+            compactTitle: 'Savings Boost',
+            fullDescription: 'Open a Savings Boost account and earn a bonus rate for 6 months.',
+            fullCTA: 'Start saving',
+            bannerCTA: 'Start saving',
+          },
+          mediaAssets: {
+            imageHighRes: {
+              sourceURL: 'https://example.test/savings.png',
+              destinationURL: 'https://example.test/savings.png',
+              type: 'Image',
+              repository: 'web',
+              trackedURL: 'https://example.test/click/high-res',
+              edgePath: '/ee/v1/click?placement=high-res',
+            },
+            thumbnail: {
+              sourceURL: 'https://example.test/savings.png',
+              destinationURL: 'https://example.test/savings.png',
+              type: 'Image',
+              repository: 'web',
+              trackedURL: 'https://example.test/click/thumbnail',
+              edgePath: '/ee/v1/click?placement=thumbnail',
+            },
+          },
+          navigation: { webUrl: 'https://example.test/?offer=savings-boost' },
+        },
+      },
+    };
+    const createSchema = registerAll().get('lab_decisioning_catalog_change_preview').definition.inputSchema;
+    assert.deepEqual(createSchema.item.parse(item), item);
   });
 
   it('get/delete_audit/delete_apply accept a display name, not just an exact id', () => {

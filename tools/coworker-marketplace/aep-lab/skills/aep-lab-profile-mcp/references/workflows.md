@@ -109,7 +109,7 @@ Example (user on sandbox **prisacar**):
 
 Requires **a user-generated MCP key or validated Adobe IMS Portal enrollment** (Profile Viewer → MCP servers). Ops shared key returns `MCP_USER_KEY_REQUIRED`.
 
-**Roles:** **AEP** = behavioral intent (events, segmentation, travel persona paths). **Snowflake** = operational CRM (bookings, LTV, holiday history, preferences). Dual-load shares join keys only: **EMAIL**, **ECID**, **CRMID** (+ optional **FIRSTNAME/LASTNAME** from AEP).
+**Roles:** **AEP** = behavioral intent (events, segmentation, travel persona paths). **Snowflake** = operational CRM (bookings, LTV, holiday history, preferences). Dual-load reuses **EMAIL** and **ECID**, with **CRMID** allocated/reused by Snowflake. Supported supplied persona values follow `snowflakePersonaContract.js`; missing operational values are generated. This does not mirror every XDM path. Verify CRMID projection into AEP separately.
 
 1. **Check Snowflake config**
 

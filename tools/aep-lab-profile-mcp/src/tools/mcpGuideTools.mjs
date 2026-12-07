@@ -17,7 +17,7 @@ export function registerMcpGuideTools(mcpServer) {
     return jsonResult({
       ok: true,
       contexts: listMcpContexts({ includeAdobe: include_adobe }),
-      note: 'All aep-lab-* contexts are views of one Cloud Run service. The Coworker marketplace uses validated Adobe IMS passthrough; other clients use the same sandbox-scoped X-AEP-Lab-Mcp-Key.',
+      note: 'All aep-lab-* contexts are views of one Cloud Run service. Coworker v2 uses a personal sandbox-scoped X-AEP-Lab-Mcp-Key; legacy Coworker v1 uses validated Adobe IMS passthrough. Other API-key clients use X-AEP-Lab-Mcp-Key. Context IDs are canonical and coworkerConnectionName values identify legacy v1 names; select v2 connections by matching endpoint.',
     });
   });
 

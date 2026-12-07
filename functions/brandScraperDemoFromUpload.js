@@ -958,7 +958,7 @@ function injectLabChrome(html, slug, prefix) {
   <link rel="stylesheet" href="${PV_REL}/style.css">
   <link rel="stylesheet" href="${PV_REL}/home.css">
   <link rel="stylesheet" href="${PV_REL}/aep-demo-env-bar.css">
-  <link rel="stylesheet" href="${PV_REL}/aep-profile-drawer.css">
+  <link rel="stylesheet" href="${PV_REL}/aep-profile-drawer.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="${PV_REL}/aep-theme.css">
   <script src="${PV_REL}/firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -967,7 +967,7 @@ function injectLabChrome(html, slug, prefix) {
   <script src="${PV_REL}/aep-lab-sandbox-sync.js"></script>
   <script src="${PV_REL}/email-cache.js"></script>
   <script src="${PV_REL}/identity-picker.js"></script>
-  <script src="${PV_REL}/aep-profile-drawer.js"></script>
+  <script src="${PV_REL}/aep-profile-drawer.js?v=20261129-drawer-identifiers"></script>
   <script src="${PV_REL}/demo-tags-injection.js"></script>
   <script src="${PV_REL}/aep-demo-env-bar.js"></script>
   <script src="${PV_REL}/shared/env-bar.js"></script>

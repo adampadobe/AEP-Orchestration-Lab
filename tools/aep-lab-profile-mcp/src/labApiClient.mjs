@@ -1,6 +1,7 @@
 /**
  * Thin HTTP client for AEP Orchestration Lab public /api/* endpoints.
- * Lab functions remain public invoker in Phase 1; MCP key protects this server only.
+ * Every call to a Lab origin carries the caller's principal auth (user MCP key or
+ * validated IMS headers) via withPrincipalAuth so Lab Functions can apply sandbox grants.
  */
 
 import { getRequestKeyId, getRequestMcpApiKey, getRequestPrincipalUid, getRequestImsAuthHeaders, getPrincipalAccess } from './requestContext.mjs';
@@ -64,7 +65,17 @@ async function attemptOnce(url, init, timeoutMs) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(url.toString(), { ...init, signal: controller.signal });
+    const response = await fetch(url.toString(), { ...init, signal: controller.signal, redirect: 'manual' });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      return {
+        ok: false,
+        status: response.status,
+        url: url.toString(),
+        error: 'Lab API returned an unexpected redirect; the request was not followed.',
+        data: null,
+        redirectBlocked: true,
+      };
+    }
     const contentType = response.headers.get('Content-Type') || '';
     let data;
     if (contentType.toLowerCase().includes('json')) {
@@ -110,11 +121,37 @@ async function attemptOnce(url, init, timeoutMs) {
  * @param {boolean} [opts.idempotent] - allow retrying a non-GET/HEAD call (e.g. a read-only POST).
  * @param {number} [opts.retries] - set to 0 to force a single attempt regardless of method.
  * @param {number[]} [opts.retryBackoffMs] - override the default backoff schedule.
+ * @param {boolean} [opts.principalAuth] - set to false to skip automatic principal auth on Lab origins.
  */
+const LAB_AUTH_HEADER_NAMES = new Set(['x-aep-lab-mcp-key', 'authorization']);
+
+function isLabOrigin(origin) {
+  try {
+    const target = new URL(origin).origin;
+    return [getLabApiOrigin(), getLabFunctionsOrigin(), getBrandScraperCfOrigin()]
+      .some((labOrigin) => new URL(labOrigin).origin === target);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Single entry point for Lab Function caller identity: adds the current principal's
+ * MCP key or validated IMS headers (via principalAuthHeaders) unless the caller
+ * already supplied an explicit credential. Explicit caller headers always win.
+ */
+export function withPrincipalAuth(headers = {}) {
+  const hasCredential = Object.keys(headers).some((name) => LAB_AUTH_HEADER_NAMES.has(name.toLowerCase()));
+  return hasCredential ? headers : { ...principalAuthHeaders(), ...headers };
+}
+
 export async function labApiRequest(path, opts = {}) {
   const origin = String(opts.origin || getLabApiOrigin()).replace(/\/$/, '');
   const method = String(opts.method || 'GET').toUpperCase();
   const url = new URL(path.startsWith('/') ? path : `/${path}`, origin);
+  if (url.origin !== new URL(origin).origin) {
+    throw new TypeError('Lab API path must resolve to the configured origin.');
+  }
 
   if (opts.query && typeof opts.query === 'object') {
     for (const [k, v] of Object.entries(opts.query)) {
@@ -125,12 +162,13 @@ export async function labApiRequest(path, opts = {}) {
 
   const timeoutMs = opts.timeoutMs ?? 120_000;
 
+  const callerHeaders = opts.headers && typeof opts.headers === 'object' ? opts.headers : {};
   /** @type {RequestInit} */
   const init = {
     method,
     headers: {
       Accept: 'application/json',
-      ...(opts.headers && typeof opts.headers === 'object' ? opts.headers : {}),
+      ...(opts.principalAuth !== false && isLabOrigin(origin) ? withPrincipalAuth(callerHeaders) : callerHeaders),
     },
   };
 
@@ -159,7 +197,7 @@ export async function labApiRequest(path, opts = {}) {
     );
     await new Promise((resolve) => setTimeout(resolve, backoff[attempt]));
   }
-  if (!result.ok && (result.status === 0 || result.status >= 500 || result.responseBodyInvalid)
+  if (!result.ok && (result.status === 0 || result.status >= 500 || result.responseBodyInvalid || result.redirectBlocked)
     && !SAFE_METHODS.has(method) && opts.idempotent !== true) {
     result.writeOutcomeUnknown = true;
     result.error += ' The write outcome may be unknown; inspect the existing operation before retrying.';
@@ -627,6 +665,7 @@ export async function decisioningCatalogList(params) {
       sandbox: params.sandbox,
       entityType: params.entity_type,
       limit: params.limit,
+      cursor: params.cursor,
       schemaId: params.schema_id,
       autoDetect: params.auto_detect,
     },
@@ -1061,6 +1100,36 @@ export async function ajoOcDatasetJobStatus({ sandbox, batch_job_id, job_ids }) 
     query: { action: 'job_status', sandbox, batch_job_id, job_ids: job_ids?.join(',') },
     headers: principalAuthHeaders(),
     timeoutMs: 330_000,
+  });
+}
+
+/** Scoped AJO Web channel configuration reads and guarded draft creation. */
+export async function ajoChannelConfig(action, params) {
+  const isPost = action === 'preview' || action === 'apply';
+  return labApiRequest('/ajoChannelConfigProxy', {
+    origin: getLabFunctionsOrigin(),
+    ...(isPost ? { method: 'POST', body: { ...params, action } } : { query: { ...params, action } }),
+    headers: principalAuthHeaders(),
+    retries: 0,
+    timeoutMs: 150_000,
+  });
+}
+
+export async function ajoCampaignDraft(action, params) {
+  const isPost = action === 'preview' || action === 'apply';
+  return labApiRequest('/ajoCampaignDraftProxy', {
+    origin: getLabFunctionsOrigin(),
+    ...(isPost ? { method: 'POST', body: { ...params, action } } : { query: { ...params, action } }),
+    headers: principalAuthHeaders(), retries: 0, timeoutMs: 150_000,
+  });
+}
+
+export async function ajoCampaignAttachment(action, params) {
+  const isPost = action === 'preview' || action === 'apply';
+  return labApiRequest('/ajoCampaignAttachmentProxy', {
+    origin: getLabFunctionsOrigin(),
+    ...(isPost ? { method: 'POST', body: { ...params, action } } : { query: { ...params, action } }),
+    headers: principalAuthHeaders(), retries: 0, timeoutMs: 150_000,
   });
 }
 
@@ -1504,6 +1573,16 @@ export async function demoCustomerRequest({ sandbox, action, ...input }) {
     headers: demoAuthHeaders(),
     body: { sandbox, action, ...input },
     timeoutMs: 120_000,
+  });
+}
+
+export async function imageHostingRequest({ sandbox, action, ...input }) {
+  return labApiRequest('/api/lab/demo-assets', {
+    method: 'POST',
+    headers: demoAuthHeaders(),
+    body: { sandbox, action, ...input },
+    timeoutMs: 120_000,
+    retries: 0,
   });
 }
 
@@ -2148,7 +2227,7 @@ export async function brandScrapeAnalyze(params) {
   try {
     response = await fetch(url.toString(), {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: withPrincipalAuth({ Accept: 'application/json', 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
       signal: controller.signal,
     });
@@ -2261,7 +2340,7 @@ export async function brandScrapeDemoBuild(params) {
   try {
     response = await fetch(url.toString(), {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: withPrincipalAuth({ Accept: 'application/json', 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
       signal: controller.signal,
     });
@@ -2344,7 +2423,7 @@ export async function clientJourneyV2Generate(body) {
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: withPrincipalAuth({ Accept: 'application/json', 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
       signal: controller.signal,
     });

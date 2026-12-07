@@ -691,6 +691,28 @@
           ],
         },
         {
+          id: 'demoQatar',
+          label: 'Qatar Airways',
+          demoCustomer: true,
+          items: [
+            { label: 'Loyalty', href: 'qatar-loyalty-demo.html', navHideKey: 'qatarLoyaltyDemo',
+              demoMeta: { owners: ['apalmer'], sandboxes: ['apalmer'] }, ico: '\u2606' },
+            { label: 'Loyalty concept', href: 'qatar-loyalty-concept/index.html', navHideKey: 'qatarLoyaltyConcept',
+              demoMeta: { owners: ['apalmer'], sandboxes: ['apalmer'] }, ico: '\u2726' },
+            { label: 'Qatar Airways - Coworker', href: 'qatar-loyalty-concept/qatar-airways-coworker.html', navHideKey: 'qatarCoworkerDemo',
+              demoMeta: { owners: ['apalmer'], sandboxes: ['apalmer'] }, ico: '\u25A3' },
+          ],
+        },
+        {
+          id: 'demoBp',
+          label: 'BP',
+          demoCustomer: true,
+          items: [
+            { label: 'Content Analysis', href: '/atlantis', navHideKey: 'bpContentAnalysisDemo',
+              demoMeta: { owners: ['kirkham'] }, ico: '\u25A7' },
+          ],
+        },
+        {
           id: 'demoJet2',
           label: 'Jet2',
           demoCustomer: true,

@@ -719,3 +719,38 @@ test('maps canonical AJO data to DOCX merge fields for manual generation', () =>
   assert.equal(mapped['Booking Ref'], 'ABC1234');
   assert.equal(mapped.CustomField, 'Direct value');
 });
+
+test('portal users need a sandbox grant for sandbox-scoped requests when the guard enforces', async () => {
+  const seen = [];
+  const handler = service.createHandler({
+    setCors() {},
+    getServiceApiKey: () => '',
+    verifyIdTokenClaimsFromRequest: async () => ({ uid: 'user-1', email: 'apalmer@adobe.com', isAnonymous: false }),
+    listBuiltinJourneyTemplates: () => [],
+    listJourneyTemplates: async () => [],
+    sandboxGrantGuard: {
+      checkPrincipalGrant: async (principal, sandbox, opts) => {
+        seen.push({ principal, sandbox, opts });
+        return { ok: false, status: 403, code: 'SANDBOX_GRANT_REQUIRED', message: 'No grant.' };
+      },
+    },
+  });
+  const denied = response();
+  await handler(Object.assign(request({}, '/api/pdf-personalisation/journey-action/template-library'), {
+    method: 'GET', query: { sandbox: 'kirkham' },
+  }), denied);
+  assert.equal(denied.statusCode, 403);
+  assert.equal(denied.body.error, 'SANDBOX_GRANT_REQUIRED');
+  assert.deepEqual(seen[0], {
+    principal: { uid: 'user-1', email: 'apalmer@adobe.com', authSource: 'id_token' },
+    sandbox: 'kirkham',
+    opts: { fn: 'pdfPersonalisation', mutating: false },
+  });
+
+  const unscoped = response();
+  await handler(Object.assign(request({}, '/api/pdf-personalisation/journey-action/template-library'), {
+    method: 'GET', query: {},
+  }), unscoped);
+  assert.equal(unscoped.statusCode, 200);
+  assert.equal(seen.length, 1);
+});

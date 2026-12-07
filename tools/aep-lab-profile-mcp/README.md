@@ -2,11 +2,17 @@
 
 Streamable HTTP [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes AEP Orchestration Lab demo-preparation APIs, including governed Adobe Commerce, Commerce Optimizer, and Firefly creative-media workflows, to **Adobe AI Coworker** and other MCP clients. Calls the hosted lab at `https://aep-orchestration-lab.web.app/api/...` (configurable).
 
-**Version 3.58.0.** Lab tools authenticate with either `X-AEP-Lab-Mcp-Key`
+**Source version 3.61.0.** Check the deployed service and client catalog for
+actual availability; source version alone does not establish deployment state.
+Lab tools authenticate with either `X-AEP-Lab-Mcp-Key`
 (recommended Coworker v2 and other API-key clients) or a validated Adobe IMS
 bearer session (legacy Coworker v1). The latter can use Adobe's authenticated
 `POST /ims/profile/v1` endpoint when the IMS `email` scope is missing; forwarded
 identity headers remain consistency checks only.
+
+The shared Lab API client does not follow redirects or allow request paths to
+escape the configured origin. If a mutation receives a redirect, its outcome is
+unknown: inspect the existing operation before any separately approved retry.
 
 **Set up Coworker:** follow the [v2 onboarding guide](../../docs/COWORKER_MARKETPLACE_V2.md).
 Add `adampadobe/AEP-Orchestration-Lab-v2` with **no subdirectory**, save your
@@ -16,7 +22,7 @@ It supplies all 19 connections plus skill `aep-lab-profile-mcp-v2`.
 ## Focused endpoints for Coworker
 
 The original `/mcp` endpoint remains available and this source tree
-registers the complete 242-tool catalog. Coworker v2 installs General as
+registers the complete 275-tool catalog after release. Coworker v2 installs General as
 `lv2-all` alongside eighteen focused endpoints, all referencing one personal
 secret in `X-AEP-Lab-Mcp-Key`. Legacy v1 uses `lab-all` and IMS passthrough.
 Canonical/v1 names elsewhere in this server reference are not v2 connection
@@ -53,7 +59,7 @@ installed plugins and remove any separately configured Command Centre connection
    change Hosting routes).
 3. Verify the named `aep-orchestration` gcloud configuration, account and project,
    then run `bash tools/aep-lab-profile-mcp/scripts/release-main.sh <full-main-sha>`.
-   Verify health, the 242-tool General catalog, missing retired tools/endpoint,
+   Verify health, the 275-tool General catalog after release, missing retired tools/endpoint,
    and preserved runtime bindings. Publish updated marketplace packages through
    their existing release process and refresh clients.
 
@@ -206,25 +212,31 @@ does not relax health; see [the relational-layer recovery boundary](../../docs/S
 | `/mcp/ajo-cleanup` | 7 | Access check plus governed journey and campaign list → audit → one exact delete |
 | `/mcp/ajo-oc-datasets` | 4 | Access check plus read-only Orchestrated Campaign dataset status, eligibility validation, and owned job status; use `/mcp` for preview/apply |
 | `/mcp/decisioning` | 29 | Capabilities inventory, Edge evaluation, explanation, treatment resolution, catalog health, governed create/update/delete, async bulk migration and job polling, cloning across all seven entity types (adds tags), compound builders, offer-level eligibility attach/detach, schema extension, bulk tagging, and five read-only AJO Loyalty configuration/challenge/member-state tools |
-| `/mcp/demo-prep` | 24 | Cloud customer packages, staged attachments, recovery, brand scrape, Gemini image classification, stable asset restore, RTDB, and demo preparation |
+| `/mcp/demo-prep` | 38 | Published folders and confirmed empty-folder creation, shared UI backups and exact restore, private file staging, single/batch publish, replace/rename, cloud customer packages, RTDB, and demo preparation |
 | `/mcp/pdf` | 14 | HTML/document upload, draft and merge preview, PDF generation/storage, recent jobs, and server-template management |
 | `/mcp/weather` | 4 | Current conditions, 5-day/3-hour forecast, and a map-rendered current-conditions lookup (OpenWeatherMap + Google Static Maps) by city or lat/lon — no AEP or Lab API calls |
 | `/mcp/geo-insights` | 4 | Current weather plus aggregate audience geo-hotspots (k=10 suppression; served from the lab geo mirror of profile place context — see [docs/GEO_AUDIENCE_MIRROR.md](../../docs/GEO_AUDIENCE_MIRROR.md)), and confirmation-gated demo seeding in any featured area or catalog city |
 | `/mcp/commerce` | 19 | Access check plus catalog, attribute, category, inventory, media, GraphQL discovery/query, and confirmation-gated ACCS admin tools |
 | `/mcp/commerce-optimizer` | 15 | ACO access and storefront reads plus governed preview/apply and delete audit/apply for documented catalog ingestion resources |
-| `/mcp/firefly` | 15 | Access check plus governed Image 5, five-second Video, Text to Speech, transcription/captions, and dubbing/lip-sync workflows with shared async status |
+| `/mcp/firefly` | 17 | Access check plus governed Image 5, five-second Video, Text to Speech, transcription/captions, dubbing/lip-sync, principal-scoped job lookup, and private image staging for batch publication |
 | `/mcp/creativity` | 16 | Access check plus Photoshop v2 Lightroom-style edits, InDesign data merge, Substance 3D rendering, Express tagged-template variations, Illustrator Image Trace, and shared async status |
 | `/mcp/adobe-capabilities` | 4 | Access check plus the 35-service scope/use-case registry, redacted AJO suppression/allow-list reads, and approved GenStudio Experience summaries |
 | `/mcp/measurement-quality` | 6 | Access check plus read-only Assurance session/event metadata, Tags property/environment audit, and Adobe Status incident correlation |
 | `/mcp/figma` | 16 | Access check plus Figma REST API through a server-held `FIGMA_ACCESS_TOKEN`: URL parsing, file summary, node metadata, design context, renders, image fills, components, styles, variables (Enterprise), comments (confirmation-gated post), team projects, and project files |
 
-The Decisioning context covers all seven Experience Decisioning DPS resource types — offer-items (decision items), item-collections, selection-strategies, offer-rules (eligibility rules), ranking-formulas, placements, and tags. `lab_decisioning_capabilities` shows the full surface (entity types, write/delete guardrails, id-or-name resolution, and known gaps) without an Adobe call. Every write/delete/get tool accepts either an exact DPS id or an exact display name — a name is auto-resolved, and one matching more than one entity fails with a disambiguation list rather than guessing. Reads (`lab_decisioning_catalog_list`/`_get`) are always available; writes go through `lab_decisioning_catalog_change_preview` (local hash-bound, no Adobe call) then `lab_decisioning_catalog_change_apply` — create takes a full `item`, update takes `patches` (a JSON Patch array, sent as `PATCH`; only the named fields are touched, unlike resending a full object). Both require an unchanged item/patches plus the preflight_id and exact confirmation from preview. Deletes are separately gated: `lab_decisioning_catalog_delete_audit` re-reads current state, runs a best-effort dependency scan (`referencedBy`), and returns the exact `expected_name`; `lab_decisioning_catalog_delete_apply` re-reads and fails closed if the entity changed since audit. `lab_decisioning_catalog_bulk_apply` runs a resumable async create/update batch (1–200 items, one explicit `confirmed:true` for the whole batch) since DPS has no array-body batch endpoint — poll with the existing `lab_batch_job_status`. `lab_decisioning_catalog_clone_preview` duplicates any entity type with recursive find/replace substitutions and hands off to the existing `change_apply` — no separate clone-apply tool. `lab_decisioning_ranking_formula_preview` and `lab_decisioning_selection_strategy_preview` build the correct raw DPS payload from simpler params, same hand-off pattern. `lab_decisioning_attach_offer_eligibility_preview` attaches or detaches offer-level eligibility, and — together with `lab_decisioning_selection_strategy_preview` — refuses to guess between offer-level and strategy-level eligibility, requiring the colleague to have explicitly stated which one they want. Both tools also accept `audience_id_or_name` (mutually exclusive with `eligibility_rule_id_or_name`), auto-wrapping an RT-CDP audience into an `Audience: <name>` eligibility rule (segment-membership PQL condition) reused by exact name on repeat calls; if no such rule exists yet they return a ready-to-run `change_preview` payload to create it first rather than creating it silently — the PQL shape is Adobe's documented pattern, not yet confirmed live in this codebase. Creating an eligibility rule via `change_apply` defaults `exdRule:true` when the caller omits it, since Adobe otherwise accepts the rule but silently rejects it later when referenced from an offer or strategy. `lab_audience_list`/`lab_audience_audit` (Audiences context) already cover RT-CDP audience discovery for eligibility-rule conditions; decisioning tools do not duplicate it — the audience-wrap above reuses those same lookups. `lab_decisioning_schema_extend_preview`/`_apply` add-only extend the offer-items schema's tenant field group (Schema Registry) so bulk offer creation never fails on a missing custom attribute — apply is gated by `preview_hash` + `confirmed:true` and fails closed as `schema_drifted` if the field group changed since preview. `lab_decisioning_tag_bulk_preview`/`_apply` attach, detach, or replace 1-20 tags across up to 200 offers matched by `offer_selector` (`ids`, `name_prefix`, or `collection`); the itemTags write format auto-detects against the real first write per sandbox and caches whichever shape DPS accepts, and it's resumable via `resume_token` (the job id) if interrupted. Not yet built (see `lab_decisioning_capabilities`'s `known_gaps`): `offer_selector.collection` only works when a collection happens to carry an explicit member-id list (most use an opaque predicate instead).
+The Decisioning context covers all seven Experience Decisioning DPS resource types — offer-items (decision items), item-collections, selection-strategies, offer-rules (eligibility rules), ranking-formulas, placements, and tags. `lab_decisioning_capabilities` shows the full surface (entity types, write/delete guardrails, id-or-name resolution, and known gaps) without an Adobe call. Every write/delete/get tool accepts either an exact DPS id or an exact display name — a name is auto-resolved, and one matching more than one entity fails with a disambiguation list rather than guessing. Reads (`lab_decisioning_catalog_list`/`_get`) are always available; writes go through `lab_decisioning_catalog_change_preview` (local hash-bound, no Adobe call) then `lab_decisioning_catalog_change_apply` — create takes a full DPS-shaped `item` payload without narrowing nested content fields, update takes `patches` (a JSON Patch array, sent as `PATCH`; only the named fields are touched, unlike resending a full object). Both require unchanged item/patches plus the preflight ID and exact confirmation from preview. Deletes are separately gated: `lab_decisioning_catalog_delete_audit` re-reads current state, runs a best-effort dependency scan (`referencedBy`), and returns the exact `expected_name`; `lab_decisioning_catalog_delete_apply` re-reads and fails closed if the entity changed since audit. `lab_decisioning_catalog_bulk_apply` runs a resumable async create/update batch (1–200 items, one explicit `confirmed:true` for the whole batch) since DPS has no array-body batch endpoint — poll with the existing `lab_batch_job_status`. `lab_decisioning_catalog_clone_preview` duplicates any entity type with recursive find/replace substitutions and hands off to the existing `change_apply` — no separate clone-apply tool. `lab_decisioning_ranking_formula_preview` and `lab_decisioning_selection_strategy_preview` build the raw DPS payload from simpler params.
+
+`lab_decisioning_attach_offer_eligibility_preview` attaches or detaches offer-level eligibility, and — together with `lab_decisioning_selection_strategy_preview` — refuses to guess between offer-level and strategy-level eligibility; the colleague must explicitly choose the attach point. Both tools also accept `audience_id_or_name` (mutually exclusive with `eligibility_rule_id_or_name`) and wrap the resolved RT-CDP audience in an `Audience: <name>` eligibility rule using Adobe's documented `inSegment("<audience id>")` PQL form. The rule is reused by exact name; if it does not exist, the tool returns a local create preview and does not create it silently. This local preview validates the payload/hash but does not confirm Adobe's acceptance of the PQL; live rule create/read-back remains unverified. Creating an eligibility rule via `change_apply` defaults `exdRule:true`, since Adobe otherwise accepts the rule but later rejects it when referenced from an offer or strategy. `lab_audience_list`/`lab_audience_audit` (Audiences context) cover RT-CDP audience discovery for eligibility-rule conditions; decisioning tools reuse those lookups.
+
+DPS tag names such as `moment:spring` are ordinary tag labels, not a special server-side namespace: create a tag through the `tags` catalog entity workflow, then attach it with `lab_decisioning_tag_bulk_preview`/`_apply` after reviewing exact matched offers and before/after tag sets. The bulk tools attach, detach, or replace 1–20 tags across up to 200 offers matched by `offer_selector` (`ids`, `name_prefix`, or `collection`). Collection selectors support explicit member-ID lists and one exact `_experience.decisioning.decisionitem.itemName IN (...)` predicate only when the SQL predicate agrees with `uiModel`; matching is scoped to the same `itemCatalogId`. Other predicates fail closed; supported catalog scans follow DPS pagination and stop at 100 pages rather than returning partial results. `lab_decisioning_catalog_list` returns one page at a time: pass each response's `nextCursor` back as `cursor` until `hasMore` is false. The `itemTags` write format auto-detects against the real first write per sandbox and caches whichever shape DPS accepts; interrupted jobs can resume with `resume_token` (the job ID).
+
+`lab_decisioning_schema_extend_preview`/`_apply` add-only extend the offer-items schema's tenant field group (Schema Registry) so bulk offer creation never fails on a missing custom attribute — apply is gated by `preview_hash` + `confirmed:true` and fails closed as `schema_drifted` if the field group changed since preview.
 
 The Commerce context separates storefront reads from administration. `commerce_graphql_query` remains query-only and `commerce_graphql_schema` reports the live storefront schema. REST administration is a closed allowlist: products (including price, custom attributes, and embedded media payloads), categories, category assignments, and inventory source items. Every change starts with `commerce_admin_change_preview`; apply requires its fresh preflight ID and exact confirmation, makes one non-retried request, and returns a readback. Product, category, assignment, and media removal use the separate audit/delete pair.
 
 The Commerce Optimizer context similarly keeps the Merchandising GraphQL API read-only and routes catalog changes through Adobe's Data Ingestion REST API. Its allowlist covers products, product and category metadata, categories, price books, prices, and product layers using the documented create, update, and delete endpoints. Changes require `commerce_optimizer_ingestion_change_preview` before apply; deletions require a separate audit. Apply sends one non-retried batch and returns Adobe's acceptance response. Optimizer indexing is asynchronous, so the result explicitly remains pending until a catalog-view GraphQL read verifies shopper-visible state.
 
-The Firefly context uses server-side OAuth credentials from Cloud Run Secret Manager; no Firefly credential is sent to Coworker or accepted as a tool argument. Image, Video, Text to Speech, transcription, and dubbing each use a local hash-bound preview followed by exact confirmation and one non-retried submit. Video supports Adobe's documented five-second Video 1 sizes, camera controls, seed, and trusted HTTPS keyframes. Audio/video inputs use trusted pre-signed HTTPS storage URLs. All asynchronous operations share `lab_firefly_job_status`; cancellation remains available only where Adobe returns a generation cancel URL.
+The Firefly context uses server-side OAuth credentials from Cloud Run Secret Manager; no Firefly credential is sent to Coworker or accepted as a tool argument. Image, Video, Text to Speech, transcription, and dubbing each use a local hash-bound preview followed by exact confirmation and one non-retried submit. Successful submissions are stored by MCP key ID so `lab_firefly_job_get` can refresh job status without accepting a caller-provided URL; storage failures are returned as tracking warnings, while the Adobe status URL remains available. `lab_firefly_publish_preview` accepts 1–5 owned image job IDs, fetches fresh status, downloads images server-to-server from trusted HTTPS storage domains with a 32 MiB cap, stages them privately, and returns a create-only Image Hosting batch preview. Review every destination; `lab_image_publish_batch_apply` then queues independent durable operations and may partially succeed. No Firefly output becomes public during staging or preview, and no submit or publish mutation is automatically retried. Video supports Adobe's documented five-second Video 1 sizes, camera controls, seed, and trusted HTTPS keyframes. Audio/video inputs use trusted pre-signed HTTPS storage URLs. Cancellation remains available only where Adobe returns a generation cancel URL.
 
 The Creativity context reuses those server-side Adobe OAuth credentials but requests a narrow scope profile for each product. Lightroom is intentionally represented through Photoshop API v2 rather than a duplicate legacy adapter. Every processing write has a local SHA-256 preview, exact confirmation, one non-retried submit, and trusted Adobe job polling. Token-only access probes and Express tagged-document reads do not create media. Express Review remains catalogued but unimplemented because a public operation contract has not been verified.
 
@@ -490,6 +502,8 @@ retention to hide rejection.
 | `lab_firefly_audio_dub_preview` | *(local, no Firefly call)* | Validates and binds dubbing with optional video lip sync |
 | `lab_firefly_audio_dub_apply` | `POST /v1/dub` | One exactly confirmed dubbing submit |
 | `lab_firefly_job_status` | Adobe-provided status URL | Current job state and generated output asset URLs |
+| `lab_firefly_job_get` | MCP-owned Firestore job mapping + Adobe status URL | Fresh status lookup by job ID, scoped to the submitting MCP key ID |
+| `lab_firefly_publish_preview` | Firefly output URL + Image Hosting private staging/batch preview | Downloads and privately stages 1–5 successful image outputs; no public publication until separate batch apply |
 | `lab_firefly_job_cancel` | Adobe-provided cancel URL | Exact-confirmation cancellation of one Firefly job |
 | `lab_creativity_capabilities` | *(local)* | Implemented creative APIs, ownership boundaries, and server readiness |
 | `lab_creativity_access_probe` | Adobe IMS | Token issuance for one narrow product profile; no creative job and no claim of operation access |
@@ -522,6 +536,19 @@ retention to hide rejection.
 | `lab_demo_config_apply` | `POST /api/lab/demo-config` (`action=apply`) | Confirmed, conflict-checked, idempotent atomic RTDB update with readback and revision |
 | `lab_demo_config_restore` | `POST /api/lab/demo-config` (`action=restore-preview/apply`) | Preview-first rollback of a prior revision |
 | `lab_demo_assets_inspect` | `POST /api/lab/demo-assets` (`customer-inspect`) + legacy GET | `customerLibrary`: full customer/shared inventory, branding, paginated complete revisions, drift and operation state; legacy slots also returned |
+| `lab_image_library_list` | Same API (`image-library-list`) | Owned published files/CDN paths and folders, including empty folders; recursive paginated subtree |
+| `lab_image_backup_create` | Same API (`image-backup-create`) | Confirmed named full-workspace UI snapshot, queued once with a durable request-bound idempotency key |
+| `lab_image_backup_list` | Same API (`image-backup-list`) | Same historical private snapshots as UI, newest-first pagination; names need not be unique |
+| `lab_image_backup_status` | Same API (`image-backup-status`) | Original job by backup ID or request key, worker progress/warnings and measured ETA |
+| `lab_image_backup_browse` | Same API (`image-backup-browse`) | Completed saved folder tree, folder/file pagination and optional private short-lived previews |
+| `lab_image_backup_restore` | Same API (`image-backup-restore`) | Preview then confirm exact whole-workspace replacement; saves verified recovery first |
+| `lab_image_folder_create` | Same API (`image-folder-create`) | Preview and exactly confirm a lowercase path; creates a public empty-folder marker only |
+| `lab_image_upload` | Same API (`image-upload`) | Privately stage UI-mode attachments and ZIPs, with optional PNG processing |
+| `lab_image_publish` | Same API (`image-publish`) | Preview and confirm create-only publication |
+| `lab_image_publish_batch_preview/apply` | Same API (`image-publish-batch-preview/apply`) | Preview 1–20 create-only publications; confirmed apply queues independent durable operations and can be partial |
+| `lab_image_replace` | Same API (`image-replace`) | Preview and confirm replacement at the existing CDN path |
+| `lab_image_rename` | Same API (`image-rename`) | Preview and confirm physical rename; CDN path changes |
+| `lab_image_operation_status` | Same API (`image-operation-status`) | Inspect durable original operation and recovery backup; never replays writes |
 | `lab_brand_scrape_classify_images` | `POST brandScraperClassify` | Auto-classify up to 20 scrape images with Gemini vision; skip when usable saved categories already exist unless forced |
 | `lab_demo_assets_preview_from_scrape` | `POST /api/lab/demo-assets` (`action=preview`) | Transform a completed scrape into preview-only fixed logo/hero/mobile PNG slots |
 
@@ -631,6 +658,22 @@ fallback. Changes made with `lab_set_generation_prefs` therefore appear in Profi
 and UI edits are returned by `lab_get_generation_prefs` and used by subsequent MCP
 generations.
 
+### Owner cross-sandbox Adobe reads
+
+The Lab owner's enabled Firebase user may use their own user-generated MCP key to
+read another sandbox only through Tags property audits and environment lists,
+Loyalty reads, and audience, journey, and campaign list/audit tools. Both the MCP
+and the dedicated Firebase proxies verify the owner UID against Firebase Auth.
+Shared keys, IMS sessions, disabled users, other users, mutations and all other
+tools retain their existing sandbox restrictions. This does not grant access to
+other users' saved Lab settings or Snowflake connections. Adobe integration
+permissions still apply. The MCP and proxy runtime identities must be able to
+look up the owner in Firebase Auth; a lookup failure denies access. Verify those
+permissions before release; any IAM change and production deployment require
+separate approval and the repository's normal release gates.
+Tags properties are read at the Adobe organization level, not filtered by AEP
+sandbox; specifying a sandbox controls Lab authorization, not the Tags result.
+
 ### Governed audience cleanup (Phase 3.32)
 
 Audience deletion uses a dedicated allowlisted proxy, never the generic `/api/aep` route. It requires a user-generated MCP key or independently validated Adobe IMS Portal enrollment scoped to the requested sandbox.
@@ -644,7 +687,7 @@ Adobe documents successful `DELETE /data/core/ups/audiences/{id}` as HTTP 204. T
 
 ### Governed AJO journey and campaign cleanup (Phase 3.36)
 
-Use `/mcp/ajo-cleanup` for a compact seven-tool context, or use the same six cleanup tools through the complete `/mcp` endpoint. The user-generated MCP key or independently validated Adobe IMS Portal enrollment must cover the requested sandbox.
+Use `/mcp/ajo-cleanup` for a compact seven-tool context, or use the same six cleanup tools through the complete `/mcp` endpoint. The user-generated MCP key or independently validated Adobe IMS Portal enrollment must cover the requested sandbox for deletion; owner reads have the limited exception above.
 
 1. Run `lab_ajo_journey_list` or `lab_ajo_campaign_list` and select one exact ID.
 2. Run the matching audit tool. It returns current name, status, timestamps, blockers, and exact confirmation values.
@@ -930,6 +973,19 @@ Resolution order: Firestore doc for caller's `keyId` → env fallback.
 
 Coworker can verify with **`lab_mcp_access_info`**.
 
+**Portal sandbox access grants.** User MCP keys and Coworker IMS enrollments are
+also checked against Firestore `sandboxAccessGrants/{sha256(trimmed Firebase uid)}`
+(`status: active`, one normalized `sandbox` per user, cached ≤60s). Grants only
+narrow existing scope. `AEP_LAB_MCP_GRANT_ENFORCEMENT` selects `off`, `report`
+(default: log `aep-lab-mcp-grant-check` events with `result` and an 8-character
+`keyIdPrefix`, never uid/email/key, and keep scope) or `enforce` (filter scope to
+the granted sandbox; a grant lookup failure denies). Under enforce, IMS
+enrollments with no granted sandbox fail with `enrollmentReason` `no-active-grant`
+(403) or `grant-lookup-failed` (503). The ops env key and emails in
+`AEP_LAB_MCP_GRANT_ADMIN_EMAILS` (plus `apalmer@adobe.com`) are exempt. Every Lab
+API call also carries the caller's user MCP key or validated IMS headers so Lab
+Functions can apply the same grant.
+
 **Seed a colleague (e.g. Kirkham, sandbox `kirkham`):**
 
 ```bash
@@ -995,6 +1051,10 @@ Clear MCP error with `retryAfterSec`. Not global across Cloud Run instances.
 Structured JSON to **stdout** (Cloud Logging) **and** Firestore collection **`mcpProfileAuditLog`**:
 
 `timestamp`, `keyId`, `tool`, `sandbox`, `industry`, `email`/`identifier`, `result` (`ok`/`error`), `durationMs`, optional `jobId`.
+
+After access checks, failed `lab_snowflake_query_status` and `lab_snowflake_query_results` calls record an allowlisted workspace `errorCode` or `TRANSPORT_ERROR`, `REDIRECT_BLOCKED`, `INVALID_RESPONSE`, `LOCAL_REQUEST_ERROR`, or `UNCLASSIFIED`; HTTP status is included when available (0 means no response). These diagnostics omit SQL, bindings, job IDs and provider messages. Requests rejected by access checks are not covered. Older records lack this classification and cannot establish historical failure causes.
+
+Audit records are logged to stdout; Firestore persistence is asynchronous and best-effort, not proof of durable storage. A failed Firestore write emits a separate sanitized `aep-lab-profile-mcp-audit-persistence` warning. This is distinct from workspace error code `AUDIT_UNAVAILABLE`, which reports a backend job-outcome persistence failure.
 
 Disable Firestore locally: `AEP_LAB_MCP_FIRESTORE=off`.
 
@@ -1101,6 +1161,8 @@ openssl rand -hex 32   # AEP_LAB_MCP_API_KEY
 | `AEP_LAB_FUNCTIONS_ORIGIN` | No | Direct Cloud Functions base (default `https://us-central1-aep-orchestration-lab.cloudfunctions.net`); profile reads bypass Hosting's negative cache and Snowflake calls bypass its 60-second limit. Set this separately for local function endpoints. |
 | `AEP_LAB_BRAND_SCRAPER_CF_ORIGIN` | No | Direct CF base for brandScraperAnalyze (default us-central1 project cloudfunctions.net) |
 | `AEP_LAB_MCP_ALLOWED_SANDBOXES` | No | Env fallback allowlist (default `apalmer,kirkham`) |
+| `AEP_LAB_MCP_GRANT_ENFORCEMENT` | No | Portal sandbox grant mode: `off`, `report` (default) or `enforce` (fail closed) |
+| `AEP_LAB_MCP_GRANT_ADMIN_EMAILS` | No | Comma-separated emails exempt from grant checks, in addition to `apalmer@adobe.com` |
 | `AEP_LAB_MCP_BATCH_STORE` | No | `memory` for local; omit for Firestore on Cloud Run |
 | `AEP_LAB_MCP_BATCH_DELAY_MS` | No | Default batch delay (500ms, max 5000) |
 | `AEP_LAB_MCP_FIRESTORE` | No | Set `off` to skip Firestore audit/ACL reads locally |
@@ -1352,3 +1414,85 @@ require this explicit target. Unsupported AEP-only options on the default
 Snowflake path return an error before reserving email or writing data.
 Brand-scrape demo-prep and geo-specific tools retain their explicit AEP
 workflows; this change does not redirect their internal streaming calls.
+
+## AJO channel configurations
+
+The General MCP provides `lab_ajo_channel_config_list` for read-only inventory
+across channel types (first page, up to 100; optional exact channel filter) and
+`lab_ajo_channel_config_get` for a UUID-based metadata and structural-shape
+read. Configuration values, authors, publication metadata, and credential-like
+fields are omitted. `lab_ajo_web_channel_list` remains as a Web-only
+compatibility tool. See [the channel configuration MCP audit](../../docs/AJO_CHANNEL_CONFIG_MCP.md)
+for the supported boundary and Adobe references.
+
+Creation is available for Web through `lab_ajo_web_channel_preview`,
+`lab_ajo_web_channel_apply`, and `lab_ajo_web_channel_status`, and for In-App
+(`inapp`), Content Cards (`messagefeed`), and Code-Based Experience (`code`)
+through the corresponding `lab_ajo_channel_config_*` tools. The latter three
+support only directly tested web-platform payloads: all require an HTTPS page
+URL; Content Cards and Code-Based Experience also require `location`;
+Code-Based Experience additionally requires `format: "json"` (the only enabled
+format).
+These three reject URL query parameters and fragments. Mobile and `other`
+platform combinations are unsupported.
+
+Preview the exact name, sandbox, channel, URL and required channel-specific
+fields; apply only after explicit confirmation of the displayed phrase. The
+receipt is principal/org/sandbox-scoped, expires after 15 minutes and is
+single-use. The resulting configuration must read back with the expected name,
+channel, configuration and draft status; it is not published or activated.
+After a timeout or unverified result, inspect the original operation and
+reconcile with Adobe; never retry the write automatically. Other channel types,
+publishing, and activation are not supported. These tools require both the
+Firebase function and MCP releases and a fresh client catalog before use.
+
+## AJO scheduled marketing campaign drafts
+
+The source implementation adds `lab_ajo_campaign_draft_preview`,
+`lab_ajo_campaign_draft_apply`, and `lab_ajo_campaign_draft_status` to General
+after the Functions and MCP releases and a client catalog refresh. Preview and
+explicitly confirm the exact sandbox, name, description, audience and phrase.
+The only supported shape is an empty regular scheduled marketing draft with
+ECID identity, an all-profiles audience, disabled schedule dates and no packages.
+It is not a ready-to-send campaign. Receipts expire after 15 minutes and are
+principal/org/sandbox-scoped and single-use. After an uncertain or unverified
+submission, inspect the original receipt and reconcile with Adobe; do not retry.
+For a `created_unverified` receipt with both IDs, status re-reads Adobe and
+compares the current empty draft without resubmitting. A matching readback is
+an observation, not proof of readiness; a changed campaign or unavailable read
+requires manual reconciliation. A `submission_uncertain` receipt without
+both IDs cannot be recovered this way.
+
+After both releases and a client catalog refresh, `lab_ajo_campaign_validation`
+reads Adobe's publish-validation response for an exact current draft campaign ID.
+It preserves Adobe's findings and page metadata without publishing or approving.
+Inspect `report.additionalContext.errorLevel` for each finding; HTTP 200 is not
+proof that validation passed. The returned response may be incomplete, and the
+draft can change between the identity and validation reads. Review in AJO
+before any manual approval or publication.
+
+`lab_ajo_campaign_list` filters only the Adobe response page it receives. A
+missing name does not prove a campaign is absent; campaign pagination has not
+been verified in this tool. Audit a known exact campaign ID directly.
+
+The source implementation also adds `lab_ajo_campaign_package_preview`,
+`lab_ajo_campaign_policy_preview`, `lab_ajo_campaign_attachment_apply`, and
+`lab_ajo_campaign_attachment_status` to General after both releases and a
+catalog refresh. Only the directly tested code package and single-strategy,
+single-fallback message policy shapes are supported on an exact current regular
+scheduled marketing draft. Policy creation requires an empty policy collection.
+An empty collection must include `_page.totalCount: 0`. A read-only GET on a
+separately approved disposable code package returned this shape; the preview
+fails closed if Adobe returns a different shape.
+Each operation requires its own preview, exact confirmation and separately
+acknowledged `non_atomic_write_acknowledged:true`. Adobe does not establish an
+atomic draft-lifecycle precondition for these POSTs: another user or API can
+publish or change the campaign after the final check. Do not describe this as
+atomic or use it without accepting that risk. A submitted workflow is not
+success: inspect status and exact readback, and never retry an uncertain write.
+These operations do not activate or send. Other campaign and channel types
+remain unsupported.
+The verified package is deliberately empty: it has no configured surface or
+content modifications. Neither package nor policy attachment verification
+establishes that a Web or code-based campaign is ready. Supported contracts for
+writing those missing pieces have not been established.

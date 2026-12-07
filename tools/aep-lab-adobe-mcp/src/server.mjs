@@ -113,12 +113,15 @@ async function aepPlatformRequest({
     headers['Content-Type'] = ct.trim() || 'application/json';
   }
 
-  const init = { method: m, headers };
+  const init = { method: m, headers, redirect: 'manual' };
   if (['POST', 'PUT', 'PATCH'].includes(m) && json !== undefined && json !== null) {
     init.body = JSON.stringify(json);
   }
 
   const upstream = await fetch(url, init);
+  if ([301, 302, 303, 307, 308].includes(upstream.status)) {
+    throw new Error('Adobe Platform returned an unexpected redirect; the request did not follow it.');
+  }
   const ct = upstream.headers.get('Content-Type') || '';
   let platformResponse;
   if (ct.toLowerCase().includes('json')) {

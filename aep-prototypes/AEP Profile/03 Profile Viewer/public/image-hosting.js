@@ -38,9 +38,13 @@
 
   var explorer = {
     source: 'published', sandbox: '', path: '', backupId: '', items: [], selected: new Set(),
-    sandboxes: [], backups: [], driveFolders: new Set(['']), totalBytes: 0,
-    generation: 0, busy: false, restore: null, pollTimer: null, signedIn: false, uid: ''
+    sandboxes: [], backups: [], backupFolders: [], driveFolders: new Set(['']), totalBytes: 0,
+    generation: 0, busy: false, restore: null, pollTimer: null, backupPollId: '', backupPollVersion: 0, backupRefreshError: false, signedIn: false, uid: ''
   };
+  var changeTimer;
+  var explorerDrag = null;
+  var EXPLORER_DRAG_TYPE = 'application/x-aep-explorer-file';
+  var CHANGE_HIGHLIGHT_MS = 24 * 60 * 60 * 1000;
   var byId = function (id) { return document.getElementById(id); };
   function node(tag, text, cls) {
     var el = document.createElement(tag);
@@ -55,10 +59,14 @@
     return button;
   }
   function showSignIn() {
+    explorerDrag = null;
     explorer.signedIn = false;
     explorer.generation++;
     clearTimeout(explorer.pollTimer);
-    explorer.items = []; explorer.backups = []; lastLibraryItems = [];
+    explorer.backupPollId = ''; explorer.backupPollVersion++;
+    explorer.backupRefreshError = false;
+    clearTimeout(changeTimer);
+    explorer.items = []; explorer.backups = []; explorer.backupFolders = []; lastLibraryItems = [];
     explorer.driveFolders = new Set(['']); explorer.sandboxes = []; lastRecords = [];
     explorer.path = ''; explorer.sandbox = ''; explorer.backupId = ''; explorer.restore = null;
     explorer.uid = ''; explorer.totalBytes = 0;
@@ -103,11 +111,12 @@
     }
     return result;
   }
-  async function readPages(url) {
+  async function readPages(url, onPage) {
     var items = [], cursor = '', seen = new Set();
     do {
       var result = await imageApi(url + (cursor ? (url.includes('?') ? '&' : '?') + 'cursor=' + encodeURIComponent(cursor) : ''));
       if (!Array.isArray(result.items)) throw new Error('The server did not return a file list.');
+      if (onPage) onPage(result);
       items.push.apply(items, result.items);
       cursor = result.nextCursor || '';
       if (cursor && seen.has(cursor)) throw new Error('The server repeated a pagination cursor. Reload the folder.');
@@ -209,28 +218,38 @@
   function renderTree() {
     var tree = byId('ihTree');
     tree.replaceChildren();
-    function entry(label, source, path, sandbox, backupId, nested) {
-      var button = action(label, function () { return navigateExplorer(source, path, sandbox, backupId); }, nested ? 'ih-tree-child' : 'ih-tree-root');
+    function entry(label, source, path, sandbox, backupId, depth) {
+      var button = action(label, function () {
+        return source === 'backup' && !path ? openBackup(backupId) : navigateExplorer(source, path, sandbox, backupId);
+      }, depth ? 'ih-tree-child' : 'ih-tree-root');
+      button.style.setProperty('--ih-tree-depth', depth || 0);
+      if (path) button.title = path;
       if (explorer.source === source && explorer.path === (path || '') &&
         (!sandbox || explorer.sandbox === sandbox) && (!backupId || explorer.backupId === backupId)) button.setAttribute('aria-current', 'location');
+      wireExplorerFolderDrop(button, source, path || '', sandbox);
       tree.append(button);
     }
     entry('Published library', 'published', '', explorer.sandbox || explorer.sandboxes[0]);
     explorer.sandboxes.forEach(function (sandbox) {
-      entry(sandbox, 'published', '', sandbox, '', true);
+      entry(sandbox, 'published', '', sandbox, '', 1);
       if (sandbox === explorer.sandbox) {
         sortedFolderPaths(collectFolderPaths(lastLibraryItems)).filter(Boolean).forEach(function (path) {
-          entry(path, 'published', path, sandbox, '', true);
+          entry(path.split('/').pop(), 'published', path, sandbox, '', path.split('/').length + 1);
         });
       }
     });
     entry('My drive', 'drive', '');
     Array.from(explorer.driveFolders).filter(Boolean).sort().forEach(function (path) {
-      entry(path, 'drive', path, '', '', true);
+      entry(path.split('/').pop(), 'drive', path, '', '', path.split('/').length);
     });
     entry('Backups', 'backups', '');
     explorer.backups.forEach(function (backup) {
-      entry(backupLabel(backup), 'backup', '', '', backup.id, true);
+      entry(backupLabel(backup), 'backup', '', '', backup.id, 1);
+      if (explorer.source === 'backup' && explorer.backupId === backup.id) {
+        explorer.backupFolders.forEach(function (path) {
+          entry(path.split('/').pop(), 'backup', path, '', backup.id, path.split('/').length + 1);
+        });
+      }
     });
   }
   function locationName() {
@@ -238,29 +257,36 @@
   }
   function renderBreadcrumb() {
     var host = byId('ihBreadcrumb');
-    host.replaceChildren(action(locationName(), function () {
+    var root = action(locationName(), function () {
       return navigateExplorer(explorer.source === 'backup' ? 'backups' : explorer.source, '', explorer.sandbox);
-    }));
+    });
+    wireExplorerFolderDrop(root, explorer.source, '', explorer.sandbox);
+    host.replaceChildren(root);
     if (explorer.source === 'published') host.append(node('span', ' / ' + (explorer.sandbox || 'No workspace')));
     if (explorer.source === 'backup') {
       var backup = explorer.backups.find(function (item) { return item.id === explorer.backupId; });
-      host.append(node('span', ' / ' + (backup ? backupLabel(backup) : explorer.backupId)));
+      host.append(node('span', ' / '), action(backup ? backupLabel(backup) : explorer.backupId, function () {
+        return navigateExplorer('backup', '', '', explorer.backupId);
+      }));
     }
     var parts = explorer.path.split('/').filter(Boolean);
     parts.forEach(function (part, index) {
-      host.append(node('span', ' / '), action(part, function () {
-        return navigateExplorer(explorer.source, parts.slice(0, index + 1).join('/'), explorer.sandbox, explorer.backupId);
-      }));
+      var path = parts.slice(0, index + 1).join('/');
+      var button = action(part, function () {
+        return navigateExplorer(explorer.source, path, explorer.sandbox, explorer.backupId);
+      });
+      wireExplorerFolderDrop(button, explorer.source, path, explorer.sandbox);
+      host.append(node('span', ' / '), button);
     });
     var writable = ['published', 'drive'].includes(explorer.source);
     byId('ihUpload').disabled = !writable || (explorer.source === 'published' && !explorer.sandbox);
     byId('ihNewFolder').disabled = byId('ihUpload').disabled;
     byId('ihPublishedTools').hidden = explorer.source !== 'published' || byId('ihFiles').hidden;
     byId('ihLocationHint').textContent = {
-      published: 'Your workspace sandbox assets. Moving or renaming a published file changes its CDN path.',
-      drive: 'Private to your account; no published CDN URL. Upload up to 20 files, 8 MiB each. Folder operations are limited to 200 entries.',
+      published: 'Click an image to select it and open its file actions. Rename changes its filename and CDN URL; existing links stop working. Drag onto a folder to move it.',
+      drive: 'Private to your account; no published CDN URL. Drag an image onto a folder to move it. Upload up to 20 files, 8 MiB each. Folder operations are limited to 200 entries.',
       backups: 'Private snapshots kept until you delete them. Total storage: ' + (formatBytesShort(explorer.totalBytes) || '0 B') + '.',
-      backup: 'Read-only snapshot. Restore your workspace files after reviewing a diff.'
+      backup: 'Read-only folder snapshot. Open the saved workspace and its folders to browse their contents. Restore selected images here, or replace the whole active library using Restore on the Backups list.'
     }[explorer.source];
   }
   function selectedItems() {
@@ -282,6 +308,8 @@
     });
     byId('ihCopy').disabled = selectedItems().some(function (item) { return item.kind === 'folder'; });
     byId('ihDownload').disabled = selectedItems().some(function (item) { return item.kind === 'folder' || !previewUrl(item); });
+    byId('ihDuplicate').hidden = !['published', 'drive'].includes(explorer.source);
+    byId('ihDuplicate').disabled = count !== 1 || selectedItems().some(function (item) { return item.kind === 'folder'; });
   }
   function showDetails(item) {
     var pane = byId('ihDetails');
@@ -293,6 +321,17 @@
       dl.append(node('dt', pair[0]), node('dd', pair[1]));
     });
     pane.append(dl);
+    if (item.kind === 'file') {
+      var actions = node('div', null, 'ih-dialog-actions');
+      var download = action('Download', function () { return downloadItems([item]); });
+      download.disabled = !previewUrl(item);
+      actions.append(download);
+      if (['published', 'drive'].includes(explorer.source)) {
+        actions.append(action('Rename', function () { return mutateSelection('rename', [item]); }),
+          action('Duplicate', function () { return mutateSelection('duplicate', [item]); }));
+      }
+      pane.append(actions);
+    }
     if (explorer.source === 'published' && item.kind !== 'folder') {
       pane.append(node('dt', 'CDN URL'), node('p', previewUrl(item), 'ih-cdn'));
       pane.append(action('Copy CDN URL', function () { return copyToClipboard(previewUrl(item)); }));
@@ -304,13 +343,54 @@
       });
       replace.append(input); pane.append(replace);
     }
-    if (explorer.source === 'backup') pane.append(action('Restore this file…', function () { return previewRestore([fileKey(item)]); }));
-    else pane.append(action('Select for actions', function () {
-      explorer.selected.add(fileKey(item)); renderExplorerItems();
-    }));
+    if (explorer.source === 'backup' && item.kind === 'file') pane.append(action('Restore this file…', function () { return previewRestore([fileKey(item)]); }));
   }
   function explorerViewMode() {
     return ['grid', 'waterfall', 'list'].includes(viewMode) ? viewMode : 'grid';
+  }
+  function wireExplorerDrag(row, item) {
+    if (!['published', 'drive'].includes(explorer.source) || item.kind !== 'file') return;
+    row.draggable = true;
+    row.addEventListener('dragstart', function (event) {
+      if (explorer.busy) { event.preventDefault(); return; }
+      explorerDrag = { item: item, source: explorer.source, sandbox: explorer.sandbox, generation: explorer.generation };
+      event.dataTransfer.setData(EXPLORER_DRAG_TYPE, item.path);
+      event.dataTransfer.effectAllowed = 'move';
+    });
+    row.addEventListener('dragend', function () {
+      explorerDrag = null;
+      document.querySelectorAll('.ih-folder-drop.is-drop-target').forEach(function (target) { target.classList.remove('is-drop-target'); });
+    });
+  }
+  function wireExplorerFolderDrop(element, source, path, sandbox) {
+    if (!['published', 'drive'].includes(source)) return;
+    element.classList.add('ih-folder-drop');
+    element.title = source === 'published' ? 'Drop an image to move it here and change its CDN URL' : 'Drop an image to move it here';
+    function accepts(event) {
+      return explorerDrag && !explorer.busy && explorerDrag.source === source && explorer.source === source &&
+        explorerDrag.generation === explorer.generation && (source !== 'published' || explorerDrag.sandbox === sandbox) &&
+        Array.from(event.dataTransfer?.types || []).includes(EXPLORER_DRAG_TYPE);
+    }
+    ['dragenter', 'dragover'].forEach(function (type) {
+      element.addEventListener(type, function (event) {
+        if (!accepts(event)) return;
+        event.preventDefault(); event.stopPropagation();
+        event.dataTransfer.dropEffect = 'move';
+        element.classList.add('is-drop-target');
+      });
+    });
+    element.addEventListener('dragleave', function (event) {
+      if (!element.contains(event.relatedTarget)) element.classList.remove('is-drop-target');
+    });
+    element.addEventListener('drop', function (event) {
+      element.classList.remove('is-drop-target');
+      if (!accepts(event)) return;
+      event.preventDefault(); event.stopPropagation();
+      var dragged = explorerDrag;
+      explorerDrag = null;
+      if (event.dataTransfer.getData(EXPLORER_DRAG_TYPE) !== dragged.item.path) return;
+      runExplorer(function () { return mutateSelection('move', [dragged.item], path); });
+    });
   }
   // Dropping an image on a published file replaces it in place: same relPath, same CDN URL.
   function wireExplorerReplace(row, item) {
@@ -346,6 +426,28 @@
     var q = byId('ihSearch').value.trim().toLowerCase();
     return explorer.items.filter(function (item) { return (item.name + ' ' + fileKey(item)).toLowerCase().includes(q); });
   }
+  function applyChangeIndicator(row, item) {
+    row.classList.remove('is-new', 'is-updated');
+    var badge = row.querySelector('.ih-change-badge');
+    if (badge) badge.remove();
+    var changed = Date.parse(item.changedAt);
+    var age = Date.now() - changed;
+    if (explorer.source !== 'published' || item.kind === 'folder' ||
+      !['new', 'updated'].includes(item.changeType) || !Number.isFinite(changed) ||
+      age < 0 || age >= CHANGE_HIGHLIGHT_MS) return;
+    row.classList.add('is-' + item.changeType);
+    row.append(node('span', item.changeType === 'new' ? 'New' : 'Updated', 'ih-change-badge ih-change-badge--' + item.changeType));
+  }
+  function scheduleChangeExpiry() {
+    clearTimeout(changeTimer);
+    if (explorer.source !== 'published') return;
+    var now = Date.now();
+    var expiries = explorer.items.filter(function (item) {
+      return item.kind !== 'folder' && ['new', 'updated'].includes(item.changeType);
+    }).map(function (item) { return Date.parse(item.changedAt) + CHANGE_HIGHLIGHT_MS; })
+      .filter(function (expiry) { return Number.isFinite(expiry) && expiry > now; });
+    if (expiries.length) changeTimer = setTimeout(renderExplorerItems, Math.min.apply(null, expiries) - now + 1);
+  }
   function renderExplorerItems() {
     renderBreadcrumb();
     var mode = explorerViewMode();
@@ -353,6 +455,8 @@
       byId('ih' + name + 'View').setAttribute('aria-pressed', String(mode === name.toLowerCase()));
     });
     var host = byId('ihItems');
+    byId('ihListHeader').hidden = mode !== 'list' || explorer.source === 'backups';
+    byId('ihChangeLegend').hidden = explorer.source !== 'published';
     host.className = 'ih-items' + (mode === 'grid' ? '' : ' ih-items--' + mode);
     host.replaceChildren();
     if (explorer.source === 'backups') { renderBackupList(); return; }
@@ -363,25 +467,42 @@
       var label = node('label', null, 'ih-file-select');
       var checkbox = node('input');
       checkbox.type = 'checkbox'; checkbox.checked = explorer.selected.has(fileKey(item));
+      checkbox.disabled = explorer.source === 'backup' && item.kind === 'folder';
       checkbox.setAttribute('aria-label', 'Select ' + fileKey(item));
       checkbox.addEventListener('change', function () {
         if (checkbox.checked) explorer.selected.add(fileKey(item)); else explorer.selected.delete(fileKey(item));
         row.classList.toggle('is-selected', checkbox.checked); showDetails(item); renderSelection();
       });
       label.append(checkbox);
-      var open = action(item.name, function () {
+      function openItem() {
         if (item.kind === 'folder') return navigateExplorer(explorer.source, item.path, explorer.sandbox, explorer.backupId);
-        showDetails(item);
-      }, 'ih-file-open');
+        explorer.selected.clear();
+        explorer.selected.add(fileKey(item));
+        host.querySelectorAll('.ih-item').forEach(function (other) {
+          var selected = other === row;
+          other.classList.toggle('is-selected', selected);
+          other.querySelector('.ih-file-select input').checked = selected;
+        });
+        showDetails(item); renderSelection();
+      }
+      var open = action(item.name, openItem, 'ih-file-open');
+      row.addEventListener('click', function (event) {
+        if (!event.target.closest('button, input, label, a')) runExplorer(openItem);
+      });
       var thumb = preview(item);
+      thumb.draggable = false;
       row.append(label, thumb, open, node('span', item.kind === 'folder' ? 'Folder' : formatBytesShort(item.size) || 'Size unavailable', 'ih-file-size'),
         node('span', displayDate(item.updatedAt), 'ih-file-date'));
+      applyChangeIndicator(row, item);
+      wireExplorerDrag(row, item);
+      if (item.kind === 'folder') wireExplorerFolderDrop(row, explorer.source, item.path, explorer.sandbox);
       if (explorer.source === 'published' && item.kind !== 'folder') wireExplorerReplace(row, item);
       host.append(row);
     });
     if (!items.length) host.append(node('div', byId('ihSearch').value ? 'No files match your search. Clear the search to see this folder.' :
-      explorer.source === 'backup' ? 'No files in this snapshot.' : 'This folder is empty. Upload files or create a folder to get started.', 'ih-empty'));
+      explorer.source === 'backup' ? 'This saved folder is empty.' : 'This folder is empty. Upload files or create a folder to get started.', 'ih-empty'));
     renderSelection();
+    scheduleChangeExpiry();
   }
   function renderPublishedExplorer() {
     if (explorer.source !== 'published' || !explorer.signedIn || byId('ihFiles').hidden) return;
@@ -394,7 +515,7 @@
     explorer.items = folderItems.concat(assetLibraryItems().filter(function (item) {
       return libraryDirAndFilename(item.relPath).dir === path;
     }).map(function (item) {
-      return Object.assign({}, item, { path: item.relPath, name: item.file || libraryDirAndFilename(item.relPath).file, kind: 'file' });
+      return Object.assign({}, item, { path: item.relPath, name: item.displayName || item.file || libraryDirAndFilename(item.relPath).file, kind: 'file' });
     }));
     renderTree(); renderExplorerItems();
   }
@@ -406,9 +527,11 @@
     explorer.backups = result.backups; explorer.totalBytes = result.totalBytes;
   }
   async function navigateExplorer(source, path, sandbox, backupId) {
+    explorerDrag = null;
     var generation = ++explorer.generation;
     explorer.source = source; explorer.path = path || '';
     explorer.sandbox = sandbox || explorer.sandbox; explorer.backupId = backupId || '';
+    explorer.backupFolders = [];
     explorer.items = []; explorer.selected.clear(); byId('ihSearch').value = '';
     byId('ihDetails').replaceChildren(node('h3', 'Details'), node('p', 'Select a file to preview it and see its details.'));
     renderBreadcrumb(); renderSelection();
@@ -435,27 +558,138 @@
       await loadBackups();
       if (generation !== explorer.generation) return;
       if (source === 'backup') {
-        var files = await readPages('/api/image-hosting/backups/' + encodeURIComponent(backupId) + '/files');
-        if (generation !== explorer.generation) return;
-        explorer.items = files.map(function (item) {
-          return Object.assign({}, item, { name: item.sandbox + '/' + item.relPath, path: item.relPath, kind: 'file' });
+        var savedFolders = new Set();
+        var files = await readPages('/api/image-hosting/backups/' + encodeURIComponent(backupId) + '/files', function (page) {
+          if (page.folders !== undefined && !Array.isArray(page.folders)) throw new Error('The server did not return backup folders.');
+          (page.folders || []).forEach(function (path) { savedFolders.add(validPath(path)); });
         });
+        if (generation !== explorer.generation) return;
+        var backup = explorer.backups.find(function (item) { return item.id === backupId; });
+        (backup ? backup.sandboxes : []).forEach(function (sandbox) { savedFolders.add(sandbox); });
+        Object.keys(collectFolderPaths(files.map(function (item) {
+          return { relPath: item.sandbox + '/' + item.relPath };
+        }))).filter(Boolean).forEach(function (path) { savedFolders.add(path); });
+        explorer.backupFolders = Array.from(savedFolders).sort(function (a, b) { return a.localeCompare(b); });
+        explorer.items = explorer.backupFolders.filter(function (folder) {
+          return libraryDirAndFilename(folder).dir === explorer.path;
+        }).map(function (folder) {
+          return { name: libraryDirAndFilename(folder).file, path: folder, kind: 'folder' };
+        }).concat(files.filter(function (item) {
+          return libraryDirAndFilename(item.sandbox + '/' + item.relPath).dir === explorer.path;
+        }).map(function (item) {
+          return Object.assign({}, item, { name: libraryDirAndFilename(item.relPath).file, path: item.relPath, kind: 'file' });
+        }));
       }
       renderExplorerItems(); renderTree();
+      if (source === 'backups' && !explorer.backupPollId) {
+        var pending = explorer.backups.find(function (backup) { return backup.status === 'queued' || backup.status === 'running'; });
+        if (pending) scheduleBackupPoll(pending.id, 2000);
+      }
     }
   }
   function backupLabel(backup) { return backup.name || displayDate(backup.createdAt); }
   var BACKUP_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/;
   function completedBackup(backup) { return ['completed', 'complete', 'succeeded'].includes(backup.status); }
+  function openBackup(id) {
+    var backup = explorer.backups.find(function (item) { return item.id === id; });
+    return backup && !completedBackup(backup) ? inspectBackupProgress(backup) : navigateExplorer('backup', '', '', id);
+  }
+  function backupDuration(seconds) {
+    seconds = Math.max(0, Math.floor(seconds));
+    if (seconds < 60) return seconds + ' sec';
+    if (seconds < 3600) return Math.floor(seconds / 60) + ' min ' + (seconds % 60) + ' sec';
+    return Math.floor(seconds / 3600) + ' hr ' + Math.floor(seconds % 3600 / 60) + ' min';
+  }
+  function backupTime(value) {
+    var time = Date.parse(value || '');
+    return Number.isFinite(time) ? time : null;
+  }
+  function backupPresentation(backup) {
+    var now = Date.now(), complete = completedBackup(backup), terminal = complete || backup.status === 'failed';
+    var total = Math.max(0, Number(backup.progress?.total ?? backup.fileCount) || 0);
+    var done = Math.min(total, Math.max(0, Number(backup.progress?.done ?? backup.fileCount) || 0));
+    var phase = backup.status === 'queued' ? 'queued' : backup.phase || (total ? 'copying' : 'preparing');
+    var created = backupTime(backup.createdAt), updated = backupTime(backup.updatedAt);
+    var end = terminal ? backupTime(backup.completedAt) ?? updated : now;
+    var result = {
+      total: total, done: done, determinate: !terminal && phase === 'copying' && total > 0,
+      elapsed: created !== null && end !== null ? backupDuration((end - created) / 1000) : 'Not recorded',
+      updated: updated === null ? (phase === 'queued' ? 'Not started' : 'Not reported by this worker') :
+        backupDuration((now - updated) / 1000) + ' ago',
+      remaining: 'Available after copying starts', warning: ''
+    };
+    if (complete) {
+      result.stage = 'Backup complete - ' + (backup.fileCount || 0) + ' files';
+      result.remaining = 'Complete';
+      result.message = (formatBytesShort(backup.bytes) || '0 B') + ' saved. Published files were not changed.';
+    } else if (backup.status === 'failed') {
+      result.stage = 'Backup failed - ' + done + ' / ' + total + ' files copied';
+      result.remaining = 'Stopped';
+      result.warning = backup.error || 'The worker did not report a failure reason.';
+      result.message = 'This backup is not ready to restore or download. Published files were not changed.';
+    } else if (phase === 'queued') {
+      result.stage = 'Queued - waiting for the backup worker';
+      result.updated = 'Not started';
+      result.remaining = 'Cannot estimate queue wait';
+      result.message = 'No files have been copied yet. The queue wait cannot be estimated.';
+      if (created !== null && now - created >= 120000) {
+        result.warning = 'Still waiting to start. The backup worker may be delayed or unavailable. Ask the lab administrator to check it; do not create another copy of this backup.';
+      }
+    } else if (phase === 'inventory') {
+      result.stage = 'Scanning libraries - ' + total + ' files found';
+      result.message = (backup.currentSandbox ? 'Scanning ' + backup.currentSandbox + '. ' : '') +
+        (backup.scannedSandboxes || 0) + ' / ' + (backup.sandboxes || []).length +
+        ' libraries scanned. File totals may grow; an estimate appears after copying starts.';
+    } else if (phase === 'finalizing') {
+      result.stage = 'Finalizing backup - ' + done + ' / ' + total + ' files verified';
+      result.remaining = 'Finishing snapshot';
+      result.message = 'Saving the verified file manifest. The backup is not ready until the worker reports completion.';
+    } else {
+      result.stage = total ? 'Copying and verifying - ' + done + ' / ' + total + ' files (' + Math.floor(done / total * 100) + '%)' : 'Preparing backup';
+      result.remaining = 'Calculating from completed files';
+      result.message = (formatBytesShort(backup.bytes) || '0 B') +
+        (backup.totalBytes > 0 ? ' of ' + formatBytesShort(backup.totalBytes) : '') +
+        ' copied and verified. Estimates use completed-file throughput; file sizes and finalization can change them.';
+      var copyStarted = backupTime(backup.copyStartedAt);
+      var seconds = copyStarted !== null ? ((updated ?? now) - copyStarted) / 1000 : 0;
+      if (done > 0 && done < total && seconds >= 5) {
+        result.remaining = 'About ' + backupDuration(Math.ceil(seconds * (total - done) / done));
+      } else if (done === total && total > 0) {
+        result.remaining = 'Waiting for finalization';
+      } else if (copyStarted === null && total > 0) {
+        result.remaining = 'Not available for this older backup';
+      }
+    }
+    var expiredLease = Number(backup.leaseUntil) > 0 && Number(backup.leaseUntil) <= now;
+    if (!terminal && backup.status !== 'queued' && ((updated !== null && now - updated >= 120000) || expiredLease)) {
+      result.warning = (expiredLease ? 'The worker lease has expired. This backup may have been interrupted. ' :
+        'No recent worker progress. This backup may be slow or interrupted. ') +
+        'Ask the lab administrator to inspect the worker before starting another backup.';
+      result.remaining = 'Unavailable until progress resumes';
+    }
+    return result;
+  }
+  function backupText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
+  function renderBackupRowStatus(row, backup) {
+    var status = backupPresentation(backup);
+    backupText(row.querySelector('.ih-backup-summary'), status.stage);
+    backupText(row.querySelector('.ih-backup-timing'), 'Elapsed: ' + status.elapsed + ' · Remaining: ' + status.remaining + ' · Last worker update: ' + status.updated);
+    var warning = row.querySelector('.ih-backup-warning');
+    backupText(warning, status.warning); warning.hidden = !status.warning;
+  }
   function renderBackupList() {
     var host = byId('ihItems');
     host.className = 'ih-backup-list';
     var q = byId('ihSearch').value.toLowerCase();
     explorer.backups.filter(function (backup) { return ((backup.name || '') + ' ' + displayDate(backup.createdAt) + ' ' + backup.sandboxes.join(' ')).toLowerCase().includes(q); }).forEach(function (backup) {
       var row = node('article', null, 'ih-backup-row');
-      row.append(action(backupLabel(backup), function () { return navigateExplorer('backup', '', '', backup.id); }, 'ih-backup-title'),
+      row.dataset.backupId = backup.id;
+      row.append(action(backupLabel(backup), function () { return openBackup(backup.id); }, 'ih-backup-title'),
         node('p', (backup.name ? displayDate(backup.createdAt) + ' · ' : '') + backup.sandboxes.join(', ')), node('p', backup.fileCount + ' files · ' + (formatBytesShort(backup.bytes) || '0 B')),
-        node('p', backup.status + (backup.error ? ': ' + backup.error : '')));
+        node('p', '', 'ih-backup-summary'), node('p', '', 'ih-backup-timing'), node('p', '', 'ih-backup-warning'));
+      renderBackupRowStatus(row, backup);
       var buttons = node('div', null, 'ih-dialog-actions');
       var restore = action('Restore…', function () { explorer.backupId = backup.id; return previewRestore(); });
       var download = action('Download ZIP', function () { return downloadBackup(backup.id, backup.name); });
@@ -465,7 +699,7 @@
         await imageApi('/api/image-hosting/backups/' + encodeURIComponent(backup.id), 'DELETE');
         setStatus('Backup deleted.', 'ok'); await navigateExplorer('backups');
       }));
-      if (!completedBackup(backup) && backup.status !== 'failed') buttons.append(action('Check progress', function () { return pollBackup(backup.id); }));
+      if (!completedBackup(backup) && backup.status !== 'failed') buttons.append(action('Check progress', function () { return inspectBackupProgress(backup); }));
       row.append(buttons); host.append(row);
     });
     if (!host.children.length) host.append(node('p', q ? 'No backups match your search.' : 'No backups yet. Use Back up now to duplicate your published libraries.', 'ih-empty'));
@@ -477,6 +711,14 @@
     var anchor = node('a'); anchor.href = objectUrl; anchor.download = filename;
     document.body.append(anchor); anchor.click(); anchor.remove();
     setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 60000);
+  }
+  async function downloadItems(items) {
+    for (var item of items) {
+      var url = previewUrl(item);
+      if (!url || item.kind !== 'file') throw new Error('Select a file with an available download.');
+      await downloadUrl(url, item.name, false);
+    }
+    setStatus('Download started. Check your browser downloads.', 'ok');
   }
   async function downloadBackup(id, name) {
     var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id) + '/download');
@@ -491,6 +733,8 @@
     return url.href;
   }
   async function chooseBackup() {
+    clearTimeout(explorer.pollTimer);
+    explorer.backupPollId = ''; explorer.backupPollVersion++;
     var result = await imageApi('/api/image-hosting/sandboxes-used');
     var used = (result.sandboxes || []).map(function (sandbox) { return sandbox.name; });
     var host = byId('ihBackupSandboxes');
@@ -502,57 +746,146 @@
     });
     if (!used.length) host.append(node('p', result.reason || 'An owned lab workspace is required to create a backup.'));
     byId('ihBackupStart').disabled = !used.length;
+    byId('ihBackupStart').hidden = false;
+    byId('ihBackupName').disabled = false;
     byId('ihBackupName').value = (used[0] || 'images') + '-backup-' + new Date().toISOString().slice(0, 10);
     byId('ihBackupCheck').hidden = true;
-    byId('ihBackupProgress').hidden = true; byId('ihBackupResult').textContent = '';
+    byId('ihBackupStatus').hidden = true;
     byId('ihBackupDialog').showModal();
+  }
+  async function inspectBackupProgress(backup) {
+    byId('ihBackupName').value = backup.name || '';
+    byId('ihBackupName').disabled = true;
+    byId('ihBackupSandboxes').textContent = backup.sandboxes.join(', ');
+    byId('ihBackupStart').hidden = true;
+    byId('ihBackupDialog').showModal();
+    await pollBackup(backup.id);
+  }
+  function scheduleBackupPoll(id, delay) {
+    clearTimeout(explorer.pollTimer);
+    if (explorer.backupPollId !== id) { explorer.backupPollId = id; explorer.backupPollVersion++; }
+    var version = explorer.backupPollVersion;
+    function nextPoll() {
+      if (!explorer.signedIn || version !== explorer.backupPollVersion) return;
+      if (explorer.busy) { explorer.pollTimer = setTimeout(nextPoll, 1000); return; }
+      runExplorer(function () { return pollBackup(id); });
+    }
+    explorer.pollTimer = setTimeout(nextPoll, delay);
   }
   async function pollBackup(id) {
     clearTimeout(explorer.pollTimer);
+    var switched = explorer.backupPollId !== id;
+    if (switched) { explorer.backupPollId = id; explorer.backupPollVersion++; }
+    if (switched || byId('ihBackupStatus').hidden) {
+      byId('ihBackupStatus').hidden = false;
+      byId('ihBackupResult').textContent = 'Checking backup status';
+      byId('ihBackupProgress').hidden = true;
+      byId('ihBackupElapsed').textContent = 'Waiting for status';
+      byId('ihBackupRemaining').textContent = 'Waiting for status';
+      byId('ihBackupUpdated').textContent = 'Waiting for status';
+      byId('ihBackupMessage').textContent = 'Fetching the latest backup status.';
+      byId('ihBackupWarning').hidden = true;
+    }
+    var version = explorer.backupPollVersion;
     byId('ihBackupCheck').dataset.backupId = id;
     byId('ihBackupCheck').hidden = false;
-    var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id));
-    var backup = result.backup;
-    if (!backup || typeof backup.status !== 'string') throw new Error('The server did not return a backup status. Use Check progress to retry.');
+    var backup;
+    try {
+      var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id));
+      if (version !== explorer.backupPollVersion || !explorer.signedIn) return;
+      backup = result.backup;
+      if (!backup || typeof backup.status !== 'string') throw new Error('The server did not return a backup status.');
+    } catch (error) {
+      if (version !== explorer.backupPollVersion) return;
+      if (!explorer.signedIn) throw error;
+      explorer.backupRefreshError = true;
+      byId('ihBackupStatus').hidden = false;
+      var warning = byId('ihBackupWarning');
+      backupText(warning, 'Unable to refresh backup status: ' + error.message + ' Retrying automatically. You can also use Check progress.');
+      warning.hidden = false;
+      byId('ihBackupRemaining').textContent = 'Unavailable - status refresh failed';
+      if (explorer.source === 'backups') {
+        byId('ihItems').querySelectorAll('.ih-backup-row').forEach(function (row) {
+          if (row.dataset.backupId !== id) return;
+          backupText(row.querySelector('.ih-backup-timing'), 'Time remaining unavailable - status refresh failed.');
+          backupText(row.querySelector('.ih-backup-warning'), warning.textContent);
+          row.querySelector('.ih-backup-warning').hidden = false;
+        });
+      }
+      scheduleBackupPoll(id, 5000);
+      throw error;
+    }
+    var status = backupPresentation(backup);
+    if (explorer.backupRefreshError) {
+      explorer.backupRefreshError = false;
+      setStatus('Backup status refreshed.', 'ok');
+    }
+    byId('ihBackupStatus').hidden = false;
     var progress = byId('ihBackupProgress');
-    progress.hidden = false;
-    if (backup.progress && backup.progress.total > 0) {
-      progress.max = backup.progress.total; progress.value = backup.progress.done;
-    } else progress.removeAttribute('value');
-    byId('ihBackupResult').textContent = backup.status + ' · ' + (backup.progress ? backup.progress.done + ' / ' + backup.progress.total + ' files' : 'Preparing inventory');
+    progress.hidden = !status.determinate;
+    if (status.determinate) { progress.max = status.total; progress.value = status.done; }
+    backupText(byId('ihBackupResult'), status.stage);
+    byId('ihBackupElapsed').textContent = status.elapsed;
+    byId('ihBackupRemaining').textContent = status.remaining;
+    byId('ihBackupUpdated').textContent = status.updated;
+    byId('ihBackupMessage').textContent = status.message + (completedBackup(backup) || backup.status === 'failed' ? '' :
+      ' Status refreshes every 2 seconds. You can close this dialog; the server continues the backup.');
+    backupText(byId('ihBackupWarning'), status.warning);
+    byId('ihBackupWarning').hidden = !status.warning;
+    var index = explorer.backups.findIndex(function (item) { return item.id === id; });
+    if (index < 0) { explorer.backups.unshift(backup); renderTree(); }
+    else explorer.backups[index] = backup;
+    if (explorer.source === 'backups') {
+      byId('ihItems').querySelectorAll('.ih-backup-row').forEach(function (row) {
+        if (row.dataset.backupId === id) renderBackupRowStatus(row, backup);
+      });
+    }
     if (completedBackup(backup) || backup.status === 'failed') {
-      byId('ihBackupStart').disabled = false;
+      explorer.backupPollId = ''; explorer.backupPollVersion++;
       byId('ihBackupCheck').hidden = true;
       setStatus(completedBackup(backup) ? 'Backup complete: ' + backup.fileCount + ' files, ' + formatBytesShort(backup.bytes) + '.' : 'Backup failed: ' + (backup.error || 'Unknown error'), completedBackup(backup) ? 'ok' : 'err');
-      await navigateExplorer('backups');
+      if (byId('ihBackupDialog').open || explorer.source === 'backups') await navigateExplorer('backups');
     } else {
-      function nextPoll() {
-        if (!explorer.signedIn) return;
-        if (explorer.busy) { explorer.pollTimer = setTimeout(nextPoll, 1000); return; }
-        runExplorer(function () { return pollBackup(id); });
-      }
-      explorer.pollTimer = setTimeout(nextPoll, 2000);
+      scheduleBackupPoll(id, 2000);
     }
   }
   async function previewRestore(paths) {
     var id = explorer.backupId;
-    var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id) + '/restore/preview', 'POST', paths ? { paths: paths } : {});
+    var replace = !paths;
+    var request = paths ? { mode: 'selected', paths: paths } : { mode: 'replace' };
+    var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(id) + '/restore/preview', 'POST', request);
     if (!Array.isArray(result.items)) throw new Error('The server did not return a restore diff.');
-    explorer.restore = { id: id, paths: paths, items: result.items };
+    if (replace && (result.mode !== 'replace' || !result.workspace || !/^[a-f0-9]{64}$/.test(result.previewToken || ''))) {
+      throw new Error('The server did not return a whole-folder replacement preview. Refresh before trying again.');
+    }
+    explorer.restore = { id: id, paths: paths, items: result.items, replace: replace,
+      workspace: result.workspace, previewToken: result.previewToken };
+    byId('ihRestoreTitle').textContent = replace ? 'Replace ' + result.workspace + ' from backup' : 'Restore selected images';
+    byId('ihRestoreDescription').textContent = replace
+      ? 'Replace the entire active ' + result.workspace + ' library with this backup. Files and folders absent from the backup will be deleted. A recovery backup of the current contents is saved first.'
+        + (result.snapshotVersion < 2 ? ' This older backup did not record empty folders; only its saved image paths can be restored.' : '')
+      : 'Restore only the selected image paths. Other active files and folders will not be deleted.';
+    byId('ihRestoreConfirmLabel').textContent = replace
+      ? 'I approve replacing all of ' + result.workspace + ', including the deletions shown below.'
+      : 'I approve these additions and overwrites to the selected published images.';
+    byId('ihRestoreAll').parentElement.hidden = replace;
     var host = byId('ihRestoreDiff'); host.replaceChildren();
     var counts = result.counts || {};
-    byId('ihRestoreCounts').textContent = ['add', 'overwrite', 'unchanged'].map(function (key) { return (counts[key] || 0) + ' ' + key; }).join(' · ');
+    byId('ihRestoreCounts').textContent = (replace ? ['add', 'overwrite', 'delete', 'unchanged'] : ['add', 'overwrite', 'unchanged'])
+      .map(function (key) { return (counts[key] || 0) + ' ' + key; }).join(' · ');
     result.items.forEach(function (item) {
       var label = node('label', null, 'ih-diff-row'), checkbox = node('input');
       checkbox.type = 'checkbox'; checkbox.value = item.sandbox + '/' + item.relPath; checkbox.checked = item.action !== 'unchanged'; checkbox.disabled = true;
       checkbox.addEventListener('change', updateRestoreApply);
-      label.append(checkbox, node('span', item.action, 'ih-diff-action'), node('span', checkbox.value)); host.append(label);
+      label.append(checkbox, node('span', item.action, 'ih-diff-action'),
+        node('span', item.kind === 'folder' ? checkbox.value.replace(/\/?\.aep-library-folder$/, '/') + ' (folder)' : checkbox.value));
+      host.append(label);
     });
     byId('ihRestoreAll').checked = true; byId('ihRestoreConfirm').checked = false;
     updateRestoreApply(); byId('ihRestoreDialog').showModal();
   }
   function updateRestoreApply() {
-    var all = byId('ihRestoreAll').checked;
+    var all = explorer.restore.replace || byId('ihRestoreAll').checked;
     byId('ihRestoreDiff').querySelectorAll('input').forEach(function (input) {
       var item = explorer.restore.items.find(function (item) { return item.sandbox + '/' + item.relPath === input.value; });
       input.disabled = all || item.action === 'unchanged';
@@ -561,9 +894,12 @@
       !explorer.restore.items.some(function (item) { return item.action !== 'unchanged'; }) ||
       (!all && !byId('ihRestoreDiff').querySelector('input:checked:not(:disabled)'));
   }
-  async function mutateSelection(operation) {
-    var items = selectedItems();
+  async function mutateSelection(operation, explicitItems, destination) {
+    var items = explicitItems || selectedItems();
     if (!items.length) return;
+    if (!['published', 'drive'].includes(explorer.source)) throw new Error('This location is read-only.');
+    if (['rename', 'duplicate'].includes(operation) && items.length !== 1) throw new Error('Select one file for this action.');
+    if (operation === 'duplicate' && items[0].kind !== 'file') throw new Error('Only files can be duplicated.');
     if (explorer.source === 'drive') await checkDriveOperationLimit(items);
     if (explorer.source === 'published' && items.some(function (item) { return item.kind === 'folder'; })) {
       throw new Error('Open published folders and select their files to modify them.');
@@ -571,37 +907,69 @@
     if (operation === 'delete' && !confirm('Delete ' + items.length + ' selected item(s)? Folder contents will also be deleted.')) return;
     var target = null;
     if (operation === 'move') {
-      target = prompt('Destination folder path (blank for root):', explorer.path);
+      target = destination === undefined ? prompt('Destination folder path (blank for root):', explorer.path) : destination;
       if (target === null) return;
       if (target) validPath(target);
+      if (items.every(function (item) { return libraryDirAndFilename(item.path).dir === target; })) {
+        setStatus('Already in that folder.', 'ok'); return;
+      }
     }
-    if (operation === 'rename') {
-      target = prompt('New name:', items[0].name);
+    if (operation === 'rename' || operation === 'duplicate') {
+      var suggested = items[0].name;
+      if (operation === 'duplicate') suggested = suggested.replace(/(\.[^.]*)?$/, '-copy$1');
+      target = prompt(operation === 'duplicate' ? 'Filename for the new copy (same folder; existing files will not be overwritten):' :
+        explorer.source === 'published' ? 'New filename (changes the CDN URL; existing links will stop working):' : 'New name:', suggested);
       if (target === null) return;
       validPath(target);
       if (target.includes('/')) throw new Error('A new name cannot contain a slash. Use Move to change folders.');
     }
+    var resultPath = items[0].path;
     if (explorer.source === 'drive' && operation === 'delete') {
       await imageApi('/api/image-hosting/drive', 'DELETE', { paths: items.map(function (item) { return item.path; }) });
     } else {
       for (var item of items) {
         if (explorer.source === 'drive') {
-          await imageApi('/api/image-hosting/drive/' + operation, 'POST', operation === 'rename' ?
+          var result = await imageApi('/api/image-hosting/drive/' + operation, 'POST', ['rename', 'duplicate'].includes(operation) ?
             { path: item.path, newName: target } : { from: item.path, to: joinPath(target, item.name) });
+          resultPath = result.path || (operation === 'rename' ? joinPath(libraryDirAndFilename(item.path).dir, target) :
+            operation === 'move' ? joinPath(target, item.name) : item.path);
         } else {
           if (item.kind === 'folder') throw new Error('Published folders are navigable; select their files to move, rename or delete them.');
           var url = '/api/image-hosting/library?sandbox=' + encodeURIComponent(explorer.sandbox);
           if (operation === 'delete') await imageApi(url + '&relPath=' + encodeURIComponent(item.path), 'DELETE');
-          else await imageApi('/api/image-hosting/library/rename?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
-            sandbox: explorer.sandbox, relPath: item.path, newRelPath: operation === 'rename' ?
-              joinPath(libraryDirAndFilename(item.path).dir, target) : joinPath(target, item.name), onConflict: 'error'
-          });
+          else if (operation === 'duplicate') {
+            var updated = await imageApi('/api/image-hosting/library/duplicate' +
+              '?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
+              sandbox: explorer.sandbox, relPath: item.path, newName: target
+            });
+            resultPath = updated.relPath;
+          } else {
+            var original = libraryDirAndFilename(item.path);
+            resultPath = operation === 'rename' ? joinPath(original.dir, target) : joinPath(target, original.file);
+            if (operation === 'rename' && resultPath === item.path) {
+              await imageApi('/api/image-hosting/library/display-name?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
+                sandbox: explorer.sandbox, relPath: item.path, newName: target
+              });
+            } else {
+              await imageApi('/api/image-hosting/library/rename?sandbox=' + encodeURIComponent(explorer.sandbox), 'POST', {
+                sandbox: explorer.sandbox, relPath: item.path, newRelPath: resultPath, onConflict: 'error'
+              });
+            }
+          }
         }
       }
     }
-    explorer.driveFolders = new Set(['']);
-    setStatus('Selected items updated.', 'ok');
-    await navigateExplorer(explorer.source, explorer.path, explorer.sandbox, explorer.backupId);
+    if (items.some(function (item) { return item.kind === 'folder'; })) explorer.driveFolders = new Set(['']);
+    if (explorer.source === 'drive' && operation === 'move' && target) explorer.driveFolders.add(target);
+    await navigateExplorer(explorer.source, operation === 'move' && destination !== undefined ? target : explorer.path, explorer.sandbox, explorer.backupId);
+    var changed = explorer.items.find(function (item) { return item.path === resultPath; });
+    if (changed && ['rename', 'duplicate', 'move'].includes(operation)) {
+      explorer.selected.add(fileKey(changed)); renderExplorerItems(); showDetails(changed);
+    }
+    setStatus(operation === 'move' ? (explorer.source === 'published' ? 'File moved. CDN path changed to /cdn/' + explorer.sandbox + '/' + resultPath :
+      'File moved to ' + resultPath + '.') : operation === 'duplicate' ? 'Copy created. Original file unchanged.' :
+      operation === 'rename' && explorer.source === 'published' ? 'File renamed. CDN URL: /cdn/' + explorer.sandbox + '/' + resultPath :
+        'Selected items updated.', 'ok');
   }
   async function initExplorer() {
     await runExplorer(async function () {
@@ -664,7 +1032,10 @@
     var result = await imageApi('/api/image-hosting/backups', 'POST', name ? { sandboxes: sandboxes, name: name } : { sandboxes: sandboxes });
     if (!result.backupId) throw new Error('Backup submitted but no ID returned. Inspect Backups before creating another.');
     byId('ihBackupStart').disabled = true;
-    setStatus('Backup started. You may close the dialog and inspect Backups.', 'ok');
+    byId('ihBackupStart').hidden = true;
+    byId('ihBackupName').disabled = true;
+    byId('ihBackupSandboxes').querySelectorAll('input').forEach(function (input) { input.disabled = true; });
+    setStatus('Backup queued. Waiting for the worker to start; you may close the dialog and inspect Backups.', 'ok');
     await pollBackup(result.backupId);
   }); });
   byId('ihRestoreAll').addEventListener('change', updateRestoreApply);
@@ -676,11 +1047,17 @@
     var paths = byId('ihRestoreAll').checked ? restore.paths :
       Array.from(byId('ihRestoreDiff').querySelectorAll('input:checked:not(:disabled)')).map(function (input) { return input.value; });
     try {
-      var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(restore.id) + '/restore', 'POST', paths ? { paths: paths } : {});
-      if (!Number.isInteger(result.restored) || !Number.isInteger(result.skipped)) {
+      var body = restore.replace
+        ? { mode: 'replace', previewToken: restore.previewToken, confirmedWorkspace: restore.workspace }
+        : { mode: 'selected', paths: paths };
+      var result = await imageApi('/api/image-hosting/backups/' + encodeURIComponent(restore.id) + '/restore', 'POST', body);
+      if (!Number.isInteger(result.restored) || !Number.isInteger(result.skipped) ||
+        (restore.replace && (result.mode !== 'replace' || !Number.isInteger(result.deleted)))) {
         throw new Error('Restore returned no valid receipt.');
       }
-      setStatus('Restored ' + result.restored + ' files; skipped ' + result.skipped + '.', 'ok');
+      setStatus(restore.replace
+        ? 'Replaced ' + restore.workspace + ' from backup: ' + result.restored + ' restored, ' + result.deleted + ' deleted, ' + result.skipped + ' unchanged. Recovery snapshot is in Backups.'
+        : 'Restored ' + result.restored + ' files; skipped ' + result.skipped + '.', 'ok');
       byId('ihRestoreDialog').close();
       await navigateExplorer(explorer.source, explorer.path, explorer.sandbox, explorer.backupId);
     } catch (error) {
@@ -745,15 +1122,14 @@
   byId('ihSelectAll').addEventListener('click', function () {
     visibleItems().forEach(function (item) { explorer.selected.add(fileKey(item)); }); renderExplorerItems();
   });
-  ['Move', 'Rename', 'Delete'].forEach(function (operation) {
+  ['Move', 'Rename', 'Duplicate', 'Delete'].forEach(function (operation) {
     byId('ih' + operation).addEventListener('click', function () { runExplorer(function () { return mutateSelection(operation.toLowerCase()); }); });
   });
   byId('ihCopy').addEventListener('click', function () { runExplorer(async function () {
     await copyToClipboard(selectedItems().map(previewUrl).join('\n')); setStatus('CDN URLs copied.', 'ok');
   }); });
   byId('ihDownload').addEventListener('click', function () { runExplorer(async function () {
-    for (var item of selectedItems()) await downloadUrl(previewUrl(item), item.name, false);
-    setStatus('Selected files downloaded.', 'ok');
+    await downloadItems(selectedItems());
   }); });
   byId('ihRestore').addEventListener('click', function () {
     runExplorer(function () { return previewRestore(Array.from(explorer.selected)); });
@@ -1241,7 +1617,6 @@
       if (it.isFolderMarker) {
         var fp = folderPathFromMarkerRel(it.relPath);
         if (fp != null) set[fp] = true;
-        return;
       }
       var rp = String(it.relPath || '');
       var i = rp.lastIndexOf('/');
@@ -1664,6 +2039,20 @@
         ? ' (converted → ' + relPath.split('.').pop().toUpperCase() + ')'
         : '';
       setManualMsg('Replaced ' + relPath + note + '.', 'ok');
+      if (data.published) {
+        var libraryItem = lastLibraryItems.find(function (entry) { return entry.relPath === relPath; });
+        if (libraryItem) Object.assign(libraryItem, data.published);
+        var currentItem = explorer.items.find(function (entry) { return entry.path === relPath; });
+        if (currentItem) {
+          Object.assign(currentItem, data.published, { path: relPath, name: currentItem.name, kind: currentItem.kind });
+        }
+        if (card && currentItem) {
+          var date = card.querySelector('.ih-file-date');
+          if (date) date.textContent = displayDate(currentItem.updatedAt);
+          applyChangeIndicator(card, currentItem);
+          scheduleChangeExpiry();
+        }
+      }
 
       // Swap to CDN URL with cache-bust. While that loads, the card may
       // still show the local blob from above — revoke only after the
@@ -2037,7 +2426,8 @@
     var sb = getSandbox();
     if (!sb) { setManualMsg('Select a sandbox first.', 'err'); return; }
     var opts = readUploadOptions();
-    var list = Array.from(files || []).filter(function (f) {
+    var incoming = Array.from(files || []);
+    var list = incoming.filter(function (f) {
       return isAcceptedDropFile(f, opts.keepFilename);
     });
     if (!list.length) {
@@ -2049,7 +2439,8 @@
     if (drop) drop.classList.add('is-busy');
     var totalOk = 0;
     var totalCancelled = 0;
-    var errors = [];
+    var errors = incoming.filter(function (f) { return !isAcceptedDropFile(f, opts.keepFilename); })
+      .map(function (f) { return { name: f.name, error: 'Auto-rename accepts images and ZIPs only' }; });
     // Shared state across the batch so "apply to all" survives between
     // files. Updated by uploadOneFile when the user ticks the checkbox.
     var batchCtx = { appliedChoice: null, remaining: list.length };

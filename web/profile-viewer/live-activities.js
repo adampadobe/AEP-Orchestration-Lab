@@ -18,6 +18,12 @@
     return Promise.resolve({});
   }
 
+  function laAuthFetch(url, options) {
+    var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+    if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+    return fetch(url, options);
+  }
+
   /** Expanded paths in Paste JSON → Tree view (same idea as Firebase RTDB tree). */
   var laTreeExpanded = new Set();
 
@@ -3871,7 +3877,7 @@
             : String(($('identityNs') && $('identityNs').value) || 'email').trim();
         setProfileQueryMsg(profileQueryMsg, 'Loading…', 'loading');
         try {
-          var res = await fetch(
+          var res = await laAuthFetch(
             '/api/profile/consent?identifier=' +
               encodeURIComponent(id) +
               '&namespace=' +
@@ -3959,7 +3965,7 @@
         }
         var selectedTemplate = $('laTemplateSelect') && $('laTemplateSelect').value;
         var aps = payload.recipients[0].context.requestPayload.aps;
-        var preflightRes = await fetch(PREFLIGHT_API, {
+        var preflightRes = await laAuthFetch(PREFLIGHT_API, {
           method: 'POST',
           headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders),
           body: JSON.stringify({
@@ -3983,7 +3989,7 @@
             'Live Activity preflight failed.'
           );
         }
-        var res = await fetch(API, {
+        var res = await laAuthFetch(API, {
           method: 'POST',
           headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders),
           body: JSON.stringify({

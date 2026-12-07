@@ -2,6 +2,13 @@
  * Standalone Audience membership page – uses GET /api/profile/audiences.
  */
 
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 const sandboxSelect = document.getElementById('sandboxSelect');
 const emailInput = document.getElementById('audienceEmail');
 const lookupBtn = document.getElementById('audienceLookupBtn');
@@ -39,7 +46,7 @@ async function loadSandboxes() {
   }
   sandboxSelect.innerHTML = '<option value="">Loading sandboxes…</option>';
   try {
-    const res = await fetch('/api/sandboxes');
+    const res = await aepLabAuthFetch('/api/sandboxes');
     const data = await res.json().catch(() => ({}));
     sandboxSelect.innerHTML = '';
     const sandboxes = data.sandboxes || [];
@@ -164,7 +171,7 @@ async function loadAudiences() {
   if (lookupBtn) lookupBtn.disabled = true;
   try {
     const ns = typeof AepIdentityPicker !== 'undefined' ? AepIdentityPicker.getNamespace('audienceEmail') : 'email';
-    const res = await fetch(`/api/profile/audiences?identifier=${encodeURIComponent(email)}&namespace=${encodeURIComponent(ns)}${getSandboxParam()}`);
+    const res = await aepLabAuthFetch(`/api/profile/audiences?identifier=${encodeURIComponent(email)}&namespace=${encodeURIComponent(ns)}${getSandboxParam()}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (audienceErrorEl) {

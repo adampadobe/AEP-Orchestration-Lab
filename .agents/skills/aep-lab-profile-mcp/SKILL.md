@@ -75,6 +75,68 @@ Use `/mcp/ajo-oc-datasets` for read-only inventory/status, Adobe eligibility val
 
 Preview the exact dataset IDs and review each eligibility result, existing-data warning, preflight ID, and generated confirmation phrase. Show the exact scope and phrase to the colleague; only explicit confirmation of that preview authorizes apply. Apply re-reads Catalog metadata and reruns validation before each write. Stop on failure or an uncertain submission; never retry automatically or infer that a request succeeded. Track returned batch/job IDs to completion. This changes dataset extension enablement only; it does not create dataflows, load data, or prove AJO campaign readiness.
 
+## Governed AJO channel configuration drafts
+
+Use `lab_ajo_channel_config_list` for the first page (up to 100) of all
+configuration types, optionally filtered by an exact lowercase channel ID.
+`lab_ajo_channel_config_get` reads one UUID and returns metadata plus field
+shape only; it omits configuration values and credential-like fields.
+`lab_ajo_web_channel_list` remains a Web-only compatibility tool.
+
+After both the Firebase Function and General MCP releases and a client catalog
+refresh, use `lab_ajo_web_channel_preview` for Web, or
+`lab_ajo_channel_config_preview` for In-App (`inapp`), Content Cards
+(`messagefeed`), and Code-Based Experience (`code`). The latter three support
+only the directly tested web-platform payloads: all require an HTTPS page URL;
+Content Cards and Code-Based Experience also require `location`; Code-Based
+Experience additionally requires `format: "json"` (the only enabled format).
+Query parameters
+and fragments are rejected for these three channels. Mobile and `other`
+platform combinations are not supported.
+
+Show the exact preview and confirmation phrase. Apply only after explicit
+confirmation with `lab_ajo_web_channel_apply` or
+`lab_ajo_channel_config_apply`, matching the previewed channel. The scoped
+receipt expires after 15 minutes and is single-use. Adobe readback must match
+the requested channel, draft status, name, and configuration before success is
+reported. These tools do not publish or activate configurations.
+
+Use the corresponding Web or general channel status tool with the original
+operation ID after an uncertain or unverified submission; reconcile with Adobe
+and never replay the write automatically. The three non-Web payloads were
+directly tested as drafts with HTTPS `example.com` values and successful
+readback. These channel tools do not publish or activate configurations.
+
+## Governed scheduled marketing campaign drafts
+
+After both Functions and MCP releases and a fresh client catalog, use General's
+`lab_ajo_campaign_draft_preview`, show the exact payload and confirmation
+phrase, then use `lab_ajo_campaign_draft_apply` only after explicit confirmation.
+It creates an empty regular scheduled marketing draft, ECID identity, all-profiles
+audience, disabled schedule and no packages. It cannot publish, activate or send. Use `lab_ajo_campaign_draft_status` and reconcile with
+Adobe after uncertainty; never automatically replay creation. Other campaign
+types remain unverified.
+
+After both releases and a fresh client catalog, `lab_ajo_campaign_validation`
+reads one Adobe publish-validation response for an exact draft ID without
+publishing. Review each finding's `report.additionalContext.errorLevel` and
+pagination metadata; HTTP success does not prove readiness. Draft status can
+change between reads. Campaign name search covers only one response page and
+an absent result does not prove absence; audit a known exact ID directly.
+
+After both releases, a code package or one message decision policy can be
+prepared via `lab_ajo_campaign_package_preview` or
+`lab_ajo_campaign_policy_preview`, followed by
+`lab_ajo_campaign_attachment_apply` only after explicit confirmation and a
+separate acknowledgement of the non-atomic final-read-to-write race. Another
+user or API can publish the draft in that gap. Do not claim atomic protection,
+edit a live campaign or retry an uncertain submission. Verify the asynchronous
+workflow and exact readback through `lab_ajo_campaign_attachment_status`.
+Only the tested scheduled marketing/code/message-policy shape is supported;
+the package has no configured surface or content modifications and verification
+does not establish campaign readiness. Web package and content-authoring write
+contracts remain unverified. Activation and sending remain separate and unsupported.
+
 ## Framework knowledge (server-side — no manual retraining)
 
 ### Profile creation target (Snowflake-first)
@@ -213,6 +275,74 @@ Profile Generation in Profile Viewer and all MCP generate tools share **`labProf
 4. **Verify or restore**
 
    > Re-run **lab_demo_config_inspect**. To roll back, call **lab_demo_config_restore** first with `revision_id` and `confirmed:false`, show the restore diff, then call it again with the returned `preflight_id`, `confirmed:true`, and a new idempotency key.
+
+## Image Hosting workspace backups and file preparation
+
+After both Firebase and MCP releases and a client catalog refresh, General and
+`/mcp/demo-prep` expose `lab_image_library_list`, `lab_image_backup_create`,
+`lab_image_backup_list`, `lab_image_backup_status` and `lab_image_backup_browse`.
+These use the **same private image backups as the UI**, not customer packages or
+legacy five-slot revisions. They do not include RTDB branding.
+
+- "List all folders and files in my published workspace with CDN URLs":
+  `lab_image_library_list`; follow every `nextCursor`, including marker-only
+  pages. Folder ancestors may repeat; the root is the verified workspace.
+- "Back up all of my workspace and call it Flydubai": after explicit request/
+  confirmation, `lab_image_backup_create` with `name`, `confirmed:true` and a
+  unique `idempotency_key`. Includes nested files and empty folders without
+  changing active assets. Queued/running does not mean complete.
+- "Show backup progress": `lab_image_backup_status` with its exact `backup_id`
+  or original `idempotency_key`. Do not create another backup after a timeout.
+- "List my backups and show Flydubai's saved folders":
+  `lab_image_backup_list`, follow pagination and disambiguate duplicate names,
+  then `lab_image_backup_browse` with an exact ID and optional relative folder.
+  Only request `include_previews:true` when needed; URLs expire after 15 minutes.
+
+- For exact restore, preview `lab_image_backup_restore` with the exact ID, show
+  deletions and obtain explicit confirmation; submit its preview ID/token,
+  workspace and a unique request key. It queues a whole-workspace replacement,
+  saving a recovery backup first. Track `lab_image_operation_status`; never
+  replay uncertain work.
+- `lab_image_upload` stages small file bytes or returns a 15-minute signed
+  multipart transfer form for files up to 32 MiB. Keep-filename accepts other
+  file types; auto mode accepts images and ZIP image entries. PNG conversion
+  is optional, GIF is preserved and animation-losing conversion is rejected.
+  Follow per-file errors; client attachment-transfer capability for Coworker
+  and Copilot remains unverified. Never pass a remote local path.
+- Create folders with `lab_image_folder_create`: first preview the exact
+  lowercase workspace-relative path; create parent paths first. The confirmed
+  apply writes a public empty-folder marker, not a file.
+- For multiple files, call `lab_image_publish_batch_preview` with 1–20 staged
+  items. Review every destination; a partial preview produces no batch receipt.
+  Then call `lab_image_publish_batch_apply` only after explicit confirmation
+  with the exact batch ID, all preview IDs/tokens, confirmation phrase and
+  workspace. It queues independent durable operations, not one atomic batch;
+  inspect every operation and expect partial submission outcomes.
+- Preview `lab_image_publish`, `lab_image_replace`, or `lab_image_rename`,
+  review exact URLs and obtain explicit confirmation before applying the receipt.
+  Replacement preserves the URL; physical rename changes it. Replacement/rename
+  save a full recovery backup. Inspect original operation status after timeout.
+
+Do not redirect a UI backup ID into customer-package restore, treat a signed
+saved image as a public CDN URL, or claim these tools are live before release.
+
+## Firefly generated-image publishing
+
+After both the Firebase and MCP releases and a fresh client catalog, Firefly
+generation tools persist returned job IDs against the submitting MCP key ID.
+Use `lab_firefly_job_get` for fresh status by ID without passing an Adobe URL;
+it cannot read another principal's mapping. If persistence fails, use the
+returned Adobe status URL with `lab_firefly_job_status` as a fallback.
+
+`lab_firefly_publish_preview` accepts 1–5 Firefly image job IDs, reads fresh
+status and downloads each successful output server-to-server from trusted HTTPS
+storage hosts (maximum 32 MiB each). It stages private bytes in Image Hosting
+and returns a create-only batch preview; this step does not publish public
+files. Review all CDN destinations, then separately confirm
+`lab_image_publish_batch_apply`. If staging partially fails, reuse successful
+stage IDs with `lab_image_publish_batch_preview`; do not redownload or
+regenerate successful outputs automatically. Batch applies are independently
+durable and may be partial; inspect every operation status after submission.
 
 ## Workflow 0d — Prepare stable customer images and saved-customer restore
 
@@ -732,9 +862,17 @@ Server-side Edge personalization for Decisioning lab — mirrors Profile Viewer 
 Allowlisted DPS catalog proxies — mirrors Profile Viewer **decisioning-catalog** without browser `/api/aep`.
 
 1. **`lab_decisioning_catalog_schema`** — resolve offer-items `x-schema-id` (Firestore or auto-detect **Personalized Offer Items - Experience Decisioning**).
-2. **`lab_decisioning_catalog_list`** — `entity_type` `offer-items` | `item-collections` | `selection-strategies`; `limit` ≤ 50.
+2. **`lab_decisioning_catalog_list`** — `entity_type` `offer-items` | `item-collections` | `selection-strategies`; `limit` ≤ 50. For complete results, pass each response's `nextCursor` back as `cursor` until `hasMore` is false.
 3. **`lab_decisioning_catalog_assess`** — health report: expired/scheduled offers, empty collections, strategies without ranking, duplicate priorities, tag gaps; read `suggestions[]`.
 4. Optional **`lab_decisioning_catalog_get`** — single entity by id.
+
+Offer-item creation accepts the complete DPS-shaped `item` object, including
+nested content; preview/apply must receive the same unchanged object. For
+`moment:*` categorization, create the exact tag through the `tags` catalog
+entity workflow, then use `lab_decisioning_tag_bulk_preview` and
+`lab_decisioning_tag_bulk_apply` to attach it. `moment:*` is an ordinary tag
+label, not a built-in server behavior; review the exact offer selector and
+before/after tags.
 
 **Example Coworker prompt (pre-demo health check):**
 
@@ -743,6 +881,10 @@ Allowlisted DPS catalog proxies — mirrors Profile Viewer **decisioning-catalog
 **Example Coworker prompt (catalog inventory):**
 
 > lab_decisioning_catalog_list sandbox apalmer entity_type selection-strategies limit 50 — then list strategy names, priorities, and linked item collections.
+
+For a complete inventory, repeat the list call with its returned `nextCursor` as
+`cursor`; stop when `hasMore` is false. Do not treat the first page as the full
+catalog.
 
 ## Workflow 5f — Governed audience audit + deletion (v3.32+)
 

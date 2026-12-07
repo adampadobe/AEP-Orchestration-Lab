@@ -241,26 +241,38 @@ body.armcom-mobile-demo-page--profile-open .aep-profile-drawer,
   height: 1.5rem;
   margin-top: 0.05rem;
   padding: 0;
-  border: 1px solid rgba(255, 255, 254, 0.25);
+  border: 1px solid var(--dash-border, currentColor);
   border-radius: 4px;
-  background: rgba(255, 255, 254, 0.08);
-  color: #ececec;
+  background: var(--dash-surface, transparent);
+  color: var(--dash-text, inherit);
   cursor: pointer;
 }
 
 .aep-profile-drawer-copy-btn:hover {
-  background: rgba(255, 255, 254, 0.16);
-  border-color: rgba(255, 255, 254, 0.4);
+  background: var(--dash-hover, transparent);
+  border-color: var(--dash-blue, currentColor);
 }
 
 .aep-profile-drawer-copy-btn:focus-visible {
-  outline: 2px solid #4f86ff;
+  outline: 2px solid var(--dash-blue, currentColor);
   outline-offset: 1px;
 }
 
 .aep-profile-drawer-copy-btn.is-copied {
-  color: #7dffb3;
-  border-color: rgba(125, 255, 179, 0.45);
+  color: var(--dash-success-text, currentColor);
+  border-color: var(--dash-success-text, currentColor);
+}
+
+.aep-profile-drawer-copy-btn[hidden] {
+  display: none;
+}
+
+.aep-profile-drawer-copy-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .aep-profile-drawer-copy-icon {

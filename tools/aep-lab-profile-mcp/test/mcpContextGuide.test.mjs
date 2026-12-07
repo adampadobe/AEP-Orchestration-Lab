@@ -4,6 +4,7 @@ import test from 'node:test';
 
 import { getMcpWorkflow, listMcpContexts, recommendMcpContexts } from '../src/framework/mcpContextGuide.mjs';
 import { annotationsForTool } from '../src/toolAnnotations.mjs';
+import { registerMcpGuideTools } from '../src/tools/mcpGuideTools.mjs';
 
 test('context directory exposes copy-ready unique names and URLs', () => {
   const contexts = listMcpContexts();
@@ -11,7 +12,7 @@ test('context directory exposes copy-ready unique names and URLs', () => {
   assert.equal(contexts.find((context) => context.id === 'aep-lab-entry').url.endsWith('/mcp/entry'), true);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-entry').toolCount, 5);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-ajo-oc-datasets').url.endsWith('/mcp/ajo-oc-datasets'), true);
-  assert.equal(contexts.find((context) => context.id === 'aep-lab-general').toolCount, 242);
+  assert.equal(contexts.find((context) => context.id === 'aep-lab-general').toolCount, 275);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-ajo-oc-datasets').toolCount, 4);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-profiles').toolCount, 23);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-decisioning').toolCount, 29);
@@ -25,7 +26,7 @@ test('context directory exposes copy-ready unique names and URLs', () => {
   assert.equal(contexts.find((context) => context.id === 'aep-lab-commerce-optimizer').url.endsWith('/mcp/commerce-optimizer'), true);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-commerce-optimizer').toolCount, 15);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-firefly').url.endsWith('/mcp/firefly'), true);
-  assert.equal(contexts.find((context) => context.id === 'aep-lab-firefly').toolCount, 15);
+  assert.equal(contexts.find((context) => context.id === 'aep-lab-firefly').toolCount, 17);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-creativity').url.endsWith('/mcp/creativity'), true);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-creativity').toolCount, 16);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-adobe-capabilities').url.endsWith('/mcp/adobe-capabilities'), true);
@@ -35,6 +36,28 @@ test('context directory exposes copy-ready unique names and URLs', () => {
   assert.equal(contexts.find((context) => context.id === 'aep-lab-figma').url.endsWith('/mcp/figma'), true);
   assert.equal(contexts.find((context) => context.id === 'aep-lab-figma').toolCount, 16);
   assert.equal(contexts.find((context) => context.id === 'adobe-cx-coworker-gateway').access.includes('Adobe'), true);
+});
+
+test('context access and response note distinguish v2 keys from legacy v1 IMS', async () => {
+  const contexts = listMcpContexts({ includeAdobe: false });
+  for (const context of contexts) {
+    assert.match(context.access, /Coworker v2.*X-AEP-Lab-Mcp-Key/);
+    assert.match(context.access, /legacy Coworker v1.*Adobe IMS/);
+  }
+  for (const [id, name] of [
+    ['aep-lab-general', 'lab-all'],
+    ['aep-lab-decisioning', 'lab-dps'],
+    ['aep-lab-commerce-optimizer', 'lab-aco'],
+  ]) assert.equal(contexts.find((context) => context.id === id).coworkerConnectionName, name);
+
+  const handlers = new Map();
+  registerMcpGuideTools({ registerTool: (name, _definition, handler) => handlers.set(name, handler) });
+  const result = await handlers.get('lab_mcp_contexts')({ include_adobe: false });
+  const response = JSON.parse(result.content[0].text);
+  assert.match(response.note, /Coworker v2.*personal sandbox-scoped X-AEP-Lab-Mcp-Key/);
+  assert.match(response.note, /legacy Coworker v1.*Adobe IMS/);
+  assert.match(response.note, /coworkerConnectionName.*legacy v1 names/);
+  assert.match(response.note, /v2 connections by matching endpoint/);
 });
 
 test('recommender selects narrow contexts and reports cross-context work', () => {
@@ -153,12 +176,35 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
   const catalog = readFileSync(new URL('../../../web/profile-viewer/mcp-servers.js', import.meta.url), 'utf8');
   const keys = readFileSync(new URL('../../../web/profile-viewer/mcp-servers-keys.js', import.meta.url), 'utf8');
 
-  assert.match(html, /v3\.55\.0/);
+  assert.match(html, /v3\.61\.0/);
   assert.match(html, /install(?:s)? General plus eighteen focused (?:integrations|connections)/i);
   assert.match(html, /Set <strong>GitHub Repository<\/strong> to <code>adampadobe\/AEP-Orchestration-Lab-v2<\/code>/);
   assert.match(html, /<code>copilot plugin marketplace add adampadobe\/AEP-Orchestration-Lab<\/code>/);
   assert.doesNotMatch(html, /First Coworker session: call <code>lab_mcp_first_run_setup/);
-  assert.match(catalog, /Complete Lab MCP · 242 tools/);
+  assert.match(catalog, /Complete Lab MCP · 275 tools/);
+  for (const name of [
+    'lab_ajo_channel_config_list', 'lab_ajo_channel_config_get',
+    'lab_ajo_web_channel_list', 'lab_ajo_web_channel_preview', 'lab_ajo_web_channel_apply',
+    'lab_ajo_web_channel_status', 'lab_ajo_channel_config_preview', 'lab_ajo_channel_config_apply',
+    'lab_ajo_channel_config_status', 'lab_firefly_job_get', 'lab_firefly_publish_preview',
+    'lab_image_publish_batch_apply',
+  ]) assert.ok(html.includes(name), `${name} should be documented on the page`);
+  assert.match(html, /Mobile and other-platform variants are unsupported/i);
+  assert.match(html, /never automatically retry a write/i);
+  assert.match(html, /mcp-servers\.js\?v=20261205-general-275/);
+  for (const [pageId, contextId] of [
+    ['aep-orchestration-lab-mcp', 'aep-lab-general'],
+    ['aep-lab-demo-prep', 'aep-lab-demo-prep'],
+    ['aep-lab-profiles', 'aep-lab-profiles'],
+    ['aep-lab-decisioning', 'aep-lab-decisioning'],
+    ['aep-lab-commerce-optimizer', 'aep-lab-commerce-optimizer'],
+    ['aep-lab-firefly', 'aep-lab-firefly'],
+  ]) {
+    const entry = catalog.split(`id: '${pageId}'`)[1]?.split('\n    },')[0];
+    const count = listMcpContexts().find((context) => context.id === contextId).toolCount;
+    assert.ok(entry?.includes(`toolCount: ${count},`), `${pageId} toolCount should match the expected catalog`);
+    assert.ok(entry?.includes(`${count} tools`), `${pageId} visible count should match the expected catalog`);
+  }
   assert.doesNotMatch(catalog, /aep-lab-command-centre/);
   assert.match(catalog, /id: 'aep-lab-snowflake'/);
   assert.match(catalog, /\/mcp\/snowflake/);
@@ -178,7 +224,7 @@ test('Profile Viewer MCP page matches the deployed catalog and separates Coworke
   assert.match(catalog, /\/mcp\/figma/);
   assert.match(catalog, /id: 'aep-lab-geo-insights'/);
   assert.match(catalog, /\/mcp\/geo-insights/);
-  assert.match(catalog, /Focused Lab MCP · 24 tools/);
+  assert.match(catalog, /Focused Lab MCP · 38 tools/);
   assert.doesNotMatch(catalog, /recommended single connection/i);
   assert.match(catalog, /id: 'adobe-commerce-extensibility'/);
   assert.match(catalog, /Adobe Commerce Extensibility MCP/);

@@ -16,6 +16,7 @@ Adobe documents **two** decisioning product lines. This project targets **Experi
 **Docs (canonical):**
 
 - Experience Decisioning (use this): [Get started with Decisioning](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/decisioning/experience-decisioning/gs-experience-decisioning) and [Decisioning API developer guide](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/decisioning/experience-decisioning/experience-decisioning-api-reference/getting-started)
+- Eligibility-rule PQL example: [Create an eligibility rule](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/decisioning/experience-decisioning/experience-decisioning-api-reference/eligibility-rules/create) shows `inSegment("<segment id>")` in a `condition` payload.
 - Legacy Offer Library / Decision Management: [Getting started (legacy)](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/decisioning/offer-decisioning/api-reference/getting-started) — reference only if you must touch old objects
 - Migration (legacy → new): [Decisioning Migration API](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/decisioning/experience-decisioning/migrate-to-decisioning/decisioning-migration-api)
 
@@ -59,13 +60,25 @@ re-verified). Schema tags seen: `offer-rules` → `.../offer-management/eligibil
   eligibilityRule: <rule id>}`; detach with `{profileConstraintType: 'none'}`. A JSON Patch
   `op: 'add'` on this path works for both the first set *and* replacing an existing value
   (DPS treats `add` as upsert here) — no need to branch on `add` vs `replace`.
-- **Item-collections' `constraints`** are not a simple field/operator/value filter — each
-  entry is `{itemCatalogId, constraint: "<SQL-like WHERE predicate string>", uiModel:
-  {...}}`, where `uiModel` carries per-field UI metadata (title, type, source) matched to
-  the schema's field registry. This is materially more involved than the other resource
-  types' payloads and is why there is no `lab_decisioning_collection_preview` compound
-  builder — building one correctly needs a follow-up investigation into the field-metadata
-  registry, not a small DSL.
+- **Item-collection create contract:** Adobe's [create API example](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/decisioning/experience-decisioning/experience-decisioning-api-reference/items-collections/create)
+  sends each constraint as `{itemCatalogId, uiModel: "<JSON-serialized operator/value model>"}`.
+  The example does not send the `constraint` SQL string. A read-only GET of the live FSI
+  collection in sandbox `apalmer` returned both that generated SQL string and a richer
+  `uiModel` for `_experience.decisioning.decisionitem.itemName IN (...)`; do not treat the
+  returned SQL as a required create field.
+- **Collection membership preview is distinct from payload preview.** Adobe's
+  [Collections guide](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/decisioning/experience-decisioning/manage-decision-items/collections)
+  documents a UI “Preview collection” that displays matching items, supports rules over
+  standard/custom attributes in the item catalog schema, and combines multiple rules with
+  AND/OR. The documented REST collection endpoints cover CRUD, but do not describe a
+  non-mutating endpoint that evaluates proposed rules. `lab_decisioning_catalog_change_preview`
+  only builds and hashes the proposed write payload; it does not evaluate collection
+  membership. The MCP also does not expose the complete item-schema field registry needed
+  to safely offer arbitrary field/operator combinations. Therefore no compound
+  `lab_decisioning_collection_preview` tool is registered: a true membership preview must
+  wait for a documented read-only evaluation API and schema-backed field metadata. The
+  existing raw `change_preview` remains available for a reviewed payload, but is not a
+  substitute for Adobe's member preview.
 - **Offer-item tagging (`itemTags`)** — confirmed the value is *not* the tag's `dps:tag:...`
   id (`"Invalid [tagId] id"`) and *not* its bare hex suffix either (`"At least one of the
   tags is invalid"`) — but neither of those was the tag's actual dashed UUID (the `id` field
@@ -96,10 +109,10 @@ no persisted "pending preview" record):
 | *(reuses `change-preview` — MCP-side only)* | `lab_decisioning_catalog_clone_preview` | Fetches a source entity, strips server-assigned fields, applies recursive find/replace, hands off to the existing `change_apply` (no new backend route). Works across all seven entity types. |
 | *(reuses `change-preview` — MCP-side only)* | `lab_decisioning_ranking_formula_preview` | Builds the confirmed live payload shape from a `formula_type` enum instead of the raw object. |
 | *(reuses `change-preview` — MCP-side only)* | `lab_decisioning_selection_strategy_preview` | Resolves collection/ranking-formula/eligibility-rule references by id-or-name and builds the raw payload. Hard guard: refuses to set strategy-level eligibility (from either `eligibility_rule_id_or_name` or `audience_id_or_name`) unless the caller states `user_explicitly_chose_strategy_level: true`. |
-| *(reuses `change-preview` — MCP-side only)* | `lab_decisioning_attach_offer_eligibility_preview` | Builds the confirmed `itemConstraints` JSON Patch to attach/detach offer-level eligibility. Hard guard: refuses to set offer-level eligibility unless the caller states `user_explicitly_chose_offer_level: true` — symmetric with the selection-strategy guard, so neither tool silently picks the attach point on the caller's behalf. Both this tool and `selection_strategy_preview` also accept `audience_id_or_name` (mutually exclusive with `eligibility_rule_id_or_name`): auto-wraps an RT-CDP audience into an `"Audience: <name>"` eligibility rule with a `segmentMembership` PQL condition, reusing it by exact name on repeat calls instead of duplicating. If no such rule exists yet, returns a ready-to-run `change-preview` payload to create it first (via the normal `lab_decisioning_catalog_change_apply` gate) rather than creating it silently. The PQL shape mirrors Adobe's documented segment-membership pattern and the confirmed-live `{type:'PQL', format:'pql/text', value}` expression object from ranking-formulas, but has not itself been confirmed live for an offer-rule condition — verify the created rule. Reusing an audience also requires the caller's own `X-AEP-Lab-Mcp-Key` (same constraint as `lab_audience_list`/`lab_audience_audit`), so it 401s under pure Adobe IMS Coworker auth. |
+| *(reuses `change-preview` — MCP-side only)* | `lab_decisioning_attach_offer_eligibility_preview` | Builds the confirmed `itemConstraints` JSON Patch to attach/detach offer-level eligibility. Hard guard: refuses to set offer-level eligibility unless the caller states `user_explicitly_chose_offer_level: true` — symmetric with the selection-strategy guard, so neither tool silently picks the attach point on the caller's behalf. Both this tool and `selection_strategy_preview` also accept `audience_id_or_name` (mutually exclusive with `eligibility_rule_id_or_name`): auto-wraps an RT-CDP audience into an `"Audience: <name>"` eligibility rule with an `inSegment("<audience id>")` PQL condition, matching Adobe's eligibility-rule API example, and reuses it by exact name on repeat calls instead of duplicating. If no such rule exists yet, returns a ready-to-run `change-preview` payload to create it first (via the normal `lab_decisioning_catalog_change_apply` gate) rather than creating it silently. The MCP payload is locally tested but has not been confirmed live in this sandbox — verify through a governed create/read-back before relying on it. Reusing an audience also requires the caller's own `X-AEP-Lab-Mcp-Key` (same constraint as `lab_audience_list`/`lab_audience_audit`), so it 401s under pure Adobe IMS Coworker auth. |
 | `POST /api/decisioning/schema/extend-preview` | `lab_decisioning_schema_extend_preview` | Add-only diff of 1-50 proposed fields against the offer-items schema's tenant field group (Schema Registry). Never removes or retypes an existing field — a same-name field with a different shape is reported as a `conflict`, not applied. Returns `preview_hash`. |
 | `POST /api/decisioning/schema/extend-apply` | `lab_decisioning_schema_extend_apply` | One non-retried field-group `PATCH` (`op: add` only). Requires the unchanged `fields`, `preview_hash`, and `confirmed: true` — a boolean gate, not a typed confirmation phrase, since a field list doesn't have a natural "entity name" to echo back. Re-reads the field group first; a changed `meta:eTag` fails closed as `error: "schema_drifted"`. |
-| `POST /api/decisioning/tags/bulk-preview` + `POST /api/decisioning/tags/bulk-apply` + `POST /api/decisioning/tags/apply-one` | `lab_decisioning_tag_bulk_preview` / `lab_decisioning_tag_bulk_apply` | Resolves 1-20 tags and an `offer_selector` (`ids`, `name_prefix`, or `collection` — the last only works when the collection happens to carry an explicit member-id list, not DPS's usual opaque predicate) against up to 200 offers, then attaches/detaches/replaces sequentially in the background (Firestore job `decisioning_tag_bulk_write`, pollable with `lab_batch_job_status`). `action=replace` overwrites each offer's entire tag set to exactly the given tags, unlike `attach`/`detach` which merge with or subtract from the existing set. `bulk-apply` takes only `{sandbox, preview_hash, confirmed, resume_token?}` — the resolved plan is cached server-side by its own `preview_hash` (`functions/decisioningTagBulkPreviewStore.js`, 1-hour TTL) so a large matched-offer list never needs to be resent; `resume_token` is the job id, letting an interrupted batch continue from its first unprocessed offer instead of restarting. Every per-offer write re-reads that offer's live tags immediately before patching it, so drift since preview fails closed at the item level and an already-satisfied offer is a `no_op`, not a failure. |
+| `POST /api/decisioning/tags/bulk-preview` + `POST /api/decisioning/tags/bulk-apply` + `POST /api/decisioning/tags/apply-one` | `lab_decisioning_tag_bulk_preview` / `lab_decisioning_tag_bulk_apply` | Resolves 1-20 tags and an `offer_selector` (`ids`, `name_prefix`, or `collection`) against up to 200 offers. Collection selectors support explicit member-id lists and a single exact `_experience.decisioning.decisionitem.itemName IN (...)` predicate whose `uiModel` must agree with the predicate; matching is scoped to the same `itemCatalogId`. Other constraints fail closed. Predicate names must resolve uniquely across the paginated offer catalog; scans stop at 100 pages and fail rather than returning partial results. The tool then attaches/detaches/replaces sequentially in the background (Firestore job `decisioning_tag_bulk_write`, pollable with `lab_batch_job_status`). `action=replace` overwrites each offer's entire tag set to exactly the given tags, unlike `attach`/`detach` which merge with or subtract from the existing set. `bulk-apply` takes only `{sandbox, preview_hash, confirmed, resume_token?}` — the resolved plan is cached server-side by its own `preview_hash` (`functions/decisioningTagBulkPreviewStore.js`, 1-hour TTL) so a large matched-offer list never needs to be resent; `resume_token` is the job id, letting an interrupted batch continue from its first unprocessed offer instead of restarting. Every per-offer write re-reads that offer's live tags immediately before patching it, so drift since preview fails closed at the item level and an already-satisfied offer is a `no_op`, not a failure. |
 
 Backend implementation: `functions/decisioningCatalogWriteService.js` (write operations) and
 `functions/decisioningCatalogService.js` (read + shared `platformFetch`/allowlist, now with
@@ -120,16 +133,57 @@ anything the caller omits. (An earlier version of this doc said update was `PUT`
 shipped, then got corrected to `PATCH` after inspecting a competing MCP's tool schemas,
 which all use JSON Patch for updates.)
 
+**Catalog pagination.** DPS list requests accept a page size up to 50. The
+[official decision-item list reference](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/decisioning/experience-decisioning/experience-decisioning-api-reference/decision-items/decision-items-list)
+documents `_links.next.href` with `limit` and `start` query parameters. The catalog proxy
+returns one page plus `hasMore` and an opaque `nextCursor`; pass that cursor back as `cursor`
+to continue. The cursor is bound to the entity type, and returned links are restricted to
+the same Adobe host, resource path, and documented paging parameters. Continue until
+`hasMore` is false. Offer cursors carry the first page's resolved schema; a
+conflicting explicit schema is rejected. Legacy offer cursors without a schema
+require an explicit `schemaId` matching the schema used for the previous page;
+restart the scan if that value is unknown. Cursors are not signed and do not
+grant access or prove provenance. Internal exact-name and collection scans follow the same links, stop
+after 100 pages, and fail rather than returning a partial catalog.
+The Profile Viewer catalog uses this proxy with `includeRaw: true` to retain
+the original rows needed for its tables and raw JSON view; the default response
+remains normalized only. It follows up to 100 pages for the selected inventory,
+tags, and ranking formulas. Collection tag labels come from the tags catalog,
+including tags not attached to any offer. A failed, malformed, repeated, or
+over-limit page stops the load rather than presenting a partial inventory.
+Responses that finish after a sandbox or tab change are discarded. The offer
+schema field is cleared on sandbox change; a late schema lookup is ignored, and
+an auto-detected schema is saved only to the sandbox in which it was detected.
+Once the user edits the schema field, automatic configuration no longer
+overwrites or saves it; use **Save** to persist the typed value.
+Because `/api/catalog/config` is last-write-wins, the page sends schema saves
+for a sandbox one at a time, so a later Save is sent only after the earlier
+response; a queued automatic save is dropped if the user has since edited the
+field. An already-sent request cannot be cancelled, and saves from other tabs
+are not ordered.
+Catalog assessment likewise scans all three inventories and returns an error
+instead of a health verdict if any scan is incomplete. Offer scans pin the first
+resolved schema for all subsequent pages, even if the sandbox configuration changes.
+The Python local lab advertises a loopback-only fallback to its `/api/aep`
+proxy when the catalog endpoint is absent; the viewer validates every page link
+and sends the selected sandbox and pinned schema. This Python proxy does not
+persist `/api/catalog/config`; set the schema again after reloading if auto-detection
+is unavailable. Its `/api/aep` accepts browser requests only from the same
+loopback origin; sandbox overrides additionally require that origin and are
+restricted to GETs of the catalog and schema list paths and segment lookups used
+by the viewer, without following redirects.
+Origin-less local clients can still use the configured sandbox, not an override.
+These checks do not authenticate other local processes, which can forge headers.
+The separate Express Profile
+Viewer does not implement these catalog or AEP proxy endpoints. These changes require
+both the Functions and Hosting releases; local changes are not live.
+
 **id-or-name resolution.** Every write/delete/get tool accepts either a literal DPS id or an
 exact display name — `resolveEntityIdOrName` tries the value as an id first, and on either
 404 (not found) or 400 (confirmed live: DPS rejects an id-shaped path segment containing
 spaces — e.g. a plain display name — with 400, not 404) falls back to a case-insensitive
-exact-name search against the **first page only** (`MAX_LIMIT` = 50 items). This is a
-deliberate v1 limit: DPS's `_links.next` cursor format
-for these endpoints has never been exercised (result counts in testing were always small),
-so pagination is unverified — scanning only page 1 keeps this honest rather than guessing at
-an unconfirmed cursor shape. A name matching more than one entity fails with a 409 listing
-every match so the caller can retry with the exact id.
+exact-name search across the paginated catalog. A name matching more than one entity fails
+with a 409 listing every match so the caller can retry with the exact id.
 
 ## Required headers (Platform REST)
 

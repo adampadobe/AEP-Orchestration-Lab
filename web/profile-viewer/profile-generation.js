@@ -3,6 +3,13 @@
  * Email format: kirkham+<industry>-<x>@adobetest.com
  */
 
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 const sandboxSelect = document.getElementById('sandboxSelect');
 const industrySelect = document.getElementById('industry');
 const profileIndexInput = document.getElementById('profileIndex');
@@ -812,7 +819,7 @@ async function loadSandboxes() {
   }
   sandboxSelect.innerHTML = '<option value="">Loading sandboxes…</option>';
   try {
-    const res = await fetch('/api/sandboxes');
+    const res = await aepLabAuthFetch('/api/sandboxes');
     const data = await res.json().catch(() => ({}));
     sandboxSelect.innerHTML = '';
     const sandboxes = data.sandboxes || [];
@@ -950,7 +957,7 @@ if (generateBtn && generateMessage) {
     };
 
     try {
-      const res = await fetch('/api/profile/generate', {
+      const res = await aepLabAuthFetch('/api/profile/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(clientBody),

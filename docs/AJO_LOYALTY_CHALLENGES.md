@@ -17,7 +17,156 @@ protected enrollment endpoint, with Adobe authentication held server-side.
 
 ## Read-only Loyalty MCP workflow
 
+### Lloyds Web Push
+
+The Lloyds page enables the existing `aep-demo-web-push.js` integration and reuses
+`/profile-viewer/alloyServiceWorker.min.js` with scope `/profile-viewer/`.
+Application ID, VAPID public key and push tracking dataset remain in the selected
+Adobe Tags/Web SDK `pushNotifications` configuration, never the page.
+
+Inject the existing configured Tags library, look up the current AEP test profile,
+then select **Enable notifications** in the **Rewards notifications** section of
+the Lloyds presentation bar and allow browser notifications. Registration is explicit, not automatic on Tags
+injection, because the selected customer must first be resolved. The button uses
+the existing profile-event identity builder and SDK, links that profile to the
+active browser ECID through `lloyds.loyalty.identity.stitch`, then calls the shared
+`sendPushSubscription` helper. SDK/ECID, profile, sandbox and datastream changes
+during permission/subscription preparation stop the send. No challenge signup,
+purchase, Content Card request or Featured decision is added by this action.
+
+In the page's developer console:
+
+```js
+await navigator.serviceWorker.getRegistration('/profile-viewer/')
+Notification.permission
+```
+
+The registration's active script must end in
+`/profile-viewer/alloyServiceWorker.min.js`; permission must be `granted`.
+Filter console output for `[AepDemoWebPush]`: `registered` confirms registration,
+`sendPushSubscription: success` confirms SDK command acceptance, and
+`sendPushSubscription: error` exposes SDK/configuration failures. `register failed`
+or `service worker registration unavailable` blocks subscription. Permission
+denial, absent Alloy, missing/invalid `pushNotifications` fields or rejected Edge
+requests also indicate incomplete setup. Check the browser Network panel for the
+SDK's subscription request/response; SDK acceptance is not proof of stored AJO
+subscription or notification delivery. Prove delivery with a separately reviewed
+AJO push to the selected test profile.
+
+The presentation bar retains the shared customer input and Load profile action.
+It shows **Customer loaded / ready**, notification permission/subscription status,
+and the **Location moment**. All sandbox, Tags, namespace, datastream, Loyalty API
+options and detailed response diagnostics remain under collapsed **Advanced / Debug**.
+When a technical identity namespace is selected, its existing input returns to
+Advanced rather than exposing an ECID in the customer bar.
+Denied permission shows **Notifications are blocked in this browser.** and disables
+repeated prompts. Granted permission alone is not considered registration.
+On a resolved-profile visit with an already injected SDK, a read-only check can
+restore **Notifications enabled ✓** when the existing worker, real browser
+subscription, worker's saved ECID/datastream and loaded profile's ECID all match
+the current SDK. No subscription, identity stitch or event is sent by that check.
+A different/unverified profile uses the existing explicit registration flow.
+
+### Lloyds real location moment and push-click continuation
+
+**Customer arrives nearby** is labeled **Simulated physical event** because only
+the physical arrival is simulated. It requires a resolved AEP test profile and
+accepted matching Web Push context. The existing `prepareProfileEvent` obtains the
+current browser ECID using the same Alloy `getIdentity`; the location event uses
+the existing guarded `dispatchProfileEvent` and configured SDK/datastream.
+No historical identity, push credential or dataset ID is embedded in the page.
+
+The reviewed `location.entry` XDM contains a fresh `_id`/timestamp, primary ECID
+and non-primary Email in `identityMap`, plus `_demoemea.identification.core.ecid`
+and the resolved email. `placeContext.POIinteraction.poiDetail` carries
+`poiID: BLACK-SHEEP-EDI-001`, `name: Black Sheep Coffee`, `category: Coffee`,
+`distanceToPOICenter: 50`, `locatingType: gps`; `poiEntries.value` is 1.
+`placeContext.geo` is Edinburgh/GB and `ianaTimezone` is Europe/London.
+A different tenant is blocked, not silently mapped to another Journey profile path.
+The location action does not request Loyalty signup, purchases, Content Cards or
+Featured Offers. It confirms only **Location event sent ✓**; an uncertain send is
+not automatically retried and never advances notification UI.
+
+Keep the proven AJO `LocationEntry` → `Rewards-Web-Push` → `web-push-rewards`
+configuration. Set the push action's **Web URL** to:
+
+```text
+https://aep-orchestration-lab.web.app/profile-viewer/lloyds-loyalty-demo.html?source=ajo-web-push&experience=free-coffee
+```
+
+For an explicitly desktop demonstration append `&view=web`. Do not put customer
+identifiers or subscription credentials in either URL.
+The exact marker pair selects the continuation; **a public URL marker cannot
+authenticate a notification click** and can also be opened manually. Prove the
+real chain by clicking the genuine Chrome/Windows notification, not by treating
+URL context or SDK acceptance as delivery evidence. The existing Adobe worker
+opens the configured AJO URL; no worker or downstream delivery logic is replaced.
+
+The phone continuation is a sibling of the clipped handset: it enters from above,
+crosses the frame and settles 52px inside the screen, without moving banking
+content. The prototype supplies only translucent notification/scrim styling,
+580ms restrained arrival, a 560ms same-surface morph, owned Free Coffee benefit
+and illustrative redemption. Selecting it activates the existing Rewards
+navigation. **USE REWARD** opens **Ready to use**; **Mark as used** shows a
+demonstration-only used state. The placeholder barcode is visibly non-scannable:
+no merchant/POS transaction or real reward consumption occurs.
+Desktop mode highlights the same benefit first in My Benefits, with
+**READY NEAR YOU**, rather than showing a phone notification.
+
+Normal visits and location submission never show this continuation. Immediately
+after consuming the marker, `history.replaceState` removes source/experience,
+preserving other query/hash state; refresh does not replay. No unread notification
+is persisted in localStorage. Native buttons support Enter/Space and visible
+focus. Reduced motion uses a 220ms fade and instantaneous geometry changes,
+without slide or shake. No delivery timer, random trigger, simulate-push control,
+second subscription mechanism or fake push-delivery event is introduced.
+The native Chrome/Windows push and AJO execution must be verified live separately;
+offline fixtures do not establish Journey entry, ingestion or delivery.
+
+The profile Events list labels recorded `pushTracking.applicationOpened` as
+**Web Push Received & Opened**, reflecting a genuine notification click—not a
+separately captured arrival timestamp. Web-platform AJO `message.feedback` is
+**Web Push Delivery Feedback**, with channel **Web Push**; server feedback alone
+does not prove browser receipt. Original event types and payloads remain unchanged.
+
+### Recovering a blocked demo or unresolved profile
+
+The shared **New visitor** reset blocks event submission until the live SDK
+returns a valid ECID different from the one saved before reset. A failed reset
+stays blocked across reloads. Its recovery banner now provides **Retry
+verification** (identity reads only, retaining the original reset comparison)
+and **Retry reset** (confirmed cookie reset and reload). Verification never
+clears the block on a missing, unchanged or stale identity, or a failed cleanup
+adapter. Cross-tab invalidation still requires a reload or a fresh reset.
+
+An **Entity not found** Profile Access response is separate from the reset gate:
+ingestion or identity indexing may not yet be complete. After visitor verification,
+use **Retry profile lookup** to read the selected identity again, not generate a
+duplicate profile. This retry does not schedule Content Card/Featured Offers SDK
+events or replay signup/purchases. Once resolved, use **Get task status** and
+**Refresh card & offers** explicitly.
+
+Filter the developer console for `[Visitor reset]` or `[Loyalty diagnostics]`.
+Reset diagnostics show state and failure stage. Loyalty diagnostics show request
+number, endpoint path/action, method, HTTP status, elapsed time and error category
+(including `profile-not-indexed`, authorization, missing route and response-format
+errors). `AepDemoVisitorReset.getDiagnostics()` and
+`LoyaltyDemoDiagnostics.getRecent()` expose the same sanitized diagnostics; the
+latter retains only the latest 60 entries in memory. These new records omit
+identifiers, query strings, response bodies, headers and credentials. Existing
+event inspection and bounded task-state polling retain their own behavior.
+Failed profile lookups and visitor verification require explicit recovery;
+recovery never proves audience qualification or Loyalty completion.
+
 ### Loyalty context on profile events
+
+The **Event tenant namespace** field is an editable dropdown. Valid entries are
+remembered in browser-local history (up to 20, newest first) for each sandbox,
+shared by the Loyalty demo pages. Reloading or returning to a sandbox restores
+its most recent entry; new values can still be typed. Invalid/reserved namespaces
+are not cached, and unavailable browser storage is reported in Loyalty diagnostics.
+This only remembers configuration: it does not provision fields or verify that
+the selected namespace belongs to the event schema.
 
 Lloyds and Jet2 share optional event enrichment at
 `_experience.ajo.loyalty.challenge`: exact challenge `id`, independently resolved
@@ -91,12 +240,13 @@ immediately below that banner, before the featured-offer carousel. Switching
 tabs preserves the delivered card, subscription, signup receipt and task state
 without sending any new events. The carousel supports native touch scrolling,
 mouse dragging, previous/next controls, pagination dots and keyboard arrows /
-Home / End. Featured offers arrive from the Data Collection rule's
-`CustomEvent("ajo:featured-offers", { detail: { offers, propositionId,
-propositionScope, propositionScopeDetails } })`, after it processes the AJO
+Home / End. Featured offers are rendered from JSON content in the AJO
 Code-based Experience at location **`featured-offers`**. This is the Adobe
 personalization location, not a replacement DOM ID: the existing carousel
-and `renderFeaturedOffers(items)` remain the presentation layer.
+and `renderFeaturedOffers(items)` remain the presentation layer. The page also
+accepts externally dispatched
+`CustomEvent("ajo:featured-offers", { detail: { offers, propositionId,
+propositionScope, propositionScopeDetails } })` events.
 
 `requestFeaturedOffers()` now explicitly requests that experience through the
 configured Web SDK: `sendEvent` with `renderDecisions: false` and
@@ -113,13 +263,23 @@ until that setup finishes. If SDK injection happens later, the existing
 profile setup, non-test profiles, changed context and mismatched ECIDs block
 dispatch. No offer ranking or eligibility logic is added.
 
-Immediately after a successful SDK response, the function dispatches
-`CustomEvent("ajo:featured-offers-response", { detail: result })` with the raw
-result for a Data Collection Core Custom Event rule, and logs that dispatch.
-The function also logs the complete SDK response and `result.propositions`
-separately, but never renders them or dispatches the offers event itself.
-Data Collection processes that raw response and dispatches `ajo:featured-offers`; no received
-event means no live carousel result, even if the SDK request succeeded.
+After a successful SDK response, the page selects the proposition for the exact
+Featured Offers surface and parses JSON item content (an offer object, an
+`offers` array or an `offer` object). Valid items must contain string `id`,
+`merchant` and `title`; each keeps the original proposition, scope, scope details
+and item ID for attribution. The page dispatches those items through its
+existing `ajo:featured-offers` renderer, so a separate Data Collection rule is
+not required to populate the carousel. A single Adobe JSON-content item with
+`title`, `text`, `image` and `url` is also rendered: its `text` is the offer
+heading, `title` is the CTA label, and the original wrapper item ID identifies
+the card. The generic "Adobe offer" label is not a merchant claim. Since this
+content does not contain a catalog offer ID, the page does not send an offer
+display notification for it; the wrapper ID is never reported as the catalog
+ID. It also dispatches
+`CustomEvent("ajo:featured-offers-response", { detail: result })` with the
+unmodified SDK response for optional Data Collection integrations. If the
+response has no matching JSON offers or required fields, the page logs a
+diagnostic and reports the missing fields instead of showing a fabricated card.
 `window.requestFeaturedOffers()` exposes the same guarded request for console
 testing. Repeated calls/loads coalesce while busy and suppress duplicate
 submissions for the same selected profile, browser identity, SDK instance,
@@ -129,26 +289,49 @@ sandbox or visitor change resets that reservation; a new SDK/datastream context
 also permits a new request. The console entry point obeys the same protection.
 
 The existing event listener accepts non-empty object entries with string
-`id`, `merchant` and `title`, keeps the first five valid offers in strategy order,
-and replaces the cards through `renderFeaturedOffers(items)`. Media uses the
+`id`, `merchant` and `title`, keeps every valid offer in strategy order, and
+replaces the cards through `renderFeaturedOffers(items)`. Media uses the
 HTTP(S) URL and CSS URL guards; copy remains text. Complete offer objects,
 including `detailTitle`, `detailSubtitle`, `detailDescription`, `image`, `cta`,
 `endDate`, `propositionId`, `propositionScope`, `propositionScopeDetails` and
 `propositionItemId` and `sku`, remain available to the detail popup and purchase
 action. Missing per-item proposition ID/scope/scope-details inherit
 the event-level values; explicit item metadata takes precedence. The AJO CTA is
-shown in the detail popup. Featured-offer display/interaction tracking is
-deliberately not added yet; existing challenge Content Card tracking remains.
+shown in the detail popup. On Qatar, a returned CTA and valid HTTP(S) `url` also
+produce a link that opens the campaign destination in a new tab; it does not
+send a purchase or an interaction event. The separate **Send demo purchase**
+action still requires a supplied SKU. Qatar hides the generic wrapper-item
+merchant label and absent channel/expiry, and displays `detailDescription` (or
+`description`) and a valid `image` when supplied.
+
+For the four-field code-based JSON creative, use the AJO Personalization Editor's
+**Decision policy** insertion and its `_demoemea` attribute picker to map
+`text` to the offer's `content.textContent.bannerTitle`, `title` to
+`content.textContent.bannerCTA`, `url` to `content.navigation.webUrl`, `image`
+to a reviewed image's `content.mediaAssets.thumbnail.sourceURL` (or another
+image asset's `sourceURL`), and optional `detailDescription` to
+`content.textContent.fullDescription`. Optional `detailTitle` can use
+`content.textContent.fullTitle`. Insert the editor-generated expressions inside
+the decision policy's loop; do not copy literal field paths as expressions.
+Select a real approved image rather than a placeholder, and verify the resulting
+SDK JSON after publishing. The catalog having these fields does not mean the
+campaign has included them in its returned creative.
+
+Display tracking applies only to an actual Adobe
+offer on the settled primary card after the visibility check; detail clicks do
+not send offer-interaction events. Challenge Content Card tracking remains
+separate.
 The listener is registered before app initialization and retains an early response.
-Repeated AJO ID/order signatures preserve the existing cards and scroll position;
-changed IDs or order rerender. The carousel initially shows **Loading personalised
+Repeated identical creative preserves the existing cards and scroll position;
+changed IDs, order, or presentation fields rerender. The carousel initially shows **Loading personalised
 offers…**, with no mock cards. After five seconds without valid AJO offers, its
 six authored development previews appear with an explicit preview label. A valid
 late response replaces them and cancels the fallback. The rest of the app,
 including Ready to use, does not wait for AJO.
 Card clicks (or Enter/Space on a focused card) open a shared accessible
 decision-driven detail dialog; Escape, its close button and backdrop close it.
-Viewing sends no purchase. The existing `+` stops propagation and sends one
+Viewing sends no purchase. The separate purchase control (`+` on Lloyds/Jet2,
+**Send demo purchase** on Qatar) stops propagation and sends one
 `commerce.purchases` event through the same `prepareProfileEvent` and
 `dispatchProfileEvent` helpers as the challenge partner purchase flow.
 The item must supply a nonblank `sku`; it is copied unchanged into
@@ -168,19 +351,35 @@ Context changes clear purchase-row state. Prize-draw and banking placeholders
 explicitly perform no real action.
 Identity/sandbox changes also clear the prior personalised carousel result and
 restart its wait, so another profile does not inherit the previous result.
-The rule still owns request/identity correlation because its event contract has
-no profile or sandbox token.
+The page's guarded request owns profile/identity correlation. External
+`ajo:featured-offers` events have no profile or sandbox token, so their
+integrations must handle correlation themselves. The raw-response event remains
+available to integrations but is not required for rendering.
 
 **Refresh card & offers** uses the existing button to refresh the challenge
 Content Card, then explicitly re-request Featured Offers for the same loaded
 profile. Both run under the existing busy/context guard. Explicit refresh bypasses
 only the automatic Featured Offers same-profile request reservation; profile/SDK
 ready notifications and the console function remain deduplicated. The current
-carousel stays visible while waiting and the raw response still goes through
-Data Collection and `ajo:featured-offers`. Switching profile, enrolment and
+carousel stays visible while waiting; valid JSON offers are rendered directly
+from Adobe's response and the raw response remains available to Data Collection.
+Switching profile, enrolment and
 purchase state are not reset. An unchanged ordered-ID response retains the
 existing cards; a changed result replaces them. Refresh does not force audience
 qualification, and an error is shown without automatically retrying either request.
+
+On the Qatar page, the shared **Decisioning** profile panel is available from the
+right-side Decisioning icon when **Decisioning → Enable** is checked in
+configuration. Look up the person in the top bar, open the panel, adjust attributes
+such as **Loyalty tier**, and click **Apply** to submit through the existing
+profile-update helper using the selected identity and sandbox. Apply does not
+automatically evaluate offers. **Run content decision** in the panel uses the
+same guarded, explicit card-and-offers refresh described above, so it requests
+Featured Offers again for the loaded person. A successful update is not proof
+that AEP/Edge has propagated the new attributes or changed eligibility; allow for
+propagation and explicitly run again if the previous offer is still returned.
+This restores only Qatar's panel visibility; the other Loyalty pages retain
+their existing presentation.
 
 An explicit Content Card refresh with an empty proposition array removes the
 previous card instead of leaving obsolete content visible. A newer ruleset
@@ -238,13 +437,20 @@ preview, not a native Mobile SDK integration or journey authoring interface.
    No region entry is required: reads use the backend's documented Adobe default
    **va7**. If your sandbox uses another confirmed region, expand **Loyalty API
    options** in the top configuration gear and set **State region override**.
-   Regions are never probed automatically. An unavailable Function is reported as
+   The override is remembered per sandbox in this browser's localStorage
+   (`aep-loyalty-state-region-v1:<sandbox>`) and restored after reload or when
+   that sandbox is selected again. Regions are never probed automatically. An unavailable Function is reported as
    a deployment error, not disguised as missing browser configuration.
    **Get task status** reads the configured Loyalty namespace before resolving the member
    identifier. Matching namespaces use the selected identifier; ECID can use the
    loaded profile's ECID; `loyaltyId` uses its loaded scalar Loyalty ID.
    For another namespace, explicitly enter that profile's
    member identifier. Profile data and Loyalty state are separate reads.
+   After a successful read, an empty **Member identifier** field is filled with the
+   resolved State member. The filled value is then used as the member override
+   until you clear it (the next read resolves it again) or type a different
+   value. Filling it does not discard in-flight reads. An identity, sandbox or
+   visitor change clears it.
    Opening the profile drawer while a lookup is pending shares the same drawer
    request for the identifier, namespace, sandbox and visitor context. It does
    not supersede the page's lookup or leave model signals unavailable after the
@@ -536,8 +742,9 @@ The optional challenge ID filters state and reads that exact metadata definition
 for challenge/task names, joined by IDs. **Completed** uses Adobe's
 separate completed-participation endpoint; it cannot be combined with State API
 test mode. Returned pagination is identified explicitly, not presented as full
-history. Changing sandbox clears the profile, region, tenant and challenge
-settings so the previous sandbox's configuration is not silently reused.
+history. Changing sandbox clears the profile and challenge, and restores only
+that sandbox's own remembered region and tenant, so the previous sandbox's
+configuration is not silently reused.
 
 Release Hosting through the normal PR/Validate/merge workflow for the API Join
 handler and partner offer changes. **Get task status and Join Challenge require the updated
@@ -718,21 +925,41 @@ active page as proof they never completed a challenge.
 
 The Spend task's raw definition/state can instead report
 `taskClass:"spend"`, `taskType:"purchase"`, `variables.spendMin` (the target)
-and `variables.singleTrans`. The left-hand Spend display now reads this native
+and `variables.singleTrans`. The challenge metadata can also report a top-level
+`singleTrans`; the purchase control applies the limit when either the task or
+the challenge sets it to `true`, so a smaller demo purchase is hidden when it
+could not reach the goal in one transaction. A task-level `false` does not
+override a challenge-level `true`. The challenge's API details show the value.
+The left-hand Spend display now reads this native
 goal and an actual numeric `accumulators.spend`; it also accepts the existing
 normalized Spend goal/type. A purchase activity alone is not Spend, and an
 explicit non-Spend class takes precedence over a misleading monetary variable.
 Missing accumulators are not zero. Definition counters and completion history
-never substitute for the returned member accumulator. The site's purchase demo
-contract is GBP; an explicitly reported currency takes precedence, and non-GBP
-tasks do not offer this GBP purchase control.
+never substitute for the returned member accumulator. Lloyds and Jet2 use GBP;
+the Qatar demo uses QAR. An explicitly reported challenge currency takes
+precedence, and a mismatch with the page's purchase currency hides the control.
+When Adobe does not report a currency, the page currency is only a demo
+assumption: currency handling and qualification must be verified in the sandbox.
 
-### Real GBP 10 Spend purchase demo
+### Real Spend purchase demo
+
+The Qatar page normally uses QAR 10 in the order and product. For a
+single-transaction Spend target above 10 and no greater than 50, it instead
+offers one QAR 50 purchase. QAR display or Web SDK acceptance does not establish
+how Loyalty processes the currency or whether a purchase qualifies.
+
+The Qatar page defaults to the shared `content-decision-live-edge.html` Loyalty
+Content Card surface. Its presenter guide reports the currently resolved profile,
+returned card and member state, and SDK purchase acceptance separately; it does
+not verify journey entry, reward issuance, currency qualification or a balance.
+Changing profile or configuration clears context-specific evidence. The surface
+can still be overridden in Loyalty API options for the current context.
 
 An active, opted-in Spend task for the **resolved Loyalty member** can show
 **Simulate qualifying purchase** beneath its left-hand task row. It is not
 mounted in the phone or customer website. It requires a positive reported goal
-and a usable SKU; single-transaction targets above GBP 10 are not appropriate.
+and a usable SKU. Single-transaction targets above the page's available purchase
+amount remain hidden; this is GBP 10 for Lloyds and Jet2 and QAR 50 for Qatar.
 The included/excluded SKU lists select an eligible product where reported.
 An unrestricted task uses `LOYALTY-SPEND-DEMO-10`, not a partner-offer SKU.
 Adobe still decides actual qualification; other eligibility conditions and
@@ -741,7 +968,8 @@ processing latency can prevent an accepted event from advancing the task.
 Each deliberate click calls existing `prepareProfileEvent`, `purchasePayload`
 and `dispatchProfileEvent`, not Featured Offers activation or its receipt/modal
 handler. The order and single product both contain `priceTotal:10`,
-`currencyCode:"GBP"`, and quantity/purchase count 1. Separate UUID event and
+`currencyCode:"GBP"`, and quantity/purchase count 1 for the GBP demo. Qatar uses
+the selected QAR 10 or QAR 50 amount in both prices. Separate UUID event and
 purchase IDs make repeated clicks independent transactions. Existing test-profile,
 active ECID, selected identity, resolved Email/Loyalty ID, tenant and datastream
 checks remain authoritative. No event is retried automatically.

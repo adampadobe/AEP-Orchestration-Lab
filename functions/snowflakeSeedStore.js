@@ -194,12 +194,16 @@ WHERE ${identifier(key)} IN (${selected.map(() => '?').join(', ')})`, [...binds,
   }
 }
 
-function buildSeedRecord(industry, profile, { index = 0, asOfDate, runStamp, hero = false, samplingMode, eventTimeMode }) {
+function buildSeedRecord(industry, profile, {
+  index = 0, asOfDate, runStamp, hero = false, samplingMode, eventTimeMode, travelJourneyMode,
+}) {
   const recipient = createRecipient({
     industry, crmId: profile.CRMID, ecid: profile.ECID, email: profile.EMAIL, index, hero,
   });
   const trip = industry === 'travel'
-    ? generateTravelRelationalRecords({ recipient, profile, index, asOfDate, runStamp, hero, samplingMode, eventTimeMode })
+    ? generateTravelRelationalRecords({
+      recipient, profile, index, asOfDate, runStamp, hero, samplingMode, eventTimeMode, travelJourneyMode,
+    })
     : null;
   const updatedProfile = {
     ...profile,
@@ -272,14 +276,15 @@ async function writeSeedRecords(execute, cfg, industry, records, batchSize = 50)
         ['REL_TRAVEL_ANCILLARY_PURCHASE', 'ANCILLARY_ID', 'ancillaries', true],
       ]) {
         const selected = property === 'catalog' ? records.slice(0, 1) : records;
-        const rows = selected.flatMap(({ trip }) => many ? trip[property] : [trip[property]]);
+        const rows = selected.flatMap(({ trip }) => many
+          ? trip[property] : trip[property] == null ? [] : [trip[property]]);
         await merge(rel(table), key, rows);
       }
       for (const [type, property, many] of [
-        ['booking', 'bookingEvent', false], ['disruption', 'disruptionEvents', true],
+        ['website', 'websiteEvents', true], ['booking', 'bookingEvent', false], ['disruption', 'disruptionEvents', true],
       ]) {
         await merge(sourceTable(cfg, getIndustryEventTable('travel', type).table), '_ID',
-          records.flatMap(({ trip }) => many ? trip[property] : [trip[property]]));
+          records.flatMap(({ trip }) => many ? trip[property] : trip[property] == null ? [] : [trip[property]]));
       }
     } else {
       for (const table of listIndustryEventTables(industry)) {

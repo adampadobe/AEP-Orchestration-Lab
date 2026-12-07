@@ -118,7 +118,7 @@ If `npm install` prints **`EBADENGINE`** under **`functions/`** because your glo
 
 ### Continuous integration
 
-The **Validate** workflow (`.github/workflows/validate.yml`) installs Node from **`.nvmrc`** and runs **`npm ci`** in **`functions/`** on pull requests so dependencies install cleanly on the pinned version. It also runs **`npm run verify:profile-viewer-routes`** so preserved Decisioning pages (see [Preserved Decisioning Profile Viewer routes](#preserved-decisioning-profile-viewer-routes)) are not accidentally removed.
+The **Validate** workflow (`.github/workflows/validate.yml`) installs Node from **`.nvmrc`** and runs **`npm ci`** in **`functions/`** on pull requests so dependencies install cleanly on the pinned version. Browser tests run in three parallel shards via `scripts/run-demo-browser-shard.cjs`; add each new browser test to exactly one shard. The `demo-browser` aggregate job remains the required status check and fails if browser setup or any shard fails. Chromium is cached by the lockfile version, and newer commits cancel superseded validation runs for the same pull request or branch. The workflow also runs **`npm run verify:profile-viewer-routes`** so preserved Decisioning pages (see [Preserved Decisioning Profile Viewer routes](#preserved-decisioning-profile-viewer-routes)) are not accidentally removed.
 
 ### Profile Viewer UI — canonical path
 
@@ -126,7 +126,21 @@ Firebase Hosting serves static files from **`web/`**. The lab nav, themes, and a
 
 ### My data flows workspace
 
+The scheduling-health summary uses a full-width responsive tile grid below its heading and refresh control. All status tiles remain visible without internal scrolling; tiles wrap on smaller screens and expand with the available viewport width.
+
 `my-data-flows.html` keeps one protected topology across **Understand**, **Monitor**, and **Trace a profile**. The aggregate overview and readable mobile stage list are the default. **Fit to view** scales the selected diagram below 100% when needed; **100%** restores readable component labels and internal scrolling. Manual zoom is retained during resizing. **Hide details / Show details** slides the story and inspector away without resetting playback or selection; selecting a component reopens its details. Fullscreen allocates the remaining viewport to the map and scrolls details independently. The selected task is remembered locally, but reopening never starts playback, status refresh, watching, or profile creation.
+
+The connected overview groups declared components into parallel XDM and REL lanes,
+with an HTTP/Edge bypass and separate dataset-inspection links. Aggregate arrows
+come only from reference connections; they are not observed record transfers.
+Component buttons highlight immediate upstream/downstream context and open the
+existing inspector without reading data. Choosing a story in Overview clears
+manual component focus. **Explore** opens a system's detailed components; **All components** retains
+the complete reference topology. Card rows size to their content and orthogonal
+connectors route around cards. The overview keeps readable labels with internal
+horizontal scrolling on smaller desktop panels; phones default to the stage list.
+Monitor keeps a compact reported-slot ribbon above the canvas and detailed reads
+below it. Slot segments represent outcomes, not elapsed time or arrival estimates.
 
 Presentation packets are illustrative and run only during explicit playback. Monitor reads reviewed bindings on demand; evidence over five minutes old is labelled stale (a UI freshness threshold, not an ingestion SLA). Failed refreshes retain explicitly marked prior observations, while authentication denial clears private data. Unknown counters must remain unknown, and successful zero-input runs are distinct from populated runs.
 
@@ -144,6 +158,21 @@ covers Email/ECID stitching, the saved mobile and test-profile flag, not a compl
 industry-field audit. AEP dataset/REL storage still needs separate dataset-level
 verification. These checks run only on demand; timestamps describe observations,
 and failures or missing rows must not be presented as confirmed delivery.
+
+**Scheduled profile seeder failure policy.** A slot that fails before any source
+write (flow snapshot/health, Snowflake preflight, preparation, identity validation,
+pre-write window check, or an abandoned writer that never prepared identities) is
+recorded as `skipped` with `ingestion: 'not_started'`, a sanitized error code and
+failure stage, and logs `profile_seed_prewrite_skipped`; dispatch continues with the
+next slot. Three consecutive pre-write skips open a 30-minute circuit breaker
+(`profile_seed_breaker_opened`), during which slots are not claimed. After the
+cooldown one half-open attempt runs: another pre-write failure reopens the breaker
+immediately, and a committed slot resets it. Failures that may have written data
+(`persist_preparation`, source write/post-commit, commit persistence, or an abandoned
+writer with prepared identities or a run stamp) still block the dispatcher and need
+the reviewed recovery or skip workflow. The dispatcher keeps the last 50 sanitized
+breaker/attention events; diagnostics and **Monitor → Scheduled profiles** show the
+breaker state and recent events.
 
 ### Preserved Decisioning Profile Viewer routes
 
@@ -332,6 +361,11 @@ matches what ships on Hosting. Do **not** assume the prototype folder is the
 source of truth; syncing the old direction overwrote Hosting assets and caused
 nav icons to “revert.”
 
+Run `npm run verify:profile-viewer-mirror` to check changed files against
+`origin/main`; PR validation checks them against the PR base. The check is
+read-only and does not report pre-existing drift in untouched files. The sync
+uses `--delete`, so inspect mirror-only local files before running it.
+
 ### Brand Scraper — offline fallback
 
 When live crawl fails (403, bot protection) or LLM analysis is unreliable, **`web/profile-viewer/brand-scraper.html`** exposes **Scrape blocked? Offline fallback**:
@@ -517,6 +551,25 @@ tokens). If you work on anything in `web/profile-viewer/`, follow the
     the function export to `functions/index.js`.
 
 ### Adding a New Demo
+
+**Atlantis measurement page:** `/atlantis` is a standalone, navigation-free
+Content Analytics surface served by `web/atlantis.html`. It loads only the existing
+`kirkham - Retail Demo (web)` Content Analytics Additions development Tags library:
+`https://assets.adobedtm.com/60e5fd51ad90/1e9ecb8bbc4a/launch-906acd0beab0-development.min.js`.
+Tags owns Web SDK configuration; no other demo's library is changed.
+The lab menu links to it under **Demos > BP > Content Analysis**, with the
+same `kirkham` owner visibility as Jet2 and Lloyds; the landing page stays
+navigation-free.
+The pre-Tags `window.dataLayer` initialization follows the existing Edge
+Decisioning page so the property's partner-data rule has its expected host.
+Replace approved creatives at `web/assets/atlantis/atlantis-master.png`,
+`web/assets/atlantis/atlantis-deck.png`, and
+`web/assets/atlantis/atlantis-banner.png`. All three are local, single `<img>`
+elements; no external fallback is needed. If dimensions change, update the HTML
+width/height and matching CSS ratio so short viewports still fit each creative.
+Run `node scripts/test-atlantis-browser.cjs` for offline route, image, link,
+single-Tags-loader, keyboard, theme and scroll-visibility checks. These fixtures
+do not prove Content Analytics ingestion or send live Adobe events.
 
 Profile Viewer **Demos** in `web/profile-viewer/aep-lab-nav.js` follow a **customer-first** tree: each named or generic programme is one collapsible block, and **channels** (Web, Mobile, Call Centre) sit under that customer. **Mobile** always lists **Phone** and **iPad** when that customer has a mobile lab story (use a non-link placeholder row with `navPlaceholder: true` until the iPad experience ships).
 

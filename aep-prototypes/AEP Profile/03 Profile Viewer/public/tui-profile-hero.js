@@ -3,6 +3,11 @@
   const doc = document, $ = id => doc.getElementById(id);
   const model = global.DecisioningDemoModel || global.TuiDecisioning;
   const kpiFields = model.profileKpis || [['score', 'Propensity'], ['points', 'Loyalty points'], ['booking', 'Journey stage'], ['intent', 'Shopping intent']];
+  const contactFields = [['Email', 'Email'], ['Phone', 'Phone']];
+  if (!model.fields.some(field => field.group === 'Loyalty' && field.key === 'loyaltyId')) {
+    contactFields.push(['LoyaltyId', 'Loyalty ID']);
+  }
+  contactFields.push(['City', 'City']);
   let selectTab = () => {};
   function classic() {
     try {
@@ -35,11 +40,20 @@
     const avatar = $('profileDrawerAvatar');
     $('tuiPhAvatar').hidden = !avatar?.getAttribute('src');
     if (avatar?.getAttribute('src')) $('tuiPhAvatar').src = avatar.src;
-    ['Email', 'Phone', 'City'].forEach(name => { $('tuiPh' + name).textContent = text('profileDrawer' + name); });
+    contactFields.forEach(([name]) => {
+      const value = name === 'LoyaltyId' ? values?.loyaltyId : undefined;
+      $('tuiPh' + name).textContent = value == null || value === ''
+        ? text('profileDrawer' + name) : String(value);
+    });
     $('tuiPhDesktopId').textContent = values ? text('profileDrawerDesktopId') : 'Not loaded';
     for (const field of model.fields) {
       const value = values ? values[field.key] : undefined;
-      $('tuiPhSignal-' + field.key).textContent = value === undefined ? (values ? 'Not set' : 'Not loaded') : String(value);
+      $('tuiPhSignal-' + field.key).textContent = field.key === 'loyaltyId' && values && (value == null || value === '')
+        ? text('profileDrawerLoyaltyId')
+        : value === undefined ? (values ? 'Not set' : 'Not loaded') : String(value);
+      if (field.key === 'loyaltyId') {
+        global.DemoProfileDrawer.attachIdentifierCopy($('tuiPhSignal-' + field.key), 'tuiPhSignalLoyaltyIdCopy', 'Loyalty ID');
+      }
     }
     for (const [key] of kpiFields) {
       const value = values?.[key];
@@ -51,8 +65,10 @@
         ? state === undefined || state === null ? 'Not set / not granted' : String(state) : 'Not loaded';
     }
     $('tuiPhDesktopId').title = $('tuiPhDesktopId').textContent;
-    const copy = $('tuiCopyEcid');
-    copy.disabled = !values || ['Not loaded', 'Not set'].includes(text('profileDrawerDesktopId'));
+    for (const [name, label] of [['Email', 'email'], ['Phone', 'phone number'], ['LoyaltyId', 'Loyalty ID']]) {
+      global.DemoProfileDrawer.attachIdentifierCopy($('tuiPh' + name), 'tuiPh' + name + 'Copy', label);
+    }
+    global.DemoProfileDrawer.attachIdentifierCopy($('tuiPhDesktopId'), 'tuiCopyEcid', 'ECID');
     if (!values) {
       // Avoid a synthetic click: shared document click handlers treat it as an outside click.
       selectTab(0);
@@ -79,12 +95,6 @@
     path.setAttribute('fill', 'currentColor'); path.setAttribute('d', 'M5 1h9v11h-3v3H1V4h4V1zm1 3h5v7h2V2H6v2zM2 5v9h8V5H2z');
     icon.append(path); copy.append(icon);
     const feedback = el('span', undefined, 'tui-copy-feedback'); feedback.setAttribute('role', 'status');
-    copy.addEventListener('click', async () => {
-      const id = text('profileDrawerDesktopId');
-      if (['Not loaded', 'Not set'].includes(id)) { feedback.textContent = 'No ECID loaded'; return; }
-      try { await navigator.clipboard.writeText(id); feedback.textContent = 'ECID copied'; }
-      catch (error) { console.warn('ECID copy failed', error); feedback.textContent = 'Copy unavailable'; }
-    });
     line.append(el('small', 'ECID'), ecid, copy, feedback); who.append(line);
     const ltv = el('div', undefined, 'dph-clv'), amount = el('b'); amount.id = 'tuiPhLtv';
     ltv.append(el('small', 'Lifetime value'), amount); head.append(avatar, who, ltv);
@@ -119,12 +129,16 @@
       panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', button.id); panels.push(panel);
       const isSignals = index > 0;
       const list = el('dl', undefined, isSignals ? 'dph-signals' : '');
-      const fields = index === 0 ? [['Email', 'Email'], ['Phone', 'Phone'], ['City', 'City']]
+      const fields = index === 0 ? contactFields
         : model.fields.filter(f => f.group === label).map(f => [f.key, f.label]);
       for (const [key, title] of fields) {
-        const value = el('dd', 'Not loaded'); value.id = isSignals ? 'tuiPhSignal-' + key : 'tuiPh' + key;
+        const identifier = ['Email', 'Phone', 'LoyaltyId', 'loyaltyId'].includes(key);
+        const value = el(identifier ? 'span' : 'dd', 'Not loaded');
+        value.id = isSignals ? 'tuiPhSignal-' + key : 'tuiPh' + key;
+        const definition = identifier ? el('dd') : value;
+        if (identifier) definition.append(value);
         const pair = el(isSignals ? 'div' : 'span', undefined, isSignals ? 'dph-signal' : '');
-        pair.append(el('dt', title), value);
+        pair.append(el('dt', title), definition);
         if (isSignals) list.append(pair); else list.append(...pair.childNodes);
       }
       panel.append(list);

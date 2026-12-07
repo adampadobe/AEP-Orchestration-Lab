@@ -8,15 +8,32 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css?v=20261119-loyalty-palette">
   <link rel="stylesheet" href="mod-demo.css">
-  <link rel="stylesheet" href="tui-decisioning-drawer.css?v=20261104-tui-events">
+  <link rel="stylesheet" href="tui-decisioning-drawer.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css">
-  <link rel="stylesheet" href="decisioning-profile-hero.css?v=20261016-compact">
+  <link rel="stylesheet" href="decisioning-profile-hero.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="tui-decisioning-demo.css?v=20261028-single-row-tabs">
-  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=20261123-customer-spend">
+  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=20261128-location-moment">
   <link rel="stylesheet" href="aep-theme.css?v=20261119-loyalty-palette">
 </head>
-<body class="mod-demo-page home-dashboard-concierge tui-demo-shell lloyds-loyalty-page">
+<body class="mod-demo-page home-dashboard-concierge tui-demo-shell lloyds-loyalty-page lloyds-location-demo">
   <div class="mod-demo-top-anchor">
+    <div id="loyaltyDemoBar" class="loyalty-demo-bar" aria-label="Demo control bar">
+      <section aria-labelledby="loyaltyDemoProfileTitle"><h2 id="loyaltyDemoProfileTitle">Customer</h2><div id="loyaltyDemoProfile"></div>
+        <p id="loyaltyCustomerName" hidden></p>
+        <p id="loyaltyCustomerStatus" role="status" aria-live="polite">Load your customer to begin.</p>
+      </section>
+      <section aria-labelledby="loyaltyNotificationsTitle"><h2 id="loyaltyNotificationsTitle">Rewards notifications</h2>
+        <p>Get useful updates when your Rewards are relevant.</p><div id="loyaltyNotificationControl"></div>
+        <p id="loyaltyNotificationStatus" role="status" aria-live="polite">Load a profile to enable notifications.</p>
+      </section>
+      <section aria-labelledby="loyaltyLocationTitle"><h2 id="loyaltyLocationTitle">Location moment</h2>
+        <p><strong>Black Sheep Coffee</strong><br>Edinburgh</p>
+        <button id="loyaltyLocationEntry" type="button" disabled>Customer arrives nearby</button>
+        <small>Simulated physical event</small>
+        <p id="loyaltyLocationStatus" role="status" aria-live="polite">Ready after notifications are enabled.</p>
+      </section>
+    </div>
+    <details id="loyaltyAdvanced" class="loyalty-advanced"><summary>Advanced / Debug</summary>
     <section class="mod-demo-id-banner" aria-label="Shared site configuration">
       <div class="aep-demo-id-inner" data-demo-env-strip-mount="site-clone-shell"
         data-demo-env-strip-variant="spectrum" data-demo-env-strip-prefix="lloydsLoyalty"
@@ -25,6 +42,7 @@
         data-demo-env-strip-message-id="lloydsLoyaltyMessage"
         data-demo-env-strip-disclaimer="Demo only. No Portal sign-in is needed for kirkham or apalmer test profiles; other sandboxes require enrollment. Task progress is read from Adobe, never simulated by a card click."></div>
     </section>
+    </details>
   </div>
   <header class="tui-live-actions" aria-label="Loyalty demo controls">
     <div class="tui-lab-brand"><strong class="lloyds-wordmark">LLOYDS</strong><span>Loyalty lab</span></div>
@@ -69,7 +87,15 @@
       </details>
       </div>
       <section id="loyaltyMobilePreview" class="loyalty-mobile-preview" aria-label="Lloyds mobile banking app">
+        <div id="loyaltyPushSurface" class="loyalty-push-surface" hidden>
+          <button id="loyaltyPushNotification" class="loyalty-push-notification" type="button" hidden aria-label="Lloyds Rewards. Fancy a coffee? Open your Free Coffee benefit.">
+            <span class="loyalty-push-brand">LLOYDS REWARDS <small>now</small></span>
+            <strong>&#9749; Fancy a coffee?</strong>
+            <span>You're near Black Sheep Coffee and you've got a free coffee waiting.</span>
+          </button>
+        </div>
         <div class="loyalty-phone">
+          <div id="loyaltyPushScrim" class="loyalty-push-scrim" hidden aria-hidden="true"></div>
           <svg class="loyalty-app-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <symbol id="loyaltyIconHome" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9h-6v-6H9v6H3z"/></symbol>
             <symbol id="loyaltyIconCard" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></symbol>
@@ -165,6 +191,30 @@
                 <button id="loyaltyNextOffer" type="button" aria-label="Next featured offer" aria-controls="loyaltyOfferCarousel">&#8594;</button>
               </div>
               <h3 id="loyaltyReadyTitle" class="loyalty-app-section-title" tabindex="-1">Ready to use</h3>
+              <section id="loyaltyFreeCoffee" class="loyalty-free-coffee" hidden aria-labelledby="loyaltyBenefitTitle">
+                <p class="loyalty-eyebrow">My Benefits</p>
+                <span class="loyalty-benefit-nearby">READY NEAR YOU</span>
+                <h3 id="loyaltyBenefitTitle" tabindex="-1">FREE COFFEE</h3>
+                <div id="loyaltyBenefitAvailable">
+                  <p>1 available</p><h4 class="loyalty-benefit-mobile-place">Black Sheep Coffee</h4><p class="loyalty-benefit-mobile-place">Nearby in Edinburgh</p>
+                  <p class="loyalty-benefit-desktop-place">Black Sheep Coffee &middot; Edinburgh</p>
+                  <p>Earned by completing<br><strong>Buy 3 Coffees</strong></p>
+                  <button id="loyaltyUseReward" type="button">USE REWARD</button>
+                </div>
+                <div id="loyaltyBenefitRedemption" hidden>
+                  <p>Ready to use</p><h4>Black Sheep Coffee</h4><p>Nearby in Edinburgh</p>
+                  <div class="loyalty-reward-code" role="img" aria-label="Illustrative barcode placeholder, not a redeemable merchant code">||| || ||| | || |||</div>
+                  <p>Show this code at the till</p>
+                  <p>Single use<br>Valid for one standard drink</p>
+                  <button id="loyaltyMarkRewardUsed" type="button">Mark as used</button>
+                  <small class="loyalty-redemption-disclaimer">Demonstration only. Non-scannable code; no merchant or POS transaction.</small>
+                </div>
+                <div id="loyaltyBenefitUsed" role="status" hidden>
+                  <h4>Reward used</h4><p>Enjoy your coffee &#9749;</p>
+                  <small>Demonstration state only; no merchant redemption has been recorded.</small>
+                </div>
+                <button id="loyaltyCloseBenefit" class="loyalty-benefit-back" type="button">Back to My Benefits</button>
+              </section>
               <section class="loyalty-plus-banner"><span>PLUS</span><b>Offers that stay active for longer</b></section>
               <section class="loyalty-recent-offers" aria-label="Demo purchases sent"><p>Your purchase events</p><div id="loyaltySavedOffers" aria-live="polite"></div></section>
               <div class="loyalty-ticket"><span><svg aria-hidden="true"><use href="#loyaltyIconTicket"/></svg></span><div><b>Vue Cinema Tickets</b><small>Explore your cinema benefits</small></div><button type="button" aria-label="Preview cinema benefits" data-phone-preview="Cinema benefits">&#8250;</button></div>
@@ -209,6 +259,7 @@
           <div class="loyalty-web-hero-art" aria-hidden="true"><span>MORE</span><b>for your<br>everyday.</b><i>Rewards</i></div>
         </div>
         <div class="loyalty-web-content">
+          <section id="loyaltyWebBenefits" aria-label="My Benefits"></section>
           <section id="loyaltyWebChallenge" class="loyalty-web-challenge-slot" aria-label="Your Loyalty challenge"></section>
           <section id="loyaltyWebOffers" class="loyalty-web-offer-slot" aria-label="Your Featured Offers"></section>
           <p id="loyaltyWebNotice" class="loyalty-web-notice" role="status" aria-live="polite"></p>
@@ -234,7 +285,7 @@
   <template id="loyaltyApiOptions">
     <details class="loyalty-settings">
       <summary>Loyalty API options</summary>
-      <p>Task status and challenge signup use Adobe's default State API region (va7). Only override it if your sandbox uses another confirmed region. Adobe credentials stay on the server. Join Challenge uses the Loyalty Signup API with test: false; it does not send a signup event through Web SDK or prove journey entry.</p>
+      <p>Task status and challenge signup use Adobe's default State API region (va7). Only override it if your sandbox uses another confirmed region; the override is remembered per sandbox in this browser. After a read, the member identifier fills in with the resolved State member and is used as the override until you clear it or type another value. Adobe credentials stay on the server. Join Challenge uses the Loyalty Signup API with test: false; it does not send a signup event through Web SDK or prove journey entry.</p>
       <div class="loyalty-settings-grid">
         <label>State region override<select id="loyaltyRegion"><option value="">Adobe default (va7)</option><option value="va7">va7</option><option value="nld2">nld2</option><option value="aus5">aus5</option><option value="can2">can2</option><option value="ind2">ind2</option><option value="global">Global (platform.adobe.io)</option></select></label>
         <label>Member identifier<input id="loyaltyMember" autocomplete="off" placeholder="Resolved when namespaces match"></label>
@@ -263,22 +314,24 @@
   <script src="email-engagement-metrics.js"></script>
   <script src="shared/profile-viewer-modal.js"></script>
   <script src="tui-decisioning-attribution.js?v=20261123-featured-display"></script>
-  <script src="tui-decisioning-drawer.js?v=20261123-card-lifecycle"></script>
+  <script src="tui-decisioning-drawer.js?v=20261129-drawer-identifiers"></script>
   <script src="aep-demo-generator-targets.js"></script>
-  <script src="lloyds-loyalty-model.js?v=20261123-card-lifecycle"></script>
+  <script src="lloyds-loyalty-model.js?v=20261129-spend-guard"></script>
+  <script src="schema-viewer-demo-check.js?v=20261130-demo-schema-check"></script>
   <script src="tui-decisioning-profile.js?v=20261109-hospitality"></script>
-  <script src="tui-profile-hero.js?v=20261117-loyalty-labels"></script>
+  <script src="tui-profile-hero.js?v=20261130-loyalty-tab"></script>
+  <script src="aep-demo-web-push.js?v=20261128-location-moment"></script>
   <script>
     window.envBarConfig = {
       prefix: 'lloydsLoyalty', variant: 'spectrum', localOverride: true, firestoreListen: false,
-      features: { webPush: false, bc: false, target: false, decisioning: true },
+      features: { webPush: true, bc: false, target: false, decisioning: true },
       decisioning: { useParentDocument: true, manageMounts: false, mountLayoutPreset: 'generic',
         runtimeScript: 'tui-decisioning-runtime.js', autoRunDecisioning: false, viewName: 'Lloyds Loyalty' },
-      labCoreScript: 'lloyds-loyalty-demo.js?v=20261123-card-lifecycle'
+      labCoreScript: 'lloyds-loyalty-demo.js?v=20261201-featured-creative'
     };
   </script>
   <script src="shared/env-bar.js?v=20261029-customer-evolution"></script>
-  <script src="aep-lab-nav.js?v=20261123-jet2-loyalty"></script>
+  <script src="aep-lab-nav.js?v=20261123-qatar-loyalty"></script>
   <script src="aep-theme.js" defer></script>
 </body>
 </html>

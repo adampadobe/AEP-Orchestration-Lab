@@ -5,7 +5,7 @@ import { registerMcpFirstRunSetupTool } from '../src/tools/mcpFirstRunSetup.mjs'
 import {
   inspectDemoConfig, previewDemoConfig, applyDemoConfig, previewDemoConfigRestore,
   inspectDemoAssets, previewDemoAssets, applyDemoAssets, previewDemoAssetsRestore,
-  applyDemoCustomerSwitch, demoAuthHeaders, principalAuthHeaders,
+  applyDemoCustomerSwitch, imageHostingRequest, demoAuthHeaders, principalAuthHeaders,
 } from '../src/labApiClient.mjs';
 
 test('every governed demo adapter forwards request-local IMS, never the shared ops key', async () => {
@@ -25,14 +25,14 @@ test('every governed demo adapter forwards request-local IMS, never the shared o
       const params = { sandbox: 'apalmer', confirmed: false };
       for (const call of [
         inspectDemoConfig, previewDemoConfig, applyDemoConfig, previewDemoConfigRestore,
-        inspectDemoAssets, previewDemoAssets, applyDemoAssets, previewDemoAssetsRestore, applyDemoCustomerSwitch,
+        inspectDemoAssets, previewDemoAssets, applyDemoAssets, previewDemoAssetsRestore, applyDemoCustomerSwitch, imageHostingRequest,
       ]) {
         assert.equal((await call(params)).ok, true);
       }
       assert.deepEqual(demoAuthHeaders(), imsAuthHeaders);
       assert.deepEqual(principalAuthHeaders(), imsAuthHeaders);
     });
-    assert.equal(seen.length, 9);
+    assert.equal(seen.length, 10);
     for (const { init } of seen) {
       assert.equal(init.headers.Authorization, imsAuthHeaders.Authorization);
       assert.equal(init.headers['x-gw-ims-org-id'], imsAuthHeaders['x-gw-ims-org-id']);

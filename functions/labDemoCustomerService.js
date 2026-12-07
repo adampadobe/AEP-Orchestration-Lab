@@ -11,6 +11,7 @@ const LOCKS = 'labDemoCustomerLocks';
 const OPERATIONS = 'labDemoCustomerOperations';
 const TTL_MS = 15 * 60 * 1000;
 const RECOVERY_DELAY_MS = 5 * 60 * 1000;
+const IMAGE_WRITE_LEASE_MS = 11 * 60 * 1000;
 const MAX_FILES = 200;
 const MAX_BYTES = 100 * 1024 * 1024;
 const BRAND_PATHS = Object.freeze([
@@ -124,21 +125,23 @@ function resourceRefs(context, deps) {
   ].sort().map((name) => deps.firestore.collection(LOCKS).doc(digest(name)));
 }
 
-async function acquireLocks(context, owner, deps, recover = false, initialOperation = null) {
+async function acquireLocks(context, owner, deps, recover = false, initialOperation = null, expiresAt = null) {
   const refs = resourceRefs(context, deps);
   await deps.firestore.runTransaction(async (tx) => {
+    const now = (deps.now || Date.now)();
     const snapshots = await Promise.all(refs.map((ref) => tx.get(ref)));
     snapshots.forEach((snap) => {
       if (!snap.exists) return;
       const lock = snap.data();
-      if (String(lock.owner).startsWith('legacy:') && Date.now() - lock.acquiredAt >= RECOVERY_DELAY_MS) return;
+      if (String(lock.owner).startsWith('legacy:') && now - lock.acquiredAt >= RECOVERY_DELAY_MS) return;
+      if (String(lock.owner).startsWith('image:') && Number.isSafeInteger(lock.expiresAt) && now >= lock.expiresAt) return;
       if (lock.owner !== owner || !recover) {
         throw new CustomerError('A customer or library operation holds this resource. Inspect its status before retrying.', 409, 'DEMO_CUSTOMER_BUSY');
       }
-      if (Date.now() - lock.acquiredAt < RECOVERY_DELAY_MS) throw new CustomerError('Wait five minutes before recovery so the original request has stopped.', 409, 'DEMO_CUSTOMER_RECOVERY_TOO_EARLY');
+      if (now - lock.acquiredAt < RECOVERY_DELAY_MS) throw new CustomerError('Wait five minutes before recovery so the original request has stopped.', 409, 'DEMO_CUSTOMER_RECOVERY_TOO_EARLY');
     });
     if (initialOperation) tx.create(deps.firestore.collection(OPERATIONS).doc(owner), initialOperation);
-    refs.forEach((ref) => tx.set(ref, { owner, acquiredAt: Date.now() }));
+    refs.forEach((ref) => tx.set(ref, { owner, acquiredAt: now, ...(expiresAt === null ? {} : { expiresAt }) }));
   });
 }
 
@@ -168,6 +171,26 @@ async function acquireLegacyWrite(context, dependencies = {}) {
   const owner = `legacy:${randomUUID()}`;
   await acquireLocks(context, owner, deps);
   return () => releaseLocks(context, owner, deps);
+}
+
+// Nine-minute workers cannot use the five-minute legacy HTTP lock. This lease
+// outlives the hard Functions timeout; an expired worker is never resumed.
+async function acquireImageWrite(context, operationId = randomUUID(), dependencies = {}) {
+  if (!dependencies.firestore && !admin.apps.some((app) => app.name === '[DEFAULT]')) admin.initializeApp();
+  const deps = { ...dependencies, firestore: dependencies.firestore || admin.firestore() };
+  const owner = `image:${operationId}`;
+  const expiresAt = (deps.now || Date.now)() + IMAGE_WRITE_LEASE_MS;
+  await acquireLocks(context, owner, deps, false, null, expiresAt);
+  return {
+    expiresAt,
+    release: () => releaseLocks(context, owner, deps),
+    async assertHeld() {
+      const locks = await Promise.all(resourceRefs(context, deps).map((ref) => ref.get()));
+      if ((deps.now || Date.now)() >= expiresAt || locks.some((snap) => !snap.exists || snap.data().owner !== owner)) {
+        throw new CustomerError('Image operation lost its write lease. Inspect operation status before retrying.', 409, 'IMAGE_OPERATION_LEASE_LOST');
+      }
+    },
+  };
 }
 
 async function signedPreview(path, deps) {
@@ -643,5 +666,5 @@ async function cleanTemporaryObjects(dependencies = {}) {
 
 module.exports = {
   BRAND_PATHS, SCOPES, OPERATIONS, LOCKS, CustomerError, handle, inspect,
-  stage, preview, apply, recover, cleanTemporaryObjects, withResourceLocks, acquireLegacyWrite, relativePath, digest,
+  stage, preview, apply, recover, cleanTemporaryObjects, withResourceLocks, acquireLegacyWrite, acquireImageWrite, relativePath, digest,
 };

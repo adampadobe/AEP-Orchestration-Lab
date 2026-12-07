@@ -6,6 +6,7 @@ const root = fileURLToPath(new URL('../web/', import.meta.url));
 const reads = new Set(['/api/profile/table', '/api/profile/consent', '/api/profile/audiences', '/api/profile/events',
   '/api/profile/attribute-ownership', '/api/events/generator-targets', '/api/events/config', '/api/event-config',
   '/api/decision-lab/config', '/api/catalog/config', '/api/env-bar-config', '/api/sandboxes',
+  '/api/schema-viewer/registry',
   '/api/lab/user-sandbox-data', '/api/lab/user', '/api/lab/generation-prefs', '/api/tags/properties',
   '/api/tags/reactor', '/api/events/datastreams', '/api/image-hosting/library']);
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',

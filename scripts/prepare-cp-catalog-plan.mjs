@@ -3,19 +3,17 @@ import { writeFile } from 'node:fs/promises';
 const require = createRequire(import.meta.url);
 const model = require('../web/profile-viewer/cp-decisioning-model.js');
 const schemaId = 'https://ns.adobe.com/demoemea/schemas/a951877632f590031b11072842a80e09818b31874d291cec';
-const endpoint = 'https://aep-orchestration-lab.web.app/api/aep';
-async function read(accept) {
-  const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(60000), body: JSON.stringify({ method: 'GET',
-      path: '/data/foundation/schemaregistry/tenant/schemas/' + encodeURIComponent(schemaId),
-      platform_headers: { Accept: accept, 'x-sandbox-name': 'kirkham' } }) });
+const endpoint = new URL('https://aep-orchestration-lab.web.app/api/schema-viewer/registry');
+endpoint.search = new URLSearchParams({ sandbox: 'kirkham', schemaId });
+async function read() {
+  const res = await fetch(endpoint, { signal: AbortSignal.timeout(60000) });
   const data = await res.json();
-  if (!res.ok || data.status !== 200 || !data.platform_response) throw new Error('Schema verification failed: ' + JSON.stringify(data));
-  return data.platform_response;
+  if (!res.ok || !data.schema) throw new Error('Schema verification failed: ' + JSON.stringify(data));
+  return data.schema;
 }
-const metadata = await read('application/vnd.adobe.xed+json; version=1');
+const metadata = await read();
 if (!/^\d+\.\d+$/.test(metadata.version)) throw new Error('Missing current schema version.');
-const schema = await read('application/vnd.adobe.xed-full+json; version=' + metadata.version);
+const schema = await read();
 if (schema.version !== metadata.version) throw new Error('Schema changed while resolving; no catalog plan generated.');
 const leaves = model.fields.map(field => {
   const node = field.path.split('.').reduce((node, key) => node?.properties?.[key], schema);

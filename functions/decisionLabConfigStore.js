@@ -84,6 +84,34 @@ function sanitizePlacements(raw) {
   return out.length ? out : DEFAULT_PLACEMENTS.slice();
 }
 
+function sanitizeLaunchPublishInfo(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const publishedAt = trim(raw.publishedAt, 64);
+  const buildStatus = trim(raw.buildStatus, 32).toLowerCase();
+  if (
+    buildStatus !== 'succeeded' ||
+    !publishedAt ||
+    !Number.isFinite(Date.parse(publishedAt))
+  ) return null;
+  const count = (value) => {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= 0 ? Math.min(n, 10000) : 0;
+  };
+  return {
+    propertyRef: trim(raw.propertyRef, 256),
+    propertyId: trim(raw.propertyId, 128),
+    targetPageUrl: trim(raw.targetPageUrl, 512),
+    environmentName: trim(raw.environmentName, 128),
+    libraryName: trim(raw.libraryName, 128),
+    libraryId: trim(raw.libraryId, 128),
+    buildId: trim(raw.buildId, 128),
+    buildStatus,
+    publishedAt: new Date(publishedAt).toISOString(),
+    surfacesCount: count(raw.surfacesCount),
+    scopesCount: count(raw.scopesCount),
+  };
+}
+
 const JUSTIFY_VALUES = new Set(['flex-start', 'center', 'flex-end']);
 const LAYOUT_MODES = new Set(['overlay', 'half', 'below']);
 const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
@@ -264,6 +292,9 @@ async function saveDecisionLabConfig(sandbox, patch) {
       placements: sanitizePlacements(
         patch.placements !== undefined ? patch.placements : prev.placements,
       ),
+      lastLaunchPublish: sanitizeLaunchPublishInfo(
+        patch.lastLaunchPublish !== undefined ? patch.lastLaunchPublish : prev.lastLaunchPublish,
+      ),
       surfaceOverrides: sanitizeSurfaceOverrides(
         patch.surfaceOverrides !== undefined ? patch.surfaceOverrides : prev.surfaceOverrides,
       ),
@@ -347,6 +378,9 @@ async function saveUserDecisionLabConfig(uid, sandbox, patch) {
       placements: sanitizePlacements(
         patch.placements !== undefined ? patch.placements : prev.placements,
       ),
+      lastLaunchPublish: sanitizeLaunchPublishInfo(
+        patch.lastLaunchPublish !== undefined ? patch.lastLaunchPublish : prev.lastLaunchPublish,
+      ),
       surfaceOverrides: sanitizeSurfaceOverrides(
         patch.surfaceOverrides !== undefined ? patch.surfaceOverrides : prev.surfaceOverrides,
       ),
@@ -377,6 +411,7 @@ async function saveUserDecisionLabConfig(uid, sandbox, patch) {
         tagsPropertyRef: savedUser.tagsPropertyRef,
         targetPageUrl: savedUser.targetPageUrl,
         placements: savedUser.placements,
+        lastLaunchPublish: savedUser.lastLaunchPublish,
         surfaceOverrides: savedUser.surfaceOverrides,
         surfaceStyles: savedUser.surfaceStyles,
       });
@@ -431,6 +466,7 @@ module.exports = {
   getEffectiveDecisionLabConfig,
   saveEffectiveDecisionLabConfig,
   sanitizePlacements,
+  sanitizeLaunchPublishInfo,
   sanitizeSurfaceStyleEntry,
   sanitizeSurfaceStyles,
   sanitizeMountMinHeight,

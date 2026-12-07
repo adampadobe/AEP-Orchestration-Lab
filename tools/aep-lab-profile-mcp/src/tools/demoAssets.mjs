@@ -15,6 +15,7 @@ import {
 import { fromLabApi, toolError } from './helpers.mjs';
 import { buildDemoConfigChangesFromScrape } from './demoConfig.mjs';
 import { ensureClassifiedScrapeImages } from '../demoImageClassification.mjs';
+import { registerImageHostingTools } from './imageHosting.mjs';
 
 function checkAllowed(sandbox) {
   const allowed = assertSandboxAllowed(sandbox);
@@ -24,6 +25,7 @@ function checkAllowed(sandbox) {
 
 /** @param {import('@modelcontextprotocol/sdk/server/mcp.js').McpServer} mcpServer */
 export function registerDemoAssetTools(mcpServer) {
+  registerImageHostingTools(mcpServer);
   const scopeSchema = {
     customer_paths: z.array(z.string()).max(200).optional().describe('Exact customer-specific paths; classify every existing file on first save'),
     shared_paths: z.array(z.string()).max(200).optional().describe('Exact shared paths excluded from all customer backups and restores'),

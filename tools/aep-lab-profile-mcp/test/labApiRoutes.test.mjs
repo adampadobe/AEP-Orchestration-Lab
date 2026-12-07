@@ -76,6 +76,59 @@ test('profile reads bypass Hosting cached negatives and honor the direct Functio
   });
 });
 
+test('Lab API redirects fail without following or disclosing the destination', async t => {
+  for (const status of [301, 302, 303, 307, 308]) {
+    let requests = 0;
+    const fetchMock = t.mock.method(globalThis, 'fetch', async (_url, init) => {
+      requests++;
+      assert.equal(init.redirect, 'manual');
+      return new Response('private response', { status, headers: { Location: 'https://other.example/private' } });
+    });
+    const read = await labApiRequest('/test', { origin: 'https://example.test', retryBackoffMs: [0] });
+    assert.equal(read.status, status);
+    assert.equal(read.redirectBlocked, true);
+    assert.equal(read.writeOutcomeUnknown, undefined);
+    assert.doesNotMatch(JSON.stringify(read), /other\.example|private response/);
+    const write = await labApiRequest('/test', {
+      origin: 'https://example.test', method: 'POST', body: {}, retryBackoffMs: [0],
+    });
+    assert.equal(write.status, status);
+    assert.equal(write.writeOutcomeUnknown, true);
+    assert.match(write.error, /write outcome may be unknown/);
+    assert.equal(requests, 2);
+    fetchMock.mock.restore();
+  }
+});
+
+test('Lab API redirects cannot forward principal headers to another host', async t => {
+  let targetRequests = 0;
+  const target = createServer((_req, res) => { targetRequests++; res.end('unexpected'); });
+  await new Promise(resolve => target.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => target.close(resolve)));
+  const upstream = createServer((_req, res) => {
+    res.writeHead(302, { Location: `http://127.0.0.1:${target.address().port}/stolen` });
+    res.end();
+  });
+  await new Promise(resolve => upstream.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => upstream.close(resolve)));
+  const result = await labApiRequest('/test', {
+    origin: `http://127.0.0.1:${upstream.address().port}`,
+    headers: { 'X-AEP-Lab-Mcp-Key': 'fixture-key' },
+  });
+  assert.equal(result.redirectBlocked, true);
+  assert.equal(targetRequests, 0);
+  assert.doesNotMatch(JSON.stringify(result), /fixture-key|stolen/);
+});
+
+test('Lab API paths cannot escape the configured origin', async t => {
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async () => { requests++; });
+  for (const path of ['//outside.example/path', '/\\outside.example/path']) {
+    await assert.rejects(labApiRequest(path, { origin: 'https://example.test' }), /configured origin/);
+  }
+  assert.equal(requests, 0);
+});
+
 test('a stalled response body times out without retrying a mutation', async t => {
   let requests = 0;
   const server = createServer((_req, res) => {

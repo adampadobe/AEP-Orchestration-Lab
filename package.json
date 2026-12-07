@@ -42,6 +42,7 @@
     "preview:cp-decisioning": "node scripts/preview-cp-decisioning.mjs",
     "test:sidebar-account-theme": "node scripts/test-sidebar-account-theme.mjs",
     "test:my-data-flows": "node --test functions/test/myDataFlows*.test.cjs && node scripts/test-my-data-flows-browser.cjs",
+    "grants:backfill": "node scripts/sandbox-grant-backfill.mjs",
     "validate:architecture-logos-tags": "python3 scripts/validate-architecture-logos-tags.py",
     "validate:aep-architecture-tour": "node scripts/validate-aep-architecture-tour.mjs",
     "validate:ecosystem-vendor-index": "python3 scripts/validate-ecosystem-vendor-index.py",
@@ -90,6 +91,7 @@
     "verify:context7-coverage": "node scripts/verify-context7-coverage.mjs",
     "verify:decisioning-mount-zones": "node scripts/verify-decisioning-mount-zones.mjs",
     "verify:experimentation-accelerator": "node scripts/verify-experimentation-accelerator-snapshot.mjs",
+    "verify:profile-viewer-mirror": "node scripts/verify-profile-viewer-mirror.mjs",
     "verify:profile-viewer-routes": "node scripts/verify-profile-viewer-routes.mjs"
   },
   "devDependencies": {

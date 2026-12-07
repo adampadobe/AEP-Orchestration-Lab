@@ -2,6 +2,13 @@
  * Global AEP sandbox: list sandboxes via POST /api/aep (Firebase aepProxy) or fallback GET /api/sandboxes (local Express).
  * Persists selected technical name in localStorage for all Profile Viewer pages.
  */
+/** Lab auth-aware fetch: uses AepLabSandboxSync.authFetch when loaded, else plain fetch. */
+function aepLabAuthFetch(url, options) {
+  var sync = typeof window !== 'undefined' ? window.AepLabSandboxSync : null;
+  if (sync && typeof sync.authFetch === 'function') return sync.authFetch(url, options);
+  return fetch(url, options);
+}
+
 (function (global) {
   var LS_SANDBOX = 'aepGlobalSandboxName';
   var LS_RECENT = 'aepRecentSandboxes';
@@ -124,8 +131,10 @@
     var all = [];
     var offset = 0;
     var limit = 100;
+    var seenPages = new Set();
     for (;;) {
-      var r = await fetch('/api/aep', {
+      if (seenPages.size >= 1000) throw new Error('Sandbox listing did not complete within 1000 pages.');
+      var r = await aepLabAuthFetch('/api/aep', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -136,8 +145,11 @@
       });
       var text = await r.text();
       var data = parseAepProxyBody(text);
+      if (!data || typeof data !== 'object' || Array.isArray(data) || data._parseError) {
+        throw new Error('Sandbox listing returned invalid JSON.');
+      }
       var st = data.status != null ? data.status : r.status;
-      if (st >= 400) {
+      if (!r.ok || st >= 400) {
         var pr = data.platform_response || {};
         var msg =
           pr.message ||
@@ -149,7 +161,11 @@
         throw new Error(msg);
       }
       var pr = data.platform_response || {};
-      var batch = pr.sandboxes || [];
+      var batch = pr.sandboxes;
+      if (!Array.isArray(batch)) throw new Error('Sandbox listing returned an invalid response.');
+      var pageKey = JSON.stringify(batch);
+      if (seenPages.has(pageKey)) throw new Error('Sandbox listing repeated a page and did not complete.');
+      seenPages.add(pageKey);
       all.push.apply(all, batch);
       if (batch.length < limit) break;
       offset += limit;
@@ -164,12 +180,13 @@
   }
 
   async function fetchSandboxesViaExpress() {
-    var res = await fetch('/api/sandboxes');
+    var res = await aepLabAuthFetch('/api/sandboxes');
     var data = await res.json().catch(function () {
-      return {};
+      throw new Error('Sandbox listing returned invalid JSON.');
     });
-    if (!res.ok) throw new Error(data.error || res.statusText);
-    return data.sandboxes || [];
+    if (!res.ok) throw new Error((data && data.error) || res.statusText);
+    if (!data || !Array.isArray(data.sandboxes)) throw new Error('Sandbox listing returned an invalid response.');
+    return data.sandboxes;
   }
 
   function makeOption(s) {

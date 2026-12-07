@@ -2,7 +2,9 @@
 
 Reviewed snapshot: **Demo Emea AJO**, 11 September 2026.
 
-The Developer Console project contains 35 API services. A connected service is configuration evidence only: it does not prove that a token can be issued, that the organization owns a tenant, or that a particular operation succeeds. The Lab records evidence in this order:
+The machine-readable registry is a reviewed 35-service snapshot from that date. A later, read-only Developer Console project overview observed **38 API entries** on 5 December 2026. All 35 existing service names were present; the additional entries were **Adobe Workfront**, **Adobe Express Embed SDK**, and **PDF Embed API**. The project was read-only for the signed-in user because developer permission was missing on some product profiles. That overview does not provide reviewed scopes or prove token issuance, tenant access, or operation success for any API. The registry remains the historical 35-service snapshot until each additional entry has evidence sufficient to populate its scope and access metadata without guessing.
+
+A connected service is configuration evidence only: it does not prove that a token can be issued, that the organization owns a tenant, or that a particular operation succeeds. The Lab records evidence in this order:
 
 1. `connected`
 2. `token_issued`
@@ -25,8 +27,8 @@ The machine-readable registry is `functions/adobeApiCapabilityRegistry.js`. It o
 The focused MCP endpoint is `/mcp/adobe-capabilities`:
 
 - `adobe_api_catalog` — returns all 35 services, scopes, risks, phases, and use cases.
-- `ajo_suppression_addresses` — bounded read of the client suppression list or allowed list; address and domain values are redacted server-side.
-- `genstudio_experience_list` — bounded summaries of approved GenStudio Experiences; signed rendition URLs are not retrieved.
+- `ajo_suppression_addresses` — bounded read of the client suppression list or allowed list; address and domain values are redacted server-side. The request uses Adobe's `orderby=-creationdate` whenever paging with a limit.
+- `genstudio_experience_list` — bounded summaries of approved GenStudio Experiences; signed rendition URLs are not retrieved. Requests send the documented `x-ims-org-id` header and experimental API opt-in; the language filter maps to `languages`, and `page.cursor` contains Adobe's continuation cursor when present.
 
 The Firebase bridge is `GET /api/adobe-capabilities?action=...`. It requires a valid user-generated, single-sandbox MCP key. The route exposes no generic Adobe proxy and accepts no caller-supplied host or path.
 
@@ -34,13 +36,25 @@ The Firebase bridge is `GET /api/adobe-capabilities?action=...`. It requires a v
 
 The existing `/mcp/firefly` endpoint owns Image 5, five-second Video, Text to Speech, audio/video transcription with optional translated SRT captions, and audio/video dubbing with optional video lip sync. The seven audio tools cover voice discovery plus preview/apply pairs for speech, transcription, and dubbing. Every mutation is hash-bound and confirmation-gated, submits once without automatic retry, accepts media only from supported HTTPS storage hosts, and shares `lab_firefly_job_status`. Generation cancellation remains limited to jobs for which Adobe provides a Firefly API cancel URL.
 
+## Latest inventory observation and campaign workflow disposition
+
+The current Coworker v2 source manifest contains **19 connections**; this is source configuration, not proof that the same version is installed or callable in a particular Coworker workspace. The Lab already has Decisioning evaluation/catalog diagnostics and governed AJO campaign draft and attachment workflows. No new Lab MCP is justified for the decisioning-to-campaign path by the three additional Developer Console entries alone.
+
+| Additional overview entry | Existing capability evidence | Disposition |
+|---|---|---|
+| Adobe Workfront | The current Copilot environment exposes the native Workfront MCP, including `insights-schema_search_workfront_schema` and `insights_find_workfront_data`. This does not establish that the user's Coworker has the integration installed or that the relevant Workfront data is entitled. | Reuse the native integration if it is available in Coworker. Verify tool discovery and a bounded read for the intended Workfront instance before recommending a Lab wrapper; otherwise defer. |
+| Adobe Express Embed SDK | Client-side embedding SDK; no new server-side workflow or operation contract was verified for the Lab. The existing Creativity MCP's Express variation API is a distinct capability. | Defer; do not add an MCP based on SDK presence. |
+| PDF Embed API | Client-side PDF viewing SDK; distinct from PDF Services and the existing PDF preparation MCP. No server-side operation gap was verified. | Defer; do not add an MCP based on SDK presence. |
+
+These entries are not added to the 35-service registry because the overview did not supply reviewed service scopes, and their presence does not establish downstream entitlement. The existing AJO and Decisioning MCPs remain the Lab owners for campaign preparation and decisioning; use Workfront natively for planning/work-item data only when its Coworker connection and access are verified.
+
 The new `/mcp/measurement-quality` endpoint groups five coherent read-only diagnostics:
 
 - `assurance_session_list` and `assurance_event_inspect` use narrow session/event scopes and never return raw event payload values.
 - `launch_property_audit` and `launch_environment_list` reuse the existing Reactor client and expose bounded configuration summaries only.
 - `status_incident_correlate` reads a maximum 31-day Adobe Status window and performs optional keyword filtering locally.
 
-The marketplace source now contains 16 connections: General plus 15 focused MCPs. The deployed Coworker count remains a separate fact until the branch is merged, Cloud Run is deployed, and the marketplace is refreshed.
+The current Coworker v2 marketplace source contains 19 connections: General plus 18 focused MCPs. The installed Coworker count remains a separate fact and must be checked in that Coworker workspace.
 
 Duplicate capabilities deliberately not built include separate Firefly Video or Audio MCPs, a standalone Lightroom MCP, Target wrappers already owned by product-native or Decisioning workflows, and a content-supply-chain MCP already covered natively. Avatar, reframe, and dynamic graphics remain later Firefly expansions. I/O Events, I/O Management, and App Builder Data remain backend infrastructure candidates rather than marketplace connections.
 
@@ -75,8 +89,10 @@ Lightroom is not duplicated as a standalone adapter because Photoshop API v2 is 
 ## Official references
 
 - [GenStudio Experience API](https://developer.adobe.com/genstudio-api/)
+- [GenStudio API reference](https://developer.adobe.com/genstudio-api/api/)
 - [GenStudio Experience events](https://developer.adobe.com/genstudio-api/guides/experience-events/)
 - [Journey Optimizer suppression list](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/monitor/deliverability/suppression-list)
+- [Journey Optimizer Suppression API reference](https://developer.adobe.com/journey-optimizer-apis/references/suppression)
 - [Journey Optimizer allowed list](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/configuration/monitor-reputation/allow-list)
 - [Adobe I/O Events](https://developer.adobe.com/events/docs/guides/)
 - [Adobe Firefly API usage notes](https://developer.adobe.com/firefly-services/docs/firefly-api/getting-started/usage-notes/)

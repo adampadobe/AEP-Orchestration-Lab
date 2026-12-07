@@ -1696,20 +1696,22 @@
 
               <label for="cdLabTagsProperty" style="margin-top:1rem;">Tags property (name or PR… ID)</label>
               <input id="cdLabTagsProperty" type="text" placeholder="PR2213... or 'kirkham - Retail Demo (web)'" autocomplete="off" spellcheck="false">
-              <p class="hint" style="margin:0.25rem 0 0;">Used to auto-patch the <code>Page View</code> rule's <em>Send Experience Event</em> action so the <strong>surfaces</strong>/<strong>decisionScopes</strong> match your placements. Partial names are fine; we'll disambiguate against all properties your sandbox can see.</p>
+              <p class="hint" style="margin:0.25rem 0 0;">Preview and import read the <code>Page View</code> rule's <em>Send Experience Event</em> action. Applying writes the reviewed surface changes. Partial names are fine; we'll disambiguate against properties you can access.</p>
 
               <label for="cdLabTargetPageUrl">Target page URL (where the surfaces apply)</label>
               <input id="cdLabTargetPageUrl" type="url" placeholder="https://aep-orchestration-lab.web.app/profile-viewer/race-for-life-demo.html" autocomplete="off" spellcheck="false">
-              <p class="hint" style="margin:0.25rem 0 0;">Only surfaces whose host + path match this URL are considered "ours" and will be rewritten on save. Other surfaces on the rule (e.g. kirkham-WT32 paths) stay untouched.</p>
+              <p class="hint" style="margin:0.25rem 0 0;">Apply changes only to surfaces matching this page's host and path. Surfaces for other pages stay untouched.</p>
 
               <div class="actions" style="margin-top:0.65rem;">
                 <button type="button" class="primary" id="cdLabSaveConfigBtn">Save to Firebase</button>
                 <button type="button" class="secondary" id="cdLabLoadConfigBtn">Reload from Firebase</button>
+                <button type="button" class="secondary" id="cdLabImportTagsBtn" title="Read the Page View rule and add its target-page surfaces to this draft without replacing existing placements">Import target surfaces from Tags</button>
                 <button type="button" class="secondary" id="cdLabPreviewLaunchBtn" title="Read-only: show what surfaces/scopes would be added or removed on the Launch rule">Preview Launch rule</button>
-                <button type="button" class="secondary" id="cdLabApplyLaunchBtn" title="Write the merged surfaces/scopes onto the Launch rule. Still requires a Launch build + publish to go live.">Apply to Launch</button>
+                <button type="button" class="secondary" id="cdLabApplyLaunchBtn" title="Write the reviewed surfaces and scopes to the Page View rule. Build and publish separately to make the change live.">Apply to Launch</button>
                 <button type="button" class="primary" id="cdLabPublishLaunchBtn" title="Apply changes AND create a build + publish to the Development environment so the live page picks them up.">Apply &amp; publish to Dev</button>
               </div>
               <div class="cd-lab-launch-preview" id="cdLabLaunchPreview" hidden aria-live="polite"></div>
+              <p class="status" id="cdLabPublishStatus" role="status" aria-live="polite"></p>
               <label for="cdLabEdgeMode" style="margin-top:1rem;">Personalization API</label>
               <select id="cdLabEdgeMode" class="sandbox-select" aria-label="Edge personalization mode">
                 <option value="surfaces" selected><code>surfaces</code> + <code>applyPropositions</code> (AJO / code-based)</option>
@@ -1755,10 +1757,11 @@
               </div>
               <p class="status" id="cdLabPlacementKeyMsg" role="status" aria-live="polite" hidden></p>
               <div id="cdLabPlacementsList" class="cd-lab-placements-list" aria-label="Placement fragments"></div>
+              <p class="status" id="cdLabPlacementSaveStatus" role="status" aria-live="polite"></p>
               <div class="actions" style="margin-top:0.35rem;">
                 <button type="button" class="secondary" id="cdLabAddPlacementBtn">Add placement</button>
               </div>
-              <p class="hint" style="margin-top:0.5rem;">Placements are persisted by the <strong>Save to Firebase</strong> button in Step 2.</p>
+              <p class="hint" style="margin-top:0.5rem;">Placement edits save to Firebase automatically for the selected sandbox. Use <strong>Import target surfaces from Tags</strong> to refresh from the Page View rule; importing adds missing fragments without replacing your draft.</p>
             </section>
 
             <section class="cd-lab-step">
@@ -1953,24 +1956,24 @@
 
   <script defer src="aep-theme.js?v=20260421-fs-helper"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
-  <script defer src="aep-lab-nav.js?v=20261110-my-data-flows"></script>
+  <script defer src="aep-lab-nav.js?v=20261123-qatar-loyalty"></script>
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="aep-ldap-slug.js?v=20260612"></script>
   <script src="aep-demo-config-rtdb.js?v=20260612"></script>
-  <script src="aep-global-sandbox.js?v=20260424-ls-select-align"></script>
-  <script src="aep-lab-sandbox-sync.js?v=20260612"></script>
+  <script src="aep-global-sandbox.js?v=20261129-lab-auth-fetch"></script>
+  <script src="aep-lab-sandbox-sync.js?v=20261129-lab-auth-fetch"></script>
   <script src="email-cache.js"></script>
   <script src="identity-picker.js"></script>
   <script src="content-decision-edge-mounts.js?v=20260615-edge-mounts-syntax"></script>
   <script src="content-decision-surface-styles-core.js?v=20260616"></script>
-  <script src="content-decision-lab-config.js?v=20260216"></script>
-  <script src="content-decision-live-edge-ui.js?v=20260615-surface-height-persist"></script>
+  <script src="content-decision-lab-config.js?v=20261129-lab-auth-fetch"></script>
+  <script src="content-decision-live-edge-ui.js?v=20261129-tags-surface-drafts"></script>
   <script src="content-decision-live-edge-onboarding.js?v=20260424-edge-onboarding-query"></script>
   <script src="profile-streaming-shared.js"></script>
-  <script src="aep-proxy-client.js?v=20260614"></script>
+  <script src="aep-proxy-client.js?v=20261129-lab-auth-fetch"></script>
   <script src="content-decision-live-edge-inline.js?v=20260614"></script>
   <script src="content-decision-channel-emulator.js?v=20260505-web-presets"></script>
   <script src="content-decision-live-edge-micro-profile.js?v=20260505-order-value-10k"></script>

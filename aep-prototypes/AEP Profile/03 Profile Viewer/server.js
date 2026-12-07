@@ -18,6 +18,7 @@ const profileStreamingCore = requireCjs(join(__dirname, '../../../functions/prof
 const tagsReactorService = requireCjs(join(__dirname, '../../../functions/tagsReactorService.js'));
 const joLookups = requireCjs(join(__dirname, '../../../functions/joLookups.js'));
 const { deriveEventChannel } = requireCjs(join(__dirname, '../../../functions/profileEventChannel.js'));
+const { getLoyaltyIdForConsent, getMobilePhoneForConsent } = requireCjs(join(__dirname, '../../../functions/profileConsentPayload.js'));
 dotenv.config({ path: join(__dirname, '.env') });
 
 /** Journey names cache (AJO system schema workaround). Loaded from journey-names.json if present. */
@@ -314,6 +315,7 @@ async function fetchSchemaById(schemaId, sandboxOverride) {
   const url = `${SCHEMA_REGISTRY_BASE}/tenant/schemas/${encodedId}`;
   const res = await fetch(url, {
     method: 'GET',
+    redirect: 'manual',
     headers: {
       Accept: 'application/vnd.adobe.xed-full+json;version=1',
       Authorization: `Bearer ${token}`,
@@ -322,6 +324,9 @@ async function fetchSchemaById(schemaId, sandboxOverride) {
       'x-sandbox-name': sandboxName,
     },
   });
+  if ([301, 302, 303, 307, 308].includes(res.status)) {
+    throw new Error('Schema Registry returned an unexpected redirect; the request did not follow it.');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = data.message || data.title || data.detail || data.error_description || res.statusText;
@@ -3508,6 +3513,8 @@ app.get('/api/profile/consent', async (req, res) => {
       profileSource: 'Adobe Experience Platform',
       ecid: ecid || null,
       identities,
+      loyaltyId: getLoyaltyIdForConsent(entity),
+      phone: getMobilePhoneForConsent(entity, response),
       marketingConsent: marketingConsent ?? null,
       channelOptInOut: channelOptInOut ?? null,
       channels: channels && Object.keys(channels).length ? channels : null,

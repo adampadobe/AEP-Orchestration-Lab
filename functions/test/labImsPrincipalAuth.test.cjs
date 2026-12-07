@@ -190,3 +190,35 @@ test('demo routes use IMS enrollment UID and preserve workspace ownership checks
   assert.ok(contexts.length);
   assert.ok(contexts.every((context) => context.uid === 'portal-uid' && context.sandbox === 'apalmer'));
 });
+
+test('IMS and generation-prefs MCP principals require a sandbox grant when a guard is wired', async () => {
+  const calls = [];
+  const enforce = {
+    async checkPrincipalGrant(principal, sandbox, opts) {
+      calls.push({ principal, sandbox, opts });
+      return { ok: false, status: 403, code: 'SANDBOX_GRANT_REQUIRED', message: 'No grant.' };
+    },
+  };
+  const ims = await resolveLabImsPrincipal(request(), { ...deps(), sandboxGrantGuard: enforce });
+  assert.equal(ims.status, 403);
+  assert.equal(ims.body.code, 'SANDBOX_GRANT_REQUIRED');
+  assert.deepEqual(calls[0], {
+    principal: { uid: 'portal-uid', email: 'tester@adobe.com', authSource: 'ims' },
+    sandbox: 'apalmer',
+    opts: { fn: 'labImsPrincipal', mutating: false },
+  });
+
+  const keyReq = { method: 'POST', headers: { 'x-aep-lab-mcp-key': 'key' }, query: {}, body: {} };
+  const keyStore = { validateUserApiKey: async () => ({ ok: true, principalUid: 'uid-k', sandbox: 'kirkham', keyId: 'k1' }) };
+  const keyDenied = await resolveGenerationPrefsPrincipal(keyReq, { mcpApiKeyStore: keyStore, sandboxGrantGuard: enforce });
+  assert.equal(keyDenied.status, 403);
+  assert.equal(calls[1].opts.mutating, true);
+
+  const report = { checkPrincipalGrant: async () => ({ ok: true, decision: 'report_allow' }) };
+  const allowed = await resolveGenerationPrefsPrincipal(keyReq, { mcpApiKeyStore: keyStore, sandboxGrantGuard: report });
+  assert.equal(allowed.ok, true);
+  assert.equal(allowed.grantCheckedSandbox, 'kirkham');
+  const noGuard = await resolveGenerationPrefsPrincipal(keyReq, { mcpApiKeyStore: keyStore });
+  assert.equal(noGuard.ok, true);
+  assert.equal('grantCheckedSandbox' in noGuard, false);
+});

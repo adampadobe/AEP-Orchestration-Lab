@@ -366,10 +366,16 @@ function setDrawerValue(el, value, fallback) {
   el.textContent = shown;
 }
 
-const DRAWER_COPY_PLACEHOLDERS = new Set(['', '—', '-', 'Unknown', 'No profile loaded']);
+const DRAWER_COPY_PLACEHOLDERS = new Set(['', '—', '-', 'Unknown', 'No profile loaded', 'Not loaded', 'Not set']);
 const DRAWER_COPY_ICON_SVG =
   '<svg class="aep-profile-drawer-copy-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M5 2a1 1 0 0 0-1 1v1H3a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-1h1a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1H5zm0 2h6v8H5V4zm-2 2h1v6a2 2 0 0 0 2 2h6v1H3V6z"/></svg>';
-let profileDrawerCopyButtonsBound = false;
+const drawerCopyBindings = new WeakMap();
+const DRAWER_IDENTIFIER_FIELDS = [
+  ['profileDrawerEmail', 'profileDrawerEmailCopy', 'email'],
+  ['profileDrawerPhone', 'profileDrawerPhoneCopy', 'phone number'],
+  ['profileDrawerLoyaltyId', 'profileDrawerLoyaltyIdCopy', 'Loyalty ID'],
+  ['profileDrawerDesktopId', 'profileDrawerEcidCopy', 'ECID'],
+];
 
 function isDrawerCopyableValue(raw) {
   const t = String(raw == null ? '' : raw).trim();
@@ -412,18 +418,24 @@ function wrapDrawerValueWithCopyButton(valueEl, btnId, ariaLabel, title) {
 }
 
 function ensureProfileDrawerCopyButtons() {
-  wrapDrawerValueWithCopyButton(
-    document.getElementById('profileDrawerEmail'),
-    'profileDrawerEmailCopy',
-    'Copy email to clipboard',
-    'Copy email',
-  );
-  wrapDrawerValueWithCopyButton(
-    document.getElementById('profileDrawerDesktopId'),
-    'profileDrawerEcidCopy',
-    'Copy ECID to clipboard',
-    'Copy ECID',
-  );
+  if (!document.getElementById('profileDrawerLoyaltyId')) {
+    const contactRow = document.getElementById('profileDrawerPhone')?.closest('p') ||
+      document.getElementById('profileDrawerEmail')?.closest('p');
+    if (contactRow) {
+      const row = document.createElement('p');
+      const label = document.createElement('strong');
+      label.textContent = 'Loyalty ID: ';
+      const value = document.createElement('span');
+      value.id = 'profileDrawerLoyaltyId';
+      value.textContent = '—';
+      row.append(label, value);
+      contactRow.after(row);
+    }
+  }
+  for (const [valueId, buttonId, label] of DRAWER_IDENTIFIER_FIELDS) {
+    wrapDrawerValueWithCopyButton(document.getElementById(valueId), buttonId,
+      `Copy ${label} to clipboard`, `Copy ${label}`);
+  }
   profileDrawerEmailCopyBtn = document.getElementById('profileDrawerEmailCopy');
   profileDrawerEcidCopyBtn = document.getElementById('profileDrawerEcidCopy');
 }
@@ -438,21 +450,30 @@ function syncDrawerCopyButton(btn, valueEl) {
 function syncProfileDrawerCopyButtons() {
   ensureProfileDrawerCopyButtons();
   bindProfileDrawerCopyButtonsOnce();
-  syncDrawerCopyButton(profileDrawerEmailCopyBtn, profileDrawerEmail);
-  syncDrawerCopyButton(profileDrawerEcidCopyBtn, profileDrawerDesktopId);
+  for (const [valueId, buttonId] of DRAWER_IDENTIFIER_FIELDS) {
+    syncDrawerCopyButton(document.getElementById(buttonId), document.getElementById(valueId));
+  }
   ensureProfileDrawerEcidResetButton();
 }
 
-function showDrawerCopyFeedback(btn, defaultAriaLabel) {
-  if (!btn) return;
-  const priorTitle = btn.title || '';
-  btn.classList.add('is-copied');
-  btn.setAttribute('aria-label', 'Copied to clipboard');
-  btn.title = 'Copied!';
+function showDrawerCopyFeedback(btn, defaultAriaLabel, copied, value) {
+  if (!btn || (drawerCopyBindings.has(btn) && drawerCopyBindings.get(btn).textContent.trim() !== value)) return;
+  btn.classList.toggle('is-copied', copied);
+  btn.setAttribute('aria-label', copied ? 'Copied to clipboard' : 'Copy unavailable');
+  btn.title = copied ? 'Copied!' : 'Copy unavailable — select and copy the value manually';
+  let status = document.querySelector('.tui-copy-feedback') || document.getElementById('profileDrawerCopyStatus');
+  if (!status && profileDrawer) {
+    status = document.createElement('span');
+    status.id = 'profileDrawerCopyStatus';
+    status.className = 'aep-profile-drawer-copy-status';
+    status.setAttribute('role', 'status');
+    profileDrawer.appendChild(status);
+  }
+  if (status) status.textContent = copied ? 'Copied to clipboard' : btn.title;
   window.setTimeout(function () {
     btn.classList.remove('is-copied');
     btn.setAttribute('aria-label', defaultAriaLabel);
-    btn.title = priorTitle;
+    btn.title = defaultAriaLabel.replace(' to clipboard', '');
   }, 1500);
 }
 
@@ -461,7 +482,7 @@ function copyDrawerTextToClipboard(text, btn, defaultAriaLabel) {
   if (!isDrawerCopyableValue(value)) return Promise.resolve(false);
 
   function onSuccess() {
-    showDrawerCopyFeedback(btn, defaultAriaLabel);
+    showDrawerCopyFeedback(btn, defaultAriaLabel, true, value);
     return true;
   }
 
@@ -474,6 +495,7 @@ function copyDrawerTextToClipboard(text, btn, defaultAriaLabel) {
 }
 
 function fallbackCopyDrawerText(text, btn, defaultAriaLabel) {
+  const activeElement = document.activeElement;
   const ta = document.createElement('textarea');
   ta.value = text;
   ta.setAttribute('readonly', '');
@@ -481,47 +503,43 @@ function fallbackCopyDrawerText(text, btn, defaultAriaLabel) {
   ta.style.left = '-9999px';
   document.body.appendChild(ta);
   ta.select();
+  let copied = false;
   try {
-    document.execCommand('copy');
+    copied = document.execCommand('copy') === true;
+  } catch (error) {
+    labLog('warn', 'Clipboard copy unavailable', { error: error.message });
+  } finally {
     document.body.removeChild(ta);
-    showDrawerCopyFeedback(btn, defaultAriaLabel);
-    return true;
-  } catch (_e) {
-    document.body.removeChild(ta);
-    return false;
+    if (activeElement?.isConnected) activeElement.focus({ preventScroll: true });
   }
+  showDrawerCopyFeedback(btn, defaultAriaLabel, copied, text);
+  return copied;
+}
+
+function attachIdentifierCopy(valueEl, buttonId, label) {
+  if (!valueEl) return;
+  wrapDrawerValueWithCopyButton(valueEl, buttonId, `Copy ${label} to clipboard`, `Copy ${label}`);
+  const btn = document.getElementById(buttonId);
+  if (!btn) return;
+  syncDrawerCopyButton(btn, valueEl);
+  if (!drawerCopyBindings.has(btn)) {
+    drawerCopyBindings.set(btn, valueEl);
+    btn.addEventListener('click', function () {
+      void copyDrawerTextToClipboard(drawerCopyBindings.get(btn).textContent, btn, `Copy ${label} to clipboard`);
+    });
+  } else {
+    drawerCopyBindings.set(btn, valueEl);
+  }
+  return btn;
 }
 
 function bindProfileDrawerCopyButtonsOnce() {
   ensureProfileDrawerCopyButtons();
   cacheDomRefs();
   ensureProfileDrawerEcidResetButton();
-  if (profileDrawerCopyButtonsBound) return;
-
-  const canBindEmail = profileDrawerEmailCopyBtn && profileDrawerEmail;
-  const canBindEcid = profileDrawerEcidCopyBtn && profileDrawerDesktopId;
-  if (!canBindEmail && !canBindEcid) return;
-
-  if (canBindEmail) {
-    profileDrawerEmailCopyBtn.addEventListener('click', function () {
-      void copyDrawerTextToClipboard(
-        profileDrawerEmail.textContent,
-        profileDrawerEmailCopyBtn,
-        'Copy email to clipboard',
-      );
-    });
+  for (const [valueId, buttonId, label] of DRAWER_IDENTIFIER_FIELDS) {
+    attachIdentifierCopy(document.getElementById(valueId), buttonId, label);
   }
-  if (canBindEcid) {
-    profileDrawerEcidCopyBtn.addEventListener('click', function () {
-      void copyDrawerTextToClipboard(
-        profileDrawerDesktopId.textContent,
-        profileDrawerEcidCopyBtn,
-        'Copy ECID to clipboard',
-      );
-    });
-  }
-
-  profileDrawerCopyButtonsBound = true;
 }
 
 let profileDrawerEcidResetBound = false;
@@ -785,6 +803,7 @@ function formatEngagementMetricsRangeHint(hours) {
 function updateProfileDrawer(profile) {
   cacheDomRefs();
   ensureProfileDrawerNpsRowAfterChurn();
+  ensureProfileDrawerCopyButtons();
   const source = profile || null;
   const first = source && source.firstName ? String(source.firstName).trim() : '';
   const last = source && source.lastName ? String(source.lastName).trim() : '';
@@ -796,6 +815,7 @@ function updateProfileDrawer(profile) {
   setDrawerValue(profileDrawerAge, source ? source.age : null, '—');
   setDrawerValue(profileDrawerEmail, source ? source.email : null, '');
   setDrawerValue(profileDrawerPhone, source ? source.phone : null, 'Unknown');
+  setDrawerValue(document.getElementById('profileDrawerLoyaltyId'), source ? source.loyaltyId : null, '—');
   setDrawerValue(profileDrawerCity, source ? source.city : null, '—');
   setDrawerValue(profileDrawerLtv, source ? source.customerLifetimeValue : null, '');
   setDrawerValue(profileDrawerDesktopId, source ? source.ecid : null, '—');
@@ -2219,6 +2239,11 @@ function drawerEventTitleFallback(ev) {
 
 function formatExperienceEventDisplayTitle(ev) {
   try {
+    const eventType = String(ev?.eventType || ev?.eventName || '').trim().toLowerCase();
+    if (eventType === 'pushtracking.applicationopened') return 'Web Push Received & Opened';
+    if (eventType === 'message.feedback' && aepProfileDrawerMessageChannelKind(ev) === 'web-push') {
+      return 'Web Push Delivery Feedback';
+    }
     if (isArmcomExperienceEvent(ev)) {
       const armcomTitle = formatArmcomExperienceEventTitle(ev);
       if (armcomTitle && String(armcomTitle).trim()) return armcomTitle;
@@ -2430,7 +2455,7 @@ function eventThumbForEvent(ev) {
 
 /**
  * message.feedback / message.tracking: infer channel from AJO rows (email namespace, push namespace, FCM/APNS).
- * @returns {'email'|'push'|null}
+ * @returns {'email'|'push'|'web-push'|null}
  */
 function aepProfileDrawerMessageChannelKind(ev) {
   const name = String((ev && ev.eventType) || (ev && ev.eventName) || '')
@@ -2449,6 +2474,7 @@ function aepProfileDrawerMessageChannelKind(ev) {
     if (!p.includes('pushchannelcontext')) continue;
     if (p.endsWith('.platform') || p.endsWith('_platform')) {
       const v = String(r.value || '').trim().toLowerCase();
+      if (v === 'web') return 'web-push';
       if (v === 'fcm' || v === 'apns') return 'push';
     }
   }
@@ -2466,6 +2492,7 @@ function aepProfileDrawerMessageChannelKind(ev) {
 /** Human-readable channel for journey modal (aligned with drawer sub-line logic). */
 function formatDrawerEventChannelDisplay(ev) {
   const msgKind = aepProfileDrawerMessageChannelKind(ev);
+  if (msgKind === 'web-push' || String(ev?.eventType || ev?.eventName || '').toLowerCase().startsWith('pushtracking.')) return 'Web Push';
   if (msgKind === 'email') return 'Email';
   if (msgKind === 'push') return 'Push';
   if (isArmcomExperienceEvent(ev)) {
@@ -2496,6 +2523,7 @@ function journeyInferenceBlob(ev) {
 /** Cross-channel touchpoint label for the persona journey modal (richer than drawer sub-line). */
 function formatJourneyTouchpoint(ev) {
   const msgKind = aepProfileDrawerMessageChannelKind(ev);
+  if (msgKind === 'web-push') return 'Web Push notification';
   if (msgKind === 'email') return 'Marketing email';
   if (msgKind === 'push') return 'Push notification';
   const blob = journeyInferenceBlob(ev);
@@ -4044,7 +4072,9 @@ async function loadProfileDataForDrawer(email, options) {
       churnPrediction: data.churnPrediction != null && data.churnPrediction !== '' ? data.churnPrediction : null,
       npsScore: normalizeDrawerNpsScore(data.npsScore),
       loyaltyStatus: data.loyaltyStatus != null && data.loyaltyStatus !== '' ? data.loyaltyStatus : null,
+      loyaltyId: data.loyaltyId != null && data.loyaltyId !== '' ? data.loyaltyId : null,
       email: data.email != null && data.email !== '' ? data.email : null,
+      phone: data.phone != null && data.phone !== '' ? data.phone : null,
       customerLifetimeValue:
         data.customerLifetimeValue != null && data.customerLifetimeValue !== ''
           ? data.customerLifetimeValue
@@ -4649,6 +4679,7 @@ async function openDrawerAndLoad(email) {
 
 const api = {
   init,
+  attachIdentifierCopy,
   loadProfileDataForDrawer,
   openDrawerAndLoad,
   updateProfileDrawer,

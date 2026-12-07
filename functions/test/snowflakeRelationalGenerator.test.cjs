@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { createRecipient } = require('../snowflakeRecipientFactory');
 const { generateTravelRelationalRecords } = require('../snowflakeRelationalGenerator');
 
-function generate(index, hero = false) {
+function generate(index, hero = false, options = {}) {
   const crmId = `CRM${1000 + index}`;
   const recipient = createRecipient({
     industry: 'travel',
@@ -29,6 +29,7 @@ function generate(index, hero = false) {
     hero,
     asOfDate: '2026-10-15',
     runStamp: '2026-10-15 00:00:00.000',
+    ...options,
   });
 }
 
@@ -68,6 +69,7 @@ describe('snowflakeRelationalGenerator travel model', () => {
   it('keeps booking events aligned with relational booking and flight data', () => {
     const records = generate(2);
     const outbound = records.segments[0];
+    assert.deepEqual(records.websiteEvents, []);
     assert.equal(records.bookingEvent.PNR, records.reservation.pnr_locator);
     assert.equal(records.bookingEvent.OUTBOUNDFLIGHTNUMBER, outbound.flight_number);
     assert.equal(records.bookingEvent.OUTBOUNDDEPARTUREDATE, outbound.departure_utc);
@@ -147,5 +149,66 @@ describe('snowflakeRelationalGenerator travel model', () => {
       }
     }
     assert.equal(scenarios.size, 4);
+  });
+
+  it('creates deterministic, mutually exclusive Travel website behavior cohorts for scheduled seeds', () => {
+    const records = Array.from({ length: 100 }, (_, index) => {
+      const crmId = `CRM${index}`;
+      const ecid = String(index).padStart(38, '0');
+      const recipient = createRecipient({ industry: 'travel', crmId, ecid, email: `travel${index}@example.test` });
+      const input = {
+        recipient,
+        profile: { CRMID: crmId, ECID: ecid, EMAIL: `travel${index}@example.test`, TESTPROFILE: true },
+        index: 0,
+        asOfDate: '2026-11-11',
+        runStamp: '2026-11-11T05:00:00Z',
+        samplingMode: 'ongoing',
+        eventTimeMode: 'recent',
+        travelJourneyMode: 'audience',
+      };
+      return { trip: generateTravelRelationalRecords(input), profile: input.profile };
+    });
+    const cohorts = new Set(records.map(({ trip }) => trip.journeyCohort));
+    assert.deepEqual(cohorts, new Set([
+      'destination_browse', 'flight_search', 'booking_abandoned', 'booking_completed',
+    ]));
+
+    for (const { trip, profile } of records) {
+      assert.ok(trip.websiteEvents.length);
+      assert.ok(trip.websiteEvents.every((event) => event.ECID === profile.ECID
+        && event.CRMID === profile.CRMID && event.EMAIL === profile.EMAIL));
+      assert.ok(trip.websiteEvents.every((event, index, events) => {
+        const age = Date.parse('2026-11-11T05:00:00Z') - Date.parse(event.TIMESTAMP);
+        return age >= 0 && age <= 6 * 3600_000
+          && (index === 0 || Date.parse(event.TIMESTAMP) > Date.parse(events[index - 1].TIMESTAMP));
+      }));
+      if (trip.journeyCohort === 'booking_completed') {
+        assert.ok(trip.reservation);
+        assert.ok(trip.bookingEvent);
+        assert.equal(trip.bookingEvent.EVENTTYPE, 'purchase.completed');
+        assert.ok(Date.parse(trip.bookingEvent.TIMESTAMP) > Date.parse(trip.websiteEvents.at(-1).TIMESTAMP));
+      } else {
+        assert.equal(trip.reservation, null);
+        assert.equal(trip.bookingEvent, null);
+        assert.deepEqual(trip.segments, []);
+        assert.deepEqual(trip.passengers, []);
+        assert.deepEqual(trip.ancillaries, []);
+        assert.deepEqual(trip.disruptionEvents, []);
+        assert.equal(trip.upcomingTripDate, null);
+        assert.equal(trip.upcomingDestination, null);
+      }
+      if (trip.journeyCohort === 'destination_browse') {
+        assert.deepEqual(trip.websiteEvents.map(({ EVENTTYPE }) => EVENTTYPE), ['destination.viewed']);
+        assert.equal(trip.websiteEvents[0].SEARCHTERM, null);
+        assert.equal(trip.websiteEvents[0].DESTINATIONAIRPORT, null);
+      } else if (trip.journeyCohort === 'flight_search') {
+        assert.deepEqual(trip.websiteEvents.map(({ EVENTTYPE }) => EVENTTYPE), ['flight.search']);
+      } else if (trip.journeyCohort === 'booking_abandoned') {
+        assert.deepEqual(trip.websiteEvents.map(({ EVENTTYPE }) => EVENTTYPE), [
+          'flight.search', 'flight.selected', 'flight.booking_started', 'flight.abandoned',
+        ]);
+        assert.equal(trip.websiteEvents.at(-1).FUNNEL_COMPLETION_STATUS, 'abandoned');
+      }
+    }
   });
 });

@@ -68,6 +68,14 @@
     ],
     "rewrites": [
       {
+        "source": "/atlantis",
+        "destination": "/atlantis.html"
+      },
+      {
+        "source": "/atlantis/",
+        "destination": "/atlantis.html"
+      },
+      {
         "source": "/api/pdf-personalisation/**",
         "function": {
           "functionId": "pdfPersonalisation",
@@ -428,6 +436,27 @@
         "source": "/api/ajo-oc-datasets",
         "function": {
           "functionId": "ajoOcDatasetProxy",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/ajo-channel-config",
+        "function": {
+          "functionId": "ajoChannelConfigProxy",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/ajo-campaign-draft",
+        "function": {
+          "functionId": "ajoCampaignDraftProxy",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/ajo-campaign-attachment",
+        "function": {
+          "functionId": "ajoCampaignAttachmentProxy",
           "region": "us-central1"
         }
       },
@@ -1254,6 +1283,20 @@
         "source": "/api/lab/workspace-auth/approve",
         "function": {
           "functionId": "labWorkspaceAuthApprove",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/lab/sandbox-access/approve",
+        "function": {
+          "functionId": "labSandboxAccessApprove",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/lab/sandbox-access",
+        "function": {
+          "functionId": "labSandboxAccess",
           "region": "us-central1"
         }
       },

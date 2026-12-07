@@ -4,6 +4,9 @@ import * as z from 'zod';
 import { writeAuditLog } from '../auditLog.mjs';
 import { createFireflyApiClient } from '../fireflyApiClient.mjs';
 import { getRequestKeyId } from '../requestContext.mjs';
+import { assertSandboxAllowed } from '../auth.mjs';
+import { imageHostingRequest } from '../labApiClient.mjs';
+import { getFireflyJob, saveFireflyJob } from '../fireflyJobStore.mjs';
 import { jsonResult, toolError } from './helpers.mjs';
 
 const ASPECT_RATIOS = ['auto', '1:1', '4:3', '3:4', '16:9', '9:16'];
@@ -13,6 +16,16 @@ const PROMPT_STYLES = ['anime', '3d', 'fantasy', 'cinematic', 'claymation', 'lin
 const SHOT_ANGLES = ['aerial shot', 'eye_level shot', 'high angle shot', 'low angle shot', 'top-down shot'];
 const SHOT_SIZES = ['close-up shot', 'extreme close-up', 'medium shot', 'long shot', 'extreme long shot'];
 const KEYFRAME_HOSTS = ['amazonaws.com', 'windows.net', 'dropboxusercontent.com', 'storage.googleapis.com', 'firebasestorage.googleapis.com'];
+const IMAGE_EXTENSIONS = Object.freeze({
+  'image/avif': 'avif',
+  'image/bmp': 'bmp',
+  'image/gif': 'gif',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/svg+xml': 'svg',
+  'image/webp': 'webp',
+  'image/x-icon': 'ico',
+});
 const trustedMediaUrlSchema = z.string().url().max(2083).refine((rawUrl) => {
   try {
     const parsed = new URL(rawUrl);
@@ -145,8 +158,89 @@ function fireflyError(error) {
   return toolError(error?.message || 'Adobe Firefly request failed');
 }
 
+async function rememberJob(job, jobStore, keyId) {
+  if (!job?.job_id || !job?.status_url) return null;
+  try {
+    return await jobStore.save(job, keyId);
+  } catch (error) {
+    return { tracking_warning: String(error.message || error) };
+  }
+}
+
+function labResponse(response, label) {
+  if (!response?.ok || response.data?.ok === false) {
+    throw new Error(response?.error || response?.data?.error || `${label} failed.`);
+  }
+  return response.data || {};
+}
+
+function signedUploadUrl(rawUrl) {
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch { throw new Error('Image Hosting returned an invalid private transfer URL.'); }
+  const host = parsed.hostname.toLowerCase();
+  const trusted = host === 'storage.googleapis.com' || host.endsWith('.storage.googleapis.com')
+    || host === 'firebasestorage.googleapis.com';
+  if (parsed.protocol !== 'https:' || !trusted) throw new Error('Image Hosting returned an untrusted private transfer URL.');
+  return parsed.toString();
+}
+
+async function stageFireflyOutput({ sandbox, filename, contentType, bytes, fetchImpl = fetch }) {
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const transferResult = await imageHostingRequest({
+    sandbox,
+    action: 'image-upload',
+    file_name: filename,
+    content_type: contentType,
+    size: bytes.length,
+    sha256,
+    keep_filename: true,
+    convert_to_png: false,
+  });
+  const transfer = labResponse(transferResult, 'Image Hosting private upload initialization');
+  if (transfer.status !== 'awaiting-transfer' || !transfer.uploadId || !transfer.transfer?.url || !transfer.transfer?.fields) {
+    throw new Error('Image Hosting did not return a valid private transfer receipt.');
+  }
+
+  const form = new FormData();
+  for (const [key, value] of Object.entries(transfer.transfer.fields)) form.append(key, String(value));
+  form.append('file', new Blob([bytes], { type: 'application/octet-stream' }), filename);
+  let uploadResponse;
+  try {
+    uploadResponse = await fetchImpl(signedUploadUrl(transfer.transfer.url), {
+      method: 'POST',
+      body: form,
+      redirect: 'error',
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new Error('Private Image Hosting transfer failed. Inspect the original upload receipt; do not generate or download another image automatically.');
+  }
+  if (!uploadResponse.ok) throw new Error(`Private Image Hosting transfer failed (HTTP ${uploadResponse.status}).`);
+
+  const finalized = labResponse(await imageHostingRequest({
+    sandbox,
+    action: 'image-upload',
+    upload_id: transfer.uploadId,
+  }), 'Image Hosting transfer finalization');
+  if (finalized.status !== 'ready' || finalized.items?.length !== 1 || finalized.errors?.length) {
+    throw new Error(finalized.errors?.[0]?.error || 'Private Image Hosting staging did not verify the transferred image.');
+  }
+  return finalized.items[0];
+}
+
+function outputFilename(jobId, outputIndex, contentType) {
+  const extension = IMAGE_EXTENSIONS[contentType];
+  if (!extension) throw new Error(`Unsupported Firefly image content type: ${contentType}`);
+  const safeId = String(jobId).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) || 'job';
+  return `firefly-${safeId}-${outputIndex + 1}.${extension}`;
+}
+
 /** Register governed Firefly image, video, speech, transcription, and dubbing workflows. */
-export function registerFireflyTools(mcpServer, { client = createFireflyApiClient() } = {}) {
+export function registerFireflyTools(mcpServer, {
+  client = createFireflyApiClient(),
+  jobStore = { save: saveFireflyJob, get: getFireflyJob },
+  fetchImpl = fetch,
+} = {}) {
   mcpServer.registerTool('lab_firefly_capabilities', {
     title: 'Inspect Adobe Firefly capabilities',
     description: 'Shows enabled Firefly image, video, speech, transcription, and dubbing operations plus server readiness without exposing credentials.',
@@ -178,11 +272,13 @@ export function registerFireflyTools(mcpServer, { client = createFireflyApiClien
     writeAuditLog({ keyId: getRequestKeyId(), tool: 'lab_firefly_generate_apply', preflightId: expected.preflight_id });
     try {
       const job = await client.submitGenerate(expected.request);
+      const tracking = await rememberJob(job, jobStore, getRequestKeyId());
       return jsonResult({
         ok: true,
         submitted: true,
         billable: true,
         job,
+        ...(tracking?.tracking_warning ? { tracking_warning: tracking.tracking_warning } : {}),
         next_step: 'Call lab_firefly_job_status with job.status_url until the status is succeeded or failed.',
       });
     } catch (error) { return fireflyError(error); }
@@ -219,12 +315,14 @@ export function registerFireflyTools(mcpServer, { client = createFireflyApiClien
     writeAuditLog({ keyId: getRequestKeyId(), tool: 'lab_firefly_generate_video_apply', preflightId: expected.preflight_id });
     try {
       const job = await client.submitVideoGenerate(expected.request);
+      const tracking = await rememberJob(job, jobStore, getRequestKeyId());
       return jsonResult({
         ok: true,
         submitted: true,
         billable: true,
         duration_seconds: 5,
         job,
+        ...(tracking?.tracking_warning ? { tracking_warning: tracking.tracking_warning } : {}),
         next_step: 'Call lab_firefly_job_status with job.status_url until the status is succeeded or failed.',
       });
     } catch (error) { return fireflyError(error); }
@@ -266,7 +364,13 @@ export function registerFireflyTools(mcpServer, { client = createFireflyApiClien
       return toolError('Firefly speech confirmation did not match the unchanged preview', { expected_preflight_id: expected.preflight_id, expected_confirmation: expected.confirmation });
     }
     writeAuditLog({ keyId: getRequestKeyId(), tool: 'lab_firefly_audio_speech_apply', preflightId: expected.preflight_id });
-    try { return jsonResult({ ok: true, submitted: true, billable: true, job: await client.submitSpeech(expected.request), next_step: 'Call lab_firefly_job_status with job.status_url.' }); }
+    try {
+      const job = await client.submitSpeech(expected.request);
+      const tracking = await rememberJob(job, jobStore, getRequestKeyId());
+      return jsonResult({ ok: true, submitted: true, billable: true, job,
+        ...(tracking?.tracking_warning ? { tracking_warning: tracking.tracking_warning } : {}),
+        next_step: 'Call lab_firefly_job_status with job.status_url.' });
+    }
     catch (error) { return fireflyError(error); }
   });
 
@@ -292,7 +396,11 @@ export function registerFireflyTools(mcpServer, { client = createFireflyApiClien
       const expected = governedPreflight('firefly_audio_transcribe', 'TRANSCRIBE FIREFLY MEDIA', request);
       if (params.preflight_id !== expected.preflight_id || params.confirmation !== expected.confirmation) return toolError('Firefly transcription confirmation did not match the unchanged preview', { expected_preflight_id: expected.preflight_id, expected_confirmation: expected.confirmation });
       writeAuditLog({ keyId: getRequestKeyId(), tool: 'lab_firefly_audio_transcribe_apply', preflightId: expected.preflight_id });
-      return jsonResult({ ok: true, submitted: true, billable: true, job: await client.submitTranscribe(expected.request), next_step: 'Call lab_firefly_job_status with job.status_url.' });
+      const job = await client.submitTranscribe(expected.request);
+      const tracking = await rememberJob(job, jobStore, getRequestKeyId());
+      return jsonResult({ ok: true, submitted: true, billable: true, job,
+        ...(tracking?.tracking_warning ? { tracking_warning: tracking.tracking_warning } : {}),
+        next_step: 'Call lab_firefly_job_status with job.status_url.' });
     } catch (error) { return fireflyError(error); }
   });
 
@@ -318,7 +426,11 @@ export function registerFireflyTools(mcpServer, { client = createFireflyApiClien
       const expected = governedPreflight('firefly_audio_dub', 'DUB FIREFLY MEDIA', request);
       if (params.preflight_id !== expected.preflight_id || params.confirmation !== expected.confirmation) return toolError('Firefly dubbing confirmation did not match the unchanged preview', { expected_preflight_id: expected.preflight_id, expected_confirmation: expected.confirmation });
       writeAuditLog({ keyId: getRequestKeyId(), tool: 'lab_firefly_audio_dub_apply', preflightId: expected.preflight_id });
-      return jsonResult({ ok: true, submitted: true, billable: true, job: await client.submitDub(expected.request), next_step: 'Call lab_firefly_job_status with job.status_url.' });
+      const job = await client.submitDub(expected.request);
+      const tracking = await rememberJob(job, jobStore, getRequestKeyId());
+      return jsonResult({ ok: true, submitted: true, billable: true, job,
+        ...(tracking?.tracking_warning ? { tracking_warning: tracking.tracking_warning } : {}),
+        next_step: 'Call lab_firefly_job_status with job.status_url.' });
     } catch (error) { return fireflyError(error); }
   });
 
@@ -334,6 +446,104 @@ export function registerFireflyTools(mcpServer, { client = createFireflyApiClien
         ok: true,
         job,
         ...(status_url.startsWith('https://firefly-api.adobe.io/') ? { cancel_confirmation: `CANCEL FIREFLY JOB ${job.job_id}` } : {}),
+      });
+    } catch (error) { return fireflyError(error); }
+  });
+
+  mcpServer.registerTool('lab_firefly_job_get', {
+    title: 'Check a Firefly job by ID',
+    description: 'Looks up a job submitted through this MCP for the current user-scoped key, then fetches fresh Adobe status and output URLs. Does not accept a URL or access another principal’s job.',
+    inputSchema: { job_id: z.string().trim().min(1).max(512) },
+  }, async ({ job_id }) => {
+    writeAuditLog({ keyId: getRequestKeyId(), tool: 'lab_firefly_job_get', jobId: job_id });
+    try {
+      const saved = await jobStore.get(job_id, getRequestKeyId());
+      const job = await client.getJobStatus(saved.statusUrl);
+      return jsonResult({
+        ok: true,
+        job,
+        ...(saved.statusUrl.startsWith('https://firefly-api.adobe.io/') ? { cancel_confirmation: `CANCEL FIREFLY JOB ${job.job_id}` } : {}),
+      });
+    } catch (error) { return fireflyError(error); }
+  });
+
+  mcpServer.registerTool('lab_firefly_publish_preview', {
+    title: 'Stage Firefly images and preview library publication',
+    description: 'For 1-5 Firefly image job IDs submitted through this MCP, reads fresh Adobe status, downloads each successful image server-to-server (32 MiB maximum), stages it privately in the owned Image Hosting workspace, and returns one create-only batch preview. No public asset changes occur. Requires the user-scoped key that submitted the jobs and an allowed workspace sandbox. Review every destination, then use lab_image_publish_batch_apply only after explicit confirmation.',
+    inputSchema: {
+      sandbox: z.string(),
+      jobs: z.array(z.object({
+        job_id: z.string().trim().min(1).max(512),
+        output_index: z.number().int().min(0).max(20).optional(),
+        filename: z.string().min(1).max(240).optional(),
+        folder: z.string().max(700).optional(),
+        on_conflict: z.enum(['error', 'version']).optional(),
+      })).min(1).max(5),
+    },
+  }, async ({ sandbox, jobs }) => {
+    const access = assertSandboxAllowed(sandbox);
+    if (!access.ok) return toolError(access.message, { allowedSandboxes: access.allowedSandboxes });
+    const seen = new Set();
+    const stagedItems = [];
+    const results = [];
+    for (let index = 0; index < jobs.length; index += 1) {
+      const request = jobs[index];
+      const identity = `${request.job_id}:${request.output_index || 0}`;
+      if (seen.has(identity)) {
+        results.push({ index, ok: false, job_id: request.job_id, error: 'Duplicate job/output index in this batch.' });
+        continue;
+      }
+      seen.add(identity);
+      try {
+        const saved = await jobStore.get(request.job_id, getRequestKeyId());
+        const job = await client.getJobStatus(saved.statusUrl);
+        if (job.status !== 'succeeded') throw new Error(`Firefly job is ${job.status}; only succeeded image jobs can be published.`);
+        const outputIndex = request.output_index || 0;
+        const outputUrl = job.output_urls[outputIndex];
+        if (!outputUrl) throw new Error(`Firefly job has no output at index ${outputIndex}.`);
+        const output = await client.downloadImageOutput(outputUrl);
+        const filename = request.filename || outputFilename(request.job_id, outputIndex, output.content_type);
+        const staged = await stageFireflyOutput({
+          sandbox: access.sandbox,
+          filename,
+          contentType: output.content_type,
+          bytes: output.bytes,
+          fetchImpl,
+        });
+        stagedItems.push({
+          stage_id: staged.stageId,
+          ...(request.filename ? { filename: request.filename } : {}),
+          ...(request.folder === undefined ? {} : { folder: request.folder }),
+          ...(request.on_conflict === undefined ? {} : { on_conflict: request.on_conflict }),
+        });
+        results.push({ index, ok: true, job_id: request.job_id, output_index: outputIndex,
+          filename, size: output.size, content_type: output.content_type, stage: staged });
+      } catch (error) {
+        results.push({ index, ok: false, job_id: request.job_id, error: String(error.message || error) });
+      }
+    }
+
+    if (results.some((item) => !item.ok)) {
+      return jsonResult({
+        ok: false,
+        status: stagedItems.length ? 'partial' : 'failed',
+        sandbox: access.sandbox,
+        results,
+        next_step: 'No batch publication preview was created. Reuse successful stage IDs with lab_image_publish_batch_preview; inspect failures before downloading or staging again.',
+      });
+    }
+
+    try {
+      const response = await imageHostingRequest({
+        sandbox: access.sandbox,
+        action: 'image-publish-batch-preview',
+        items: stagedItems,
+      });
+      if (!response.ok) throw new Error(response.error || 'Image Hosting batch preview failed.');
+      return jsonResult({
+        ...(response.data || {}),
+        firefly_jobs: results,
+        next_step: 'Review every CDN destination and required_confirmation. After explicit confirmation, call lab_image_publish_batch_apply with this batch_id and every preview_id/token.',
       });
     } catch (error) { return fireflyError(error); }
   });

@@ -41,6 +41,17 @@ function imageType(path, contentType) {
   return expected;
 }
 
+function fileName(value, source) {
+  const name = pathOf(value);
+  if (name !== value || name.length > 180 || name.endsWith(' ')
+    || /[\/\\?#:<>|"]/.test(name) || name.startsWith('.') || name.endsWith('.')) {
+    throw error('Use a filename without folders or reserved characters.');
+  }
+  const extension = (leaf) => /\.[^.]+$/.exec(leaf)?.[0].toLowerCase() || '';
+  if (extension(name) !== extension(source)) throw error('Keep the original file extension.');
+  return name;
+}
+
 function idFor(path) {
   return createHash('sha256').update(path).digest('hex');
 }
@@ -267,6 +278,42 @@ async function move(uid, rawFrom, rawTo, deps = {}) {
   });
 }
 
+async function duplicate(uid, rawPath, newName, deps = {}) {
+  const path = pathOf(rawPath);
+  const name = fileName(newName, path);
+  const parent = parentOf(path);
+  const target = pathOf(parent ? `${parent}/${name}` : name);
+  const { db, bucket } = services(deps);
+  return withLock(db, uid, async () => {
+    const collection = entries(db, uid);
+    const source = await find(collection, path);
+    if (!source) throw error('File not found.', 404);
+    if (source.kind !== 'file') throw error('Only files can be duplicated.');
+    if (await find(collection, target)) throw error(`Path already exists: ${target}`, 409);
+    const [metadata] = await bucket.file(objectPath(uid, path)).getMetadata();
+    if (!metadata.generation) throw new Error('Missing source object generation.');
+    const destination = bucket.file(objectPath(uid, target));
+    try {
+      await bucket.file(objectPath(uid, path), { generation: metadata.generation }).copy(destination, {
+        preconditionOpts: { ifGenerationMatch: 0 },
+      });
+    } catch (e) {
+      if (Number(e.code) === 412) throw error(`Destination changed or already exists: ${target}`, 409);
+      throw e;
+    }
+    const now = new Date().toISOString();
+    const { id, ...data } = source;
+    try {
+      await collection.doc(idFor(target)).create({
+        ...data, path: target, parentPath: parent, createdAt: now, updatedAt: now, source: 'duplicate',
+      });
+    } catch (e) {
+      throw new Error(`Copy bytes may exist at ${target}, but the drive entry could not be confirmed. Inspect before retrying: ${e.message}`);
+    }
+    return { path: target, name };
+  });
+}
+
 async function remove(uid, paths, deps = {}) {
   if (!Array.isArray(paths) || !paths.length || paths.length > 100) throw error('paths[] is required.');
   const roots = [...new Set(paths.map((path) => pathOf(path)))];
@@ -286,4 +333,4 @@ async function remove(uid, paths, deps = {}) {
   });
 }
 
-module.exports = { list, folder, upload, move, remove, pathOf, imageType, validUid, objectPath, withLock, error };
+module.exports = { list, folder, upload, move, duplicate, remove, pathOf, parentOf, fileName, imageType, validUid, objectPath, withLock, error };

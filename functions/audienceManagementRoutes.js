@@ -1,6 +1,7 @@
 'use strict';
 
-const { resolveLabImsPrincipal } = require('./labImsPrincipalAuth');
+const { checkSandboxGrant, resolveLabImsPrincipal } = require('./labImsPrincipalAuth');
+const { ownerMayReadSandbox } = require('./mcpOwnerReadAccess');
 
 function errorStatus(error, fallback = 500) {
   const status = Number(error && error.status);
@@ -29,7 +30,15 @@ async function resolveMcpAudiencePrincipal(req, mcpApiKeyStore, deps = {}) {
       },
     };
   }
-  return { ok: true, ...auth };
+  const principal = { ok: true, ...auth };
+  const denied = await checkSandboxGrant(deps, principal, auth.sandbox, {
+    fn: deps.grantFn || 'mcpAudiencePrincipal',
+    mutating: req.method !== 'GET',
+    authSource: 'mcp_key',
+  });
+  if (denied) return denied;
+  if (deps.sandboxGrantGuard) principal.grantCheckedSandbox = String(auth.sandbox).toLowerCase();
+  return principal;
 }
 
 function requestedSandbox(req) {
@@ -106,11 +115,17 @@ function registerAudienceManagementRoutes(deps) {
 
     const sandbox = requestedSandbox(req) || String(principal.sandbox).toLowerCase();
     if (sandbox !== String(principal.sandbox).toLowerCase()) {
-      res.status(403).json({
-        ok: false,
-        error: `This MCP key is scoped to sandbox "${principal.sandbox}", not "${sandbox}".`,
+      let permitted;
+      try { permitted = await ownerMayReadSandbox(principal, sandbox, req.method, deps); }
+      catch { return res.status(503).json({ ok: false, error: 'Owner read authorization is unavailable.' }); }
+      if (!permitted) return res.status(403).json({
+        ok: false, error: `This MCP key is scoped to sandbox "${principal.sandbox}", not "${sandbox}".`,
       });
-      return;
+      // Owner cross-sandbox read: the guard records it (admin decision) and may still deny.
+      const denied = await checkSandboxGrant(deps, { ...principal, grantCheckedSandbox: null }, sandbox, {
+        fn: 'audienceManagementProxy', mutating: false, authSource: principal.authSource || 'mcp_key',
+      });
+      if (denied) return res.status(denied.status).json(denied.body);
     }
 
     let token;

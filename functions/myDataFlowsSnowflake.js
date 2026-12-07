@@ -58,7 +58,9 @@ function sourceDefinitions(industry) {
     if (!parentColumns.has(name)) parentColumns.set(name, columnsFromDdl([`${name} ${type}`])[0]);
   }
   const linked = industry === 'travel'
-    ? travelDefinitions.filter(({ table }) => ['AGENTIC_TRAVEL_EVENT_BOOKING', 'AGENTIC_TRAVEL_EVENT_DISRUPTION'].includes(table))
+    ? travelDefinitions.filter(({ table }) => [
+      'AGENTIC_TRAVEL_EVENT_WEBSITE', 'AGENTIC_TRAVEL_EVENT_BOOKING', 'AGENTIC_TRAVEL_EVENT_DISRUPTION',
+    ].includes(table))
     : listIndustryEventTables(industry);
   return [
     { table: BASE_RECIPIENT_TABLE, columns: [...parentColumns.values()], exact: true, key: 'RECIPIENT_ID' },
@@ -299,14 +301,19 @@ function createMyDataFlowsSnowflake(dependencies = {}) {
         throw safeProviderFailure();
       }
     },
-    async generate({ uid, industry, count = 1, samplingMode, eventTimeMode, onPrepared, expectedBaseEmail, expectedMobilePhone }) {
+    async generate({
+      uid, industry, count = 1, samplingMode, eventTimeMode, travelJourneyMode,
+      onPrepared, expectedBaseEmail, expectedMobilePhone,
+    }) {
       validateInput(uid, industry);
       const [, generationPrefs] = await Promise.all([saved(uid), preferences(uid)]);
       if ((expectedBaseEmail != null && expectedBaseEmail !== generationPrefs.baseEmail)
         || (expectedMobilePhone != null && expectedMobilePhone !== generationPrefs.mobilePhone)) {
         throw failure('GENERATION_PREFS_CHANGED', 'Saved recipient email or mobile changed after preflight. Start a new trace.');
       }
-      return generateProfiles({ labUser: uid, sandbox: SANDBOX, industry, count, samplingMode, eventTimeMode, prepareTables: false,
+      return generateProfiles({
+        labUser: uid, sandbox: SANDBOX, industry, count, samplingMode, eventTimeMode, travelJourneyMode,
+        prepareTables: false,
         expectedBaseEmail: generationPrefs.baseEmail, expectedMobilePhone: generationPrefs.mobilePhone,
         expectedDatabase: DATABASE, expectedSchema: SOURCE_SCHEMA, onPrepared });
     },

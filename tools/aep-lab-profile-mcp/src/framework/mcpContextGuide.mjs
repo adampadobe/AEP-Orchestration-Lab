@@ -1,5 +1,5 @@
 const LAB_BASE_URL = 'https://aep-lab-profile-mcp-109406613852.us-central1.run.app';
-const LAB_ACCESS = 'Adobe IMS in Coworker marketplace; X-AEP-Lab-Mcp-Key in other clients';
+const LAB_ACCESS = 'Coworker v2 and other API-key clients use X-AEP-Lab-Mcp-Key; legacy Coworker v1 uses validated Adobe IMS passthrough';
 
 export const MCP_CONTEXTS = Object.freeze([
   {
@@ -19,10 +19,10 @@ export const MCP_CONTEXTS = Object.freeze([
     name: 'AEP Lab general demo preparation',
     url: `${LAB_BASE_URL}/mcp`,
     kind: 'lab-complete',
-    toolCount: 242,
+    toolCount: 275,
     access: LAB_ACCESS,
     risk: 'mixed; individual mutations remain governed',
-    capabilities: ['broad demo preparation', 'multi-step lab workflows', 'all focused Lab capabilities', 'advanced onboarding and administration', 'governed dataset and schema cleanup (list, audit, exact single-resource delete)', 'Orchestrated Campaign dataset status, validation, preview, serial enablement, and job status', 'owner-scoped scheduled profile seeding diagnostics and governed skip-only recovery'],
+    capabilities: ['broad demo preparation', 'multi-step lab workflows', 'all focused Lab capabilities', 'advanced onboarding and administration', 'governed dataset and schema cleanup (list, audit, exact single-resource delete)', 'Orchestrated Campaign dataset status, validation, preview, serial enablement, and job status', 'read-only AJO channel configuration inventory and inspection; governed Web, In-App, Content Cards, and Code-Based Experience web-platform drafts', 'governed scheduled campaign drafts and code message decision policy attachments', 'owner-scoped scheduled profile seeding diagnostics and governed skip-only recovery'],
     useWhen: 'Use for broad work, first-run setup, infrastructure, Snowflake, administration, read-only ingestion diagnostics and flow-run status, owner-scoped schedule diagnostics, or existing key-based configurations.',
   },
   {
@@ -30,11 +30,11 @@ export const MCP_CONTEXTS = Object.freeze([
     name: 'AEP Lab customer demo preparation',
     url: `${LAB_BASE_URL}/mcp/demo-prep`,
     kind: 'lab-focused',
-    toolCount: 24,
+    toolCount: 38,
     access: LAB_ACCESS,
     risk: 'preview and explicit confirmation before writes',
-    capabilities: ['brand scrape', 'Gemini image classification', 'customer research', 'atomic customer switch', 'stable hosted demo images', 'RTDB demo configuration', 'customer restore'],
-    useWhen: 'Use for repeatable customer research, brand assets, and customer configuration swaps.',
+    capabilities: ['brand scrape', 'Gemini image classification', 'customer research', 'atomic customer switch', 'stable hosted demo images', 'RTDB demo configuration', 'customer restore', 'published folder inventory and creation', 'named full-workspace image backups', 'backup progress and saved-folder browsing', 'confirmed exact workspace restore', 'private UI-mode attachment upload and PNG processing', 'single and batch confirmed file publication, stable-path replacement and physical rename'],
+    useWhen: 'Use for customer research, brand assets, customer configuration swaps, or published Image Hosting folder inventory, named backups/restoration, attachment upload/conversion, publication, replacement and rename. File tools do not change RTDB branding.',
   },
   {
     id: 'aep-lab-pdf-prep',
@@ -164,10 +164,10 @@ export const MCP_CONTEXTS = Object.freeze([
     name: 'AEP Lab Adobe Firefly creative media',
     url: `${LAB_BASE_URL}/mcp/firefly`,
     kind: 'lab-focused',
-    toolCount: 15,
+    toolCount: 17,
     access: LAB_ACCESS,
-    risk: 'billable non-idempotent generation; preview and exact confirmation required',
-    capabilities: ['Firefly Image 5 text-to-image', 'Firefly five-second video generation', 'voice catalog and text to speech', 'audio/video transcription and captions', 'audio/video dubbing and optional lip sync', 'shared async job status'],
+    risk: 'billable non-idempotent generation; publication stages privately first and requires a separate exact-confirmation batch apply',
+    capabilities: ['Firefly Image 5 text-to-image', 'Firefly five-second video generation', 'voice catalog and text to speech', 'audio/video transcription and captions', 'audio/video dubbing and optional lip sync', 'principal-scoped job lookup', 'private Firefly image staging and batch publication preview'],
     useWhen: 'Use for governed Adobe Firefly image, video, speech, transcription, or dubbing workflows.',
   },
   {
@@ -244,6 +244,7 @@ export const MCP_WORKFLOWS = Object.freeze({
     contexts: ['aep-lab-demo-prep', 'aep-lab-profiles', 'aep-lab-decisioning'],
     steps: [
       'Resolve or run one brand scrape and inspect its evidence.',
+      'For published-file preparation: lab_image_library_list discovers current folders/CDN paths; lab_image_folder_create previews then creates an empty folder marker after exact confirmation. lab_image_backup_create queues a named full-owned-workspace snapshot after explicit request/confirmation. Follow lab_image_backup_status using its ID or original key. List UI snapshots with lab_image_backup_list and inspect saved folders with lab_image_backup_browse; follow every cursor. lab_image_backup_restore previews complete replacement/deletion, then requires the exact receipt/token/workspace and explicit confirmation. lab_image_upload privately stages UI-mode files/ZIPs with actual PNG conversion or original-byte preservation; larger attachments require a client-side binary POST to a scoped signed upload form, never a remote local path. lab_image_publish and lab_image_publish_batch_preview are create-only; the batch apply submits independent durable operations, so partial outcomes are possible. lab_image_replace preserves the CDN path; lab_image_rename changes it. Confirm each exact preview, then inspect lab_image_operation_status for every item. Never replay uncertain work. These snapshots exclude branding and are not customer packages.',
       'Inspect lab_demo_assets_inspect.customerLibrary, classify customer/shared paths, then lab_demo_customer_save for a cloud backup. Use lab_demo_customer_upload for supported attachments and lab_demo_customer_switch to preview a saved revision, scrape or staged files plus approved branding. Resolve missing outgoing names/brand fields; confirm the single preflight_id before apply. Inspect lab_demo_customer_operation after timeouts; never auto-retry.',
       'Generate test profiles and industry events, including Snowflake dual-load verification when requested.',
       'Evaluate and explain Edge decisions for the generated profile.',
@@ -411,7 +412,7 @@ export const MCP_WORKFLOWS = Object.freeze({
 const KEYWORDS = Object.freeze({
   'aep-lab-snowflake': ['snowflake', 'snowflake query', 'snowflake sql', 'cortex agent', 'snowflake grants', 'snowflake table', 'data quality'],
   'aep-lab-general': ['delete dataset', 'delete schema', 'dataset cleanup', 'schema cleanup', 'delete tables', 'platform cleanup'],
-  'aep-lab-demo-prep': ['brand', 'customer', 'logo', 'hero', 'image', 'asset', 'scrape', 'website', 'rtdb', 'demo prep', 'restore customer'],
+  'aep-lab-demo-prep': ['brand', 'customer', 'logo', 'hero', 'image', 'asset', 'scrape', 'website', 'rtdb', 'demo prep', 'restore customer', 'backup', 'folder', 'directory', 'cdn'],
   'aep-lab-pdf-prep': ['pdf', 'html to pdf', 'document to pdf', 'docx', 'word document', 'boarding pass', 'attachment', 'pdf template', 'preview pdf'],
   'aep-lab-profiles': ['profile', 'persona', 'event', 'experience event', 'snowflake', 'dual load', 'enrich', 'seed'],
   'aep-lab-decisioning': ['decision', 'decisioning', 'offer', 'treatment', 'edge evaluate', 'catalog', 'loyalty', 'challenge progress'],
@@ -475,6 +476,6 @@ export function recommendMcpContexts(goal) {
     suggestedPrompt: contexts.length === 1
       ? `Use the ${contexts[0].id} MCP for this task. Begin with its access/readiness check and follow its governed workflow.`
       : `Use these configured MCPs in order: ${contexts.map((context) => context.id).join(' -> ')}. Keep outputs from each step as context for the next.`,
-    hostLimitation: 'This guide cannot connect, switch, or invoke another MCP server. The Coworker marketplace already installs all focused Lab contexts; use the matching integration directly because Coworker does not refresh dynamically loaded tools.',
+    hostLimitation: 'This guide cannot connect, switch, or invoke another MCP server. Coworker marketplace v2 and legacy v1 install focused Lab contexts; use the matching configured integration directly. Client refresh of dynamically loaded tools remains unverified.',
   };
 }

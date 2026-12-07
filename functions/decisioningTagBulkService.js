@@ -27,10 +27,11 @@ const decisioningCatalogService = require('./decisioningCatalogService');
 const decisioningTagFormatStore = require('./decisioningTagFormatStore');
 const { stable, digest } = require('./decisioningCatalogWriteService');
 
-const { platformFetch, resolveCatalogSchema, resolveEntityIdOrName, listCatalogEntities, getCatalogEntity, MAX_LIMIT } = decisioningCatalogService;
+const { platformFetch, resolveCatalogSchema, resolveEntityIdOrName, listAllCatalogEntities, getCatalogEntity, MAX_LIMIT } = decisioningCatalogService;
 
 const JSON_PATCH_CONTENT_TYPE = 'application/json-patch+json';
 const ITEM_TAGS_PATH = '/_experience/decisioning/decisionitem/itemTags';
+const COLLECTION_NAME_FIELD = '_experience.decisioning.decisionitem.itemName';
 const BULK_MAX = 200;
 
 const TAG_FORMATS = ['xcore_id', 'name', 'tags_object', 'full_id_uri'];
@@ -65,6 +66,124 @@ async function resolveTags(opts, tags) {
   return { ok: true, tags: resolved };
 }
 
+function stripOuterParentheses(value) {
+  let text = value.trim();
+  while (text.startsWith('(') && text.endsWith(')')) {
+    let depth = 0;
+    let quoted = false;
+    let closesAtEnd = false;
+    for (let i = 0; i < text.length; i += 1) {
+      const char = text[i];
+      if (char === "'") {
+        if (quoted && text[i + 1] === "'") {
+          i += 1;
+          continue;
+        }
+        quoted = !quoted;
+      } else if (!quoted && char === '(') {
+        depth += 1;
+      } else if (!quoted && char === ')') {
+        depth -= 1;
+        if (depth < 0) return null;
+        if (depth === 0) {
+          closesAtEnd = i === text.length - 1;
+          if (!closesAtEnd) break;
+        }
+      }
+    }
+    if (!closesAtEnd || quoted || depth !== 0) break;
+    text = text.slice(1, -1).trim();
+  }
+  return text;
+}
+
+function parseSqlStringList(value) {
+  const values = [];
+  let i = 0;
+  while (i < value.length) {
+    while (/\s/.test(value[i] || '')) i += 1;
+    if (value[i] !== "'") return null;
+    i += 1;
+    let parsed = '';
+    let closed = false;
+    while (i < value.length) {
+      if (value[i] === "'") {
+        if (value[i + 1] === "'") {
+          parsed += "'";
+          i += 2;
+        } else {
+          i += 1;
+          closed = true;
+          break;
+        }
+      } else {
+        parsed += value[i];
+        i += 1;
+      }
+    }
+    if (!closed || !parsed.trim()) return null;
+    values.push(parsed);
+    while (/\s/.test(value[i] || '')) i += 1;
+    if (i === value.length) break;
+    if (value[i] !== ',') return null;
+    i += 1;
+  }
+  return values.length ? values : null;
+}
+
+function getCollectionItemNames(raw) {
+  if (!raw || !Array.isArray(raw.constraints) || raw.constraints.length !== 1) {
+    return { ok: false, error: 'only collections with exactly one constraint are supported' };
+  }
+  const constraint = raw.constraints[0];
+  if (!constraint || typeof constraint.itemCatalogId !== 'string' || !constraint.itemCatalogId.trim()) {
+    return { ok: false, error: 'the collection constraint has no itemCatalogId' };
+  }
+
+  let uiModel = constraint.uiModel;
+  if (typeof uiModel === 'string') {
+    try {
+      uiModel = JSON.parse(uiModel);
+    } catch {
+      return { ok: false, error: 'the collection constraint uiModel is not valid JSON' };
+    }
+  }
+  const modelValue = uiModel && uiModel.value;
+  const modelNames = modelValue && modelValue.right;
+  if (
+    !uiModel ||
+    uiModel.operator !== 'in' ||
+    !modelValue ||
+    modelValue.left !== COLLECTION_NAME_FIELD ||
+    !Array.isArray(modelNames) ||
+    modelNames.length === 0 ||
+    modelNames.some((name) => typeof name !== 'string' || !name.trim())
+  ) {
+    return { ok: false, error: `the uiModel is not a ${COLLECTION_NAME_FIELD} IN predicate` };
+  }
+
+  const query = typeof constraint.constraint === 'string' ? constraint.constraint : '';
+  const wherePrefix = /^\s*SELECT\s+\*\s+FROM\s+offer_items\s+WHERE\s+/i;
+  const whereMatch = query.match(wherePrefix);
+  if (!whereMatch) {
+    return { ok: false, error: 'the collection constraint is not a supported offer_items query' };
+  }
+  const predicate = stripOuterParentheses(query.slice(whereMatch[0].length));
+  const predicateMatch = predicate && predicate.match(
+    /^_experience\.decisioning\.decisionitem\.itemName\s+IN\s*\(([\s\S]*)\)$/i,
+  );
+  const queryNames = predicateMatch && parseSqlStringList(predicateMatch[1]);
+  if (!queryNames || queryNames.length !== modelNames.length || queryNames.some((name, index) => name !== modelNames[index])) {
+    return { ok: false, error: 'the collection constraint does not match its supported uiModel predicate' };
+  }
+
+  return {
+    ok: true,
+    itemCatalogId: constraint.itemCatalogId,
+    names: [...new Set(modelNames)],
+  };
+}
+
 async function resolveOfferSelector(opts, selector) {
   const provided = ['ids', 'name_prefix', 'collection'].filter((k) => selector && selector[k] != null && selector[k] !== '');
   if (provided.length !== 1) {
@@ -84,7 +203,7 @@ async function resolveOfferSelector(opts, selector) {
     return { ok: true, offers };
   }
 
-  const listResult = await listCatalogEntities({ ...opts, entityType: 'offer-items', limit: MAX_LIMIT });
+  const listResult = await listAllCatalogEntities({ ...opts, entityType: 'offer-items', limit: MAX_LIMIT });
   if (!listResult.ok) return listResult;
 
   if (selector.name_prefix) {
@@ -93,25 +212,57 @@ async function resolveOfferSelector(opts, selector) {
     return { ok: true, offers };
   }
 
-  // selector.collection — item-collections expose an opaque predicate, not a
-  // member-id list (see lab_decisioning_capabilities known_gaps), so this only
-  // works when the raw entity happens to carry one of these common shapes.
+  // selector.collection — prefer explicit member IDs, otherwise resolve the
+  // single supported itemName IN predicate against the current offer page.
   const collResolved = await resolveEntityIdOrName({ ...opts, entityType: 'item-collections', idOrName: selector.collection });
   if (!collResolved.ok) return collResolved;
 
   const raw = collResolved.raw || {};
   const memberIds = raw.members || raw.itemIds || raw.decisionItemIds || (Array.isArray(raw.items) ? raw.items : null);
-  if (!Array.isArray(memberIds)) {
+  if (Array.isArray(memberIds)) {
+    const idSet = new Set(memberIds);
+    const offers = listResult.items.filter((i) => idSet.has(i.id)).map((i) => ({ id: i.id, name: i.name }));
+    return { ok: true, offers };
+  }
+
+  const collectionItems = getCollectionItemNames(raw);
+  if (!collectionItems.ok) {
     return {
       ok: false,
       status: 501,
       error:
-        `Collection membership introspection is unsupported for "${selector.collection}" — item-collections expose an ` +
-        'opaque predicate, not a member list. Use offer_selector.ids or offer_selector.name_prefix instead.',
+        `Collection membership introspection is unsupported for "${selector.collection}" — ${collectionItems.error}. ` +
+        'Use offer_selector.ids or offer_selector.name_prefix instead.',
     };
   }
-  const idSet = new Set(memberIds);
-  const offers = listResult.items.filter((i) => idSet.has(i.id)).map((i) => ({ id: i.id, name: i.name }));
+
+  const offersByName = new Map();
+  for (const offer of listResult.items) {
+    if (offer.itemCatalogId !== collectionItems.itemCatalogId) continue;
+    const matches = offersByName.get(offer.name) || [];
+    matches.push(offer);
+    offersByName.set(offer.name, matches);
+  }
+  const ambiguousNames = collectionItems.names.filter((name) => (offersByName.get(name) || []).length > 1);
+  if (ambiguousNames.length) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Collection "${selector.collection}" has ambiguous offer names in the catalog: ${ambiguousNames.join(', ')}. Use explicit offer ids.`,
+    };
+  }
+  const missingNames = collectionItems.names.filter((name) => !offersByName.has(name));
+  if (missingNames.length) {
+    return {
+      ok: false,
+      status: 501,
+      error:       `Collection "${selector.collection}" references offer names not present in the scanned catalog: ${missingNames.join(', ')}. Use explicit offer ids or name_prefix.`,
+    };
+  }
+  const offers = collectionItems.names.map((name) => {
+    const [offer] = offersByName.get(name);
+    return { id: offer.id, name: offer.name };
+  });
   return { ok: true, offers };
 }
 
@@ -259,6 +410,7 @@ module.exports = {
   BULK_MAX,
   TAG_FORMATS,
   resolveTags,
+  getCollectionItemNames,
   resolveOfferSelector,
   tagBulkPreview,
   applyTagChangeToOffer,

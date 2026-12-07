@@ -231,7 +231,7 @@ test('feedback endpoint requires POST and an authorized user', async () => {
   assert.equal(get.code, 405);
 });
 
-test('legacy live release summary never mixes in bundled fallback products', async () => {
+test('failed release-summary sources are explicit and never blend in bundled highlights', async () => {
   const service = require('../releaseNotesSummaryService');
   const originalFetch = global.fetch;
   global.fetch = async (url) => url === service.SOURCE_URLS.aep.raw
@@ -239,9 +239,11 @@ test('legacy live release summary never mixes in bundled fallback products', asy
     : { ok: false, status: 503 };
   try {
     const live = await service.fetchLiveSummary();
-    assert.equal(live.source, 'experience-league');
-    assert.deepEqual(live.products.cdp.highlights, []);
-    assert.deepEqual(live.products.target.highlights, []);
+    assert.equal(live.source, 'stale');
+    assert.equal(live.meta.lastRunStatus, 'failed');
+    assert.equal(live.products.cdp.status, 'unavailable');
+    assert.deepEqual(live.products.cdp.releases, []);
+    assert.deepEqual(live.products.target.releases, []);
     assert.equal(service.getFallbackPeriod().source, 'fallback');
   } finally {
     global.fetch = originalFetch;
