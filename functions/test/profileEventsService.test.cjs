@@ -34,6 +34,40 @@ function loadEvents() {
 
 const missingEntity = { title: 'Entity not found.', 'error-code': 'UPLIB-201001-404', status: 404 };
 
+test('realtime email reads the exact Email index and all pages, never SQL or a historical profile ECID', async () => {
+  const requests = [];
+  await withFetch((url) => {
+    const params = new URL(url).searchParams;
+    requests.push(params);
+    if (params.has('cursor')) return response({ children: [{ id: 'new-email-feedback',
+      entity: { eventType: 'message.feedback', timestamp: '2026-12-07T14:52:00Z' } }] });
+    assert.equal(params.get('schema.name'), '_xdm.context.experienceevent');
+    assert.equal(params.get('relatedEntityId'), 'member@example.test');
+    assert.equal(params.get('relatedEntityIdNS'), 'Email');
+    assert.equal(params.get('orderby'), '-timestamp');
+    return response({ children: [{ id: 'new-challenge-event',
+      entity: { eventType: 'decisioning.propositionInteract' } }],
+    _links: { next: { href: '/access/entities?cursor=next' } } });
+  }, async () => {
+    const result = await buildEventsPayload('member@example.test', 'email', 'test', 'token', 'client', 'org', { realtime: true });
+    assert.equal(result.source, 'experience_events_paginated');
+    assert.deepEqual(result.events.map(event => event.entityId), ['new-challenge-event', 'new-email-feedback']);
+    assert.equal(requests.length, 2);
+  });
+});
+
+test('realtime ECID stays on the selected ECID and reports failures instead of stale history', async () => {
+  await withFetch((url) => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.get('schema.name'), '_xdm.context.experienceevent');
+    assert.equal(params.get('relatedEntityId'), ecid);
+    return response({ message: 'Current events unavailable' }, 503);
+  }, async () => {
+    await assert.rejects(buildEventsPayload(ecid, 'ecid', 'test', 'token', 'client', 'org', { realtime: true }),
+      /Current events unavailable/);
+  });
+});
+
 for (const profileIndexed of [true, false]) {
   test(`returns no indexed events for a new email profile (profile indexed: ${profileIndexed})`, async () => {
     await withFetch((url) => {

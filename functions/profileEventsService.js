@@ -1,5 +1,5 @@
 /**
- * GET /api/profile/events — Query Service first, then UPS profile+events / experienceevent (mirrors server.js).
+ * GET /api/profile/events — default legacy sources, or the exact identity's event index for realtime reads.
  */
 const {
   flattenEntityToTableRows,
@@ -426,9 +426,20 @@ function mapExperienceEventChildrenToPayload(children) {
 /**
  * @returns {Promise<{ email: string, events: object[], source?: string }>}
  */
-async function buildEventsPayload(identityValue, namespace, sandboxName, token, clientId, orgId) {
+async function buildEventsPayload(identityValue, namespace, sandboxName, token, clientId, orgId, options = {}) {
   const ns = String(namespace || 'email').trim().toLowerCase();
   const isEmailLookup = ns === 'email' || !ns;
+  if (options.realtime) {
+    // Read the selected identity's index, not a legacy scalar ECID on its profile.
+    const raw = await getProfileExperienceEventsWithNamespaceFallback(
+      identityValue, isEmailLookup ? 'Email' : ns, sandboxName, token, clientId, orgId,
+    );
+    const events = mapExperienceEventChildrenToPayload(raw.children || raw.results || []);
+    return {
+      email: identityValue, events,
+      source: events.length ? 'experience_events_paginated' : 'experience_events_empty',
+    };
+  }
   const explicitDataset = process.env.AEP_QUERY_EVENTS_DATASET_ID;
   if (isEmailLookup) {
     try {

@@ -335,7 +335,13 @@ async function main() {
     await page.locator('#aepLabEnvMinimizeBtn').click();
     assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), true, 'Existing gear and toolbar restore full setup');
     await page.locator('#aepLabEnvMinimizeBtn').click();
-    await page.locator('#loyaltyLocationToggle').click();
+    const toggle = page.locator('#loyaltyLocationToggle'), resting = await toggle.boundingBox();
+    await page.mouse.move(resting.x + resting.width / 2, resting.y + resting.height / 2);
+    await page.mouse.down();
+    const pressed = await toggle.boundingBox();
+    assert.ok(Math.abs(pressed.y - resting.y) < 1 && Math.abs(pressed.height - resting.height) < 1,
+      'Demo actions keeps its fixed translation while pressed, like the configuration button');
+    await page.mouse.up();
     await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'true');
     assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), true);
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Close demo actions');
@@ -373,6 +379,8 @@ async function main() {
         });
         await page.getByRole('button', { name: 'Close demo actions', exact: true }).click();
       }
+      assert.equal(await page.getByText('Browser/profile subscription status only. Marketing consent and AJO delivery are separate.',
+        { exact: true }).count(), 0, 'Requested explanatory copy is absent from the Loyalty tab');
     }
     await page.locator('#loyaltyLocationToggle').click();
     await page.locator('.lloyds-wordmark').click();
