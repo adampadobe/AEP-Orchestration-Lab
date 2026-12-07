@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   createGmailScheduler, createGmailSchedulerStore, validateGmailSchedulerConfig, LEASE_MS,
 } = require('../gmailScheduler');
+const { createGmailCredentialStore } = require('../gmailCredentialStore');
 
 function memoryDb() {
   const docs = new Map();
@@ -54,6 +55,13 @@ function fixture(overrides = {}) {
   return { db, store, scheduler, calls, logs, setTime: (date) => { time = date; } };
 }
 const enabled = { enabled: true, clickProbability: 1, unsubscribeProbability: 1 };
+async function commitTransition(db, owner, transitionId) {
+  const store = createGmailCredentialStore(db, owner);
+  const id = 'a'.repeat(64);
+  const old = await store.read(id);
+  await store.compareAndSwap(id, old?.revision ?? null, { revision: (old ? 'B' : 'A').repeat(32) },
+    { id: transitionId, evidence: 'connected' });
+}
 async function configureAndStart(scheduler, owner, config = enabled) {
   await scheduler.saveConfig(owner, { ...config, enabled: false });
   const { revision } = await scheduler.beginPreview(owner);
@@ -141,16 +149,18 @@ test('preview, configuration and simultaneous start races cannot reuse a receipt
 });
 
 test('credential transition fences in-flight previews and requires a fresh preview afterwards', async () => {
-  const { scheduler, logs } = fixture();
+  const { scheduler, logs, db } = fixture();
   await scheduler.saveConfig('a', { ...enabled, enabled: false });
   const preview = await scheduler.beginPreview('a');
-  const { transitionId } = await scheduler.beginCredentialTransition('a');
+  const { transitionId } = await scheduler.beginCredentialTransition('a', 'connect');
   assert.equal((await scheduler.getConfig('a')).credentialTransitionActive, true);
   assert.ok(!JSON.stringify(await scheduler.getConfig('a')).includes(transitionId));
   await assert.rejects(() => scheduler.beginPreview('a'), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
   await assert.rejects(() => scheduler.markPreview('a', preview.revision), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
   await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
   assert.equal((await scheduler.run('a')).status, 'credential_transition');
+  await assert.rejects(() => scheduler.finishCredentialTransition('a', transitionId), { code: 'GMAIL_SCHEDULER_TRANSITION_UNRESOLVED' });
+  await commitTransition(db, 'a', transitionId);
   assert.deepEqual(await scheduler.finishCredentialTransition('a', transitionId), { status: 'paused' });
   await assert.rejects(() => scheduler.markPreview('a', preview.revision), { code: 'GMAIL_SCHEDULER_PREVIEW_STALE' });
   await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_PREVIEW_REQUIRED' });
@@ -158,12 +168,12 @@ test('credential transition fences in-flight previews and requires a fresh previ
 });
 
 test('competing transition/start and duplicate transition races are serialized', async () => {
-  const { scheduler } = fixture();
+  const { scheduler, db } = fixture();
   await scheduler.saveConfig('a', { ...enabled, enabled: false });
   const preview = await scheduler.beginPreview('a');
   await scheduler.markPreview('a', preview.revision);
   const [start, transition] = await Promise.allSettled([
-    scheduler.start('a'), scheduler.beginCredentialTransition('a'),
+    scheduler.start('a'), scheduler.beginCredentialTransition('a', 'connect'),
   ]);
   assert.equal(transition.status, 'fulfilled');
   if (start.status === 'rejected') assert.equal(start.reason.code, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
@@ -171,9 +181,10 @@ test('competing transition/start and duplicate transition races are serialized',
   assert.equal(state.config.enabled, false);
   assert.equal(state.previewReady, false);
   assert.equal(state.credentialTransitionActive, true);
+  await commitTransition(db, 'a', transition.value.transitionId);
   await scheduler.finishCredentialTransition('a', transition.value.transitionId);
   const attempts = await Promise.allSettled([
-    scheduler.beginCredentialTransition('a'), scheduler.beginCredentialTransition('a'),
+    scheduler.beginCredentialTransition('a', 'connect'), scheduler.beginCredentialTransition('a', 'connect'),
   ]);
   assert.equal(attempts.filter((entry) => entry.status === 'fulfilled').length, 1);
   assert.equal(attempts.filter((entry) => entry.status === 'rejected').length, 1);
@@ -182,6 +193,7 @@ test('competing transition/start and duplicate transition races are serialized',
   await assert.rejects(() => scheduler.finishCredentialTransition('b', active), { code: 'GMAIL_SCHEDULER_TRANSITION_MISMATCH' });
   state = await scheduler.getConfig('a');
   assert.equal(state.credentialTransitionActive, true);
+  await commitTransition(db, 'a', active);
   await scheduler.finishCredentialTransition('a', active);
   await assert.rejects(() => scheduler.finishCredentialTransition('a', active), { code: 'GMAIL_SCHEDULER_TRANSITION_MISMATCH' });
 });
@@ -189,16 +201,50 @@ test('competing transition/start and duplicate transition races are serialized',
 test('abandoned credential transition does not expire or resume on restart', async () => {
   const { scheduler, db, setTime } = fixture();
   await configureAndStart(scheduler, 'a');
-  const { transitionId } = await scheduler.beginCredentialTransition('a');
+  const { transitionId } = await scheduler.beginCredentialTransition('a', 'connect');
   setTime(new Date('2027-01-07T12:00:00Z'));
   const restarted = createGmailScheduler({
     store: createGmailSchedulerStore(db), actions: {}, logger: { info() {} },
   });
   assert.equal((await restarted.getConfig('a')).credentialTransitionActive, true);
   await assert.rejects(() => restarted.start('a'), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
-  await assert.rejects(() => restarted.beginCredentialTransition('a'), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
-  await restarted.finishCredentialTransition('a', transitionId);
+  await assert.rejects(() => restarted.beginCredentialTransition('a', 'connect'), { code: 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION' });
+  await assert.rejects(() => restarted.finishCredentialTransition('a', transitionId), { code: 'GMAIL_SCHEDULER_TRANSITION_UNRESOLVED' });
   assert.equal((await restarted.getConfig('a')).config.enabled, false);
+});
+
+test('credential writes require the exact active transition and matching operation', async () => {
+  const { db, scheduler } = fixture();
+  const { transitionId } = await scheduler.beginCredentialTransition('a', 'connect');
+  const store = createGmailCredentialStore(db, 'a');
+  const id = 'a'.repeat(64);
+  const record = { revision: 'A'.repeat(32) };
+  await assert.rejects(() => store.compareAndSwap(id, null, record, { id: 'stale', evidence: 'connected' }));
+  await assert.rejects(() => store.compareAndSwap(id, null, record, { id: transitionId, evidence: 'revoked' }));
+  await assert.rejects(() => store.compareAndSwap(id, null, record));
+  assert.equal(await store.read(id), null);
+  await store.compareAndSwap(id, null, record, { id: transitionId, evidence: 'connected' });
+  await assert.rejects(() => store.compareAndSwap(id, record.revision, { revision: 'B'.repeat(32) },
+    { id: transitionId, evidence: 'connected' }));
+  assert.deepEqual(await store.read(id), record);
+});
+
+test('invalid-grant gate requires a matching credential in the same transaction', async () => {
+  const { db, scheduler } = fixture();
+  const credential = db.collection('labGmailCredentials').doc('a'.repeat(64));
+  const oldRevision = 'A'.repeat(32);
+  const currentRevision = 'B'.repeat(32);
+  await assert.rejects(() => scheduler.beginCredentialTransition('a', 'invalid_grant', oldRevision),
+    { code: 'GMAIL_SCHEDULER_INVALID_TRANSITION' });
+  await assert.rejects(() => scheduler.beginCredentialTransition('a', 'invalid_grant', oldRevision, credential),
+    { code: 'GMAIL_CREDENTIAL_CONFLICT' });
+  await db.runTransaction(async (tx) => tx.set(credential, { revision: currentRevision }));
+  await assert.rejects(() => scheduler.beginCredentialTransition('a', 'invalid_grant', oldRevision, credential),
+    { code: 'GMAIL_CREDENTIAL_CONFLICT' });
+  assert.equal((await scheduler.getConfig('a')).credentialTransitionActive, false);
+  const begun = await scheduler.beginCredentialTransition('a', 'invalid_grant', currentRevision, credential);
+  assert.ok(begun.transitionId);
+  assert.equal((await scheduler.getConfig('a')).credentialTransitionActive, true);
 });
 
 test('credential change prevents subsequent actions without cancelling an in-flight action', async () => {
@@ -207,13 +253,14 @@ test('credential change prevents subsequent actions without cancelling an in-fli
   let release;
   const wait = new Promise((resolve) => { release = resolve; });
   let executed = 0;
-  const { scheduler } = fixture({
+  const { scheduler, db } = fixture({
     execute: async () => { executed++; enter(); await wait; return { status: 'completed' }; },
   });
   await configureAndStart(scheduler, 'a');
   const run = scheduler.run('a');
   await entered;
-  const { transitionId } = await scheduler.beginCredentialTransition('a');
+  const { transitionId } = await scheduler.beginCredentialTransition('a', 'connect');
+  await commitTransition(db, 'a', transitionId);
   await scheduler.finishCredentialTransition('a', transitionId);
   release();
   assert.equal((await run).status, 'stopped');

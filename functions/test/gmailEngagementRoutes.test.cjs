@@ -19,6 +19,7 @@ const INPUTS = {
   status: {}, start_oauth: {}, finish_oauth: { code: 'oauth-code', state: 'oauth-state', verifier: 'v'.repeat(43) },
   disconnect: {}, configure: { config: { ...DEFAULT_CONFIG, days: [...DEFAULT_CONFIG.days] } },
   preview: {}, start: {}, pause: {}, recover: { acknowledgeUnknownOutcomes: true },
+  reconcile_credential: { acknowledgeReconciliation: true },
   list_review: {}, request_trash: { reviewId: 'review-id', messageId: 'message-id' },
   respond_approval: { reviewId: 'review-id', approvalId: 'approval-id',
     inputResponses: { approval_choice: { action: 'accept', content: { approval_choice: 'ALLOW_ONCE' } } } },
@@ -41,6 +42,7 @@ function harness(overrides = {}) {
       status: record('credential.status', () => ({ status: 'connected', refreshToken: SECRET })),
       getServerCredential: record('credential.get', () => ({ reviewAccountBinding: ACCOUNT_BINDING, refreshToken: SECRET, revision: SECRET })),
       disconnect: record('credential.disconnect', () => ({ status: 'disconnected', refreshToken: SECRET, remoteRevocation: 'not_confirmed' })),
+      reconcile: record('credential.reconcile', () => ({ status: 'reconciled', enabled: false })),
     },
     connection: {
       start: record('connection.start', () => ({ authorizationUrl: oauth.href, state: 'oauth-state', verifier: 'v'.repeat(43), accessToken: SECRET })),
@@ -119,6 +121,17 @@ function safeFailure(res, status, code) {
   assert.match(res.body.requestId, /^[0-9a-f-]{36}$/);
   assert.equal(JSON.stringify(res.body).includes(SECRET), false);
 }
+
+test('credential reconciliation requires explicit acknowledgement and exposes no transition data', async () => {
+  const h = harness();
+  safeFailure(await h.request('reconcile_credential', {}), 400, 'INVALID_REQUEST');
+  safeFailure(await h.request('reconcile_credential', { acknowledgeReconciliation: true, transitionId: 'private' }), 400, 'INVALID_REQUEST');
+  const result = await h.request('reconcile_credential');
+  assert.equal(result.httpStatus, 200);
+  assert.equal(result.body.status, 'reconciled');
+  assert.equal(result.body.enabled, false);
+  assert.doesNotMatch(JSON.stringify([result.body, h.logs]), /private-transition-id|sensitive-refresh/);
+});
 
 test('status projects only safe fields; verifies revocation and never starts or reads mail', async () => {
   const h = harness(), res = await h.request();

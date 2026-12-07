@@ -38,7 +38,7 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
   const accountBinding = (credential) => createHmac('sha256', accountBindingKey)
     .update(JSON.stringify([c.ownerUid, credential.googleSubject, credential.revision])).digest('base64url');
   const credentials = createGmailCredentialService({
-    storage: createGmailCredentialStore(db), encryptionKey,
+    storage: createGmailCredentialStore(db, c.ownerUid), encryptionKey,
     ownerUid: c.ownerUid, expectedGoogleEmail: c.expectedEmail,
   });
   const reviewStore = createGmailReviewStore({ db, key: encryptionKey });
@@ -79,7 +79,7 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
           },
           async markReconnectNeeded(p, revision) {
             if (!transitionId) throw fail('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
-            const result = await credentials.markReconnectNeeded(p, revision);
+            const result = await credentials.markReconnectNeeded(p, revision, transitionId);
             const finished = await scheduler.finishCredentialTransition(ownerId, transitionId);
             if (finished?.status !== 'paused') throw fail('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
             return result;
@@ -88,7 +88,8 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
         const provider = createGmailTokenProvider({
           credentials: guardedCredentials, getConfig: () => c, fetchImpl,
           pauseScheduler: async () => {
-            const transition = await scheduler.beginCredentialTransition(ownerId);
+            const transition = await scheduler.beginCredentialTransition(ownerId, 'invalid_grant', tokenRevision,
+              credentials.invalidGrantReference(currentPrincipal));
             if (!transition?.transitionId) throw fail('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
             transitionId = transition.transitionId;
           },
@@ -121,11 +122,14 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
   const routeCredentials = { ...credentials, async getServerCredential(principal) {
     const credential = await credentials.getServerCredential(principal);
     return { reviewAccountBinding: accountBinding(credential) };
-  }, async disconnect(principal) {
+  }, async disconnect(principal, transitionId) {
     const result = await disconnectGmailCredential({
-      credentials, principal, credentialTransitionHeld: true, fetchImpl,
+      credentials, principal, credentialTransitionHeld: true, transitionId, fetchImpl,
     });
     if (result.localStatus !== 'disconnected') throw fail('GMAIL_CREDENTIAL_STORAGE');
+    if (result.remoteRevocation !== 'revoked' && result.remoteReason !== 'no_token') {
+      throw fail('GMAIL_CREDENTIAL_REVOCATION_UNKNOWN');
+    }
     return { status: 'disconnected', remoteRevocation: result.remoteRevocation };
   } };
   const review = Object.fromEntries(['startPage', 'requestTrash', 'respond'].map((method) => [method, async (input) => {

@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 const script = fs.readFileSync(path.join(__dirname, '../../web/profile-viewer/gmail-engagement.js'), 'utf8');
+const html = fs.readFileSync(path.join(__dirname, '../../web/profile-viewer/gmail-engagement.html'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '../../web/profile-viewer/gmail-engagement.css'), 'utf8');
 const config = {
   enabled: false, timezone: 'Europe/London', days: [1, 2], startMinute: 480, endMinute: 1440,
   maxMessages: 10, queryWindowHours: 24, clickProbability: 0, unsubscribeProbability: 1, delayMs: 1000, intervalMinutes: 15,
@@ -27,8 +29,8 @@ class Element {
   fire(type = 'click') { if (this.listeners[type]) this.listeners[type]({ preventDefault() {} }); }
 }
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-function setup({ verified = true, replies = {}, confirm = true, verificationError = false } = {}) {
-  const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-approval'];
+function setup({ verified = true, replies = {}, confirm = true, verificationError = false, callback, oauthPending } = {}) {
+  const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
   const elements = Object.fromEntries(ids.map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
   form.elements = Object.fromEntries(['timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
@@ -40,6 +42,7 @@ function setup({ verified = true, replies = {}, confirm = true, verificationErro
   const firebase = { apps: [{}], auth: () => auth };
   const location = { origin: 'https://lab.example', assign(url) { this.assigned = url; } };
   const storage = new Map();
+  if (oauthPending) storage.set('aepGmailEngagementOAuth', JSON.stringify(oauthPending));
   const calls = [];
   const fetch = async (url, init) => {
     const body = JSON.parse(init.body); calls.push({ url, init, body });
@@ -49,7 +52,7 @@ function setup({ verified = true, replies = {}, confirm = true, verificationErro
     return { ok: reply.httpStatus ? reply.httpStatus < 400 : true, status: reply.httpStatus || 200, json: async () => reply };
   };
   vm.runInNewContext(script, {
-    window: { firebase, firebaseDatabaseConfig: {}, confirm: () => confirm }, firebase, fetch, URL,
+    window: { firebase, firebaseDatabaseConfig: {}, confirm: () => confirm, gmailEngagementCallback: callback }, firebase, fetch, URL,
     document: { getElementById: (id) => elements[id], createElement: (tag) => new Element(tag) },
     sessionStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); } }, location,
   });
@@ -189,6 +192,38 @@ test('OAuth redirects only to Google with the same-origin engagement callback', 
   assert.match(bad.elements['gmail-result'].textContent, /invalid Google authorization/);
 });
 
+test('failed OAuth completion refreshes a stranded transition without losing its error', async () => {
+  const ui = setup({
+    callback: { code: 'code', state: 'state1' },
+    oauthPending: { state: 'state1', verifier: 'v'.repeat(43) },
+    replies: {
+      finish_oauth: { ok: false, httpStatus: 502, code: 'GMAIL_CONNECTION_EXCHANGE', requestId: 'req-123' },
+      status: { ok: true, connected: false, config, credentialTransitionActive: true },
+    },
+  });
+  await settle();
+  assert.deepEqual(ui.calls.map((call) => call.body.action), ['finish_oauth', 'status']);
+  assert.equal(ui.elements['gmail-reconcile-credential'].hidden, false);
+  assert.equal(ui.elements['gmail-reconcile-credential'].disabled, false);
+  assert.match(ui.elements['gmail-result'].textContent, /HTTP 502.*GMAIL_CONNECTION_EXCHANGE.*req-123/);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+});
+
+test('failed OAuth completion keeps its error if status refresh also fails', async () => {
+  const ui = setup({
+    callback: { code: 'code', state: 'state1' },
+    oauthPending: { state: 'state1', verifier: 'v'.repeat(43) },
+    replies: {
+      finish_oauth: { ok: false, httpStatus: 502, code: 'GMAIL_CONNECTION_EXCHANGE' },
+      status: { ok: false, httpStatus: 503 },
+    },
+  });
+  await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /GMAIL_CONNECTION_EXCHANGE.*Status refresh failed/);
+  assert.equal(ui.elements['gmail-reconcile-credential'].hidden, true);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+});
+
 test('recovery requires acknowledgement and remains paused until explicit restart', async () => {
   let blocked = true;
   const responses = {
@@ -252,6 +287,132 @@ test('active credential transition locks controls while retaining status refresh
     assert.equal(ui.elements[id].disabled, true, id);
   }
   assert.equal(ui.elements['gmail-refresh'].disabled, false);
+  assert.equal(ui.elements['gmail-reconcile-credential'].hidden, false);
+  assert.equal(ui.elements['gmail-reconcile-credential'].disabled, false);
+  assert.equal(ui.elements['gmail-credential-recovery-help'].hidden, false);
+});
+
+test('credential recovery is hidden without an authorized active transition and requires confirmation', async () => {
+  assert.match(html, /Pending disconnects and older transitions/);
+  assert.match(html, /Google revocation whose result was not saved, stay locked/);
+  assert.match(html, /timeout or retry does not prove safety/);
+  assert.match(css, /#gmail-reconcile-credential\[hidden\]\s*\{\s*display:\s*none\s*;/);
+  for (const options of [{}, { verified: false }, { replies: { status: { ok: false, httpStatus: 403 } } }]) {
+    const ui = setup(options);
+    await settle();
+    assert.equal(ui.elements['gmail-reconcile-credential'].hidden, true);
+    assert.equal(ui.elements['gmail-reconcile-credential'].disabled, true);
+    ui.elements['gmail-reconcile-credential'].fire();
+    await settle();
+    assert.equal(ui.calls.some((call) => call.body.action === 'reconcile_credential'), false);
+  }
+  const cancelled = setup({ confirm: false, replies: {
+    status: { ok: true, connected: true, config, credentialTransitionActive: true },
+  } });
+  await settle();
+  cancelled.elements['gmail-reconcile-credential'].fire();
+  await settle();
+  assert.equal(cancelled.calls.some((call) => call.body.action === 'reconcile_credential'), false);
+});
+
+test('credential recovery confirms, refreshes status and leaves automation paused', async () => {
+  let active = true;
+  const ui = setup({ replies: {
+    status: () => ({ ok: true, connected: true, config, credentialTransitionActive: active, previewReady: false, automationAvailable: false }),
+    reconcile_credential: () => { active = false; return { ok: true, status: 'reconciled', enabled: false }; },
+  } });
+  await settle();
+  ui.elements['gmail-reconcile-credential'].fire();
+  await settle();
+  assert.deepEqual(ui.calls.find((call) => call.body.action === 'reconcile_credential').body,
+    { action: 'reconcile_credential', acknowledgeReconciliation: true });
+  assert.equal(ui.calls.filter((call) => call.body.action === 'status').length, 2);
+  assert.equal(ui.elements['gmail-reconcile-credential'].hidden, true);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+  assert.match(ui.elements['gmail-result'].textContent, /remains paused.*fresh preview/i);
+  assert.equal(ui.calls.some((call) => call.body.action === 'start'), false);
+});
+
+test('credential recovery tells the owner when Gmail needs reconnection', async () => {
+  let active = true;
+  const ui = setup({ replies: {
+    status: () => ({ ok: true, connected: false, config, credentialTransitionActive: active }),
+    reconcile_credential: () => { active = false; return { ok: true, status: 'reconciled', enabled: false }; },
+  } });
+  await settle();
+  ui.elements['gmail-reconcile-credential'].fire();
+  await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /Reconnect Gmail before continuing/);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+});
+
+test('unsupported credential recovery refreshes status and explains the locked unknown outcome', async () => {
+  const ui = setup({ replies: {
+    status: { ok: true, connected: false, config, credentialTransitionActive: true, automationAvailable: false },
+    reconcile_credential: { ok: false, httpStatus: 409, code: 'GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE', requestId: 'req-123' },
+  } });
+  await settle();
+  ui.elements['gmail-reconcile-credential'].fire();
+  await settle();
+  assert.equal(ui.calls.filter((call) => call.body.action === 'status').length, 2);
+  assert.match(ui.elements['gmail-result'].textContent, /unconfirmed revocation outcomes cannot be safely reconciled/i);
+  assert.match(ui.elements['gmail-result'].textContent, /revocations whose result was not saved/i);
+  assert.match(ui.elements['gmail-result'].textContent, /do not clear any remaining lock manually/i);
+  assert.equal(ui.elements['gmail-reconcile-credential'].hidden, false);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+});
+
+test('credential recovery cannot be submitted twice while its outcome is pending', async () => {
+  let release, active = true;
+  const waiting = new Promise((resolve) => { release = resolve; });
+  const ui = setup({ replies: {
+    status: () => ({ ok: true, connected: true, config, credentialTransitionActive: active }),
+    reconcile_credential: () => waiting,
+  } });
+  await settle();
+  ui.elements['gmail-reconcile-credential'].fire();
+  await settle();
+  assert.equal(ui.elements['gmail-reconcile-credential'].disabled, true);
+  ui.elements['gmail-reconcile-credential'].fire();
+  assert.equal(ui.calls.filter((call) => call.body.action === 'reconcile_credential').length, 1);
+  active = false;
+  release({ ok: true, status: 'reconciled', enabled: false });
+  await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /transition recovered/i);
+});
+
+test('credential recovery fails closed when refreshed status is unavailable or inconsistent', async () => {
+  for (const mode of ['unavailable', 'active', 'ready']) {
+    let statusCalls = 0;
+    const ui = setup({ replies: {
+      status: () => {
+        if (statusCalls++ === 0) return { ok: true, connected: true, config, credentialTransitionActive: true };
+        if (mode === 'unavailable') return { ok: false, httpStatus: 503 };
+        return { ok: true, connected: true, config, credentialTransitionActive: mode === 'active', previewReady: mode === 'ready', automationAvailable: true };
+      },
+      reconcile_credential: { ok: true, status: 'reconciled', enabled: false },
+    } });
+    await settle();
+    ui.elements['gmail-reconcile-credential'].fire();
+    await settle();
+    assert.equal(ui.elements['gmail-start'].disabled, true, mode);
+    assert.match(ui.elements['gmail-result'].textContent, /unknown|did not confirm/i);
+    assert.doesNotMatch(ui.elements['gmail-result'].textContent, /transition recovered/i);
+  }
+});
+
+test('malformed credential recovery response is not reported as success', async () => {
+  let active = true;
+  const ui = setup({ replies: {
+    status: () => ({ ok: true, connected: true, config, credentialTransitionActive: active }),
+    reconcile_credential: () => { active = false; return { ok: true, status: 'reconciled', enabled: true }; },
+  } });
+  await settle();
+  ui.elements['gmail-reconcile-credential'].fire();
+  await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /recovery was not confirmed/i);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'status').length, 2);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
 });
 
 test('automation stays disabled unless the server explicitly enables it', async () => {
@@ -286,4 +447,20 @@ test('disconnect reports when Google did not confirm remote revocation', async (
   ui.elements['gmail-disconnect'].fire();
   await settle();
   assert.match(ui.elements['gmail-result'].textContent, /did not confirm remote revocation/i);
+});
+
+test('unknown disconnect outcome refreshes the locked transition instead of leaving stale controls', async () => {
+  let statusCalls = 0;
+  const ui = setup({ replies: {
+    status: () => ({ ok: true, connected: statusCalls++ === 0, config,
+      credentialTransitionActive: statusCalls > 1, automationAvailable: false }),
+    disconnect: { ok: false, httpStatus: 409, code: 'GMAIL_CREDENTIAL_REVOCATION_UNKNOWN' },
+  } });
+  await settle();
+  ui.elements['gmail-disconnect'].fire();
+  await settle();
+  assert.equal(statusCalls, 2);
+  assert.equal(ui.elements['gmail-disconnect'].disabled, true);
+  assert.equal(ui.elements['gmail-reconcile-credential'].hidden, false);
+  assert.match(ui.elements['gmail-result'].textContent, /revocation was not confirmed.*remains locked/i);
 });

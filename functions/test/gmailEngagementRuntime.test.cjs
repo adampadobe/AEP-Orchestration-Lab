@@ -4,11 +4,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createGmailEngagementRuntime } = require('../gmailEngagementRuntime');
 const { createGmailSchedulerStore } = require('../gmailScheduler');
+const { createGmailCredentialStore } = require('../gmailCredentialStore');
+const { createGmailCredentialService } = require('../gmailCredentials');
 
 function memoryDb() {
   const docs = new Map();
   let queue = Promise.resolve();
   let failCredentialWrite = false;
+  let pauseCredentialCommit;
+  let pauseInvalidGrantBegin;
   const snapshot = (path) => ({ exists: docs.has(path), data: () => structuredClone(docs.get(path)) });
   const ref = (path) => ({
     path, get: async () => snapshot(path),
@@ -17,8 +21,23 @@ function memoryDb() {
   return {
     docs,
     failCredentialWrite() { failCredentialWrite = true; },
+    pauseNextCredentialCommit() {
+      let release, entered;
+      const wait = new Promise((resolve) => { release = resolve; });
+      const started = new Promise((resolve) => { entered = resolve; });
+      pauseCredentialCommit = { wait, entered };
+      return { started, release };
+    },
+    pauseNextInvalidGrantBegin() {
+      let release, entered;
+      const wait = new Promise((resolve) => { release = resolve; });
+      const started = new Promise((resolve) => { entered = resolve; });
+      pauseInvalidGrantBegin = { wait, entered };
+      return { started, release };
+    },
     collection: (name) => ({ doc: (id) => ref(`${name}/${id}`) }),
     runTransaction(work) {
+      let pause;
       const current = queue.then(async () => {
         const writes = [];
         const tx = {
@@ -37,10 +56,24 @@ function memoryDb() {
           if (value === undefined) docs.delete(path);
           else docs.set(path, structuredClone(value));
         }
+        if (pauseCredentialCommit && writes.some(([path]) => path.startsWith('labGmailCredentials/'))) {
+          pause = pauseCredentialCommit;
+          pauseCredentialCommit = null;
+          pause.entered();
+        }
+        if (pauseInvalidGrantBegin && writes.some(([path, value]) => path.startsWith('labGmailSchedules/') &&
+            value?.credentialTransition?.type === 'invalid_grant' && value.credentialTransition.phase === 'pending')) {
+          pause = pauseInvalidGrantBegin;
+          pauseInvalidGrantBegin = null;
+          pause.entered();
+        }
         return result;
       });
       queue = current.catch(() => {});
-      return current;
+      return current.then(async (result) => {
+        if (pause) await pause.wait;
+        return result;
+      });
     },
   };
 }
@@ -61,6 +94,8 @@ function fixture() {
   const mcpResults = [];
   let refreshError = false;
   let refreshHook;
+  let revokeHook;
+  let exchangeHook;
   let googleSubject = 'google-subject-private';
   const auth = {
     getUser: async () => user,
@@ -73,14 +108,16 @@ function fixture() {
     }
     if (url === 'https://oauth2.googleapis.com/token') {
       if (options.body.get('grant_type') === 'authorization_code') {
+        if (exchangeHook) await exchangeHook();
         return Response.json({ access_token: 'access-token-private', refresh_token: 'refresh-token-private',
           scope: 'https://www.googleapis.com/auth/gmail.modify' });
       }
-      if (refreshError) return Response.json({ error: 'invalid_grant' }, { status: 400 });
       if (refreshHook) await refreshHook();
+      if (refreshError) return Response.json({ error: 'invalid_grant' }, { status: 400 });
       return Response.json({ access_token: 'access-token-private' });
     }
     if (url === 'https://oauth2.googleapis.com/revoke') {
+      if (revokeHook) return revokeHook();
       return Response.json({});
     }
     if (url === 'https://gmailmcp.googleapis.com/mcp/v1') {
@@ -110,8 +147,10 @@ function fixture() {
     assert.equal(finish.statusCode, 200);
   }
   return { db, config, opts, runtime, request, connect, logs, calls,
-    setUser: (next) => { user = next; }, setRefreshError: () => { refreshError = true; },
+    setUser: (next) => { user = next; }, setRefreshError: (value = true) => { refreshError = value; },
     setGoogleSubject: (next) => { googleSubject = next; },
+    setRevokeHook: (hook) => { revokeHook = hook; },
+    setExchangeHook: (hook) => { exchangeHook = hook; },
     setRefreshHook: (hook) => { refreshHook = hook; }, mcpResults };
 }
 
@@ -276,4 +315,204 @@ test('disconnect retains the transition when local credential removal is unconfi
   const state = await createGmailSchedulerStore(f.db).getConfig('owner');
   assert.equal(state.credentialTransitionActive, true);
   assert.equal(state.config.enabled, false);
+});
+
+test('owner reconciles an atomically committed transition without letting its late writer clear a newer gate', async () => {
+  const f = fixture();
+  const start = await f.request({ action: 'start_oauth' });
+  const pause = f.db.pauseNextCredentialCommit();
+  const first = f.request({ action: 'finish_oauth', code: 'code', state: start.body.state, verifier: start.body.verifier });
+  await pause.started;
+  const state = await createGmailSchedulerStore(f.db).getConfig('owner');
+  assert.equal(state.credentialTransitionActive, true);
+  assert.equal((await f.request({ action: 'reconcile_credential' })).statusCode, 400);
+  const recovered = await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true });
+  assert.deepEqual({ status: recovered.body.status, enabled: recovered.body.enabled }, { status: 'reconciled', enabled: false });
+  const secondStart = await f.request({ action: 'start_oauth' });
+  const secondPause = f.db.pauseNextCredentialCommit();
+  const second = f.request({ action: 'finish_oauth', code: 'code',
+    state: secondStart.body.state, verifier: secondStart.body.verifier });
+  await secondPause.started;
+  pause.release();
+  assert.notEqual((await first).statusCode, 200);
+  assert.equal((await createGmailSchedulerStore(f.db).getConfig('owner')).credentialTransitionActive, true);
+  secondPause.release();
+  assert.equal((await second).statusCode, 200);
+  const status = await f.request({ action: 'status' });
+  assert.equal(status.body.connected, true);
+  assert.equal(status.body.credentialTransitionActive, false);
+  assert.equal(status.body.previewReady, false);
+  assert.equal(status.body.automationAvailable, false);
+  assert.doesNotMatch(JSON.stringify([recovered.body, f.logs]), /refresh-token-private|google-subject-private/);
+});
+
+test('committed invalid-grant and safe disconnect outcomes can be reconciled', async () => {
+  for (const kind of ['invalid_grant', 'disconnect', 'no_token']) {
+    const f = fixture();
+    if (kind !== 'no_token') await f.connect();
+    if (kind === 'invalid_grant') f.setRefreshError();
+    const pause = f.db.pauseNextCredentialCommit();
+    const pending = f.request({ action: kind === 'invalid_grant' ? 'preview' : 'disconnect' });
+    await pause.started;
+    const result = await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true });
+    assert.equal(result.body.status, 'reconciled', kind);
+    pause.release();
+    await pending;
+    const status = await f.request({ action: 'status' });
+    assert.equal(status.body.connected, false);
+    assert.equal(status.body.credentialTransitionActive, false);
+    assert.equal(status.body.config.enabled, false);
+  }
+});
+
+test('unconfirmed and timed-out revocations remain locked after local deletion', async () => {
+  for (const mode of ['failure', 'timeout']) {
+    const f = fixture();
+    await f.connect();
+    let release;
+    f.setRevokeHook(() => {
+      if (mode === 'timeout') return new Promise((resolve) => { release = () => resolve(Response.json({})); });
+      throw new Error('unknown provider outcome');
+    });
+    const response = await f.request({ action: 'disconnect' });
+    assert.equal(response.body.code, 'GMAIL_CREDENTIAL_REVOCATION_UNKNOWN');
+    const recovery = await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true });
+    assert.equal(recovery.body.code, 'GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE');
+    const status = await f.request({ action: 'status' });
+    assert.equal(status.body.connected, false);
+    assert.equal(status.body.credentialTransitionActive, true);
+    if (release) {
+      release();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal((await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true })).body.code,
+        'GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE');
+    }
+  }
+});
+
+test('legacy, pending disconnect and inconsistent transition evidence cannot be reconciled', async () => {
+  for (const kind of ['legacy', 'pending_disconnect', 'revision', 'integrity']) {
+    const f = fixture();
+    const start = await f.request({ action: 'start_oauth' });
+    const pause = f.db.pauseNextCredentialCommit();
+    const first = f.request({ action: 'finish_oauth', code: 'code', state: start.body.state, verifier: start.body.verifier });
+    await pause.started;
+    const [schedulePath, state] = [...f.db.docs].find(([path]) => path.startsWith('labGmailSchedules/'));
+    if (kind === 'legacy') state.credentialTransition = { id: state.credentialTransition.id };
+    if (kind === 'pending_disconnect') {
+      state.credentialTransition.type = 'disconnect';
+      state.credentialTransition.phase = 'pending';
+    }
+    if (kind === 'revision') state.credentialTransition.credentialRevision = 'Z'.repeat(32);
+    f.db.docs.set(schedulePath, state);
+    if (kind === 'integrity') {
+      const [path, record] = [...f.db.docs].find(([key]) => key.startsWith('labGmailCredentials/'));
+      record.tag = 'A'.repeat(22);
+      f.db.docs.set(path, record);
+    }
+    const result = await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true });
+    assert.notEqual(result.statusCode, 200, kind);
+    assert.equal((await createGmailSchedulerStore(f.db).getConfig('owner')).credentialTransitionActive, true);
+    pause.release();
+    await first;
+  }
+});
+
+test('pending connect reconciliation fences in-flight and replayed OAuth writes, including an absent credential', async () => {
+  for (const existing of [false, true]) {
+    const f = fixture();
+    if (existing) await f.connect();
+    const start = await f.request({ action: 'start_oauth' });
+    let release, entered;
+    const wait = new Promise((resolve) => { release = resolve; });
+    const started = new Promise((resolve) => { entered = resolve; });
+    f.setExchangeHook(async () => { entered(); await wait; });
+    const old = f.request({ action: 'finish_oauth', code: 'code', state: start.body.state, verifier: start.body.verifier });
+    await started;
+    const recovery = await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true });
+    assert.equal(recovery.body.status, 'reconciled');
+    let status = await f.request({ action: 'status' });
+    assert.equal(status.body.connected, existing);
+    assert.equal(status.body.credentialTransitionActive, false);
+    f.setExchangeHook(null);
+    const replay = await f.request({ action: 'finish_oauth', code: 'code', state: start.body.state, verifier: start.body.verifier });
+    assert.notEqual(replay.statusCode, 200);
+    assert.equal((await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true })).body.status, 'reconciled');
+    await f.connect();
+    release();
+    assert.notEqual((await old).statusCode, 200);
+    status = await f.request({ action: 'status' });
+    assert.equal(status.body.connected, true);
+    assert.equal(status.body.credentialTransitionActive, false);
+  }
+});
+
+test('pending invalid-grant recovery fences its late writer and requires reconnection', async () => {
+  const f = fixture();
+  await f.connect();
+  f.setRefreshError();
+  const pause = f.db.pauseNextInvalidGrantBegin();
+  const pending = f.request({ action: 'preview' });
+  await pause.started;
+  assert.equal((await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true })).body.status, 'reconciled');
+  assert.equal((await f.request({ action: 'status' })).body.connected, false);
+  await f.connect();
+  pause.release();
+  assert.notEqual((await pending).statusCode, 200);
+  const status = await f.request({ action: 'status' });
+  assert.equal(status.body.connected, true);
+  assert.equal(status.body.credentialTransitionActive, false);
+});
+
+test('pending invalid-grant without matching credential revision remains locked', async () => {
+  const f = fixture();
+  await f.connect();
+  f.setRefreshError();
+  const pause = f.db.pauseNextInvalidGrantBegin();
+  const pending = f.request({ action: 'preview' });
+  await pause.started;
+  const [path, state] = [...f.db.docs].find(([key]) => key.startsWith('labGmailSchedules/'));
+  state.credentialTransition.credentialRevision = 'Z'.repeat(32);
+  f.db.docs.set(path, state);
+  const result = await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true });
+  assert.equal(result.body.code, 'GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE');
+  assert.equal((await createGmailSchedulerStore(f.db).getConfig('owner')).credentialTransitionActive, true);
+  pause.release();
+  await pending;
+});
+
+test('a stale invalid-grant cannot create a gate or block a newer credential', async () => {
+  const f = fixture();
+  await f.connect();
+  let release, entered;
+  const wait = new Promise((resolve) => { release = resolve; });
+  const started = new Promise((resolve) => { entered = resolve; });
+  f.setRefreshHook(async () => { entered(); await wait; });
+  f.setRefreshError();
+  const pending = f.request({ action: 'list_review' });
+  await started;
+  f.setGoogleSubject('replacement-subject');
+  await f.connect();
+  release();
+  const stale = await pending;
+  assert.notEqual(stale.statusCode, 200);
+  const status = await f.request({ action: 'status' });
+  assert.equal(status.body.connected, true);
+  assert.equal(status.body.credentialTransitionActive, false);
+  const credentials = createGmailCredentialService({ storage: createGmailCredentialStore(f.db, 'owner'),
+    encryptionKey: f.opts.encryptionKey, ownerUid: 'owner', expectedGoogleEmail: f.config.expectedEmail });
+  const owner = { uid: 'owner', email_verified: true, firebase: { sign_in_provider: 'password' } };
+  assert.equal((await credentials.getServerCredential(owner)).googleSubject, 'replacement-subject');
+  f.setRefreshHook(null);
+  f.setRefreshError(false);
+  assert.equal((await f.request({ action: 'list_review' })).statusCode, 200);
+});
+
+test('reconciliation requires the verified live owner', async () => {
+  const f = fixture();
+  f.setUser({ uid: 'owner', email: f.config.ownerEmail, emailVerified: false, disabled: false,
+    providerData: [{ providerId: 'password' }] });
+  const result = await f.request({ action: 'reconcile_credential', acknowledgeReconciliation: true });
+  assert.notEqual(result.statusCode, 200);
+  assert.equal(f.calls.length, 0);
 });

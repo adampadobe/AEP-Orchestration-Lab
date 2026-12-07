@@ -36,10 +36,38 @@ An unverified Lab user can request a verification email from the engagement
 page, follow the link, then reload the page. This does not bypass the server's
 owner check.
 
-An interrupted credential transition intentionally remains locked with no
-automatic timeout. Operator reconciliation is required before clearing that
-gate; never unlock it merely because the request timed out. An HTTP action
+An interrupted credential transition remains locked with no automatic timeout.
+When the owner sees an active transition, **Recover credential transition**
+offers an explicitly confirmed attempt through the authenticated engagement
+endpoint. It can finish transitions whose credential write and completion
+evidence were committed together and still match. It can also cancel pending
+connections by atomically rotating the existing encrypted credential revision,
+or creating a token-free tombstone when no credential exists; this invalidates
+earlier OAuth callbacks and review bindings. A pending invalid-grant transition
+can be recovered only when the current credential still matches the recorded
+failed revision; it becomes reconnect-needed. Gate acquisition also checks that
+revision atomically, so a stale refresh failure cannot lock a newer connection.
+In-flight stale writers are fenced. A cancelled connection may still have
+created a Google grant; recovery does not revoke it. The page refreshes status
+after the attempt. Recovery leaves
+the schedule paused and requires a fresh preview. Do not copy tokens or
+transition IDs into logs, tickets, or shell history.
+
+Pending disconnect, legacy, malformed, or mismatched transitions remain locked. A
+disconnect with an unconfirmed Google revocation also remains locked even after
+the local credential is removed; the API cannot reconcile that outcome.
+If the process stops after Google confirms revocation but before the local
+credential write records completion evidence, the transition is still pending
+and cannot be distinguished from an in-flight revocation. Older `{id}`-only
+transitions lack the operation and phase evidence needed for safe recovery.
+There is no supported automatic or manual unlock for those cases. A timeout,
+retry, expired request, or operator acknowledgement alone is not evidence that a
+remote revocation completed. Do not edit the gate directly. An HTTP action
 already sent to Gmail or a destination site cannot be recalled.
+Future development could persist a confirmed revocation receipt before the
+local write and fence the original writer, allowing recovery after that receipt
+is durably recorded. It would not resolve crashes before the receipt is recorded
+or legacy transitions with no reliable operation evidence.
 
 The engagement Function requires the existing OAuth client secrets and a
 server-only `gmail-mcp-encryption-key` secret containing canonical base64 for

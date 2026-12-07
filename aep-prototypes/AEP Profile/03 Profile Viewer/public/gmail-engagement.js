@@ -1,9 +1,9 @@
 (function () {
   'use strict';
 
-  var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
+  var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
-  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-approval']).forEach(function (id) { el[id] = document.getElementById(id); });
+  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval']).forEach(function (id) { el[id] = document.getElementById(id); });
   var callback = window.gmailEngagementCallback;
   delete window.gmailEngagementCallback;
   var storageKey = 'aepGmailEngagementOAuth';
@@ -15,6 +15,8 @@
     GMAIL_RECONNECT_NEEDED: 'Gmail needs to be reconnected. Automation must remain paused.',
     GMAIL_NOT_CONNECTED: 'Connect Gmail before continuing.',
     GMAIL_ENGAGEMENT_AUTOMATION_DISABLED: 'Automated link actions and scheduled engagement are disabled.',
+    GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE: 'Credential recovery is unavailable for this transition. Pending disconnects, legacy transitions, and unconfirmed revocation outcomes cannot be safely reconciled, including revocations whose result was not saved. Check the refreshed status; do not clear any remaining lock manually or rely on a timeout or retry.',
+    GMAIL_CREDENTIAL_REVOCATION_UNKNOWN: 'Google revocation was not confirmed. The credential transition remains locked; do not clear it manually or rely on a timeout or retry.',
     GMAIL_REVIEW_DEADLINE: 'Inbox review took too long. Start a new review.',
     CONFIGURATION_REQUIRED: 'The Gmail engagement service is not configured.',
     INVALID_STATE: 'The sign-in session expired or did not match. Start again.',
@@ -24,6 +26,9 @@
     var ready = !!user && available && !busy && !credentialTransitionActive;
     el['gmail-verify-email'].disabled = !verificationUser || busy;
     el['gmail-refresh'].disabled = !user || busy;
+    el['gmail-reconcile-credential'].hidden = !user || !available || !credentialTransitionActive;
+    el['gmail-reconcile-credential'].disabled = !user || !available || busy || !credentialTransitionActive;
+    el['gmail-credential-recovery-help'].hidden = el['gmail-reconcile-credential'].hidden;
     el['gmail-connect'].disabled = !ready || connected;
     el['gmail-disconnect'].disabled = !ready || !connected;
     el['gmail-config-fields'].disabled = !ready || !connected || enabled || blocked;
@@ -237,12 +242,45 @@
     var pending;
     try { pending = raw && JSON.parse(raw); } catch (_) { pending = null; }
     if (!pending || !response.code || !response.state || pending.state !== response.state) throw new Error(errors.INVALID_STATE);
-    await request('finish_oauth', { code: response.code, state: response.state, verifier: pending.verifier });
+    var generation = authGeneration, current = user;
+    try {
+      await request('finish_oauth', { code: response.code, state: response.state, verifier: pending.verifier });
+    } catch (error) {
+      if (generation !== authGeneration || current !== user) throw error;
+      try { await refresh(); } catch (_) {
+        throw new Error(error.message + ' Status refresh failed; the outcome is unknown and controls remain disabled.');
+      }
+      throw error;
+    }
     await refresh();
     el['gmail-result'].textContent = 'Google authorization completed.';
   }
 
   el['gmail-refresh'].addEventListener('click', function () { run(refresh); });
+  el['gmail-reconcile-credential'].addEventListener('click', function () {
+    if (el['gmail-reconcile-credential'].disabled || el['gmail-reconcile-credential'].hidden) return;
+    if (!window.confirm('Attempt to recover this credential transition? Pending connection attempts may be cancelled and Gmail may need reconnecting. Only safe outcomes can be reconciled. Automation will remain paused and a fresh preview will be required.')) return;
+    run(async function () {
+      var generation = authGeneration, current = user, recoveryError = null;
+      try {
+        var result = await request('reconcile_credential', { acknowledgeReconciliation: true });
+        if (result.status !== 'reconciled' || result.enabled !== false) throw new Error('Credential recovery was not confirmed. Check status before continuing.');
+      } catch (error) { recoveryError = error; }
+      if (generation !== authGeneration || current !== user) throw new Error('Lab sign-in changed. Refresh status.');
+      clearReview();
+      try { await refresh(); } catch (_) {
+        throw new Error((recoveryError ? recoveryError.message + ' ' : '') + 'Status refresh failed; the outcome is unknown and controls remain disabled.');
+      }
+      if (recoveryError) throw recoveryError;
+      if (credentialTransitionActive || enabled || previewReady) {
+        available = false;
+        el['gmail-state'].textContent = 'Recovery status is inconsistent. Controls are disabled; refresh status before continuing.';
+        throw new Error('Credential recovery did not confirm a paused state without a ready preview. Check status before continuing.');
+      }
+      el['gmail-result'].textContent = 'Credential transition recovered. Automation remains paused; a fresh preview is required.' +
+        (connected ? '' : ' Reconnect Gmail before continuing.');
+    });
+  });
   el['gmail-connect'].addEventListener('click', function () { run(async function () {
     var data = await request('start_oauth');
     var url, redirect;
@@ -253,7 +291,20 @@
     sessionStorage.setItem(storageKey, JSON.stringify({ state: oauthState, verifier: data.verifier }));
     location.assign(url.href);
   }); });
-  el['gmail-disconnect'].addEventListener('click', function () { if (!window.confirm('Disconnect Gmail and stop new automation? Google revocation can affect other grants made to this OAuth project.')) return; run(async function () { var result = await request('disconnect'); clearReview(); await refresh(); el['gmail-result'].textContent = result.remoteRevocation === 'revoked' ? 'Local credentials removed and Google confirmed revocation.' : 'Local credentials removed; Google did not confirm remote revocation.'; }); });
+  el['gmail-disconnect'].addEventListener('click', function () {
+    if (!window.confirm('Disconnect Gmail and stop new automation? Google revocation can affect other grants made to this OAuth project.')) return;
+    run(async function () {
+      var generation = authGeneration, current = user, result, disconnectError = null;
+      try { result = await request('disconnect'); } catch (error) { disconnectError = error; }
+      if (generation !== authGeneration || current !== user) throw new Error('Lab sign-in changed. Refresh status.');
+      clearReview();
+      try { await refresh(); } catch (_) {
+        throw new Error((disconnectError ? disconnectError.message + ' ' : '') + 'Status refresh failed; the outcome is unknown and controls remain disabled.');
+      }
+      if (disconnectError) throw disconnectError;
+      el['gmail-result'].textContent = result.remoteRevocation === 'revoked' ? 'Local credentials removed and Google confirmed revocation.' : 'Local credentials removed; Google did not confirm remote revocation.';
+    });
+  });
   el['gmail-config'].addEventListener('submit', function (event) { event.preventDefault(); run(async function () { previewReady = false; await request('configure', { config: readConfig() }); await refresh(); el['gmail-result'].textContent = 'Configuration saved. Complete a fresh preview before starting.'; }); });
   el['gmail-start'].addEventListener('click', function () {
     if (!window.confirm('Start automation for all inbox senders? Links can cause real external actions and unsubscribes affect real subscriptions.')) return;

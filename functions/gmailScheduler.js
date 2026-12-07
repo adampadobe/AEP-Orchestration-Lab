@@ -143,15 +143,26 @@ function createGmailSchedulerStore(db) {
       return { status: 'started' };
     });
   }
-  async function beginCredentialTransition(ownerId) {
+  async function beginCredentialTransition(ownerId, type, credentialRevision, credentialRef) {
+    if (!['connect', 'disconnect', 'invalid_grant'].includes(type)) throw error('GMAIL_SCHEDULER_INVALID_TRANSITION');
+    if (type === 'invalid_grant' && (typeof credentialRevision !== 'string' ||
+        !/^[A-Za-z0-9_-]{32}$/.test(credentialRevision) ||
+        !credentialRef || typeof credentialRef.get !== 'function')) throw error('GMAIL_SCHEDULER_INVALID_TRANSITION');
     const id = randomUUID();
     return db.runTransaction(async (tx) => {
       const ref = root(ownerId);
       const state = ensure((await tx.get(ref)).data() || {});
       if (state.credentialTransition) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+      if (type === 'invalid_grant') {
+        const credential = await tx.get(credentialRef);
+        if (!credential.exists || credential.data()?.revision !== credentialRevision) {
+          throw error('GMAIL_CREDENTIAL_CONFLICT');
+        }
+      }
       tx.set(ref, {
         ...state, config: { ...state.config, enabled: false }, revision: state.revision + 1,
-        previewRevision: null, credentialTransition: { id },
+        previewRevision: null, credentialTransition: { id, type, phase: 'pending',
+          ...(type === 'invalid_grant' ? { credentialRevision } : {}) },
       });
       return { transitionId: id };
     });
@@ -163,6 +174,14 @@ function createGmailSchedulerStore(db) {
       const state = ensure((await tx.get(ref)).data() || {});
       if (!state.credentialTransition || state.credentialTransition.id !== transitionId) {
         throw error('GMAIL_SCHEDULER_TRANSITION_MISMATCH');
+      }
+      const t = state.credentialTransition;
+      if (t.phase !== 'committed' || typeof t.credentialRevision !== 'string' ||
+          !/^[A-Za-z0-9_-]{32}$/.test(t.credentialRevision) ||
+          !((t.type === 'connect' && t.evidence === 'connected') ||
+            (t.type === 'invalid_grant' && t.evidence === 'reconnect_needed') ||
+            (t.type === 'disconnect' && ['revoked', 'no_token'].includes(t.evidence)))) {
+        throw error('GMAIL_SCHEDULER_TRANSITION_UNRESOLVED');
       }
       tx.set(ref, {
         ...state, config: { ...state.config, enabled: false }, revision: state.revision + 1,
@@ -340,7 +359,8 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
     markPreview: (ownerId, revision) => store.markPreview(ownerId, revision),
     invalidatePreview: (ownerId) => store.invalidatePreview(ownerId),
     start: (ownerId) => store.start(ownerId),
-    beginCredentialTransition: (ownerId) => store.beginCredentialTransition(ownerId),
+    beginCredentialTransition: (ownerId, type, credentialRevision, credentialRef) =>
+      store.beginCredentialTransition(ownerId, type, credentialRevision, credentialRef),
     finishCredentialTransition: (ownerId, transitionId) => store.finishCredentialTransition(ownerId, transitionId),
     recover: (ownerId, acknowledgement) => store.recover(ownerId, acknowledgement, clock()),
     run,

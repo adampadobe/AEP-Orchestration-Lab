@@ -7,6 +7,7 @@ const CALLBACK_PATH = '/profile-viewer/gmail-engagement.html';
 const FIELDS = Object.freeze({
   status: [], start_oauth: [], finish_oauth: ['code', 'state', 'verifier'],
   disconnect: [], configure: ['config'], preview: [], start: [], pause: [],
+  reconcile_credential: ['acknowledgeReconciliation'],
   recover: ['acknowledgeUnknownOutcomes'], list_review: ['pageToken'],
   request_trash: ['reviewId', 'messageId'],
   respond_approval: ['reviewId', 'approvalId', 'inputResponses'],
@@ -21,6 +22,8 @@ const ERROR_STATUS = Object.freeze({
   GMAIL_DISCONNECT_CONFIGURATION: 503, GMAIL_ENGAGEMENT_AUTOMATION_DISABLED: 409,
   GMAIL_CREDENTIAL_CONFIGURATION: 503, GMAIL_CREDENTIAL_CONFLICT: 409,
   GMAIL_CREDENTIAL_INTEGRITY: 503, GMAIL_CREDENTIAL_STORAGE: 503,
+  GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE: 409, GMAIL_CREDENTIAL_REVOCATION_UNKNOWN: 409,
+  GMAIL_SCHEDULER_TRANSITION_UNRESOLVED: 409,
   GMAIL_SCHEDULER_INVALID_CONFIG: 400, GMAIL_SCHEDULER_START_REQUIRED: 409,
   GMAIL_SCHEDULER_PAUSE_REQUIRED: 409, GMAIL_SCHEDULER_PREVIEW_REQUIRED: 409,
   GMAIL_SCHEDULER_PREVIEW_STALE: 409, GMAIL_SCHEDULER_ATTENTION_REQUIRED: 409,
@@ -53,6 +56,8 @@ function validateBody(body) {
       return object(body.config) && body.config.enabled === false;
     case 'recover':
       return body.acknowledgeUnknownOutcomes === true;
+    case 'reconcile_credential':
+      return body.acknowledgeReconciliation === true;
     case 'list_review':
       return body.pageToken === undefined || text(body.pageToken, 4096);
     case 'request_trash':
@@ -239,10 +244,10 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           !/^[A-Za-z0-9_-]{43}$/.test(credential.reviewAccountBinding)) invalidResult();
       return { ownerId, accountId: credential.reviewAccountBinding };
     };
-    const transition = async (work) => {
-      const begun = await call(scheduler, 'beginCredentialTransition', ownerId);
+    const transition = async (type, work) => {
+      const begun = await call(scheduler, 'beginCredentialTransition', ownerId, type);
       if (!id(begun?.transitionId)) invalidResult();
-      const result = await work();
+      const result = await work(begun.transitionId);
       if ((await call(scheduler, 'finishCredentialTransition', ownerId, begun.transitionId))?.status !== 'paused') invalidResult();
       return result;
     };
@@ -276,23 +281,29 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           break;
         }
         case 'finish_oauth':
-          result = await transition(async () => {
+          result = await transition('connect', async (transitionId) => {
             const completed = await call(connection, 'complete', principal, {
               code: body.code, state: body.state, verifier: body.verifier,
-            });
+            }, transitionId);
             if (completed?.status !== 'connected') invalidResult();
             return { status: 'connected' };
           });
           break;
         case 'disconnect':
-          result = await transition(async () => {
+          result = await transition('disconnect', async (transitionId) => {
             await invalidate();
-            const removed = await call(credentials, 'disconnect', principal);
+            const removed = await call(credentials, 'disconnect', principal, transitionId);
             if (removed?.status !== 'disconnected' ||
                 !['revoked', 'not_confirmed'].includes(removed.remoteRevocation)) invalidResult();
             return { status: 'disconnected', localCredentialRemoved: true, remoteRevocation: removed.remoteRevocation };
           });
           break;
+        case 'reconcile_credential': {
+          const recovered = await call(credentials, 'reconcile', principal);
+          if (recovered?.status !== 'reconciled' || recovered.enabled !== false) invalidResult();
+          result = { status: 'reconciled', enabled: false };
+          break;
+        }
         case 'configure': {
           await account();
           const saved = await call(scheduler, 'saveConfig', ownerId, validateGmailSchedulerConfig(body.config));

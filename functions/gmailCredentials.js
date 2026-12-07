@@ -91,10 +91,10 @@ function createGmailCredentialService({ storage, encryptionKey, ownerUid, expect
     }
   }
 
-  async function replace(previous, next) {
+  async function replace(previous, next, transition) {
     let replaced;
     try {
-      replaced = await storage.compareAndSwap(idForOwner(), previous ? previous.revision : null, next);
+      replaced = await storage.compareAndSwap(idForOwner(), previous ? previous.revision : null, next, transition);
     } catch {
       throw failure('GMAIL_CREDENTIAL_STORAGE', 'Gmail credential storage failed.');
     }
@@ -135,7 +135,7 @@ function createGmailCredentialService({ storage, encryptionKey, ownerUid, expect
 
   async function connect(principal, input) {
     return operation('connect', principal, async () => {
-      const { googleIdentity, refreshToken, expectedRevision } = input || {};
+      const { googleIdentity, refreshToken, expectedRevision, transitionId } = input || {};
       if (!googleIdentity || googleIdentity.email_verified !== true ||
           typeof googleIdentity.email !== 'string' || googleIdentity.email.trim().toLowerCase() !== expectedEmail ||
           typeof googleIdentity.sub !== 'string' || !googleIdentity.sub.trim() || googleIdentity.sub.length > 256 ||
@@ -150,7 +150,8 @@ function createGmailCredentialService({ storage, encryptionKey, ownerUid, expect
       if ((previous ? previous.revision : null) !== expectedRevision) {
         throw failure('GMAIL_CREDENTIAL_CONFLICT', 'Gmail credentials changed concurrently.');
       }
-      await replace(previous, seal({ state: 'connected', googleSubject: googleIdentity.sub, refreshToken }));
+      await replace(previous, seal({ state: 'connected', googleSubject: googleIdentity.sub, refreshToken }),
+        { id: transitionId, evidence: 'connected' });
       return { status: 'connected' };
     });
   }
@@ -176,7 +177,16 @@ function createGmailCredentialService({ storage, encryptionKey, ownerUid, expect
     });
   }
 
-  async function markReconnectNeeded(principal, revision) {
+  // Trusted server-only reference for a transaction that fences an invalid grant.
+  function invalidGrantReference(principal) {
+    authorize(principal);
+    if (typeof storage.transactionReference !== 'function') {
+      throw failure('GMAIL_CREDENTIAL_CONFIGURATION', 'Gmail credential storage is not configured.');
+    }
+    return storage.transactionReference(idForOwner());
+  }
+
+  async function markReconnectNeeded(principal, revision, transitionId) {
     return operation('mark_reconnect_needed', principal, async () => {
       if (typeof revision !== 'string' || !/^[A-Za-z0-9_-]{32}$/.test(revision)) {
         throw failure('GMAIL_CREDENTIAL_REVISION_REQUIRED', 'A credential revision is required.');
@@ -189,7 +199,8 @@ function createGmailCredentialService({ storage, encryptionKey, ownerUid, expect
       if (payload.state !== 'connected') {
         throw failure('GMAIL_CREDENTIAL_CONFLICT', 'Gmail credentials changed concurrently.');
       }
-      await replace(record, seal({ googleSubject: payload.googleSubject, state: 'reconnect_needed' }));
+      await replace(record, seal({ googleSubject: payload.googleSubject, state: 'reconnect_needed' }),
+        { id: transitionId, evidence: 'reconnect_needed' });
       return { status: 'reconnect_needed' };
     });
   }
@@ -218,12 +229,35 @@ function createGmailCredentialService({ storage, encryptionKey, ownerUid, expect
         throw failure('GMAIL_CREDENTIAL_CONFLICT', 'Gmail credentials changed concurrently.');
       }
       // Retain a token-free tombstone so an older connection cannot win an ABA race.
-      await replace(record, seal({ state: 'disconnected' }));
+      await replace(record, seal({ state: 'disconnected' }),
+        { id: options?.transitionId, evidence: options?.evidence });
       return { status: 'disconnected' };
     });
   }
 
-  return { beginConnection, connect, status, getServerCredential, getDisconnectSnapshot, markReconnectNeeded, disconnect };
+  async function reconcile(principal) {
+    return operation('reconcile', principal, async () => {
+      const record = await read();
+      if (typeof storage.reconcile !== 'function') {
+        throw failure('GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE', 'Credential recovery is unavailable.');
+      }
+      const payload = record ? open(record) : { state: 'disconnected' };
+      const pendingReplacement = {
+        connect: seal(payload),
+        ...(payload.state === 'connected'
+          ? { reconnect: seal({ state: 'reconnect_needed', googleSubject: payload.googleSubject }) } : {}),
+      };
+      try { return await storage.reconcile(idForOwner(), record, record ? payload.state : null, pendingReplacement); }
+      catch (error) {
+        if (error?.code === 'GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE') {
+          throw failure('GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE', 'Credential recovery is unavailable.');
+        }
+        throw failure('GMAIL_CREDENTIAL_STORAGE', 'Gmail credential storage failed.');
+      }
+    });
+  }
+
+  return { beginConnection, connect, status, getServerCredential, invalidGrantReference, getDisconnectSnapshot, markReconnectNeeded, disconnect, reconcile };
 }
 
 // Caller must hold the scheduler credential-transition gate throughout this call
@@ -233,7 +267,7 @@ function createGmailCredentialService({ storage, encryptionKey, ownerUid, expect
 // Google revocation can invalidate other OAuth grants in the same project:
 // https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke
 async function disconnectGmailCredential({
-  credentials, principal, credentialTransitionHeld, fetchImpl = fetch, timeoutMs = 10000,
+  credentials, principal, credentialTransitionHeld, transitionId, fetchImpl = fetch, timeoutMs = 10000,
 }) {
   if (credentialTransitionHeld !== true || !credentials ||
       typeof credentials.getDisconnectSnapshot !== 'function' || typeof credentials.disconnect !== 'function' ||
@@ -275,7 +309,9 @@ async function disconnectGmailCredential({
   }
   let localStatus;
   try {
-    await credentials.disconnect(principal, { expectedRevision: snapshot.revision });
+    const evidence = remoteReason === 'confirmed' ? 'revoked' :
+      remoteReason === 'no_token' ? 'no_token' : 'revocation_unknown';
+    await credentials.disconnect(principal, { expectedRevision: snapshot.revision, transitionId, evidence });
     localStatus = 'disconnected';
   } catch (error) {
     localStatus = error?.[SAFE_ERROR] && error.code === 'GMAIL_CREDENTIAL_CONFLICT' ? 'conflict' : 'not_confirmed';

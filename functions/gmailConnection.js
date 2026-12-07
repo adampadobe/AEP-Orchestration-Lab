@@ -53,7 +53,7 @@ function createGmailConnection({ getConfig, credentials, fetchImpl = fetch, now 
     return { authorizationUrl: url.href, state, verifier };
   }
 
-  async function complete(principal, input) {
+  async function complete(principal, input, transitionId) {
     const c = config();
     await credentials.beginConnection(principal);
     if (!input || typeof input.code !== 'string' || !input.code || input.code.length > 4096 ||
@@ -106,7 +106,7 @@ function createGmailConnection({ getConfig, credentials, fetchImpl = fetch, now 
     onStage('google_account_verified');
     await credentials.connect(principal, {
       googleIdentity: identity, refreshToken: tokens.refresh_token,
-      expectedRevision: parts[2] === 'none' ? null : parts[2],
+      expectedRevision: parts[2] === 'none' ? null : parts[2], transitionId,
     });
     onStage('credential_saved');
     return { status: 'connected' };

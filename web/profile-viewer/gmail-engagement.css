@@ -11,6 +11,7 @@
 .gmail-engagement-panel a { color: var(--dash-blue); }
 .gmail-engagement-panel li { margin: .6rem 0; overflow-wrap: anywhere; }
 .gmail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
+#gmail-reconcile-credential[hidden] { display: none; }
 .gmail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }
 .gmail-grid label { display: grid; gap: .35rem; }
 .gmail-grid input {
