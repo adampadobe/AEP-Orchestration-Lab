@@ -111,7 +111,14 @@ Never include credentials, private customer identities or production tokens.
 ### Signup and AJO Journey Content Cards
 
 - On the Lloyds location-enabled page, keep **Enable notifications** beside
-  **Load profile**. Profile loads check only the existing worker/browser
+  **Load profile** inside the shared Spectrum profile lookup panel. Reuse MOD's
+  full setup -> profile-only -> docked flow from `shared/env-bar.js` and
+  `EnvBarCompact`, including its existing minimize/hide controls and floating
+  configuration gear. Do not move profile fields into an always-visible bar,
+  nest configuration inside a separate details wrapper, override the shared
+  overlay's fixed positioning or leave blank space when docked. Keep diagnostics
+  in the configuration footer, hidden in profile-only mode.
+  Profile loads check only the existing worker/browser
   subscription and saved SDK ECID/datastream; do not request permission, stitch
   identity or register automatically. Show browser/profile subscription status
   in the drawer's **Loyalty** tab, separate from marketing consent/delivery.

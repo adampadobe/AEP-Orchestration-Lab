@@ -148,12 +148,21 @@ async function main() {
     const page = await context.newPage();
     const openAdvanced = async targetPage => {
       await targetPage.evaluate(() => {
-        document.getElementById('loyaltyAdvanced').open = true;
+        window.EnvBarCompact.undock();
         window.envBar.openOverlay();
       });
     };
     const openConfiguration = async () => {
       await openAdvanced(page);
+    };
+    const clickControl = async (targetPage, selector) => {
+      if (selector === '#queryProfileBtn') await openAdvanced(targetPage);
+      else await targetPage.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
+      await targetPage.locator(selector).click();
+    };
+    const fillIdentifier = async (targetPage, value) => {
+      await openAdvanced(targetPage);
+      await targetPage.locator('#customerEmail').fill(value);
     };
     const waitForProfile = () => page.waitForFunction(() =>
       !document.getElementById('queryProfileBtn').disabled && !document.getElementById('loyaltyAbandon').disabled);
@@ -179,7 +188,7 @@ async function main() {
       // Isolate context invalidation from an independent lookup triggered by hovering the drawer.
       await page.mouse.move(0, 0);
       await page.locator('#profileHoverZone').dispatchEvent('mouseleave');
-      await page.locator('#customerEmail').fill(value);
+      await fillIdentifier(page, value);
     };
     const openApiOptions = async () => {
       await openConfiguration();
@@ -190,8 +199,8 @@ async function main() {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('SDK injection is only needed'));
-    assert.equal(await page.locator('#loyaltyAdvanced').evaluate(element => element.open), false);
-    assert.equal(await page.locator('#loyaltyDemoProfile #customerEmail').isVisible(), true);
+    assert.equal(await page.locator('#loyaltyAdvanced').count(), 0, 'No separate configuration wrapper');
+    assert.equal(await page.locator('#aepDemoProfileSection #customerEmail').count(), 1);
     assert.equal(await page.locator('#loyaltyPushNotification').isVisible(), false);
     assert.equal(await page.locator('#loyaltyFreeCoffee').isVisible(), false);
     await openAdvanced(page);
@@ -228,7 +237,24 @@ async function main() {
     assert.equal(await page.locator('#loyaltyDemoBar #loyaltyLocationEntry').count(), 0, 'Arrival no longer appears in the top bar');
     assert.equal(await page.locator('#loyaltyLocationPanel #loyaltyLocationEntry').count(), 1);
     assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false);
-    await page.locator('#loyaltyAdvanced > summary').click();
+    assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), true);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('aep-demo-env-configured')));
+    await page.waitForFunction(() => document.querySelector('.mod-demo-top-anchor').classList.contains('lab-env-top-anchor--profile-only'));
+    assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), false, 'Configured state shows profile lookup only');
+    assert.equal(await page.locator('#customerEmail').isVisible(), true);
+    assert.equal(await page.locator('#loyaltyProfileActions').isVisible(), true);
+    assert.equal(await page.locator('.loyalty-evidence').isVisible(), false, 'Diagnostics do not enlarge profile-only view');
+    await page.locator('#aepLabEnvDockToolbarBtn').click();
+    assert.equal(await page.locator('#customerEmail').isVisible(), false);
+    await page.waitForFunction(() => document.querySelector('.lab-env-toolbar').getBoundingClientRect().bottom <= 0);
+    assert.equal(await page.locator('#aepLabEnvFloatingDockBtn').isVisible(), true, 'Shared gear restores setup');
+    await page.waitForFunction(() => document.querySelector('.tui-live-actions').getBoundingClientRect().top < 2);
+    assert.ok((await page.locator('.loyalty-workspace').boundingBox()).y < 180, 'No reserved blank configuration space');
+    await page.locator('#aepLabEnvFloatingDockBtn').click();
+    await page.waitForFunction(() => document.querySelector('.lab-env-toolbar').getBoundingClientRect().top >= 0);
+    await page.locator('#aepLabEnvMinimizeBtn').click();
+    assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), true, 'Existing gear and toolbar restore full setup');
+    await page.locator('#aepLabEnvMinimizeBtn').click();
     await page.locator('#loyaltyLocationToggle').click();
     await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'true');
     assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), true);
@@ -241,12 +267,20 @@ async function main() {
       await page.setViewportSize({ width, height: 1100 });
       for (const theme of ['light', 'dark']) {
         await page.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
-        await page.locator('#loyaltyLocationToggle').click();
-        const geometry = await page.locator('#loyaltyLocationPanel').boundingBox();
-        assert.ok(geometry.x >= 0 && geometry.x + geometry.width <= width, 'Popout fits viewport in both themes');
+        await openAdvanced(page);
+        await page.evaluate(() => window.EnvBarCompact.minimizeToProfileLookup());
         const loadGeometry = await page.locator('#queryProfileBtn').boundingBox();
         const enableGeometry = await page.locator('#lloydsLoyaltyWebPushRetryBtn').boundingBox();
-        assert.ok(Math.abs(loadGeometry.y - enableGeometry.y) < 3, 'Load and enable stay beside each other on mobile and desktop');
+        assert.ok(Math.abs(loadGeometry.y - enableGeometry.y) < 3,
+          'Load and enable stay beside each other: ' + JSON.stringify({ width, loadGeometry, enableGeometry }));
+        if (process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT) await page.screenshot({
+          path: process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT.replace(/\.png$/, '-profile-' + width + '-' + theme + '.png'),
+        });
+        await page.locator('#aepLabEnvDockToolbarBtn').click();
+        await page.waitForFunction(() => document.querySelector('.tui-live-actions').getBoundingClientRect().top < 2);
+        await page.locator('#loyaltyLocationToggle').click();
+        const panelGeometry = await page.locator('#loyaltyLocationPanel').boundingBox();
+        assert.ok(panelGeometry.x >= 0 && panelGeometry.x + panelGeometry.width <= width, 'Popout fits viewport in both themes');
         if (process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT) await page.screenshot({
           path: process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT.replace(/\.png$/, '-' + width + '-' + theme + '.png'),
         });
@@ -254,10 +288,12 @@ async function main() {
       }
     }
     await page.locator('#loyaltyLocationToggle').click();
-    await page.locator('#loyaltyDemoProfileTitle').click();
+    await page.locator('.lloyds-wordmark').click();
     await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'false');
     assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false, 'Outside click dismisses the popout');
     await page.evaluate(() => document.documentElement.setAttribute('data-aep-theme', 'light'));
+    await openAdvanced(page);
+    await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
     assert.equal(await page.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), true, 'Push requires a resolved profile');
     const homeTab = page.locator('.loyalty-phone-nav [data-phone-view="home"]');
     const rewardsTab = page.locator('.loyalty-phone-nav [data-phone-view="rewards"]');
@@ -428,7 +464,7 @@ async function main() {
     await changeIdentifier('fixture@example.invalid');
     consentGate = new Promise(resolve => { releaseConsent = resolve; });
     const firstConsent = page.waitForRequest(request => new URL(request.url()).pathname === '/api/profile/consent');
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await firstConsent;
     await page.locator('#profileHoverZone').dispatchEvent('mouseenter');
     releaseConsent(); consentGate = null;
@@ -453,7 +489,7 @@ async function main() {
     await page.locator('#profileHoverZone').dispatchEvent('mouseleave');
     await page.waitForFunction(() => !document.body.classList.contains('mod-demo-page--profile-open'));
     rejectConsent = true;
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await page.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.match(await page.locator('#loyaltyStatus').textContent(), /profile consent service unavailable/,
       'Preserve the actual drawer API failure rather than a generic lookup failed message');
@@ -471,12 +507,12 @@ async function main() {
       'Drawer-first lookup also loads the table signals needed by the Loyalty page');
     assert.equal(reads.length, 0, 'Profile lookup does not depend on the Loyalty backend or SDK');
     unavailableState = true;
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Loyalty API is not deployed'));
     assert.equal(reads.length, 1, 'An unavailable backend is reported once, not hidden behind a missing-region prompt');
     assert.equal(reads[0].action, 'config');
     unavailableState = false;
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.ok(reads.some(read => read.action === 'profile_state' && !Object.hasOwn(read, 'region')),
       'Without an override, use the backend documented va7 default instead of requiring setup or probing regions');
@@ -486,7 +522,7 @@ async function main() {
       state: 'active', optedIn: true, tasksToComplete: 1,
       tasks: [{ taskId: 'purchase', taskName: 'Make three purchases', taskState: 'incomplete' }],
     }));
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     const metadataNames = ['Everyday rewards (Adobe metadata fixture)', 'Coffee rewards (Adobe metadata fixture)'];
     assert.deepEqual(await page.locator('#loyaltyTasks .loyalty-progress-summary h3').allTextContents(), metadataNames,
@@ -495,7 +531,7 @@ async function main() {
     assert.match(await page.locator('#loyaltyTasks .loyalty-task-details').first().textContent(), /Challenge ID: challenge-fixture/,
       'Technical IDs remain available in API details');
     metadataMode = 'failure';
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.deepEqual(await page.locator('#loyaltyPhoneTasks h4').allTextContents(),
       [metadataNames[0], 'Challenge name unavailable']);
@@ -503,14 +539,14 @@ async function main() {
     assert.equal(await page.locator('#loyaltyTasks .loyalty-task').count(), 2,
       'An individual metadata failure does not hide Adobe-reported task progress');
     metadataMode = 'mismatch';
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.deepEqual(await page.locator('#loyaltyPhoneTasks h4').allTextContents(),
       ['Challenge name unavailable', 'Challenge name unavailable'], 'Never apply another challenge identity\'s name');
     metadataMode = 'success';
     await openApiOptions();
     await page.locator('#loyaltyChallenge').fill('coffee-challenge-fixture');
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.deepEqual(await page.locator('#loyaltyPhoneTasks h4').allTextContents(), [metadataNames[1]]);
     await page.locator('[data-loyalty-participation="complete"]').click();
@@ -522,7 +558,7 @@ async function main() {
     let releaseMetadata;
     metadataGate = new Promise(resolve => { releaseMetadata = resolve; });
     const pendingMetadata = page.waitForRequest(request => new URL(request.url()).searchParams.get('action') === 'challenge_get');
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await pendingMetadata;
     await openApiOptions();
     await page.locator('#loyaltyChallenge').fill('challenge-fixture');
@@ -536,7 +572,7 @@ async function main() {
     await page.locator('#loyaltyChallenge').fill('');
     await page.locator('#loyaltyRegion').selectOption('nld2');
     await page.locator('#loyaltyTenant').fill('_ownTenant');
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.match(await page.locator('#loyaltyTasks').textContent(), /Opted in: true/);
     assert.match(await page.locator('#loyaltyTasks').textContent(), /0 of 3/);
@@ -559,7 +595,7 @@ async function main() {
         taskCompletions: [{ completionDate: '2026-11-19T22:02:30.767Z', accumulators: { qty: 1 } }],
       })),
     }];
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.equal(await page.locator('.loyalty-progress-count').textContent(), '3 / 3',
       'Adobe sent is the post-completion state, not an unfinished task');
@@ -580,13 +616,13 @@ async function main() {
     challengeListOverride[0].state = 'incomplete';
     challengeListOverride[0].tasks[1].taskState = 'incomplete';
     challengeListOverride[0].tasks[2].taskState = 'unrecognized';
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.equal(await page.locator('.loyalty-progress-count').textContent(), '1 / 3',
       'Historical completion receipts do not complete current incomplete or unknown task states');
     assert.doesNotMatch(await page.locator('.loyalty-outcome').textContent(), /Challenge completed/);
     challengeListOverride = undefined;
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     await page.waitForFunction(() => document.getElementById('tuiPhSignal-points')?.textContent === '0');
     assert.equal(await page.locator('#tuiPhSignal-emailConsent').textContent(), 'n');
@@ -633,7 +669,7 @@ async function main() {
     const abandonCalls = () => page.evaluate(() => window.__sdkCalls.filter(call => call.payload?.xdm?.eventType === 'rewards.interest'));
     assert.equal((await abandonCalls()).length, 0, 'Lookup, task reads and SDK setup never send a journey event');
     const refreshesBefore = eventRefreshes;
-    await page.locator('#loyaltyAbandon').click();
+    await clickControl(page, '#loyaltyAbandon');
     assert.equal(await page.locator('#loyaltyAbandon').textContent(), 'Show interest in Rewards');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('audience membership is not yet verified'));
     const abandoned = await abandonCalls();
@@ -661,15 +697,15 @@ async function main() {
     assert.match(await page.locator('#loyaltyStatus').textContent(), /audience membership is not yet verified/);
     assert.equal(await page.locator('.loyalty-task[data-complete="true"]').count(), 0, 'Sending a journey event never completes a task locally');
     await page.evaluate(() => { window.__rejectAbandon = true; });
-    await page.locator('#loyaltyAbandon').click();
+    await clickControl(page, '#loyaltyAbandon');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('The event may already have been ingested'));
     assert.match(await page.locator('#loyaltyStatus').textContent(), /No automatic retry/);
     await page.evaluate(() => { window.__rejectAbandon = false; });
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.equal(await page.locator('#siteCloneDecisioningEnabledToggle').isChecked(), false,
       'Journey content does not require the Decisioning toggle');
-    await page.locator('#loyaltyRun').click();
+    await clickControl(page, '#loyaltyRun');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('original proposition display accepted'));
     const directDiagnostic = await page.evaluate(() => window.LloydsLoyaltyContentCardDebug.getLatest());
     assert.equal(directDiagnostic.responseSource, 'direct-response');
@@ -703,18 +739,18 @@ async function main() {
     await rewardsTab.click();
     assert.equal(await originalCard.evaluate(card => card.isConnected), true, 'Tab switches preserve the original live card and its handlers');
     assert.equal(await page.evaluate(() => window.__sdkCalls.length), sdkCallsBeforeTabs, 'Switching tabs does not resend a proposition, display or signup event');
-    await page.locator('#loyaltyRun').click();
+    await clickControl(page, '#loyaltyRun');
     await page.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.match(await page.locator('#loyaltyStatus').textContent(), /unchanged/i,
       'An unchanged direct card response completes the loading state without collecting display again');
     assert.equal(await originalCard.evaluate(card => card.isConnected), true);
     await page.evaluate(() => { window.__emptyCardResponse = true; });
-    await page.locator('#loyaltyRun').click();
+    await clickControl(page, '#loyaltyRun');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('previous card was removed'));
     assert.equal(await page.locator('#ContentCardContainerLoyalty article').count(), 0,
       'An authoritative empty refresh cannot leave an obsolete challenge card visible');
     await page.evaluate(() => { window.__emptyCardResponse = false; });
-    await page.locator('#loyaltyRun').click();
+    await clickControl(page, '#loyaltyRun');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('original proposition display accepted'));
     if (process.env.AEP_LOYALTY_SCREENSHOT) {
       for (const theme of ['light', 'dark']) {
@@ -833,24 +869,24 @@ async function main() {
     await page.locator('[data-loyalty-participation="active"]').click();
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     rejectState = true;
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('no active enrollment'));
     assert.match(await page.locator('#loyaltyUpdated').textContent(), /stale/);
     rejectState = false; unavailableState = true;
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Loyalty API is not deployed'));
     assert.equal(await page.locator('#loyaltyRun').isDisabled(), false, 'Backend unavailability does not block the separately configured SDK content-card action');
     unavailableState = false; missingState = true;
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Malformed Loyalty state'));
     missingState = false; namespace = 'LoyaltyMemberID';
     const before = reads.filter(read => read.action === 'profile_state').length;
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('cannot be inferred'));
     assert.equal(reads.filter(read => read.action === 'profile_state').length, before, 'Namespace mismatch never sends a guessed member ID');
     namespace = 'Email'; holdState = true;
     const pendingState = new Promise(resolve => { stateStarted = resolve; });
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await Promise.race([pendingState, new Promise((_, reject) => {
       const timeout = setTimeout(() => reject(new Error('Delayed state fixture was not requested')), 15000);
       pendingState.then(() => clearTimeout(timeout));
@@ -864,12 +900,12 @@ async function main() {
     assert.equal(await page.locator('.loyalty-phone-task').count(), 0, 'Stale responses cannot refill the mobile preview either');
     await page.waitForFunction(() => /No profile loaded|Not loaded/.test(document.getElementById('tuiPhName').textContent));
     assert.match(await page.locator('#tuiPhName').textContent(), /No profile loaded|Not loaded/);
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
     const displayedBefore = await page.evaluate(() => window.__sdkCalls.filter(call => call.payload?.xdm?.eventType === 'decisioning.propositionDisplay').length);
     const decisionsBefore = await page.evaluate(() => window.__sdkCalls.filter(call => call.payload?.personalization?.surfaces).length);
     await page.evaluate(() => { window.__pauseIdentity = true; });
-    await page.locator('#loyaltyRun').click();
+    await clickControl(page, '#loyaltyRun');
     await page.waitForFunction(() => typeof window.__releaseDecision === 'function' ||
       document.getElementById('loyaltyStatus').dataset.error === 'true');
     assert.equal(await page.evaluate(() => typeof window.__releaseDecision), 'function', await page.locator('#loyaltyStatus').textContent());
@@ -902,30 +938,30 @@ async function main() {
     await openApiOptions();
     await page.locator('#loyaltyRegion').selectOption('va7');
     if (!await page.locator('#customerEmail').isVisible()) await page.locator('#aepLabEnvMinimizeBtn').click();
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.ok(reads.some(read => read.action === 'profile_state' && read.sandbox === 'demo-two' &&
       read.region === 'va7' && read.profile_id === 'third@example.invalid'));
     assert.equal((await abandonCalls()).length, 2, 'Content cards, state polling, errors and sandbox changes never retry journey events');
-    await page.locator('#loyaltyAbandon').click();
+    await clickControl(page, '#loyaltyAbandon');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Configure the reviewed event tenant'));
     assert.equal((await abandonCalls()).length, 2, 'A sandbox change clears the tenant; no guessed event XDM is sent');
     await openApiOptions();
     await page.locator('#loyaltyTenant').fill('_ownTenant');
     testProfile = false;
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
-    await page.locator('#loyaltyAbandon').click();
+    await clickControl(page, '#loyaltyAbandon');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Only AEP test profiles'));
     assert.equal((await abandonCalls()).length, 2, 'The TUI test-profile mutation guard is retained');
     testProfile = true;
     await openConfiguration();
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
     await page.evaluate(() => { window.__pauseIdentity = true; window.__releaseDecision = null; });
-    await page.locator('#loyaltyAbandon').click();
+    await clickControl(page, '#loyaltyAbandon');
     await page.waitForFunction(() => typeof window.__releaseDecision === 'function');
     assert.match(await page.locator('#loyaltyStatus').textContent(), /Preparing rewards.interest/,
       'Preparing the SDK is visibly acknowledged rather than looking like an inactive button');
@@ -937,10 +973,10 @@ async function main() {
     assert.equal((await abandonCalls()).length, 2, 'An identity change during getIdentity blocks event dispatch');
     assert.equal(await page.locator('#loyaltyAbandon').isDisabled(), true);
     await page.waitForFunction(() => document.getElementById('tuiPhSignal-loyaltyId').textContent === 'Not loaded');
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
     await page.evaluate(() => { window.__pauseIdentity = true; window.__releaseDecision = null; });
-    await page.locator('#loyaltyAbandon').click();
+    await clickControl(page, '#loyaltyAbandon');
     await page.waitForFunction(() => typeof window.__releaseDecision === 'function');
     await page.evaluate(() => {
       window.DemoLabEdgeConfig.edgeConfigOverrides = () => ({ edgeConfigOverrides: { datastreamId: 'changed-stream' } });
@@ -951,9 +987,9 @@ async function main() {
     await openConfiguration();
     await page.locator('#lloydsLoyaltyNs').selectOption('ecid');
     await changeIdentifier('99999999999999999999999999999999999999');
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
-    await page.locator('#loyaltyAbandon').click();
+    await clickControl(page, '#loyaltyAbandon');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('selected ECID differs'));
     assert.equal((await abandonCalls()).length, 2, 'Never associate a selected ECID with a different browser ECID');
     profileLoyaltyId = 'loyalty-fixture-123';
@@ -963,12 +999,12 @@ async function main() {
     await openConfiguration();
     await page.locator('#lloydsLoyaltyNs').selectOption('email');
     await changeIdentifier('kirkham-fixture@example.invalid');
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
     await page.waitForFunction(() => document.getElementById('tuiPhSignal-loyaltyId').textContent === 'loyalty-fixture-123');
     assert.equal(await page.locator('#tuiPhSignal-loyaltyId').textContent(), 'loyalty-fixture-123',
       'The shared Loyalty drawer displays the scalar ID extracted from the supplied schema path');
-    await page.locator('#loyaltyAbandon').click();
+    await clickControl(page, '#loyaltyAbandon');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('audience membership is not yet verified'));
     const defaultTenantEvent = (await abandonCalls())[2].payload;
     assert.equal(defaultTenantEvent.xdm.eventType, 'rewards.interest');
@@ -992,6 +1028,7 @@ async function main() {
       !document.getElementById('queryProfileBtn').disabled);
     assert.equal(await page.locator('#loyaltyTenant').inputValue(), '_demoemea',
       'The TUI-compatible tenant is also populated on initial page load, not only after a sandbox switch');
+    await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
     await rewardsTab.click();
     await page.evaluate(() => {
       window.__journeySubscriptions = [];
@@ -1057,7 +1094,7 @@ async function main() {
     });
     await openConfiguration();
     await changeIdentifier('journey-fixture@example.invalid');
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await page.waitForFunction(() => document.querySelector('#ContentCardContainerLoyalty h3')?.textContent === 'Delivered by the journey');
     assert.equal(await page.locator('#siteCloneDecisioningEnabledToggle').isChecked(), false);
     const journey = await page.evaluate(() => ({
@@ -1291,7 +1328,7 @@ async function main() {
       document.getElementById('loyaltyCardPreselectionEvidence').remove();
       window.__diagnosticMultiCard = false;
     });
-    await page.locator('#loyaltyRun').click();
+    await clickControl(page, '#loyaltyRun');
     await page.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.match(await page.locator('#loyaltyStatus').textContent(), /unchanged/i,
       'An unchanged subscription update completes the loading state');
@@ -1313,7 +1350,7 @@ async function main() {
     assert.equal(await page.evaluate(() => window.__journeyTracking.length), eventsAfterCarousel,
       'Repeated ruleset callbacks cannot loop display collection');
     await page.evaluate(() => { window.__journeyTitle = 'Updated journey content'; window.__staleDirectResponse = true; });
-    await page.locator('#loyaltyRun').click();
+    await clickControl(page, '#loyaltyRun');
     await page.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.equal(await page.locator('#ContentCardContainerLoyalty h3').textContent(), 'Updated journey content',
       'A current ruleset callback wins over an older direct sendEvent response, even with the same proposition IDs');
@@ -1326,7 +1363,7 @@ async function main() {
     assert.equal(await page.evaluate(() => window.LloydsLoyaltyContentCardDebug.getEvaluated().totalContentCardCandidates), 0,
       'Empty callbacks replace previous diagnostic counts');
     await page.evaluate(() => { window.__emptyJourneySubscription = true; });
-    await page.locator('#loyaltyRun').click();
+    await clickControl(page, '#loyaltyRun');
     await page.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.match(await page.locator('#loyaltyStatus').textContent(), /No eligible.*card/i,
       'An empty subscription update completes the loading state even when direct responses are suppressed');
@@ -1350,7 +1387,7 @@ async function main() {
       window.setTimeout = (callback, delay, ...args) =>
         window.__normalSetTimeout(callback, delay === 120000 ? 50 : delay, ...args);
     });
-    await page.locator('#loyaltyRun').click();
+    await clickControl(page, '#loyaltyRun');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Request timed out after 120 seconds'));
     assert.equal(await page.locator('#queryProfileBtn').isDisabled(), false,
       'A queued SDK promise cannot hold the page busy after the request deadline');
@@ -1360,7 +1397,7 @@ async function main() {
       window.setTimeout = window.__normalSetTimeout;
       window.alloy = window.__timeoutAlloy;
     });
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     await page.evaluate(async () => {
       window.__releaseStalledIdentity({ identity: { ECID: '12345678901234567890123456789012345678' } });
@@ -1433,7 +1470,7 @@ async function main() {
     await openApiOptions();
     await page.locator('#loyaltyRegion').selectOption('');
     unavailableState = true;
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
     const joinButton = page.locator('#ContentCardContainerLoyalty button');
     assert.equal(await joinButton.textContent(), 'Join Challenge', 'Render the actual event-only button with an empty target');
@@ -1443,7 +1480,7 @@ async function main() {
     assert.equal((await loyaltySends()).length, 0, 'Signup requires the real loaded scalar Loyalty ID');
     profileLoyaltyId = 'loyalty-fixture-123';
     await openConfiguration();
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
     await page.evaluate(() => { window.__cardChallengeId = ''; window.__deliverSignupCard(); });
     await joinButton.click();
@@ -1484,7 +1521,7 @@ async function main() {
       const url = new URL(request.url());
       return url.pathname === '/api/ajo-loyalty' && url.searchParams.get('action') === 'profile_state';
     });
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     assert.equal((await (await anonymousState).allHeaders()).authorization, undefined, 'Test-member task reads do not need Portal sign-in');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.equal(await joinButton.isDisabled(), false, 'Explicit Adobe optedIn:false permits a deliberate retry after reconciliation');
@@ -1734,7 +1771,7 @@ async function main() {
     await page.evaluate(() => window.__deliverSignupCard());
     assert.equal(await joinButton.isDisabled(), true, 'An unknown signup stays blocked across card callbacks');
     stateChallengeId = 'challenge-network-fixture'; optedIn = true;
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.equal(await joinButton.textContent(), 'Challenge Already Joined', 'Adobe state resolves a lost signup response');
     assert.equal(signupRequests.length, signupsAfterNetworkFailure, 'Reconciliation reads state without resubmitting signup');
@@ -1744,24 +1781,24 @@ async function main() {
     stateChallengeId = 'challenge-two-fixture'; optedIn = false; namespace = 'loyaltyId';
     await openApiOptions();
     await page.locator('#loyaltyRegion').selectOption('nld2');
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
     assert.equal(await page.locator('#loyaltyPartnerOffers').isVisible(), false,
       'A lookup cannot restore participation when the automatic state read reports optedIn false');
     await openApiOptions();
     await page.locator('#loyaltyMember').fill('other-member-fixture');
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.equal(await page.locator('#loyaltyPartnerOffers').isVisible(), false,
       'An explicit state read for another Loyalty member cannot authorize purchases for the loaded profile');
     await openApiOptions();
     await page.locator('#loyaltyMember').fill('');
     optedIn = true;
-    await page.locator('#queryProfileBtn').click();
+    await clickControl(page, '#queryProfileBtn');
     await waitForProfile();
-    await page.locator('#loyaltyRefresh').click();
+    await clickControl(page, '#loyaltyRefresh');
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.equal(reads.filter(read => read.action === 'profile_state').at(-1).profile_id, 'loyalty-fixture-123');
     assert.match(await page.locator('#loyaltyPartnerOffers').textContent(), /Participation confirmed by Adobe/,
@@ -1847,8 +1884,8 @@ async function main() {
     const requestPage = await context.newPage();
     const featuredLookup = async identifier => {
       if (!await requestPage.locator('#customerEmail').isVisible()) await requestPage.locator('#aepLabEnvMinimizeBtn').click();
-      if (identifier) await requestPage.locator('#customerEmail').fill(identifier);
-      await requestPage.locator('#queryProfileBtn').click();
+      if (identifier) await fillIdentifier(requestPage, identifier);
+      await clickControl(requestPage, '#queryProfileBtn');
     };
     requestPage.on('pageerror', error => errors.push(error.message));
     const featuredLogs = [];
@@ -1990,7 +2027,7 @@ async function main() {
     await requestPage.evaluate(() => { window.__pauseFeaturedIdentity = true; });
     await featuredLookup('featured-stale@example.invalid');
     await requestPage.waitForFunction(() => typeof window.__releaseFeaturedIdentity === 'function');
-    await requestPage.locator('#customerEmail').fill('featured-current@example.invalid');
+    await fillIdentifier(requestPage, 'featured-current@example.invalid');
     await requestPage.evaluate(async () => {
       window.__pauseFeaturedIdentity = false; window.__releaseFeaturedIdentity();
       await new Promise(resolve => setTimeout(resolve, 20));
@@ -2038,7 +2075,7 @@ async function main() {
     });
     const beforeRefresh = await requestPage.evaluate(() => window.__featuredCalls.length);
     const retainedOffer = await requestPage.locator('.loyalty-featured-offer').elementHandle();
-    await requestPage.locator('#loyaltyRun').click();
+    await clickControl(requestPage, '#loyaltyRun');
     await requestPage.waitForFunction(() => typeof window.__releaseFeaturedResponse === 'function');
     assert.equal(await requestPage.locator('#loyaltyRun').isDisabled(), true);
     await requestPage.locator('#loyaltyRun').dispatchEvent('click');
@@ -2048,7 +2085,7 @@ async function main() {
     await requestPage.evaluate(() => { window.__holdFeaturedResponse = false; window.__releaseFeaturedResponse(); });
     await requestPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.match(await requestPage.locator('#loyaltyStatus').textContent(), /Featured Offers response refreshed/);
-    await requestPage.locator('#loyaltyRun').click();
+    await clickControl(requestPage, '#loyaltyRun');
     await requestPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.equal(await requestPage.evaluate(() => window.__cardRefreshes), 2);
     assert.equal(await requestPage.evaluate(() => window.__featuredCalls.length), beforeRefresh + 2,
@@ -2057,7 +2094,7 @@ async function main() {
     assert.equal(await requestPage.evaluate(() => window.__featuredCalls.length), beforeRefresh + 2,
       'Automatic/manual-console requests remain deduplicated after explicit refresh');
     await requestPage.evaluate(() => { window.__rejectFeaturedRequest = true; });
-    await requestPage.locator('#loyaltyRun').click();
+    await clickControl(requestPage, '#loyaltyRun');
     await requestPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.match(await requestPage.locator('#loyaltyStatus').textContent(), /interrupted featured-offers response.*No automatic retry/);
     assert.equal(await retainedOffer.evaluate(card => card.isConnected), true, 'An unsuccessful refresh retains existing offers');
@@ -2074,7 +2111,7 @@ async function main() {
       }] };
     });
     const responsesBeforeStale = await requestPage.evaluate(() => window.__featuredResponses.length);
-    await requestPage.locator('#loyaltyRun').click();
+    await clickControl(requestPage, '#loyaltyRun');
     await requestPage.waitForFunction(() => typeof window.__releaseFeaturedResponse === 'function');
     await requestPage.evaluate(() => {
       const input = document.getElementById('customerEmail');
@@ -2101,8 +2138,8 @@ async function main() {
     await openAdvanced(progressPage);
     await progressPage.evaluate(() => { window.AepGlobalSandbox.setSelected('kirkham'); delete window.alloy; });
     assert.equal(await progressPage.locator('#loyaltyRegion').inputValue(), 'nld2', 'A new page restores the State region remembered for kirkham');
-    await progressPage.locator('#customerEmail').fill('automatic-progress@example.invalid');
-    await progressPage.locator('#queryProfileBtn').click();
+    await fillIdentifier(progressPage, 'automatic-progress@example.invalid');
+    await clickControl(progressPage, '#queryProfileBtn');
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('No signup was submitted'));
     assert.equal(stateReads(), beforeAutomaticReads + 1, 'Profile resolution loads state once without SDK or a card click');
     assert.equal(reads.filter(read => read.action === 'profile_state').at(-1).profile_id, 'automatic-member');
@@ -2113,15 +2150,15 @@ async function main() {
       window.dispatchEvent(new CustomEvent('tui-profile-changed'));
     });
     assert.equal(stateReads(), beforeAutomaticReads + 1, 'Duplicate profile-ready notifications do not repeat the read');
-    await progressPage.locator('#queryProfileBtn').click();
+    await clickControl(progressPage, '#queryProfileBtn');
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('No signup was submitted'));
     assert.equal(stateReads(), beforeAutomaticReads + 2, 'Looking up the same profile again refreshes participation');
     optedIn = false;
-    await progressPage.locator('#queryProfileBtn').click();
+    await clickControl(progressPage, '#queryProfileBtn');
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('No signup was submitted'));
     assert.equal(await progressPage.locator('#loyaltyTasks .loyalty-progress-count').count(), 0,
       'Available but non-opted-in challenges are not presented as joined progress');
-    await progressPage.locator('#loyaltyRefresh').click();
+    await clickControl(progressPage, '#loyaltyRefresh');
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.equal(await progressPage.locator('#loyaltyTasks .loyalty-progress-count').count(), 0,
       'Manual task status also excludes unjoined challenges from progress');
@@ -2132,26 +2169,26 @@ async function main() {
       await progressPage.locator('.loyalty-settings summary').click();
     }
     await progressPage.locator('#loyaltyMember').fill('debugging-other-member');
-    await progressPage.locator('#queryProfileBtn').click();
+    await clickControl(progressPage, '#queryProfileBtn');
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('No signup was submitted'));
     assert.equal(reads.filter(read => read.action === 'profile_state').at(-1).profile_id, 'automatic-member',
       'Automatic reads resolve the loaded profile rather than a manual debugging member override');
     profileLoyaltyId = undefined;
     const beforeMissingMemberReads = stateReads();
-    await progressPage.locator('#queryProfileBtn').click();
+    await clickControl(progressPage, '#queryProfileBtn');
     await progressPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.equal(stateReads(), beforeMissingMemberReads, 'No automatic state request without a resolved scalar Loyalty ID');
     profileLoyaltyId = 'automatic-member'; optedIn = true; holdState = true;
     const automaticStateStarted = new Promise(resolve => { stateStarted = resolve; });
-    await progressPage.locator('#queryProfileBtn').click();
+    await clickControl(progressPage, '#queryProfileBtn');
     await automaticStateStarted;
-    await progressPage.locator('#customerEmail').fill('different-progress@example.invalid');
+    await fillIdentifier(progressPage, 'different-progress@example.invalid');
     holdState = false; releaseState();
     await progressPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.equal(await progressPage.locator('#loyaltyTasks .loyalty-progress-count').count(), 0,
       'An old member response cannot restore progress after selected identity changes');
     rejectState = true;
-    await progressPage.locator('#queryProfileBtn').click();
+    await clickControl(progressPage, '#queryProfileBtn');
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').dataset.error === 'true');
     assert.match(await progressPage.locator('#loyaltyStatus').textContent(), /no active enrollment.*No automatic retry/);
     assert.equal(signupRequests.length, beforeAutomaticSignups, 'Automatic reads never submit challenge signup');
@@ -2168,7 +2205,7 @@ async function main() {
       { challenge_id: 'unknown-fixture', name: 'Participation not reported' },
     ];
     await progressPage.locator('#loyaltyMember').fill('');
-    await progressPage.locator('#queryProfileBtn').click();
+    await clickControl(progressPage, '#queryProfileBtn');
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('No signup was submitted'));
     assert.deepEqual(await progressPage.locator('#loyaltyTasks .loyalty-challenge h3').allTextContents(), ['Museum visits', 'Yoga sessions']);
     assert.match(await progressPage.locator('#loyaltyTasks [data-challenge-id="museum-fixture"] .loyalty-task-details').textContent(),
@@ -2184,7 +2221,7 @@ async function main() {
     const railDetails = await railCard.locator('.loyalty-task-details').textContent();
     assert.match(railDetails, /Opted in: false.*Task type: purchase.*qtyMin.*Accumulators/s);
     const stableCard = await railCard.elementHandle();
-    await progressPage.locator('#loyaltyRefresh').click();
+    await clickControl(progressPage, '#loyaltyRefresh');
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed'));
     assert.equal(await stableCard.evaluate(card => card.isConnected), true, 'Available cards retain their challenge-ID key across refresh');
     assert.equal(await progressPage.locator('#loyaltyTasks .loyalty-challenge').count(), 2);
@@ -2253,8 +2290,8 @@ async function main() {
     await spendPage.waitForFunction(() => document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
     await openAdvanced(spendPage);
     await spendPage.evaluate(() => window.AepGlobalSandbox.setSelected('kirkham'));
-    await spendPage.locator('#customerEmail').fill('spend-demo@example.invalid');
-    await spendPage.locator('#queryProfileBtn').click();
+    await fillIdentifier(spendPage, 'spend-demo@example.invalid');
+    await clickControl(spendPage, '#queryProfileBtn');
     await spendPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('No signup was submitted'));
     await spendPage.evaluate(() => {
       window.__spendEvents = []; window.__holdSpend = true;
@@ -2349,7 +2386,7 @@ async function main() {
     await spendPage.waitForFunction(() => window.LloydsLoyaltySpendDebug.getLatest().poll.stopReason?.includes('updated Spend'));
     assert.match(await spendCard.textContent(), /£20 spent.*£30 to go.*40% of spend target/);
     delete spendTask.accumulators;
-    await spendPage.locator('#loyaltyRefresh').click();
+    await clickControl(spendPage, '#loyaltyRefresh');
     await spendPage.waitForFunction(() => !document.getElementById('loyaltyRefresh').disabled);
     await spendButton.click();
     await spendPage.waitForFunction(() => window.__spendEvents.length === 3 && !document.querySelector('[data-spend-purchase]').disabled);
@@ -2417,7 +2454,7 @@ async function main() {
     assert.match(await spendPage.locator('#loyaltyStatus').textContent(), /refreshed from Adobe/);
     assert.equal(await spendPage.locator('#loyaltyStatus').getAttribute('data-error'), 'false');
     spendTask.taskState = 'incomplete'; spendChallenge.state = 'active'; spendTask.accumulators = { spend: 40 };
-    await spendPage.locator('#loyaltyRefresh').click();
+    await clickControl(spendPage, '#loyaltyRefresh');
     await spendPage.waitForFunction(() => !document.getElementById('loyaltyRefresh').disabled);
     stateFailures = Array.from({ length: 6 }, () => malformedUpstream);
     const beforeExhaustedPurchases = await spendPage.evaluate(() => window.__spendEvents.length);
@@ -2461,7 +2498,7 @@ async function main() {
     assert.equal(stateReads(), cancelledRetryReads, 'Context invalidation cancels a scheduled transient read retry');
     assert.equal(await spendPage.evaluate(() => window.__spendEvents.length), beforeTransientCancel + 1);
     assert.equal(await spendPage.evaluate(() => window.LloydsLoyaltySpendDebug.getLatest()), null);
-    await spendPage.locator('#loyaltyRefresh').click();
+    await clickControl(spendPage, '#loyaltyRefresh');
     await spendPage.waitForFunction(() => !document.getElementById('loyaltyRefresh').disabled);
     await spendPage.evaluate(() => {
       window.setTimeout = (callback, delay, ...args) => window.__spendTimers(callback,
@@ -2485,7 +2522,7 @@ async function main() {
     spendTask.taskState = 'incomplete'; spendChallenge.state = 'active';
     spendDefinition = structuredClone(spendTask);
     delete spendTask.taskClass; delete spendTask.variables;
-    await spendPage.locator('#loyaltyRefresh').click();
+    await clickControl(spendPage, '#loyaltyRefresh');
     await spendPage.waitForFunction(() => !document.getElementById('loyaltyRefresh').disabled);
     assert.equal(await spendButton.count(), 1, 'Missing state classification/goals resolve through matching Adobe task metadata');
     await spendPage.evaluate(() => { window.setTimeout = window.__spendTimers; });
@@ -2547,8 +2584,8 @@ async function main() {
     await pushPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
     await pushPage.waitForFunction(() => document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
     await pushPage.evaluate(() => window.AepGlobalSandbox.setSelected('kirkham'));
-    await pushPage.locator('#customerEmail').fill('push-fixture@example.invalid');
-    await pushPage.locator('#queryProfileBtn').click();
+    await fillIdentifier(pushPage, 'push-fixture@example.invalid');
+    await clickControl(pushPage, '#queryProfileBtn');
     await pushPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled &&
       !document.getElementById('lloydsLoyaltyWebPushRetryBtn').disabled);
     await pushPage.evaluate(() => {
@@ -2567,8 +2604,10 @@ async function main() {
     });
     const pushButton = pushPage.locator('#lloydsLoyaltyWebPushRetryBtn');
     const subscribe = async () => {
+      await openAdvanced(pushPage);
       await pushButton.click();
       await pushPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
+      await pushPage.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
     };
     assert.deepEqual(await pushPage.evaluate(() => window.__pushCalls), [], 'No automatic push subscription before explicit consent');
     await subscribe();
@@ -2647,9 +2686,10 @@ async function main() {
     await pushPage.evaluate(() => {
       window.__rotatePushIdentity = false; window.__pushPermission = 'default'; window.__holdPushPermission = true;
     });
+    await openAdvanced(pushPage);
     await pushButton.click();
     await pushPage.waitForFunction(() => typeof window.__releasePushPermission === 'function');
-    await pushPage.locator('#customerEmail').fill('changed-push-profile@example.invalid');
+    await fillIdentifier(pushPage, 'changed-push-profile@example.invalid');
     await pushPage.evaluate(() => window.__releasePushPermission());
     await pushPage.waitForTimeout(600);
     assert.deepEqual(await pushPage.evaluate(() => window.__pushCalls), [], 'Changing customer during permission blocks the stale subscription');
@@ -2691,8 +2731,8 @@ async function main() {
       };
       window.DemoTagsInjection.ensureAlloyReady = async () => window.alloy;
     });
-    await existingPushPage.locator('#customerEmail').fill('existing-subscription@example.invalid');
-    await existingPushPage.locator('#queryProfileBtn').click();
+    await fillIdentifier(existingPushPage, 'existing-subscription@example.invalid');
+    await clickControl(existingPushPage, '#queryProfileBtn');
     await existingPushPage.waitForFunction(() => document.getElementById('loyaltyNotificationStatus').textContent.includes('Notifications enabled'));
     await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications')?.textContent.includes('Notifications enabled'));
     const loyaltyTabId = await existingPushPage.getByRole('tab', { name: 'Loyalty', exact: true }).getAttribute('aria-controls');
@@ -2718,7 +2758,7 @@ async function main() {
     'An uncertain location write is never replayed by a duplicate action');
     await existingPushPage.keyboard.press('Escape');
     const reloadExisting = async () => {
-      await existingPushPage.locator('#queryProfileBtn').click();
+      await clickControl(existingPushPage, '#queryProfileBtn');
       await existingPushPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled &&
         !document.getElementById('loyaltyNotificationStatus').textContent.startsWith('Checking'));
     };
@@ -2749,11 +2789,11 @@ async function main() {
       window.setTimeout = window.__notificationSetTimeout;
       AepDemoWebPush.hasCurrentSubscription = async () => new Promise(resolve => { window.__releaseSubscriptionCheck = resolve; });
     });
-    await existingPushPage.locator('#queryProfileBtn').click();
+    await clickControl(existingPushPage, '#queryProfileBtn');
     await existingPushPage.waitForFunction(() => typeof window.__releaseSubscriptionCheck === 'function');
     await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.startsWith('Checking'));
     assert.equal(await existingPushPage.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), true, 'No competing enable while existing subscription is checked');
-    await existingPushPage.locator('#customerEmail').fill('other-subscription@example.invalid');
+    await fillIdentifier(existingPushPage, 'other-subscription@example.invalid');
     await existingPushPage.evaluate(() => __releaseSubscriptionCheck(true));
     await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.includes('Load a profile'));
     assert.equal(await existingPushPage.locator('#loyaltyLocationEntry').isDisabled(), true, 'Stale check cannot enable another profile');
