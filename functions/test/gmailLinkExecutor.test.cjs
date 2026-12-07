@@ -1,0 +1,207 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const { Duplex } = require('node:stream');
+const { createGmailLinkExecutor } = require('../gmailLinkExecutor');
+
+function harness({ records = {}, responses = [], connectedAddress, hangDns = false, hangConnection = false } = {}) {
+  const calls = [];
+  const lookups = [];
+  const connections = [];
+  const tlsOptions = [];
+  const lookup = async hostname => {
+    lookups.push(hostname);
+    if (hangDns) return new Promise(() => {});
+    return records[hostname] || [{ address: '8.8.8.8', family: 4 }];
+  };
+  const connect = options => {
+    connections.push(options);
+    const socket = new EventEmitter();
+    socket.remoteAddress = connectedAddress || options.host;
+    socket.destroy = () => { socket.destroyed = true; };
+    if (!hangConnection) process.nextTick(() => socket.emit('connect'));
+    return socket;
+  };
+  const tlsConnect = options => {
+    tlsOptions.push(options);
+    const socket = new EventEmitter();
+    socket.destroy = () => { socket.destroyed = true; };
+    process.nextTick(() => socket.emit('secureConnect'));
+    return socket;
+  };
+  const request = (url, options, callback) => {
+    calls.push({ url: url.href, options });
+    const req = new EventEmitter();
+    let failed = false;
+    const fail = error => {
+      if (!failed) { failed = true; req.emit('error', error); }
+    };
+    req.destroy = () => { req.destroyed = true; };
+    options.signal.addEventListener('abort', () => fail(new Error('aborted')), { once: true });
+    req.end = () => options.agent.createConnection({}, error => {
+      if (error) return fail(error);
+      const item = responses[calls.length - 1] || { status: 200, body: 'ok' };
+      if (item.hang) return;
+      const res = new EventEmitter();
+      res.statusCode = item.status;
+      res.headers = item.location === undefined ? {} : { location: item.location };
+      res.destroy = () => { res.destroyed = true; };
+      callback(res);
+      process.nextTick(() => {
+        if (res.destroyed) return;
+        if (item.body) res.emit('data', Buffer.from(item.body));
+        if (!res.destroyed) res.emit('end');
+      });
+    });
+    return req;
+  };
+  return { execute: createGmailLinkExecutor({ lookup, request, connect, tlsConnect }), calls, lookups, connections, tlsOptions };
+}
+
+async function rejectsCode(promise, code) {
+  await assert.rejects(promise, error => error.code === code && error.message === `Gmail link request failed: ${code}`);
+}
+
+test('only HTTPS public targets without userinfo or local names are allowed', async () => {
+  const h = harness();
+  for (const url of [
+    'http://example.com', 'https://user:pass@example.com', 'https://@example.com',
+    'https://localhost', 'https://printer.local', 'https://metadata.google.internal',
+    'https://10.1.2.3', 'https://127.0.0.1', 'https://169.254.169.254',
+    'https://100.64.0.1', 'https://192.0.2.1', 'https://198.18.0.1',
+    'https://224.0.0.1', 'https://[::1]', 'https://[::ffff:8.8.8.8]',
+    'https://[fc00::1]', 'https://[fe80::1]', 'https://[2001:db8::1]',
+    'https://[2002:808:808::1]', 'https://[3fff::1]', 'https://2130706433',
+  ]) {
+    await assert.rejects(h.execute(url), error => ['INVALID_URL', 'BLOCKED_DESTINATION'].includes(error.code), url);
+  }
+  assert.equal(h.calls.length, 0);
+});
+
+test('rejects mixed DNS answers and never connects to a private DNS address', async () => {
+  const h = harness({ records: {
+    'mixed.example': [{ address: '8.8.8.8', family: 4 }, { address: '192.168.1.5', family: 4 }],
+    'ipv6.example': [{ address: '::ffff:7f00:1', family: 6 }],
+  } });
+  await rejectsCode(h.execute('https://mixed.example/private'), 'BLOCKED_DESTINATION');
+  await rejectsCode(h.execute('https://ipv6.example/private'), 'BLOCKED_DESTINATION');
+  assert.equal(h.calls.length, 0);
+});
+
+test('pins DNS address and validates connected peer before TLS and HTTP', async () => {
+  const h = harness({ connectedAddress: '127.0.0.1' });
+  await rejectsCode(h.execute('https://public.example/personal?secret=123'), 'CONNECTED_ADDRESS_MISMATCH');
+  assert.deepEqual(h.connections, [{ host: '8.8.8.8', port: 443, family: 4 }]);
+  assert.equal(h.tlsOptions.length, 0);
+  const other = harness({ connectedAddress: '1.1.1.1' });
+  await rejectsCode(other.execute('https://public.example'), 'CONNECTED_ADDRESS_MISMATCH');
+  assert.equal(other.tlsOptions.length, 0);
+});
+
+test('uses GET and authenticated TLS without cookies or ambient authorization', async () => {
+  const h = harness();
+  const events = [];
+  const result = await h.execute('https://public.example:8443/path?token=secret', { onDiagnostic: e => events.push(e) });
+  assert.deepEqual(result, { statusCode: 200, redirectCount: 0, responseBytes: 2 });
+  assert.equal(h.calls[0].options.method, 'GET');
+  assert.deepEqual(Object.keys(h.calls[0].options.headers).sort(), ['accept', 'user-agent']);
+  assert.equal(h.connections[0].port, 8443);
+  assert.equal(h.tlsOptions[0].servername, 'public.example');
+  assert.equal(h.tlsOptions[0].rejectUnauthorized, true);
+  assert.deepEqual(events, [{ event: 'request_completed', ...result }]);
+  assert.doesNotMatch(JSON.stringify(events), /secret|public\.example|path/);
+});
+
+test('native HTTPS transport sends the request only through the validated pinned socket', async () => {
+  let wire = '';
+  const execute = createGmailLinkExecutor({
+    lookup: async () => [{ address: '8.8.8.8', family: 4 }],
+    connect: options => {
+      assert.equal(options.host, '8.8.8.8');
+      const socket = new EventEmitter();
+      socket.remoteAddress = '8.8.8.8';
+      socket.destroy = () => {};
+      process.nextTick(() => socket.emit('connect'));
+      return socket;
+    },
+    tlsConnect: () => {
+      const socket = new Duplex({
+        read() {},
+        write(chunk, _encoding, callback) {
+          wire += chunk.toString();
+          callback();
+          if (wire.includes('\r\n\r\n')) this.push('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok');
+        },
+      });
+      socket.setTimeout = () => socket;
+      socket.setNoDelay = () => socket;
+      socket.setKeepAlive = () => socket;
+      process.nextTick(() => socket.emit('secureConnect'));
+      return socket;
+    },
+  });
+  assert.deepEqual(await execute('https://public.example/path'), { statusCode: 200, redirectCount: 0, responseBytes: 2 });
+  assert.match(wire, /^GET \/path HTTP\/1\.1\r\n/);
+  assert.doesNotMatch(wire, /\r\n(?:cookie|authorization|proxy-authorization):/i);
+});
+
+test('re-resolves and pins every redirect and blocks a rebinding target', async () => {
+  const h = harness({
+    records: { 'next.example': [{ address: '169.254.169.254', family: 4 }] },
+    responses: [{ status: 302, location: 'https://next.example/private' }],
+  });
+  await rejectsCode(h.execute('https://first.example/start'), 'BLOCKED_DESTINATION');
+  assert.deepEqual(h.lookups, ['first.example', 'next.example']);
+  assert.equal(h.calls.length, 1);
+  const self = harness({ responses: [{ status: 302, location: '/other' }, { status: 200, body: 'x' }] });
+  assert.deepEqual(await self.execute('https://first.example/start'), { statusCode: 200, redirectCount: 1, responseBytes: 1 });
+  assert.deepEqual(self.lookups, ['first.example', 'first.example']);
+});
+
+test('rejects a same-host DNS rebind and accepts a globally routable IPv6 peer', async () => {
+  let count = 0;
+  const execute = createGmailLinkExecutor({
+    lookup: async () => [{ address: ++count === 1 ? '8.8.8.8' : '127.0.0.1', family: 4 }],
+    request: (_url, _options, callback) => {
+      const req = new EventEmitter();
+      req.destroy = () => {};
+      req.end = () => {
+        const res = new EventEmitter();
+        res.statusCode = 302;
+        res.headers = { location: '/second' };
+        res.destroy = () => {};
+        callback(res);
+      };
+      return req;
+    },
+  });
+  await rejectsCode(execute('https://first.example'), 'BLOCKED_DESTINATION');
+  assert.equal(count, 2);
+  const ipv6 = harness({ records: { 'v6.example': [{ address: '2001:4860:4860::8888', family: 6 }] } });
+  assert.equal((await ipv6.execute('https://v6.example')).statusCode, 200);
+  assert.equal(ipv6.connections[0].family, 6);
+});
+
+test('rejects unsafe redirect schemes and userinfo', async () => {
+  for (const location of ['http://public.example', 'https://user@public.example', '//localhost/', 'file:///etc/passwd']) {
+    const h = harness({ responses: [{ status: 302, location }] });
+    await assert.rejects(h.execute('https://first.example'), error => ['INVALID_URL', 'BLOCKED_DESTINATION'].includes(error.code));
+    assert.equal(h.calls.length, 1);
+  }
+});
+
+test('limits redirects, requests, bytes and elapsed time with sanitized diagnostics', async () => {
+  const redirects = harness({ responses: [{ status: 302, location: '/a' }, { status: 302, location: '/b' }] });
+  await rejectsCode(redirects.execute('https://first.example', { maxRequests: 2 }), 'REDIRECT_LIMIT');
+  assert.equal(redirects.calls.length, 2);
+  const bytes = harness({ responses: [{ status: 200, body: 'secret body' }] });
+  const events = [];
+  await rejectsCode(bytes.execute('https://first.example/secret', { maxBytes: 3, onDiagnostic: e => events.push(e) }), 'BODY_LIMIT');
+  assert.deepEqual(events, [{ event: 'request_failed', code: 'BODY_LIMIT' }]);
+  await rejectsCode(harness({ hangDns: true }).execute('https://first.example', { timeoutMs: 20 }), 'TIMEOUT');
+  await rejectsCode(harness({ hangConnection: true }).execute('https://first.example', { timeoutMs: 20 }), 'TIMEOUT');
+  await rejectsCode(harness({ responses: [{ status: 200, hang: true }] }).execute('https://first.example', { timeoutMs: 20 }), 'TIMEOUT');
+  await rejectsCode(harness().execute('https://first.example', { maxRequests: 6 }), 'INVALID_LIMIT');
+});

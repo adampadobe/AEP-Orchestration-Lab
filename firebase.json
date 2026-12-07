@@ -68,6 +68,20 @@
     ],
     "rewrites": [
       {
+        "source": "/api/gmail-diagnostics",
+        "function": {
+          "functionId": "gmailDiagnostics",
+          "region": "us-central1"
+        }
+      },
+      {
+        "source": "/api/gmail-engagement",
+        "function": {
+          "functionId": "gmailEngagement",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/atlantis",
         "destination": "/atlantis.html"
       },

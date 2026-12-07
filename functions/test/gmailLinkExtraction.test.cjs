@@ -1,0 +1,96 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { extractGmailLinks } = require('../gmailLinkExtraction');
+
+test('extracts readable anchors, decodes entities and classifies unsubscribe independently', () => {
+  const result = extractGmailLinks({
+    htmlBody: `<html><body>
+      <a href="https://example.test/shop?ref=one&amp;id=2"><span>View offer</span></a>
+      <a href='https://example.test/u?id=2'>Unsubscribe from emails</a>
+      <a href="https://example.test/%75nsubscribe?token=3">Settings</a>
+      <a href="https&#58;&#47;&#47;example.test/account">Manage email preferences</a>
+      <a href="https://example.test/shop?ref=one&amp;id=2">Unsubscribe</a>
+    </body></html>`,
+  });
+  assert.deepEqual(result.links, [
+    { url: 'https://example.test/shop?ref=one&id=2', kind: 'unsubscribe', source: 'html' },
+    { url: 'https://example.test/u?id=2', kind: 'unsubscribe', source: 'html' },
+    { url: 'https://example.test/%75nsubscribe?token=3', kind: 'unsubscribe', source: 'html' },
+    { url: 'https://example.test/account', kind: 'unsubscribe', source: 'html' },
+  ]);
+  assert.equal(result.diagnostics.headers, 'unavailable');
+});
+
+test('does not extract resources or anchors inside inert content', () => {
+  const result = extractGmailLinks({ htmlBody: `
+    <!-- <a href="https://example.test/comment">hidden</a> -->
+    <script>const s = '<a href="https://example.test/script">hidden</a>';</script>
+    <form><script>const s = '</form><a href="https://example.test/escape">hidden</a>';</script>
+    <a href="https://example.test/form">form</a></form>
+    <style><a href="https://example.test/style">hidden</a></style>
+    <template><a href="https://example.test/template">hidden</a></template>
+    <img src="https://example.test/tracker">
+    <a href="https://example.test/image"><img src="https://example.test/pixel"></a>
+    <a href="https://example.test/visible">Read more</a>` });
+  assert.deepEqual(result.links, [{ url: 'https://example.test/visible', kind: 'click', source: 'html' }]);
+});
+
+test('recognizes supplied List-Unsubscribe mailto and one-click POST without treating it as GET', () => {
+  const result = extractGmailLinks({
+    htmlBody: '<a href="https://example.test/u?x=1">Unsubscribe</a><a href="https://example.test/other">Unsubscribe</a><a href="https://example.test/shop">Shop</a>',
+  }, { headers: [
+    { name: 'List-Unsubscribe', value: '<mailto:leave@example.test>, <https://example.test/u?x=1>' },
+    { name: 'List-Unsubscribe-Post', value: 'List-Unsubscribe=One-Click' },
+  ] });
+  assert.deepEqual(result.links, [{ url: 'https://example.test/shop', kind: 'click', source: 'html' }]);
+  assert.deepEqual(result.diagnostics, {
+    headers: 'provided', unsupportedMailto: true, unsupportedOneClickPost: true,
+    truncated: false, invalidLinks: 0,
+  });
+  const withoutPost = extractGmailLinks({}, { headers: [
+    { name: 'LIST-UNSUBSCRIBE', value: '<https://example.test/leave>, <mailto:leave@example.test>' },
+  ] });
+  assert.deepEqual(withoutPost.links, [{ url: 'https://example.test/leave', kind: 'unsubscribe', source: 'list-unsubscribe' }]);
+  assert.equal(withoutPost.diagnostics.unsupportedMailto, true);
+});
+
+test('rejects invalid schemes, userinfo, controls, duplicate hrefs and malformed tags', () => {
+  const result = extractGmailLinks({ htmlBody: `
+    <a href="javascript:alert(1)">bad</a>
+    <a href="http://example.test/">insecure</a>
+    <a href="https://user@example.test/">credentials</a>
+    <a href="https://example.test/&#10;evil">newline</a>
+    <a href="https://example.test/one" href="https://example.test/two">ambiguous</a>
+    <a href="https://example.test/unclosed>malformed</a>` });
+  assert.deepEqual(result.links, []);
+  assert.equal(result.diagnostics.invalidLinks, 4);
+});
+
+test('accepts only standalone URLs in plaintext, not markdown images or embedded URLs', () => {
+  const result = extractGmailLinks({ plaintextBody: `
+Offer: https://example.test/embedded
+![tracker](https://example.test/image)
+https://example.test/shop?a=1
+Unsubscribe from this list:
+https://example.test/opaque-token
+` });
+  assert.deepEqual(result.links, [
+    { url: 'https://example.test/shop?a=1', kind: 'click', source: 'plaintext' },
+    { url: 'https://example.test/opaque-token', kind: 'unsubscribe', source: 'plaintext' },
+  ]);
+});
+
+test('bounds link count, body size and URL size and tolerates unexpected inputs', () => {
+  const htmlBody = Array.from({ length: 60 }, (_, i) =>
+    `<a href="https://example.test/${i}">Visit</a>`).join('');
+  const many = extractGmailLinks({ htmlBody });
+  assert.equal(many.links.length, 50);
+  assert.equal(many.diagnostics.truncated, true);
+  const huge = extractGmailLinks({ htmlBody: 'a'.repeat(256 * 1024 + 1) });
+  assert.equal(huge.diagnostics.truncated, true);
+  assert.equal(extractGmailLinks({ htmlBody: `<a href="https://example.test/${'x'.repeat(4096)}">X</a>` }).links.length, 0);
+  assert.equal(extractGmailLinks({ htmlBody: `<a href="https://example.test/">${'x'.repeat(513)} unsubscribe</a>` }).links.length, 0);
+  assert.deepEqual(extractGmailLinks(null, null).links, []);
+});

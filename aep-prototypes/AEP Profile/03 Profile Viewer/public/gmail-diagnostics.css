@@ -1,0 +1,13 @@
+.gmail-panel {
+  margin: 1.25rem 0;
+  padding: 1.5rem;
+  background: var(--dash-surface);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius);
+  color: var(--dash-text);
+}
+
+.gmail-panel h2 { margin-top: 0; }
+.gmail-panel p { color: var(--dash-text-secondary); }
+.gmail-panel a { color: var(--dash-blue); margin-left: 0.75rem; }
+.gmail-panel li { margin: 0.5rem 0; overflow-wrap: anywhere; }

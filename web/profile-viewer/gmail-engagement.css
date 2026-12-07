@@ -1,0 +1,29 @@
+.gmail-engagement-panel {
+  margin: 1.25rem 0;
+  padding: 1.5rem;
+  background: var(--dash-surface);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius);
+  color: var(--dash-text);
+}
+.gmail-engagement-panel h2 { margin-top: 0; }
+.gmail-engagement-panel p { color: var(--dash-text-secondary); }
+.gmail-engagement-panel a { color: var(--dash-blue); }
+.gmail-engagement-panel li { margin: .6rem 0; overflow-wrap: anywhere; }
+.gmail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
+#gmail-reconcile-credential[hidden] { display: none; }
+.gmail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }
+.gmail-grid label { display: grid; gap: .35rem; }
+.gmail-grid input {
+  width: 100%;
+  padding: .5rem;
+  color: var(--dash-text);
+  background: var(--dash-input-bg);
+  border: 1px solid var(--dash-input-border);
+  border-radius: var(--dash-radius-sm);
+}
+.gmail-engagement-panel fieldset { border: 0; padding: 0; margin: 0; }
+.gmail-engagement-panel .gmail-days { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.gmail-days legend { margin-bottom: .5rem; }
+#gmail-approval { border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); padding: 1rem; margin-top: 1rem; }
+#gmail-approval label { display: block; margin: .5rem 0; overflow-wrap: anywhere; }

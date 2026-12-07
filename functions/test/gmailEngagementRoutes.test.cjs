@@ -1,0 +1,480 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { createGmailEngagementHandler } = require('../gmailEngagementRoutes');
+const { DEFAULT_CONFIG } = require('../gmailScheduler');
+
+const SECRET = 'sensitive-refresh-token-body-url-password';
+const ACCOUNT_BINDING = 'a'.repeat(43);
+const CONFIG = {
+  ownerUid: 'owner-uid', ownerEmail: 'owner@example.test',
+  redirectUri: 'https://lab.example.test/profile-viewer/gmail-engagement.html',
+};
+const CLAIMS = {
+  uid: CONFIG.ownerUid, email: CONFIG.ownerEmail, email_verified: true,
+  firebase: { sign_in_provider: 'google.com' },
+};
+const INPUTS = {
+  status: {}, start_oauth: {}, finish_oauth: { code: 'oauth-code', state: 'oauth-state', verifier: 'v'.repeat(43) },
+  disconnect: {}, configure: { config: { ...DEFAULT_CONFIG, days: [...DEFAULT_CONFIG.days] } },
+  preview: {}, start: {}, pause: {}, recover: { acknowledgeUnknownOutcomes: true },
+  reconcile_credential: { acknowledgeReconciliation: true },
+  list_review: {}, request_trash: { reviewId: 'review-id', messageId: 'message-id' },
+  respond_approval: { reviewId: 'review-id', approvalId: 'approval-id',
+    inputResponses: { approval_choice: { action: 'accept', content: { approval_choice: 'ALLOW_ONCE' } } } },
+};
+const error = (code) => Object.assign(new Error(SECRET), { code, status: 200, body: SECRET, token: SECRET, requestId: SECRET });
+
+function harness(overrides = {}) {
+  const calls = [], logs = [];
+  const state = { config: { ...DEFAULT_CONFIG }, blocked: false, previewReady: false, gate: null };
+  function record(name, work = () => ({})) {
+    return async (...args) => { calls.push([name, ...args]); return work(...args); };
+  }
+  const oauth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  oauth.searchParams.set('redirect_uri', CONFIG.redirectUri);
+  oauth.searchParams.set('state', 'oauth-state');
+  const deps = {
+    getConfig: () => CONFIG,
+    verifyToken: record('verify', () => CLAIMS),
+    credentials: {
+      status: record('credential.status', () => ({ status: 'connected', refreshToken: SECRET })),
+      getServerCredential: record('credential.get', () => ({ reviewAccountBinding: ACCOUNT_BINDING, refreshToken: SECRET, revision: SECRET })),
+      disconnect: record('credential.disconnect', () => ({ status: 'disconnected', refreshToken: SECRET, remoteRevocation: 'not_confirmed' })),
+      reconcile: record('credential.reconcile', () => ({ status: 'reconciled', enabled: false })),
+    },
+    connection: {
+      start: record('connection.start', () => ({ authorizationUrl: oauth.href, state: 'oauth-state', verifier: 'v'.repeat(43), accessToken: SECRET })),
+      complete: record('connection.complete', () => ({ status: 'connected', refreshToken: SECRET })),
+    },
+    scheduler: {
+      getConfig: record('schedule.get', () => ({
+        config: state.config, blocked: state.blocked, previewReady: state.previewReady,
+        credentialTransitionActive: state.gate !== null,
+        history: [{ event: 'completed', at: '2026-12-07T12:00:00.000Z', count: 2, body: SECRET, reason: SECRET }],
+        refreshToken: SECRET, lease: { id: SECRET },
+      })),
+      saveConfig: record('schedule.save', (_, config) => { state.config = config; state.previewReady = false; return config; }),
+      invalidatePreview: record('schedule.invalidate', () => {
+        state.previewReady = false; state.config.enabled = false;
+        return { status: 'paused' };
+      }),
+      beginPreview: record('schedule.preview', () => {
+        if (state.gate) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+        return { config: state.config, revision: 7 };
+      }),
+      markPreview: record('schedule.mark', () => {
+        if (state.gate) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+        state.previewReady = true; return { status: 'preview_ready' };
+      }),
+      start: record('schedule.start', () => {
+        if (state.gate) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+        if (!state.previewReady) throw error('GMAIL_SCHEDULER_PREVIEW_REQUIRED');
+        state.config.enabled = true; state.previewReady = false; return { status: 'started', token: SECRET };
+      }),
+      beginCredentialTransition: record('schedule.transition.begin', () => {
+        if (state.gate) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+        state.gate = 'private-transition-id'; state.previewReady = false; state.config.enabled = false;
+        return { transitionId: state.gate };
+      }),
+      finishCredentialTransition: record('schedule.transition.finish', (_, transitionId) => {
+        assert.equal(transitionId, state.gate); state.gate = null; return { status: 'paused' };
+      }),
+      recover: record('schedule.recover', () => { state.blocked = false; state.config.enabled = false; return { status: 'recovered', enabled: false }; }),
+    },
+    actions: {
+      listMessages: record('actions.list', () => ({
+        status: 'complete', messages: [{ id: 'message-id', subject: 'Hello', sender: 'sender@example.test', date: '2026-12-07', body: SECRET, html: SECRET, url: SECRET }],
+        incomplete: false, accessToken: SECRET,
+      })),
+      execute: record('actions.execute'),
+    },
+    review: {
+      startPage: record('review.page', () => ({ status: 'complete', reviewId: 'review-id', messages: [{ id: 'message-id', body: SECRET }], incomplete: true, nextPageToken: 'opaque-page' })),
+      requestTrash: record('review.trash', () => ({ status: 'unknown', requestState: SECRET })),
+      respond: record('review.respond', () => ({ status: 'denied', requestState: SECRET })),
+    },
+    log: { error: (...args) => logs.push(args), info: (...args) => logs.push(args) },
+  };
+  Object.assign(deps, overrides);
+  const handler = createGmailEngagementHandler(deps);
+  async function request(action = 'status', payload = INPUTS[action] || {}, changes = {}) {
+    const req = {
+      method: 'POST',
+      headers: { origin: 'https://lab.example.test', authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' },
+      body: { action, ...payload }, ...changes,
+    };
+    const res = { headers: {}, set(key, value) { this.headers[key] = value; return this; },
+      status(value) { this.httpStatus = value; return this; }, json(value) { this.body = value; return this; } };
+    await handler(req, res);
+    return res;
+  }
+  return { deps, calls, logs, state, record, request };
+}
+
+function safeFailure(res, status, code) {
+  assert.equal(res.httpStatus, status);
+  assert.deepEqual(Object.keys(res.body).sort(), ['code', 'ok', 'requestId']);
+  assert.equal(res.body.ok, false);
+  assert.equal(res.body.code, code);
+  assert.match(res.body.requestId, /^[0-9a-f-]{36}$/);
+  assert.equal(JSON.stringify(res.body).includes(SECRET), false);
+}
+
+test('credential reconciliation requires explicit acknowledgement and exposes no transition data', async () => {
+  const h = harness();
+  safeFailure(await h.request('reconcile_credential', {}), 400, 'INVALID_REQUEST');
+  safeFailure(await h.request('reconcile_credential', { acknowledgeReconciliation: true, transitionId: 'private' }), 400, 'INVALID_REQUEST');
+  const result = await h.request('reconcile_credential');
+  assert.equal(result.httpStatus, 200);
+  assert.equal(result.body.status, 'reconciled');
+  assert.equal(result.body.enabled, false);
+  assert.doesNotMatch(JSON.stringify([result.body, h.logs]), /private-transition-id|sensitive-refresh/);
+});
+
+test('status projects only safe fields; verifies revocation and never starts or reads mail', async () => {
+  const h = harness(), res = await h.request();
+  assert.equal(res.httpStatus, 200);
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+  assert.equal(res.headers['Referrer-Policy'], 'no-referrer');
+  assert.equal(res.body.connected, true);
+  assert.equal(res.body.previewReady, false);
+  assert.deepEqual(res.body.trace, [{ event: 'completed', timestamp: '2026-12-07T12:00:00.000Z', count: 2 }]);
+  assert.deepEqual(h.calls.map((c) => c[0]), ['verify', 'credential.status', 'schedule.get']);
+  assert.deepEqual(h.calls[0], ['verify', SECRET, true]);
+  assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
+});
+
+test('wrong method, origin, bearer, content type and configuration fail closed', async () => {
+  for (const method of ['GET', 'OPTIONS', 'DELETE']) {
+    const h = harness();
+    safeFailure(await h.request('status', {}, { method }), 405, 'METHOD_NOT_ALLOWED');
+    assert.equal(h.calls.length, 0);
+  }
+  for (const origin of [undefined, 'null', 'https://lab.example.test.evil', 'http://lab.example.test', 'https://lab.example.test/']) {
+    const h = harness();
+    safeFailure(await h.request('status', {}, { headers: { origin } }), 403, 'ORIGIN_NOT_ALLOWED');
+    assert.equal(h.calls.length, 0);
+  }
+  for (const authorization of [undefined, 'Basic secret', 'Bearer', 'Bearer one two']) {
+    const h = harness();
+    safeFailure(await h.request('status', {}, { headers: { origin: 'https://lab.example.test', authorization } }), 401, 'SIGN_IN_REQUIRED');
+    assert.equal(h.calls.length, 0);
+  }
+  const h = harness();
+  safeFailure(await h.request('status', {}, { headers: {
+    origin: 'https://lab.example.test', authorization: 'Bearer token', 'content-type': 'text/plain',
+  } }), 415, 'INVALID_CONTENT_TYPE');
+  for (const config of [null, {}, { ...CONFIG, ownerUid: '' }, { ...CONFIG, ownerEmail: '' },
+    { ...CONFIG, redirectUri: 'http://lab.example.test/profile-viewer/gmail-engagement.html' },
+    { ...CONFIG, redirectUri: `${CONFIG.redirectUri}?token=${SECRET}` },
+    { ...CONFIG, redirectUri: 'https://lab.example.test/profile-viewer/gmail-diagnostics.html' }]) {
+    safeFailure(await harness({ getConfig: () => config }).request(), 503, 'CONFIGURATION_REQUIRED');
+  }
+});
+
+test('invalid/revoked token and cross-owner identities cannot reach any service for any action', async () => {
+  const identities = [null, {}, { ...CLAIMS, uid: 'other-owner' }, { ...CLAIMS, email: 'other@example.test' },
+    { ...CLAIMS, email_verified: false }, { ...CLAIMS, email_verified: 'true' },
+    { ...CLAIMS, firebase: { sign_in_provider: 'anonymous' } }, { ...CLAIMS, firebase: {} },
+    { ...CLAIMS, firebase: undefined }];
+  for (const action of Object.keys(INPUTS)) {
+    for (const identity of identities) {
+      const h = harness({ verifyToken: async () => identity });
+      safeFailure(await h.request(action), 403, 'GMAIL_OWNER_REQUIRED');
+      assert.equal(h.calls.length, 0);
+    }
+    const h = harness({ verifyToken: async () => { throw error(SECRET); } });
+    safeFailure(await h.request(action), 401, 'SIGN_IN_REQUIRED');
+  }
+});
+
+test('normalized verified owner email is accepted but exact owner UID is required', async () => {
+  assert.equal((await harness({ verifyToken: async () => ({ ...CLAIMS, email: ' OWNER@EXAMPLE.TEST ' }) }).request()).httpStatus, 200);
+  safeFailure(await harness({ verifyToken: async () => ({ ...CLAIMS, uid: ' owner-uid ' }) }).request(), 403, 'GMAIL_OWNER_REQUIRED');
+});
+
+test('all actions reject client-selected owner/account/credentials or unknown fields', async () => {
+  for (const action of Object.keys(INPUTS)) {
+    for (const field of ['ownerId', 'ownerUid', 'accountId', 'googleSubject', 'requestState', 'refreshToken', 'url', 'run']) {
+      const h = harness();
+      safeFailure(await h.request(action, { ...INPUTS[action], [field]: SECRET }), 400, 'INVALID_REQUEST');
+      assert.deepEqual(h.calls.map((c) => c[0]), ['verify']);
+    }
+  }
+  for (const body of [null, [], 'status', {}, { action: 'execute' }, { action: 'run' }, { action: '__proto__' }]) {
+    safeFailure(await harness().request('status', {}, { body }), 400, 'INVALID_REQUEST');
+  }
+});
+
+test('configure enforces paused, bounded configuration and cannot enable automation', async () => {
+  for (const config of [undefined, [], { enabled: true }, { ...DEFAULT_CONFIG, enabled: false, ownerId: SECRET },
+    { ...DEFAULT_CONFIG, maxMessages: 51 }, { ...DEFAULT_CONFIG, timezone: SECRET },
+    { ...DEFAULT_CONFIG, clickProbability: NaN }]) {
+    const h = harness(), res = await h.request('configure', { config });
+    assert.equal(res.httpStatus, 400);
+    assert.equal(h.calls.some((c) => c[0] === 'schedule.save'), false);
+  }
+  const h = harness();
+  assert.equal((await h.request('configure')).body.status, 'configured');
+  const saved = h.calls.find((c) => c[0] === 'schedule.save');
+  assert.equal(saved[1], CLAIMS.uid); assert.equal(saved[2].enabled, false);
+  assert.equal(h.calls.some((c) => c[0] === 'schedule.start'), false);
+});
+
+test('preview uses trusted owner/config, surfaces incomplete and gates start on complete preview', async () => {
+  const h = harness();
+  safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_PREVIEW_REQUIRED');
+  const preview = await h.request('preview');
+  assert.equal(preview.body.incomplete, false); assert.equal(preview.body.previewReady, true);
+  assert.equal(JSON.stringify(preview.body).includes(SECRET), false);
+  assert.deepEqual(h.calls.find((c) => c[0] === 'actions.list')[1], { ownerId: CLAIMS.uid, queryWindowHours: 24, maxMessages: 10 });
+  assert.deepEqual(h.calls.find((c) => c[0] === 'schedule.mark'), ['schedule.mark', CLAIMS.uid, 7]);
+  assert.equal((await h.request('start')).body.status, 'started');
+  safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_PREVIEW_REQUIRED');
+  assert.equal(h.calls.some((c) => c[0] === 'actions.execute'), false);
+});
+
+test('approval-required, incomplete, invalid or failed previews never authorize start or answer approvals', async () => {
+  const previews = [
+    { status: 'approval_required', requestState: SECRET },
+    { status: 'complete', incomplete: true, messages: [] },
+    { status: 'complete', incomplete: false, messages: [{ id: 'invalid id' }] },
+    { status: 'complete', messages: [] }, { status: 'failed' },
+  ];
+  for (const preview of previews) {
+    const h = harness();
+    h.state.previewReady = true;
+    h.deps.actions.listMessages = h.record('actions.list', () => preview);
+    const res = await h.request('preview');
+    assert.equal(h.state.previewReady, false);
+    assert.equal(h.calls.some((c) => c[0] === 'schedule.mark' || c[0] === 'review.respond'), false);
+    if (res.httpStatus === 200) assert.equal(res.body.previewReady, false);
+    assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
+    safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_PREVIEW_REQUIRED');
+  }
+  const h = harness();
+  h.deps.actions.listMessages = async () => { throw error('GMAIL_ENGAGEMENT_READ_FAILED'); };
+  safeFailure(await h.request('preview'), 502, 'GMAIL_ENGAGEMENT_READ_FAILED');
+});
+
+test('changed revision rejects marking preview; enabled scheduler must first be paused', async () => {
+  const h = harness();
+  h.deps.scheduler.markPreview = async () => { throw error('GMAIL_SCHEDULER_PREVIEW_STALE'); };
+  safeFailure(await h.request('preview'), 409, 'GMAIL_SCHEDULER_PREVIEW_STALE');
+  h.state.config.enabled = true;
+  const before = h.calls.length;
+  safeFailure(await h.request('preview'), 409, 'GMAIL_SCHEDULER_PAUSE_REQUIRED');
+  assert.equal(h.calls.slice(before).some((c) => c[0] === 'schedule.invalidate'), false);
+});
+
+test('OAuth start invalidates preview without spanning browser consent; output is allowlisted', async () => {
+  const h = harness(); h.state.previewReady = true;
+  const res = await h.request('start_oauth');
+  assert.equal(res.httpStatus, 200); assert.equal(h.state.previewReady, false);
+  assert.deepEqual(h.calls.map((c) => c[0]), ['verify', 'schedule.invalidate', 'schedule.preview', 'connection.start', 'schedule.preview']);
+  assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
+  assert.equal(h.state.gate, null);
+});
+
+test('OAuth start refuses an active transition or a transition begun while the URL was minted', async () => {
+  const active = harness();
+  active.state.gate = 'private-transition-id';
+  safeFailure(await active.request('start_oauth'), 409, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+  assert.equal(active.calls.some((c) => c[0] === 'connection.start'), false);
+
+  const racing = harness();
+  const start = racing.deps.connection.start;
+  racing.deps.connection.start = async (...args) => {
+    const result = await start(...args);
+    racing.state.gate = 'private-transition-id';
+    return result;
+  };
+  safeFailure(await racing.request('start_oauth'), 409, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+
+  const finished = harness();
+  let calls = 0;
+  finished.deps.scheduler.beginPreview = async () => ({ revision: ++calls });
+  safeFailure(await finished.request('start_oauth'), 409, 'GMAIL_SCHEDULER_PREVIEW_STALE');
+});
+
+test('OAuth URL validation rejects foreign callbacks, upstream tokens and foreign endpoints', async () => {
+  for (const url of ['https://evil.example.test', 'https://accounts.google.com/o/oauth2/v2/auth?access_token=token',
+    'https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https://evil.example.test&state=oauth-state']) {
+    const h = harness();
+    h.deps.connection.start = async () => ({ authorizationUrl: url, state: 'oauth-state', verifier: 'v'.repeat(43) });
+    safeFailure(await h.request('start_oauth'), 500, 'GMAIL_ENGAGEMENT_FAILED');
+  }
+});
+
+test('OAuth completion serializes credential changes and remains paused', async () => {
+  const h = harness(); h.state.config.enabled = true; h.state.previewReady = true;
+  const res = await h.request('finish_oauth');
+  assert.equal(res.httpStatus, 200); assert.equal(h.state.config.enabled, false); assert.equal(h.state.previewReady, false);
+  const names = h.calls.map((c) => c[0]);
+  assert.equal(names[1], 'schedule.transition.begin');
+  assert.equal(names.at(-1), 'schedule.transition.finish');
+  assert.equal(h.state.gate, null);
+  assert.equal(JSON.stringify([res.body, h.logs]).includes('private-transition-id'), false);
+  assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
+});
+
+test('disconnect is disabled before any credential or schedule access, including existing gates', async () => {
+  for (const gate of [null, 'private-transition-id']) {
+    const h = harness();
+    h.state.gate = gate;
+    h.state.config.enabled = true;
+    h.state.previewReady = true;
+    const before = structuredClone(h.state);
+    safeFailure(await h.request('disconnect'), 409, 'GMAIL_DISCONNECT_DISABLED');
+    assert.deepEqual(h.calls.map((c) => c[0]), ['verify']);
+    assert.deepEqual(h.state, before);
+  }
+});
+
+test('unknown credential mutation outcome stays gated and blocks preview/start with no unlock', async () => {
+  const h = harness();
+  h.deps.connection.complete = h.record('connection.complete', () => { throw error('unknown-token'); });
+  safeFailure(await h.request('finish_oauth'), 500, 'GMAIL_ENGAGEMENT_FAILED');
+  assert.equal(h.calls.some((c) => c[0] === 'schedule.transition.finish'), false);
+  assert.equal(h.state.gate, 'private-transition-id');
+  safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+  safeFailure(await h.request('preview'), 409, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+  safeFailure(await h.request('disconnect'), 409, 'GMAIL_DISCONNECT_DISABLED');
+  assert.equal(h.state.gate, 'private-transition-id');
+});
+
+test('pause is available without Gmail credentials and recovery requires explicit acknowledgement', async () => {
+  const h = harness();
+  h.deps.credentials.getServerCredential = async () => { throw error('GMAIL_NOT_CONNECTED'); };
+  assert.equal((await h.request('pause')).body.status, 'paused');
+  for (const acknowledgement of [undefined, false, 'true', 1]) {
+    safeFailure(await h.request('recover', { acknowledgeUnknownOutcomes: acknowledgement }), 400, 'INVALID_REQUEST');
+  }
+  assert.equal((await h.request('recover')).body.enabled, false);
+  assert.deepEqual(h.calls.find((c) => c[0] === 'schedule.recover'), ['schedule.recover', CLAIMS.uid, { acknowledgeUnknownOutcomes: true }]);
+});
+
+test('review and manual responses bind account only to server credential; never automatically approve', async () => {
+  const h = harness();
+  const page = await h.request('list_review', { pageToken: 'opaque-page' });
+  assert.equal(page.body.incomplete, true); assert.equal(page.body.nextPageToken, 'opaque-page');
+  assert.deepEqual(h.calls.find((c) => c[0] === 'review.page')[1], {
+    ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, pageToken: 'opaque-page',
+  });
+  assert.equal(h.calls.some((c) => c[0] === 'review.respond' || c[0] === 'review.trash'), false);
+  await h.request('request_trash');
+  assert.deepEqual(h.calls.find((c) => c[0] === 'review.trash')[1], {
+    ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, reviewId: 'review-id', messageId: 'message-id',
+  });
+  await h.request('respond_approval');
+  assert.deepEqual(h.calls.find((c) => c[0] === 'review.respond')[1].inputResponses, INPUTS.respond_approval.inputResponses);
+  assert.equal(JSON.stringify([page.body, h.logs]).includes(SECRET), false);
+});
+
+test('review continuations use current credential binding, never a client-supplied prior binding', async () => {
+  const h = harness();
+  let binding = ACCOUNT_BINDING;
+  const newBinding = 'b'.repeat(43);
+  h.deps.credentials.getServerCredential = async () => ({ reviewAccountBinding: binding });
+  h.deps.review.respond = h.record('review.respond', ({ accountId }) => {
+    if (accountId !== ACCOUNT_BINDING) throw error('GMAIL_REVIEW_EXPIRED');
+    return { status: 'denied' };
+  });
+  assert.equal((await h.request('list_review')).httpStatus, 200);
+  binding = newBinding;
+  safeFailure(await h.request('respond_approval'), 409, 'GMAIL_REVIEW_EXPIRED');
+  assert.equal(h.calls.find((c) => c[0] === 'review.respond')[1].accountId, newBinding);
+  safeFailure(await h.request('respond_approval', {
+    ...INPUTS.respond_approval, accountId: ACCOUNT_BINDING,
+  }), 400, 'INVALID_REQUEST');
+});
+
+test('disconnected/reconnect-needed credentials cannot preview, start, configure or review', async () => {
+  for (const action of ['preview', 'start', 'configure', 'list_review', 'request_trash', 'respond_approval']) {
+    for (const code of ['GMAIL_NOT_CONNECTED', 'GMAIL_RECONNECT_NEEDED']) {
+      const h = harness();
+      h.deps.credentials.getServerCredential = async () => { throw error(code); };
+      safeFailure(await h.request(action), 409, code);
+      assert.deepEqual(h.calls.map((c) => c[0]), ['verify']);
+    }
+  }
+});
+
+test('manual input validation rejects empty, oversized, forged and extra approval data', async () => {
+  const bad = [null, {}, { approval_choice: { action: 'accept' } },
+    { approval_choice: { action: 'accept', content: { approval_choice: 'ALLOW_ONCE', token: SECRET } } },
+    { approval_choice: { action: 'accept', content: { approval_choice: 'ALLOW_ONCE' }, requestState: SECRET } },
+    { approval_choice: { action: 'cancel', content: {} } },
+    { approval_choice: { action: 'accept', content: { approval_choice: 'x'.repeat(257) } } },
+    { approval_choice: { action: 'cancel' }, another: {} }];
+  for (const inputResponses of bad) {
+    const h = harness();
+    safeFailure(await h.request('respond_approval', { ...INPUTS.respond_approval, inputResponses }), 400, 'INVALID_REQUEST');
+    assert.equal(h.calls.some((c) => c[0] === 'review.respond'), false);
+  }
+  for (const action of ['cancel', 'decline']) {
+    const h = harness();
+    await h.request('respond_approval', { ...INPUTS.respond_approval, inputResponses: { approval_choice: { action } } });
+    assert.deepEqual(h.calls.find((c) => c[0] === 'review.respond')[1].inputResponses, { approval_choice: { action } });
+  }
+  const h = harness();
+  h.deps.review.respond = async () => { throw error('GMAIL_REVIEW_INVALID_RESPONSE'); };
+  safeFailure(await h.request('respond_approval'), 400, 'GMAIL_REVIEW_INVALID_RESPONSE');
+});
+
+test('approval forms expose only supported fields, never requestState, bodies or token extensions', async () => {
+  const h = harness();
+  const challenge = {
+    status: 'approval_required', reviewId: 'review-id', approvalId: 'approval-id', requestState: SECRET,
+    inputRequests: { approval_choice: { method: 'elicitation/create', token: SECRET, params: {
+      mode: 'form', message: 'Allow this action?', token: SECRET, requestedSchema: {
+        type: 'object', body: SECRET, properties: {
+          approval_choice: { type: 'string', enum: ['ALLOW_ONCE', 'DENY_ONCE'], enumNames: ['Allow once', 'Deny once'], title: 'Choose', token: SECRET },
+        },
+      },
+    } } },
+  };
+  h.deps.review.requestTrash = async () => challenge;
+  const res = await h.request('request_trash');
+  assert.equal(res.httpStatus, 200);
+  assert.equal(res.body.status, 'approval_required');
+  assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
+  assert.equal(h.calls.some((c) => c[0] === 'review.respond'), false);
+  challenge.inputRequests.approval_choice.params.requestedSchema.properties.other = { type: 'string' };
+  safeFailure(await h.request('request_trash'), 500, 'GMAIL_ENGAGEMENT_FAILED');
+});
+
+test('service error status/code/requestId/upstream contents are never blindly reflected', async () => {
+  for (const failure of [error('GMAIL_REVIEW_EXPIRED'), error(`TOKEN_${SECRET}`), null, SECRET]) {
+    const h = harness();
+    h.deps.review.startPage = async () => { throw failure; };
+    const known = failure?.code === 'GMAIL_REVIEW_EXPIRED';
+    safeFailure(await h.request('list_review'), known ? 409 : 500, known ? failure.code : 'GMAIL_ENGAGEMENT_FAILED');
+    assert.equal(JSON.stringify(h.logs).includes(SECRET), false);
+  }
+});
+
+test('missing transition/credential methods and malformed service results fail closed', async () => {
+  const h = harness();
+  delete h.deps.scheduler.beginCredentialTransition;
+  safeFailure(await h.request('finish_oauth'), 503, 'CONFIGURATION_REQUIRED');
+  assert.equal(h.calls.some((c) => c[0] === 'credential.disconnect'), false);
+  for (const credential of [
+    { accountId: 'untrusted', refreshToken: SECRET },
+    { googleSubject: 'trusted-google-sub', revision: 'r'.repeat(32) },
+    { reviewAccountBinding: 'bad' },
+  ]) {
+    h.deps.credentials.getServerCredential = async () => credential;
+    safeFailure(await h.request('list_review'), 500, 'GMAIL_ENGAGEMENT_FAILED');
+  }
+  h.deps.credentials.status = async () => ({ status: SECRET });
+  safeFailure(await h.request('status'), 500, 'GMAIL_ENGAGEMENT_FAILED');
+});
+
+test('logging failures cannot escape sanitized HTTP errors or change successful behavior', async () => {
+  const h = harness({ log: { info() { throw error(SECRET); }, error() { throw error(SECRET); } } });
+  assert.equal((await h.request()).httpStatus, 200);
+  safeFailure(await h.request('execute'), 400, 'INVALID_REQUEST');
+});

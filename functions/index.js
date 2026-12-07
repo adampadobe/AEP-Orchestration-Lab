@@ -27,6 +27,9 @@ const AEP_LAB_FIREFLY_SCOPES = defineSecret('AEP_LAB_FIREFLY_SCOPES');
 
 const EASTER_EGG_MAILGUN_API_KEY = defineSecret('EASTER_EGG_MAILGUN_API_KEY');
 const EASTER_EGG_MAILGUN_DOMAIN = defineSecret('EASTER_EGG_MAILGUN_DOMAIN');
+const GMAIL_MCP_CLIENT_ID = defineSecret('gmail-mcp-client-id');
+const GMAIL_MCP_CLIENT_SECRET = defineSecret('gmail-mcp-client-secret');
+const GMAIL_MCP_ENCRYPTION_KEY = defineSecret('gmail-mcp-encryption-key');
 
 /**
  * Context7 API key — used by clientJourneyV2Generate to fetch curated
@@ -5633,3 +5636,62 @@ if (REGION === SANDBOX_FUNCTIONS_REGION) {
     createSandboxApiGatewayHandler(),
   );
 }
+
+exports.gmailDiagnostics = onRequest({
+  region: REGION,
+  invoker: 'public',
+  secrets: [GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET],
+  timeoutSeconds: 120,
+}, require('./gmailDiagnosticsRoutes').createGmailDiagnosticsHandler({
+  getConfig: () => ({
+    clientId: GMAIL_MCP_CLIENT_ID.value(),
+    clientSecret: GMAIL_MCP_CLIENT_SECRET.value(),
+    ownerEmail: process.env.GMAIL_MCP_OWNER_EMAIL,
+    expectedEmail: process.env.GMAIL_MCP_EXPECTED_ACCOUNT,
+    redirectUri: process.env.GMAIL_MCP_REDIRECT_URI,
+  }),
+  verifyToken: async (token) => {
+    const admin = require('firebase-admin');
+    if (!admin.apps.length) admin.initializeApp();
+    return admin.auth().verifyIdToken(token, true);
+  },
+}));
+
+exports.gmailEngagement = onRequest({
+  region: REGION,
+  invoker: 'public',
+  secrets: [GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET, GMAIL_MCP_ENCRYPTION_KEY],
+  timeoutSeconds: 120,
+}, async (req, res) => {
+  const { randomUUID } = require('node:crypto');
+  const requestId = randomUUID();
+  let runtime;
+  try {
+    const keyText = GMAIL_MCP_ENCRYPTION_KEY.value();
+    const encryptionKey = Buffer.from(keyText, 'base64');
+    if (typeof keyText !== 'string' || encryptionKey.length !== 32 ||
+        encryptionKey.toString('base64') !== keyText) throw new Error('Invalid Gmail encryption key.');
+    const admin = require('firebase-admin');
+    if (!admin.apps.length) admin.initializeApp();
+    runtime = require('./gmailEngagementRuntime').createGmailEngagementRuntime({
+      db: admin.firestore(),
+      auth: admin.auth(),
+      config: {
+        ownerUid: process.env.GMAIL_MCP_OWNER_UID,
+        ownerEmail: process.env.GMAIL_MCP_OWNER_EMAIL,
+        expectedEmail: process.env.GMAIL_MCP_EXPECTED_ACCOUNT,
+        clientId: GMAIL_MCP_CLIENT_ID.value(),
+        clientSecret: GMAIL_MCP_CLIENT_SECRET.value(),
+        redirectUri: process.env.GMAIL_MCP_ENGAGEMENT_REDIRECT_URI,
+      },
+      encryptionKey,
+    });
+  } catch {
+    const code = 'CONFIGURATION_REQUIRED';
+    console.error('[gmail-engagement-runtime]', { requestId, code });
+    res.set('Cache-Control', 'no-store');
+    res.set('Referrer-Policy', 'no-referrer');
+    return res.status(503).json({ ok: false, code, requestId });
+  }
+  return runtime.handler(req, res);
+});
