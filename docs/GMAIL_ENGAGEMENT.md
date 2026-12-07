@@ -1,10 +1,10 @@
 # Gmail engagement simulator
 
-The engagement simulator is **in development and not deploy-ready**. Its page,
-owner-scoped credentials, scheduler, manual Trash review, and authenticated
-HTTP endpoint are implemented locally. The endpoint rewrite and Function export
-are present in source but are not deployed. No scheduled dispatcher is
-registered, and starting automation is disabled in the runtime.
+The engagement simulator is a **manual-testing pilot**. No scheduled dispatcher
+is registered, and starting automation is disabled in the runtime. Disconnect
+and Google revocation are disabled before any credential transition or remote
+request starts. This does not remove existing credentials or revoke Google grants;
+the pilot does not provide an in-app way to do so.
 
 The simulator must start paused and requires a fresh preview before starting.
 Google may request approval for reads. The preview does not yet support
@@ -60,8 +60,8 @@ response [may precede full effect](https://developers.google.com/identity/protoc
 and that revocation affects grants for all clients in the project. No documented
 bounded completion check is available here, so neither a saved response, token
 probe, timeout, retry, nor operator acknowledgement proves it is safe to unlock.
-The same applies to older committed `revoked` evidence. If no token was sent,
-the local-only disconnect can complete or be reconciled. Older `{id}`-only
+The same applies to older committed `revoked` evidence. Previously committed
+no-token disconnects can still be reconciled. Older `{id}`-only
 transitions lack evidence for safe recovery. Do not edit a gate directly.
 
 The endpoint rejects new OAuth starts while a transition is active and checks
@@ -69,8 +69,8 @@ again before returning an authorization URL, but it cannot invalidate previously
 issued consent URLs or prevent other clients or account settings from creating
 grants. A local gate therefore cannot establish project-wide safety or cancel a
 remote request already in flight. Resolving sent revocations requires a provider-
-backed guarantee or another separately reviewed design; this remains a release
-blocker. An HTTP action already sent to Gmail or a destination site cannot be recalled.
+backed guarantee or another separately reviewed design before disconnect can be
+enabled. An HTTP action already sent to Gmail or a destination site cannot be recalled.
 
 The engagement Function requires the existing OAuth client secrets and a
 server-only `gmail-mcp-encryption-key` secret containing canonical base64 for

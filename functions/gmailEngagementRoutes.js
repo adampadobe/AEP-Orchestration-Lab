@@ -19,7 +19,7 @@ const ERROR_STATUS = Object.freeze({
   GMAIL_CONNECTION_STATE: 400, GMAIL_CONNECTION_EXCHANGE: 502,
   GMAIL_CONNECTION_OFFLINE_TOKEN: 502, GMAIL_CONNECTION_SCOPE: 403,
   GMAIL_CONNECTION_IDENTITY: 502, GMAIL_CONNECTION_WRONG_ACCOUNT: 403,
-  GMAIL_DISCONNECT_CONFIGURATION: 503, GMAIL_ENGAGEMENT_AUTOMATION_DISABLED: 409,
+  GMAIL_DISCONNECT_CONFIGURATION: 503, GMAIL_DISCONNECT_DISABLED: 409, GMAIL_ENGAGEMENT_AUTOMATION_DISABLED: 409,
   GMAIL_CREDENTIAL_CONFIGURATION: 503, GMAIL_CREDENTIAL_CONFLICT: 409,
   GMAIL_CREDENTIAL_INTEGRITY: 503, GMAIL_CREDENTIAL_STORAGE: 503,
   GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE: 409, GMAIL_CREDENTIAL_REVOCATION_UNKNOWN: 409,
@@ -181,9 +181,6 @@ function safeSchedule(state) {
  * external calls. A raw subject or a client-supplied identifier is insufficient.
  * Scheduler transition operations must be durable and atomic
  * with its preview/start checks; an in-memory mutex is insufficient.
- * credentials.disconnect must be a trusted adapter to disconnectGmailCredential
- * under the held gate: return status:'disconnected' only on confirmed local
- * cleanup and remoteRevocation:'not_confirmed' when no token was sent.
  * A failed credential transition intentionally stays gated. Integration must
  * securely retain/recover the transition ID, never log or return it to clients.
  */
@@ -294,13 +291,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           });
           break;
         case 'disconnect':
-          result = await transition('disconnect', async (transitionId) => {
-            await invalidate();
-            const removed = await call(credentials, 'disconnect', principal, transitionId);
-            if (removed?.status !== 'disconnected' || removed.remoteRevocation !== 'not_confirmed') invalidResult();
-            return { status: 'disconnected', localCredentialRemoved: true, remoteRevocation: removed.remoteRevocation };
-          });
-          break;
+          fail('GMAIL_DISCONNECT_DISABLED');
         case 'reconcile_credential': {
           const recovered = await call(credentials, 'reconcile', principal);
           if (recovered?.status !== 'reconciled' || recovered.enabled !== false) invalidResult();

@@ -1,7 +1,7 @@
 'use strict';
 
 const { createHmac, hkdfSync } = require('node:crypto');
-const { createGmailCredentialService, disconnectGmailCredential } = require('./gmailCredentials');
+const { createGmailCredentialService } = require('./gmailCredentials');
 const { createGmailCredentialStore } = require('./gmailCredentialStore');
 const { createGmailTokenProvider } = require('./gmailTokenProvider');
 const { createGmailConnection } = require('./gmailConnection');
@@ -118,20 +118,9 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
     start: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); },
   };
   const connection = createGmailConnection({ getConfig: () => c, credentials, fetchImpl });
-  // The HTTP adapter holds the durable scheduler transition around disconnect.
   const routeCredentials = { ...credentials, async getServerCredential(principal) {
     const credential = await credentials.getServerCredential(principal);
     return { reviewAccountBinding: accountBinding(credential) };
-  }, async disconnect(principal, transitionId) {
-    const result = await disconnectGmailCredential({
-      credentials, principal, credentialTransitionHeld: true, transitionId, fetchImpl,
-    });
-    if (result.localStatus !== 'disconnected') throw fail('GMAIL_CREDENTIAL_STORAGE');
-    if (result.remoteReason === 'accepted') throw fail('GMAIL_CREDENTIAL_REVOCATION_PENDING');
-    if (result.remoteReason !== 'no_token') {
-      throw fail('GMAIL_CREDENTIAL_REVOCATION_UNKNOWN');
-    }
-    return { status: 'disconnected', remoteRevocation: result.remoteRevocation };
   } };
   const review = Object.fromEntries(['startPage', 'requestTrash', 'respond'].map((method) => [method, async (input) => {
     const client = await clientFor(input?.ownerId, input?.accountId);

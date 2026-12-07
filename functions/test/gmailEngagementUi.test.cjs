@@ -435,47 +435,15 @@ test('preview approval without a resumable request is explained without sending 
   assert.equal(ui.elements['gmail-start'].disabled, true);
 });
 
-test('disconnect reports that no remote revocation was requested', async () => {
-  let statusCalls = 0;
-  const ui = setup({ replies: {
-    status: () => ({
-      ok: true, connected: statusCalls++ === 0, config, previewReady: false, automationAvailable: false,
-    }),
-    disconnect: { ok: true, status: 'disconnected', remoteRevocation: 'not_confirmed' },
-  } });
-  await settle();
-  ui.elements['gmail-disconnect'].fire();
-  await settle();
-  assert.match(ui.elements['gmail-result'].textContent, /no Google revocation was requested/i);
-});
-
-test('accepted revocation tells the owner the transition remains locked', async () => {
-  let statusCalls = 0;
-  const ui = setup({ replies: {
-    status: () => ({ ok: true, connected: statusCalls++ === 0, config,
-      credentialTransitionActive: statusCalls > 1, automationAvailable: false }),
-    disconnect: { ok: false, httpStatus: 409, code: 'GMAIL_CREDENTIAL_REVOCATION_PENDING' },
-  } });
-  await settle();
-  ui.elements['gmail-disconnect'].fire();
-  await settle();
-  assert.equal(statusCalls, 2);
-  assert.equal(ui.elements['gmail-reconcile-credential'].hidden, false);
-  assert.match(ui.elements['gmail-result'].textContent, /accepted.*full effect is not verified.*remains locked/i);
-});
-
-test('unknown disconnect outcome refreshes the locked transition instead of leaving stale controls', async () => {
-  let statusCalls = 0;
-  const ui = setup({ replies: {
-    status: () => ({ ok: true, connected: statusCalls++ === 0, config,
-      credentialTransitionActive: statusCalls > 1, automationAvailable: false }),
-    disconnect: { ok: false, httpStatus: 409, code: 'GMAIL_CREDENTIAL_REVOCATION_UNKNOWN' },
-  } });
-  await settle();
-  ui.elements['gmail-disconnect'].fire();
-  await settle();
-  assert.equal(statusCalls, 2);
-  assert.equal(ui.elements['gmail-disconnect'].disabled, true);
-  assert.equal(ui.elements['gmail-reconcile-credential'].hidden, false);
-  assert.match(ui.elements['gmail-result'].textContent, /revocation was not confirmed.*remains locked/i);
+test('disconnect is unavailable throughout the pilot and cannot issue a request', async () => {
+  for (const connected of [true, false]) {
+    const ui = setup({ replies: { status: { ok: true, connected, config, automationAvailable: false } } });
+    await settle();
+    assert.equal(ui.elements['gmail-disconnect'].disabled, true);
+    ui.elements['gmail-disconnect'].fire();
+    await settle();
+    assert.equal(ui.calls.some((call) => call.body.action === 'disconnect'), false);
+  }
+  assert.match(html, /Disconnect and Google revocation are unavailable during this pilot/);
+  assert.match(html, /Existing Google grants are not revoked by the Lab/);
 });

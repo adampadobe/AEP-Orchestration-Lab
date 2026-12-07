@@ -31,7 +31,7 @@
     el['gmail-reconcile-credential'].disabled = !user || !available || busy || !credentialTransitionActive;
     el['gmail-credential-recovery-help'].hidden = el['gmail-reconcile-credential'].hidden;
     el['gmail-connect'].disabled = !ready || connected;
-    el['gmail-disconnect'].disabled = !ready || !connected;
+    el['gmail-disconnect'].disabled = true;
     el['gmail-config-fields'].disabled = !ready || !connected || enabled || blocked;
     el['gmail-preview'].disabled = !ready || !connected || approvalPending;
     el['gmail-start'].disabled = !ready || !automationAvailable || !connected || enabled || blocked || !previewReady || !config || approvalPending;
@@ -292,20 +292,6 @@
     sessionStorage.setItem(storageKey, JSON.stringify({ state: oauthState, verifier: data.verifier }));
     location.assign(url.href);
   }); });
-  el['gmail-disconnect'].addEventListener('click', function () {
-    if (!window.confirm('Disconnect Gmail and stop new automation? Google revocation can affect other grants made to this OAuth project. If a token is sent for revocation, the credential transition will remain locked with no supported recovery, even when Google accepts the request.')) return;
-    run(async function () {
-      var generation = authGeneration, current = user, result, disconnectError = null;
-      try { result = await request('disconnect'); } catch (error) { disconnectError = error; }
-      if (generation !== authGeneration || current !== user) throw new Error('Lab sign-in changed. Refresh status.');
-      clearReview();
-      try { await refresh(); } catch (_) {
-        throw new Error((disconnectError ? disconnectError.message + ' ' : '') + 'Status refresh failed; the outcome is unknown and controls remain disabled.');
-      }
-      if (disconnectError) throw disconnectError;
-      el['gmail-result'].textContent = 'Local credentials removed; no Google revocation was requested.';
-    });
-  });
   el['gmail-config'].addEventListener('submit', function (event) { event.preventDefault(); run(async function () { previewReady = false; await request('configure', { config: readConfig() }); await refresh(); el['gmail-result'].textContent = 'Configuration saved. Complete a fresh preview before starting.'; }); });
   el['gmail-start'].addEventListener('click', function () {
     if (!window.confirm('Start automation for all inbox senders? Links can cause real external actions and unsubscribes affect real subscriptions.')) return;

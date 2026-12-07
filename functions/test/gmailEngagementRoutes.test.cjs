@@ -308,21 +308,28 @@ test('OAuth URL validation rejects foreign callbacks, upstream tokens and foreig
   }
 });
 
-test('OAuth completion and disconnect serialize credential changes and remain paused', async () => {
-  for (const action of ['finish_oauth', 'disconnect']) {
-    const h = harness(); h.state.config.enabled = true; h.state.previewReady = true;
-    const res = await h.request(action);
-    assert.equal(res.httpStatus, 200); assert.equal(h.state.config.enabled, false); assert.equal(h.state.previewReady, false);
-    const names = h.calls.map((c) => c[0]);
-    assert.equal(names[1], 'schedule.transition.begin');
-    assert.equal(names.at(-1), 'schedule.transition.finish');
-    assert.equal(h.state.gate, null);
-    assert.equal(JSON.stringify([res.body, h.logs]).includes('private-transition-id'), false);
-    assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
-    if (action === 'disconnect') {
-      assert.ok(names.indexOf('schedule.invalidate') < names.indexOf('credential.disconnect'));
-      assert.equal(res.body.localCredentialRemoved, true); assert.equal(res.body.remoteRevocation, 'not_confirmed');
-    }
+test('OAuth completion serializes credential changes and remains paused', async () => {
+  const h = harness(); h.state.config.enabled = true; h.state.previewReady = true;
+  const res = await h.request('finish_oauth');
+  assert.equal(res.httpStatus, 200); assert.equal(h.state.config.enabled, false); assert.equal(h.state.previewReady, false);
+  const names = h.calls.map((c) => c[0]);
+  assert.equal(names[1], 'schedule.transition.begin');
+  assert.equal(names.at(-1), 'schedule.transition.finish');
+  assert.equal(h.state.gate, null);
+  assert.equal(JSON.stringify([res.body, h.logs]).includes('private-transition-id'), false);
+  assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
+});
+
+test('disconnect is disabled before any credential or schedule access, including existing gates', async () => {
+  for (const gate of [null, 'private-transition-id']) {
+    const h = harness();
+    h.state.gate = gate;
+    h.state.config.enabled = true;
+    h.state.previewReady = true;
+    const before = structuredClone(h.state);
+    safeFailure(await h.request('disconnect'), 409, 'GMAIL_DISCONNECT_DISABLED');
+    assert.deepEqual(h.calls.map((c) => c[0]), ['verify']);
+    assert.deepEqual(h.state, before);
   }
 });
 
@@ -334,7 +341,8 @@ test('unknown credential mutation outcome stays gated and blocks preview/start w
   assert.equal(h.state.gate, 'private-transition-id');
   safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
   safeFailure(await h.request('preview'), 409, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
-  safeFailure(await h.request('disconnect'), 409, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+  safeFailure(await h.request('disconnect'), 409, 'GMAIL_DISCONNECT_DISABLED');
+  assert.equal(h.state.gate, 'private-transition-id');
 });
 
 test('pause is available without Gmail credentials and recovery requires explicit acknowledgement', async () => {
@@ -451,7 +459,7 @@ test('service error status/code/requestId/upstream contents are never blindly re
 test('missing transition/credential methods and malformed service results fail closed', async () => {
   const h = harness();
   delete h.deps.scheduler.beginCredentialTransition;
-  safeFailure(await h.request('disconnect'), 503, 'CONFIGURATION_REQUIRED');
+  safeFailure(await h.request('finish_oauth'), 503, 'CONFIGURATION_REQUIRED');
   assert.equal(h.calls.some((c) => c[0] === 'credential.disconnect'), false);
   for (const credential of [
     { accountId: 'untrusted', refreshToken: SECRET },
@@ -463,35 +471,6 @@ test('missing transition/credential methods and malformed service results fail c
   }
   h.deps.credentials.status = async () => ({ status: SECRET });
   safeFailure(await h.request('status'), 500, 'GMAIL_ENGAGEMENT_FAILED');
-});
-
-test('disconnect reports no sent revocation; unconfirmed local cleanup retains gate', async () => {
-  for (const remoteRevocation of ['not_confirmed']) {
-    const h = harness();
-    h.deps.credentials.disconnect = h.record('credential.disconnect', () => ({
-      status: 'disconnected', remoteRevocation, refreshToken: SECRET, upstreamBody: SECRET,
-    }));
-    const res = await h.request('disconnect');
-    assert.equal(res.httpStatus, 200);
-    assert.equal(res.body.remoteRevocation, remoteRevocation);
-    assert.equal(res.body.localCredentialRemoved, true);
-    assert.equal(h.state.gate, null);
-    assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
-  }
-  for (const result of [{ status: 'disconnected', remoteRevocation: 'revoked' },
-    { status: 'conflict', remoteRevocation: 'revoked' },
-    { status: 'not_confirmed', remoteRevocation: 'revoked' },
-    { status: 'disconnected', remoteRevocation: 'maybe' }]) {
-    const h = harness();
-    h.deps.credentials.disconnect = async () => result;
-    safeFailure(await h.request('disconnect'), 500, 'GMAIL_ENGAGEMENT_FAILED');
-    assert.equal(h.state.gate, 'private-transition-id');
-    assert.equal(h.calls.some((c) => c[0] === 'schedule.transition.finish'), false);
-  }
-  const h = harness();
-  h.deps.credentials.disconnect = async () => { throw error('GMAIL_CREDENTIAL_STORAGE'); };
-  safeFailure(await h.request('disconnect'), 503, 'GMAIL_CREDENTIAL_STORAGE');
-  assert.equal(h.state.gate, 'private-transition-id');
 });
 
 test('logging failures cannot escape sanitized HTTP errors or change successful behavior', async () => {
