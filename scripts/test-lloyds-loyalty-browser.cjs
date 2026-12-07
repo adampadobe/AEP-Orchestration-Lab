@@ -19,11 +19,17 @@ async function main() {
     let signupMode = 'success', signupGate, releaseSignup;
     let confirmAvailableSignup = false, spendDefinition;
     let stateFailures = [];
+    let restoredTagsFixture = false;
+    const restoredTagsReads = [];
     await context.addInitScript(() => { localStorage.setItem('aepDemoNavOwnerHandle', 'kirkham'); });
     const demoSchemaChecks = [];
-    await context.route('**/*', async route => {
+    const fixtureRoute = async route => {
       const request = route.request(), url = new URL(request.url());
       if (url.origin !== origin) {
+        if (restoredTagsFixture && url.hostname === 'assets.adobedtm.com') {
+          return route.fulfill({ contentType: 'text/javascript', body:
+            "window.alloy = async function(command) { return command === 'getIdentity' ? {identity:{ECID:'12345678901234567890123456789012345678'}} : {}; };" });
+        }
         if (url.hostname === 'example.invalid' && /\.(png|jpg)$/.test(url.pathname)) {
           return route.fulfill({ contentType: 'image/svg+xml', body:
             '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300" viewBox="0 0 600 300"><rect width="600" height="300" fill="#d8e9dd"/><circle cx="410" cy="70" r="170" fill="#9ec7ac"/><circle cx="200" cy="270" r="130" fill="#729983"/><text x="28" y="65" fill="#173729" font-size="24" font-family="sans-serif">OFFLINE OFFER FIXTURE</text></svg>' });
@@ -77,7 +83,18 @@ async function main() {
       else if (url.pathname === '/api/profile/audiences') data = { realized: [], exited: [] };
       else if (url.pathname === '/api/env-bar-config') data = { config: null };
       else if (url.pathname === '/api/events/generator-targets') data = { targets: [] };
-      else if (url.pathname === '/api/tags/reactor') data = { ok: true, items: [] };
+      else if (url.pathname === '/api/tags/reactor') {
+        const resource = url.searchParams.get('resource');
+        if (restoredTagsFixture) restoredTagsReads.push(resource);
+        const items = {
+          companies: [{ id: 'CO-fixture', attributes: { name: 'Offline company' } }],
+          properties: [{ id: 'PR-fixture', attributes: { name: 'kirkham offline property' } },
+            { id: 'PR-alternative', attributes: { name: 'kirkham alternative property' } }],
+          environments: [{ name: 'Development', stage: 'development',
+            scriptUrl: 'https://assets.adobedtm.com/fixture/launch-fixture-development.min.js' }],
+        };
+        data = { ok: true, items: restoredTagsFixture ? items[resource] || [] : [] };
+      }
       else if (url.pathname === '/api/events/datastreams') data = { data: [] };
       else if (url.pathname === '/api/image-hosting/library') data = { items: [] };
       else if (url.pathname === '/api/ajo-loyalty') {
@@ -144,10 +161,66 @@ async function main() {
         }
       } else if (request.method() !== 'GET') writes.push(url.pathname);
       return route.fulfill({ json: data });
+    };
+    await context.route('**/*', fixtureRoute);
+    restoredTagsFixture = true;
+    const restoredContext = await browser.newContext({ viewport: { width: 1500, height: 1100 }, reducedMotion: 'reduce' });
+    await restoredContext.route('**/*', fixtureRoute);
+    await restoredContext.addInitScript(() => {
+      localStorage.setItem('aepDemoNavOwnerHandle', 'kirkham');
+      localStorage.setItem('aepGlobalSandboxName', 'kirkham');
+      const script = 'https://assets.adobedtm.com/fixture/launch-fixture-development.min.js';
+      for (const [key, value] of Object.entries({
+        SdkConfiguredBySandbox: 1, SelectedLaunchScriptBySandbox: script,
+        LastResolvedEcidBySandbox: '12345678901234567890123456789012345678',
+        SelectedTagsCompanyBySandbox: 'CO-fixture',
+        SelectedTagsPropertyBySandbox: { propertyId: 'PR-fixture', propertyLabel: 'kirkham offline property (PR-fixture)' },
+        SelectedTagsEnvironmentBySandbox: encodeURIComponent(script),
+      })) localStorage.setItem('lloydsLoyalty' + key, JSON.stringify({ kirkham: value }));
     });
+    const restoredPage = await restoredContext.newPage();
+    restoredPage.on('pageerror', error => errors.push(error.message));
+    await restoredPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
+    await restoredPage.waitForFunction(() => /Demo initialization failed|SDK injection is only needed/.test(
+      document.getElementById('loyaltyStatus')?.textContent || ''));
+    assert.doesNotMatch(await restoredPage.locator('#loyaltyStatus').textContent(), /Demo initialization failed/,
+      'Saved SDK/ECID restoration must not run readiness callbacks before notification controls are mounted');
+    try {
+      await restoredPage.waitForFunction(() => document.getElementById('lloydsLoyaltyTagsEnvironment').options.length > 1);
+    } catch (error) {
+      console.error('Restored Tags fixture', { restoredTagsReads, status: await restoredPage.locator('#loyaltyStatus').textContent(),
+        diagnostics: await restoredPage.locator('#lloydsLoyaltyTagsStatus').textContent(), errors });
+      throw error;
+    }
+    assert.ok(restoredTagsReads.includes('properties') && restoredTagsReads.includes('environments'),
+      'A restored SDK must still populate Tags properties and environments');
+    await restoredPage.evaluate(() => {
+      window.EnvBarCompact.undock();
+      window.envBar.openOverlay();
+    });
+    await restoredPage.locator('#lloydsLoyaltyTagsProperty').fill('');
+    await restoredPage.waitForFunction(() => document.getElementById('lloydsLoyaltyTagsPropertyList').options.length === 2);
+    await restoredPage.locator('#lloydsLoyaltyTagsProperty').fill('kirkham alternative property (PR-alternative)');
+    await restoredPage.locator('#lloydsLoyaltyTagsProperty').dispatchEvent('change');
+    await restoredPage.waitForFunction(() => document.getElementById('lloydsLoyaltyTagsEnvironment').options.length > 1);
+    assert.equal(await restoredPage.locator('#lloydsLoyaltyTagsProperty').inputValue(), 'kirkham alternative property (PR-alternative)',
+      'The real Tags picker remains selectable after saved SDK restoration');
+    await restoredPage.locator('#aepLabEnvDockToolbarBtn').click();
+    await restoredPage.waitForFunction(() => document.querySelector('.tui-live-actions').getBoundingClientRect().top < 1);
+    await restoredPage.reload();
+    await restoredPage.waitForFunction(() => document.getElementById('loyaltyRetryProfile'));
+    assert.doesNotMatch(await restoredPage.locator('#loyaltyStatus').textContent(), /Demo initialization failed/);
+    await restoredPage.waitForFunction(() => document.querySelector('.tui-live-actions').getBoundingClientRect().top < 1);
+    assert.equal(await restoredPage.locator('#aepLabEnvFloatingDockBtn').isVisible(), true,
+      'Saved docked startup reaches layout initialization without leaving the 48px fallback gap');
+    assert.equal(await restoredPage.locator('.tui-live-actions #loyaltyRun, .tui-live-actions #loyaltyRefresh, .tui-live-actions #loyaltyAbandon').count(), 0);
+    assert.equal(await restoredPage.locator('#loyaltyLocationPanel #loyaltyRun, #loyaltyLocationPanel #loyaltyRefresh, #loyaltyLocationPanel #loyaltyAbandon').count(), 3);
+    await restoredContext.close();
+    restoredTagsFixture = false;
     const page = await context.newPage();
     const openAdvanced = async targetPage => {
       await targetPage.evaluate(() => {
+        document.getElementById('loyaltyLocationPanel').hidePopover();
         window.EnvBarCompact.undock();
         window.envBar.openOverlay();
       });
@@ -157,8 +230,15 @@ async function main() {
     };
     const clickControl = async (targetPage, selector) => {
       if (selector === '#queryProfileBtn') await openAdvanced(targetPage);
-      else await targetPage.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
+      else {
+        await targetPage.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
+        if (!await targetPage.locator('#loyaltyLocationPanel').isVisible()) {
+          await targetPage.locator('#loyaltyLocationToggle').click();
+        }
+      }
       await targetPage.locator(selector).click();
+      if (selector !== '#queryProfileBtn') await targetPage.evaluate(() =>
+        document.getElementById('loyaltyLocationPanel').hidePopover());
     };
     const fillIdentifier = async (targetPage, value) => {
       await openAdvanced(targetPage);
@@ -258,13 +338,13 @@ async function main() {
     await page.locator('#loyaltyLocationToggle').click();
     await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'true');
     assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), true);
-    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Close location moment');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Close demo actions');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'false');
     assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'loyaltyLocationToggle');
     for (const width of [390, 1500]) {
-      await page.setViewportSize({ width, height: 1100 });
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1100 });
       for (const theme of ['light', 'dark']) {
         await page.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
         await openAdvanced(page);
@@ -281,10 +361,17 @@ async function main() {
         await page.locator('#loyaltyLocationToggle').click();
         const panelGeometry = await page.locator('#loyaltyLocationPanel').boundingBox();
         assert.ok(panelGeometry.x >= 0 && panelGeometry.x + panelGeometry.width <= width, 'Popout fits viewport in both themes');
+        for (const id of ['loyaltyRun', 'loyaltyRefresh', 'loyaltyAbandon']) {
+          assert.equal(await page.locator('#' + id).isVisible(), true, 'Demo action is available in the popout');
+          const actionGeometry = await page.locator('#' + id).boundingBox();
+          assert.ok(actionGeometry.x >= panelGeometry.x &&
+            actionGeometry.x + actionGeometry.width <= panelGeometry.x + panelGeometry.width,
+          'Demo actions fit inside the popout on desktop and mobile');
+        }
         if (process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT) await page.screenshot({
           path: process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT.replace(/\.png$/, '-' + width + '-' + theme + '.png'),
         });
-        await page.getByRole('button', { name: 'Close location moment', exact: true }).click();
+        await page.getByRole('button', { name: 'Close demo actions', exact: true }).click();
       }
     }
     await page.locator('#loyaltyLocationToggle').click();
