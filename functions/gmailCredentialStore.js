@@ -38,7 +38,7 @@ function createGmailCredentialStore(db, ownerId) {
       const gate = scheduleSnapshot.data()?.credentialTransition;
       const evidence = {
         connect: ['connected'], invalid_grant: ['reconnect_needed'],
-        disconnect: ['revoked', 'no_token', 'revocation_unknown'],
+        disconnect: ['revocation_accepted', 'no_token', 'revocation_unknown'],
       };
       if (!gate || gate.id !== transition.id || gate.phase !== 'pending' ||
           !evidence[gate.type]?.includes(transition.evidence) ||
@@ -72,7 +72,7 @@ function createGmailCredentialStore(db, ownerId) {
       const committed = gate?.phase === 'committed' && verifiedRecord &&
         ((gate.type === 'connect' && gate.evidence === 'connected' && credentialState === 'connected') ||
          (gate.type === 'invalid_grant' && gate.evidence === 'reconnect_needed' && credentialState === 'reconnect_needed') ||
-         (gate.type === 'disconnect' && ['revoked', 'no_token'].includes(gate.evidence) && credentialState === 'disconnected')) &&
+         (gate.type === 'disconnect' && gate.evidence === 'no_token' && credentialState === 'disconnected')) &&
         gate.credentialRevision === verifiedRecord.revision;
       const pending = gate?.phase === 'pending' && pendingReplacement &&
         ((gate.type === 'connect') ||

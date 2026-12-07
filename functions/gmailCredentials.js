@@ -299,8 +299,8 @@ async function disconnectGmailCredential({
       });
       const status = await Promise.race([request, expired]);
       if (Number.isInteger(status) && status >= 100 && status <= 599) upstreamHttpStatus = status;
-      remoteRevocation = status === 200 ? 'revoked' : 'not_confirmed';
-      remoteReason = status === 200 ? 'confirmed' : status === null ? 'timeout' : 'http_rejected';
+      remoteRevocation = status === 200 ? 'accepted' : 'not_confirmed';
+      remoteReason = status === 200 ? 'accepted' : status === null ? 'timeout' : 'http_rejected';
     } catch {
       remoteReason = 'request_failed';
     } finally {
@@ -309,7 +309,7 @@ async function disconnectGmailCredential({
   }
   let localStatus;
   try {
-    const evidence = remoteReason === 'confirmed' ? 'revoked' :
+    const evidence = remoteReason === 'accepted' ? 'revocation_accepted' :
       remoteReason === 'no_token' ? 'no_token' : 'revocation_unknown';
     await credentials.disconnect(principal, { expectedRevision: snapshot.revision, transitionId, evidence });
     localStatus = 'disconnected';

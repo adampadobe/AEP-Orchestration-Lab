@@ -15,8 +15,9 @@
     GMAIL_RECONNECT_NEEDED: 'Gmail needs to be reconnected. Automation must remain paused.',
     GMAIL_NOT_CONNECTED: 'Connect Gmail before continuing.',
     GMAIL_ENGAGEMENT_AUTOMATION_DISABLED: 'Automated link actions and scheduled engagement are disabled.',
-    GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE: 'Credential recovery is unavailable for this transition. Pending disconnects, legacy transitions, and unconfirmed revocation outcomes cannot be safely reconciled, including revocations whose result was not saved. Check the refreshed status; do not clear any remaining lock manually or rely on a timeout or retry.',
+    GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE: 'Credential recovery is unavailable for this transition. Sent revocations, pending disconnects and legacy transitions cannot be safely reconciled, even if Google accepted the request. Check the refreshed status; do not clear any remaining lock manually or rely on a timeout or retry.',
     GMAIL_CREDENTIAL_REVOCATION_UNKNOWN: 'Google revocation was not confirmed. The credential transition remains locked; do not clear it manually or rely on a timeout or retry.',
+    GMAIL_CREDENTIAL_REVOCATION_PENDING: 'Google accepted the revocation request, but full effect is not verified. Local credentials were removed and the transition remains locked. Do not clear it manually or rely on a timeout or retry.',
     GMAIL_REVIEW_DEADLINE: 'Inbox review took too long. Start a new review.',
     CONFIGURATION_REQUIRED: 'The Gmail engagement service is not configured.',
     INVALID_STATE: 'The sign-in session expired or did not match. Start again.',
@@ -292,7 +293,7 @@
     location.assign(url.href);
   }); });
   el['gmail-disconnect'].addEventListener('click', function () {
-    if (!window.confirm('Disconnect Gmail and stop new automation? Google revocation can affect other grants made to this OAuth project.')) return;
+    if (!window.confirm('Disconnect Gmail and stop new automation? Google revocation can affect other grants made to this OAuth project. If a token is sent for revocation, the credential transition will remain locked with no supported recovery, even when Google accepts the request.')) return;
     run(async function () {
       var generation = authGeneration, current = user, result, disconnectError = null;
       try { result = await request('disconnect'); } catch (error) { disconnectError = error; }
@@ -302,7 +303,7 @@
         throw new Error((disconnectError ? disconnectError.message + ' ' : '') + 'Status refresh failed; the outcome is unknown and controls remain disabled.');
       }
       if (disconnectError) throw disconnectError;
-      el['gmail-result'].textContent = result.remoteRevocation === 'revoked' ? 'Local credentials removed and Google confirmed revocation.' : 'Local credentials removed; Google did not confirm remote revocation.';
+      el['gmail-result'].textContent = 'Local credentials removed; no Google revocation was requested.';
     });
   });
   el['gmail-config'].addEventListener('submit', function (event) { event.preventDefault(); run(async function () { previewReady = false; await request('configure', { config: readConfig() }); await refresh(); el['gmail-result'].textContent = 'Configuration saved. Complete a fresh preview before starting.'; }); });

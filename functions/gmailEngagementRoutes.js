@@ -23,6 +23,7 @@ const ERROR_STATUS = Object.freeze({
   GMAIL_CREDENTIAL_CONFIGURATION: 503, GMAIL_CREDENTIAL_CONFLICT: 409,
   GMAIL_CREDENTIAL_INTEGRITY: 503, GMAIL_CREDENTIAL_STORAGE: 503,
   GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE: 409, GMAIL_CREDENTIAL_REVOCATION_UNKNOWN: 409,
+  GMAIL_CREDENTIAL_REVOCATION_PENDING: 409,
   GMAIL_SCHEDULER_TRANSITION_UNRESOLVED: 409,
   GMAIL_SCHEDULER_INVALID_CONFIG: 400, GMAIL_SCHEDULER_START_REQUIRED: 409,
   GMAIL_SCHEDULER_PAUSE_REQUIRED: 409, GMAIL_SCHEDULER_PREVIEW_REQUIRED: 409,
@@ -182,7 +183,7 @@ function safeSchedule(state) {
  * with its preview/start checks; an in-memory mutex is insufficient.
  * credentials.disconnect must be a trusted adapter to disconnectGmailCredential
  * under the held gate: return status:'disconnected' only on confirmed local
- * cleanup and remoteRevocation:'revoked'|'not_confirmed'. Never infer revocation.
+ * cleanup and remoteRevocation:'not_confirmed' when no token was sent.
  * A failed credential transition intentionally stays gated. Integration must
  * securely retain/recover the transition ID, never log or return it to clients.
  */
@@ -266,6 +267,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
         }
         case 'start_oauth': {
             await invalidate();
+            const before = await call(scheduler, 'beginPreview', ownerId);
             const started = await call(connection, 'start', principal);
             let url;
             try { url = new URL(started.authorizationUrl); } catch { invalidResult(); }
@@ -277,6 +279,8 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
                 url.searchParams.get('redirect_uri') !== config.redirectUri ||
                 !text(started.state, 200) || url.searchParams.get('state') !== started.state ||
                 typeof started.verifier !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(started.verifier)) invalidResult();
+            const after = await call(scheduler, 'beginPreview', ownerId);
+            if (before.revision !== after.revision) fail('GMAIL_SCHEDULER_PREVIEW_STALE');
             result = { authorizationUrl: url.href, state: started.state, verifier: started.verifier };
           break;
         }
@@ -293,8 +297,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           result = await transition('disconnect', async (transitionId) => {
             await invalidate();
             const removed = await call(credentials, 'disconnect', principal, transitionId);
-            if (removed?.status !== 'disconnected' ||
-                !['revoked', 'not_confirmed'].includes(removed.remoteRevocation)) invalidResult();
+            if (removed?.status !== 'disconnected' || removed.remoteRevocation !== 'not_confirmed') invalidResult();
             return { status: 'disconnected', localCredentialRemoved: true, remoteRevocation: removed.remoteRevocation };
           });
           break;

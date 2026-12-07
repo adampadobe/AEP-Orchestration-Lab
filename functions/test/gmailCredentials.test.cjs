@@ -205,7 +205,7 @@ test('requires a 256-bit key and configured identity', () => {
   ]) assert.throws(() => createGmailCredentialService(config), { code: 'GMAIL_CREDENTIAL_CONFIGURATION' });
 });
 
-test('bounded server-only disconnect confirms revocation and removes local token without leaking it', async () => {
+test('bounded server-only disconnect records an accepted request without claiming full effect', async () => {
   const { service, events } = fixture();
   await connect(service, 'offline-private');
   let requests = 0;
@@ -224,7 +224,7 @@ test('bounded server-only disconnect confirms revocation and removes local token
   });
   assert.equal(requests, 1);
   assert.deepEqual(result, {
-    localStatus: 'disconnected', remoteRevocation: 'revoked', remoteReason: 'confirmed', upstreamHttpStatus: 200,
+    localStatus: 'disconnected', remoteRevocation: 'accepted', remoteReason: 'accepted', upstreamHttpStatus: 200,
   });
   assert.deepEqual(await service.status(owner), { status: 'disconnected' });
   assert.doesNotMatch(JSON.stringify({ result, events }), /offline-private|owner-1|google-subject/);
@@ -264,7 +264,7 @@ test('disconnect helper never deletes a concurrent replacement credential', asyn
     },
   });
   assert.equal(result.localStatus, 'conflict');
-  assert.equal(result.remoteRevocation, 'revoked');
+  assert.equal(result.remoteRevocation, 'accepted');
   assert.equal((await service.getServerCredential(owner)).refreshToken, 'replacement');
 });
 
@@ -313,7 +313,7 @@ test('disconnect fails closed without gate, on unauthorized identity, and report
   } });
   const result = await disconnectGmailCredential({ ...args, credentials: service, credentialTransitionHeld: true });
   assert.equal(result.localStatus, 'not_confirmed');
-  assert.equal(result.remoteRevocation, 'revoked');
+  assert.equal(result.remoteRevocation, 'accepted');
   assert.doesNotMatch(JSON.stringify(result), /private/);
   assert.equal((await f.service.getServerCredential(owner)).refreshToken, 'private');
 });

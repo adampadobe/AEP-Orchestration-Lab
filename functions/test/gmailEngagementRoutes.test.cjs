@@ -273,9 +273,30 @@ test('OAuth start invalidates preview without spanning browser consent; output i
   const h = harness(); h.state.previewReady = true;
   const res = await h.request('start_oauth');
   assert.equal(res.httpStatus, 200); assert.equal(h.state.previewReady, false);
-  assert.deepEqual(h.calls.map((c) => c[0]), ['verify', 'schedule.invalidate', 'connection.start']);
+  assert.deepEqual(h.calls.map((c) => c[0]), ['verify', 'schedule.invalidate', 'schedule.preview', 'connection.start', 'schedule.preview']);
   assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
   assert.equal(h.state.gate, null);
+});
+
+test('OAuth start refuses an active transition or a transition begun while the URL was minted', async () => {
+  const active = harness();
+  active.state.gate = 'private-transition-id';
+  safeFailure(await active.request('start_oauth'), 409, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+  assert.equal(active.calls.some((c) => c[0] === 'connection.start'), false);
+
+  const racing = harness();
+  const start = racing.deps.connection.start;
+  racing.deps.connection.start = async (...args) => {
+    const result = await start(...args);
+    racing.state.gate = 'private-transition-id';
+    return result;
+  };
+  safeFailure(await racing.request('start_oauth'), 409, 'GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
+
+  const finished = harness();
+  let calls = 0;
+  finished.deps.scheduler.beginPreview = async () => ({ revision: ++calls });
+  safeFailure(await finished.request('start_oauth'), 409, 'GMAIL_SCHEDULER_PREVIEW_STALE');
 });
 
 test('OAuth URL validation rejects foreign callbacks, upstream tokens and foreign endpoints', async () => {
@@ -444,8 +465,8 @@ test('missing transition/credential methods and malformed service results fail c
   safeFailure(await h.request('status'), 500, 'GMAIL_ENGAGEMENT_FAILED');
 });
 
-test('disconnect reports revocation only when confirmed; unconfirmed local cleanup retains gate', async () => {
-  for (const remoteRevocation of ['revoked', 'not_confirmed']) {
+test('disconnect reports no sent revocation; unconfirmed local cleanup retains gate', async () => {
+  for (const remoteRevocation of ['not_confirmed']) {
     const h = harness();
     h.deps.credentials.disconnect = h.record('credential.disconnect', () => ({
       status: 'disconnected', remoteRevocation, refreshToken: SECRET, upstreamBody: SECRET,
@@ -457,7 +478,8 @@ test('disconnect reports revocation only when confirmed; unconfirmed local clean
     assert.equal(h.state.gate, null);
     assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
   }
-  for (const result of [{ status: 'conflict', remoteRevocation: 'revoked' },
+  for (const result of [{ status: 'disconnected', remoteRevocation: 'revoked' },
+    { status: 'conflict', remoteRevocation: 'revoked' },
     { status: 'not_confirmed', remoteRevocation: 'revoked' },
     { status: 'disconnected', remoteRevocation: 'maybe' }]) {
     const h = harness();

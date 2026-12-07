@@ -293,8 +293,8 @@ test('active credential transition locks controls while retaining status refresh
 });
 
 test('credential recovery is hidden without an authorized active transition and requires confirmation', async () => {
-  assert.match(html, /Pending disconnects and older transitions/);
-  assert.match(html, /Google revocation whose result was not saved, stay locked/);
+  assert.match(html, /Sent revocations, pending disconnects and older transitions stay locked/);
+  assert.match(html, /even if Google accepted the revocation/);
   assert.match(html, /timeout or retry does not prove safety/);
   assert.match(css, /#gmail-reconcile-credential\[hidden\]\s*\{\s*display:\s*none\s*;/);
   for (const options of [{}, { verified: false }, { replies: { status: { ok: false, httpStatus: 403 } } }]) {
@@ -355,8 +355,8 @@ test('unsupported credential recovery refreshes status and explains the locked u
   ui.elements['gmail-reconcile-credential'].fire();
   await settle();
   assert.equal(ui.calls.filter((call) => call.body.action === 'status').length, 2);
-  assert.match(ui.elements['gmail-result'].textContent, /unconfirmed revocation outcomes cannot be safely reconciled/i);
-  assert.match(ui.elements['gmail-result'].textContent, /revocations whose result was not saved/i);
+  assert.match(ui.elements['gmail-result'].textContent, /Sent revocations.*cannot be safely reconciled/i);
+  assert.match(ui.elements['gmail-result'].textContent, /even if Google accepted the request/i);
   assert.match(ui.elements['gmail-result'].textContent, /do not clear any remaining lock manually/i);
   assert.equal(ui.elements['gmail-reconcile-credential'].hidden, false);
   assert.equal(ui.elements['gmail-start'].disabled, true);
@@ -435,7 +435,7 @@ test('preview approval without a resumable request is explained without sending 
   assert.equal(ui.elements['gmail-start'].disabled, true);
 });
 
-test('disconnect reports when Google did not confirm remote revocation', async () => {
+test('disconnect reports that no remote revocation was requested', async () => {
   let statusCalls = 0;
   const ui = setup({ replies: {
     status: () => ({
@@ -446,7 +446,22 @@ test('disconnect reports when Google did not confirm remote revocation', async (
   await settle();
   ui.elements['gmail-disconnect'].fire();
   await settle();
-  assert.match(ui.elements['gmail-result'].textContent, /did not confirm remote revocation/i);
+  assert.match(ui.elements['gmail-result'].textContent, /no Google revocation was requested/i);
+});
+
+test('accepted revocation tells the owner the transition remains locked', async () => {
+  let statusCalls = 0;
+  const ui = setup({ replies: {
+    status: () => ({ ok: true, connected: statusCalls++ === 0, config,
+      credentialTransitionActive: statusCalls > 1, automationAvailable: false }),
+    disconnect: { ok: false, httpStatus: 409, code: 'GMAIL_CREDENTIAL_REVOCATION_PENDING' },
+  } });
+  await settle();
+  ui.elements['gmail-disconnect'].fire();
+  await settle();
+  assert.equal(statusCalls, 2);
+  assert.equal(ui.elements['gmail-reconcile-credential'].hidden, false);
+  assert.match(ui.elements['gmail-result'].textContent, /accepted.*full effect is not verified.*remains locked/i);
 });
 
 test('unknown disconnect outcome refreshes the locked transition instead of leaving stale controls', async () => {

@@ -53,21 +53,24 @@ after the attempt. Recovery leaves
 the schedule paused and requires a fresh preview. Do not copy tokens or
 transition IDs into logs, tickets, or shell history.
 
-Pending disconnect, legacy, malformed, or mismatched transitions remain locked. A
-disconnect with an unconfirmed Google revocation also remains locked even after
-the local credential is removed; the API cannot reconcile that outcome.
-If the process stops after Google confirms revocation but before the local
-credential write records completion evidence, the transition is still pending
-and cannot be distinguished from an in-flight revocation. Older `{id}`-only
-transitions lack the operation and phase evidence needed for safe recovery.
-There is no supported automatic or manual unlock for those cases. A timeout,
-retry, expired request, or operator acknowledgement alone is not evidence that a
-remote revocation completed. Do not edit the gate directly. An HTTP action
-already sent to Gmail or a destination site cannot be recalled.
-Future development could persist a confirmed revocation receipt before the
-local write and fence the original writer, allowing recovery after that receipt
-is durably recorded. It would not resolve crashes before the receipt is recorded
-or legacy transitions with no reliable operation evidence.
+Pending disconnect, legacy, malformed, or mismatched transitions remain locked.
+When a token is sent to Google for revocation, the transition remains locked even
+after an HTTP 200 and local credential removal. Google explicitly says a successful
+response [may precede full effect](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke)
+and that revocation affects grants for all clients in the project. No documented
+bounded completion check is available here, so neither a saved response, token
+probe, timeout, retry, nor operator acknowledgement proves it is safe to unlock.
+The same applies to older committed `revoked` evidence. If no token was sent,
+the local-only disconnect can complete or be reconciled. Older `{id}`-only
+transitions lack evidence for safe recovery. Do not edit a gate directly.
+
+The endpoint rejects new OAuth starts while a transition is active and checks
+again before returning an authorization URL, but it cannot invalidate previously
+issued consent URLs or prevent other clients or account settings from creating
+grants. A local gate therefore cannot establish project-wide safety or cancel a
+remote request already in flight. Resolving sent revocations requires a provider-
+backed guarantee or another separately reviewed design; this remains a release
+blocker. An HTTP action already sent to Gmail or a destination site cannot be recalled.
 
 The engagement Function requires the existing OAuth client secrets and a
 server-only `gmail-mcp-encryption-key` secret containing canonical base64 for

@@ -127,7 +127,8 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
       credentials, principal, credentialTransitionHeld: true, transitionId, fetchImpl,
     });
     if (result.localStatus !== 'disconnected') throw fail('GMAIL_CREDENTIAL_STORAGE');
-    if (result.remoteRevocation !== 'revoked' && result.remoteReason !== 'no_token') {
+    if (result.remoteReason === 'accepted') throw fail('GMAIL_CREDENTIAL_REVOCATION_PENDING');
+    if (result.remoteReason !== 'no_token') {
       throw fail('GMAIL_CREDENTIAL_REVOCATION_UNKNOWN');
     }
     return { status: 'disconnected', remoteRevocation: result.remoteRevocation };

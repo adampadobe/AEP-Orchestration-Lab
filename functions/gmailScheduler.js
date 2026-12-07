@@ -180,7 +180,7 @@ function createGmailSchedulerStore(db) {
           !/^[A-Za-z0-9_-]{32}$/.test(t.credentialRevision) ||
           !((t.type === 'connect' && t.evidence === 'connected') ||
             (t.type === 'invalid_grant' && t.evidence === 'reconnect_needed') ||
-            (t.type === 'disconnect' && ['revoked', 'no_token'].includes(t.evidence)))) {
+            (t.type === 'disconnect' && t.evidence === 'no_token'))) {
         throw error('GMAIL_SCHEDULER_TRANSITION_UNRESOLVED');
       }
       tx.set(ref, {
