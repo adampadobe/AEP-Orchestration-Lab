@@ -118,14 +118,20 @@ Never include credentials, private customer identities or production tokens.
   nest configuration inside a separate details wrapper, override the shared
   overlay's fixed positioning or leave blank space when docked. Keep diagnostics
   in the configuration footer, hidden in profile-only mode.
+  Mount notification/profile controls before `DemoTagsInjection.init`, whose saved
+  SDK/ECID restoration can synchronously call message/readiness handlers. Cover
+  persisted SDK configuration, cached ECID, populated property/environment choices
+  and docked reload geometry, not only clean-browser startup.
   Profile loads check only the existing worker/browser
   subscription and saved SDK ECID/datastream; do not request permission, stitch
   identity or register automatically. Show browser/profile subscription status
   in the drawer's **Loyalty** tab, separate from marketing consent/delivery.
   Missing, blocked, unverified and failed checks must remain explicit and stale
-  profile results must be discarded. Keep **Customer arrives nearby** inside
-  the right-side **Location moment** popout, not the top bar. Preserve its real
-  event/receipt guards, keyboard dismissal and focus restoration.
+  profile results must be discarded. Keep **Refresh card & offers**, **Get task
+  status**, **Show interest in Rewards**, their status and **Customer arrives
+  nearby** in the right-side **Demo actions** popout, not the top bar. The arrival
+  action remains under **Location moment**. Preserve all original event/receipt
+  guards, keyboard dismissal and focus restoration.
 
 - Generic explicit signup uses the existing Loyalty Signup API handler and its
   receipt/unknown-outcome guards. Keep signup separate from state reads. Do not

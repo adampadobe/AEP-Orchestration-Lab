@@ -61,9 +61,17 @@ After configuration, the shared minimize action leaves only profile lookup, with
 subscription status beneath. The shared hide-bar control removes the entire strip;
 the existing floating configuration gear restores it without reserved blank space.
 Namespace and identifier selection remain in that same shared profile lookup panel.
-**Location moment** is a right-side popout beside the configuration rail, with the
-existing **Customer arrives nearby** action, close button, Escape/outside dismissal
-and keyboard focus restoration. All sandbox, Tags, namespace, datastream, Loyalty API
+**Demo actions** is the right-side popout beside the configuration rail. It contains
+**Refresh card & offers**, **Get task status**, **Show interest in Rewards** and their
+status, followed by **Location moment** and the existing **Customer arrives nearby**
+action. These actions no longer occupy the branded top bar. The popout retains its
+close button, Escape/outside dismissal and keyboard focus restoration.
+Mount the notification/profile controls before `DemoTagsInjection.init`: restoring
+a saved SDK and ECID can call its message/readiness handler synchronously. Otherwise
+initialization stops before Tags properties/environments load and before the docked
+layout replaces its 48px initial toolbar offset. Browser regressions cover saved
+configuration, actual property choices, environment restoration and docked reload.
+All sandbox, Tags, namespace, datastream, Loyalty API
 options remain in shared configuration. **Advanced / Debug: event and delivery
 diagnostics** is in its footer, hidden along with other setup details in profile-only
 or docked mode.

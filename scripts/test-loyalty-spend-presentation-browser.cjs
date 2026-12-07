@@ -83,6 +83,14 @@ async function main() {
         return route.fulfill({ json: data });
       });
       const page = await context.newPage();
+      const clickAction = async id => {
+        if (customer === 'lloyds') {
+          await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
+          if (!await page.locator('#loyaltyLocationPanel').isVisible()) await page.locator('#loyaltyLocationToggle').click();
+        }
+        await page.locator(id).click();
+        if (customer === 'lloyds') await page.evaluate(() => document.getElementById('loyaltyLocationPanel').hidePopover());
+      };
       const consoleMessages = [];
       page.on('console', message => consoleMessages.push(message.text()));
       page.on('pageerror', error => errors.push(error.message));
@@ -157,7 +165,7 @@ async function main() {
       await page.locator('.loyalty-phone-nav [data-phone-view="rewards"]').click();
       const card = page.locator('#ContentCardContainerLoyalty [data-proposition-id="proposition-0"]');
       const refresh = async () => {
-        await page.locator('#loyaltyRefresh').click();
+        await clickAction('#loyaltyRefresh');
         await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed') &&
           !document.getElementById('queryProfileBtn').disabled);
       };
@@ -223,7 +231,7 @@ async function main() {
       assert.match(await page.locator('#profileDrawerEvents').textContent(), /Adobe activity ID: journey-activity-0/);
       schemaSupported = false; registeredDatastream = 'unsupported-stream';
       await page.evaluate(() => { window.__eventStream = 'unsupported-stream'; window.__cardRevision = '-unsupported'; });
-      await page.locator('#loyaltyRun').click();
+      await clickAction('#loyaltyRun');
       await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Featured Offers response refreshed') &&
         !document.getElementById('queryProfileBtn').disabled);
       await card.locator('[data-interact-id="viewTasks"]').click();
@@ -238,7 +246,7 @@ async function main() {
         'Unsupported enrichment preserves native collection without a second interaction');
       schemaSupported = true; registeredDatastream = 'fixture-stream';
       await page.evaluate(() => { window.__eventStream = 'mismatch-stream'; window.__cardRevision = '-mismatch'; });
-      await page.locator('#loyaltyRun').click();
+      await clickAction('#loyaltyRun');
       await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Featured Offers response refreshed') &&
         !document.getElementById('queryProfileBtn').disabled);
       await card.locator('[data-interact-id="viewTasks"]').click();
