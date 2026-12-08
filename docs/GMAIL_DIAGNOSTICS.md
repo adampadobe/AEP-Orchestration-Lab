@@ -23,10 +23,10 @@ gates and obtain authorization for any cloud configuration changes.
   `gmail-mcp-client-secret` to the `gmailDiagnostics` function. The runtime
   identity needs access to both. Never put their values in browser files,
   logs, source control or chat.
-- Configure function environment values `GMAIL_MCP_OWNER_EMAIL`,
-  `GMAIL_MCP_EXPECTED_ACCOUNT` and `GMAIL_MCP_REDIRECT_URI`. The first is the
-  verified Lab owner email; the second is the Google account whose inbox may
-  be tested. The redirect must be the exact HTTPS URL of
+- Bind the shared `gmail-mcp-runtime-config` Secret Manager JSON value described
+  in `GMAIL_ENGAGEMENT.md`. Its `ownerEmail` is the verified Lab owner email,
+  and `expectedEmail` is the Google account whose inbox may be tested. Its
+  `diagnosticsRedirectUri` must be the exact HTTPS URL of
   `/profile-viewer/gmail-diagnostics.html` on the selected Hosting origin,
   without a query string or fragment. Requests from other origins fail closed.
 - Register that exact URL as an authorized redirect URI on the AI-agent OAuth
