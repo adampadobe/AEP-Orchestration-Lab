@@ -30,6 +30,7 @@ const EASTER_EGG_MAILGUN_DOMAIN = defineSecret('EASTER_EGG_MAILGUN_DOMAIN');
 const GMAIL_MCP_CLIENT_ID = defineSecret('gmail-mcp-client-id');
 const GMAIL_MCP_CLIENT_SECRET = defineSecret('gmail-mcp-client-secret');
 const GMAIL_MCP_ENCRYPTION_KEY = defineSecret('gmail-mcp-encryption-key');
+const GMAIL_MCP_RUNTIME_CONFIG = defineSecret('gmail-mcp-runtime-config');
 
 /**
  * Context7 API key — used by clientJourneyV2Generate to fetch curated
@@ -5640,16 +5641,19 @@ if (REGION === SANDBOX_FUNCTIONS_REGION) {
 exports.gmailDiagnostics = onRequest({
   region: REGION,
   invoker: 'public',
-  secrets: [GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET],
+  secrets: [GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET, GMAIL_MCP_RUNTIME_CONFIG],
   timeoutSeconds: 120,
 }, require('./gmailDiagnosticsRoutes').createGmailDiagnosticsHandler({
-  getConfig: () => ({
-    clientId: GMAIL_MCP_CLIENT_ID.value(),
-    clientSecret: GMAIL_MCP_CLIENT_SECRET.value(),
-    ownerEmail: process.env.GMAIL_MCP_OWNER_EMAIL,
-    expectedEmail: process.env.GMAIL_MCP_EXPECTED_ACCOUNT,
-    redirectUri: process.env.GMAIL_MCP_REDIRECT_URI,
-  }),
+  getConfig: () => {
+    const config = require('./gmailRuntimeConfig').readGmailRuntimeConfig(GMAIL_MCP_RUNTIME_CONFIG.value());
+    return {
+      clientId: GMAIL_MCP_CLIENT_ID.value(),
+      clientSecret: GMAIL_MCP_CLIENT_SECRET.value(),
+      ownerEmail: config.ownerEmail,
+      expectedEmail: config.expectedEmail,
+      redirectUri: config.diagnosticsRedirectUri,
+    };
+  },
   verifyToken: async (token) => {
     const admin = require('firebase-admin');
     if (!admin.apps.length) admin.initializeApp();
@@ -5660,7 +5664,7 @@ exports.gmailDiagnostics = onRequest({
 exports.gmailEngagement = onRequest({
   region: REGION,
   invoker: 'public',
-  secrets: [GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET, GMAIL_MCP_ENCRYPTION_KEY],
+  secrets: [GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET, GMAIL_MCP_ENCRYPTION_KEY, GMAIL_MCP_RUNTIME_CONFIG],
   timeoutSeconds: 120,
 }, async (req, res) => {
   const { randomUUID } = require('node:crypto');
@@ -5671,18 +5675,19 @@ exports.gmailEngagement = onRequest({
     const encryptionKey = Buffer.from(keyText, 'base64');
     if (typeof keyText !== 'string' || encryptionKey.length !== 32 ||
         encryptionKey.toString('base64') !== keyText) throw new Error('Invalid Gmail encryption key.');
+    const config = require('./gmailRuntimeConfig').readGmailRuntimeConfig(GMAIL_MCP_RUNTIME_CONFIG.value());
     const admin = require('firebase-admin');
     if (!admin.apps.length) admin.initializeApp();
     runtime = require('./gmailEngagementRuntime').createGmailEngagementRuntime({
       db: admin.firestore(),
       auth: admin.auth(),
       config: {
-        ownerUid: process.env.GMAIL_MCP_OWNER_UID,
-        ownerEmail: process.env.GMAIL_MCP_OWNER_EMAIL,
-        expectedEmail: process.env.GMAIL_MCP_EXPECTED_ACCOUNT,
+        ownerUid: config.ownerUid,
+        ownerEmail: config.ownerEmail,
+        expectedEmail: config.expectedEmail,
         clientId: GMAIL_MCP_CLIENT_ID.value(),
         clientSecret: GMAIL_MCP_CLIENT_SECRET.value(),
-        redirectUri: process.env.GMAIL_MCP_ENGAGEMENT_REDIRECT_URI,
+        redirectUri: config.engagementRedirectUri,
       },
       encryptionKey,
     });

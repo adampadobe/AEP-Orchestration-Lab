@@ -74,8 +74,11 @@ enabled. An HTTP action already sent to Gmail or a destination site cannot be re
 
 The engagement Function requires the existing OAuth client secrets and a
 server-only `gmail-mcp-encryption-key` secret containing canonical base64 for
-exactly 32 random bytes. Set `GMAIL_MCP_OWNER_UID`, `GMAIL_MCP_OWNER_EMAIL`,
-`GMAIL_MCP_EXPECTED_ACCOUNT`, and the exact HTTPS
-`GMAIL_MCP_ENGAGEMENT_REDIRECT_URI`; register that redirect with the Google
-OAuth client. The encryption key protects stored credentials and review
-continuations. Never reuse or expose its value.
+exactly 32 random bytes. Both Gmail Functions also bind
+`gmail-mcp-runtime-config`, a Secret Manager JSON value with `ownerUid`,
+`ownerEmail`, `expectedEmail`, `diagnosticsRedirectUri`, and
+`engagementRedirectUri`. Both redirects must use the same HTTPS origin and the
+exact respective Gmail page paths; register them with the Google OAuth client.
+Do not put the configuration in a repository environment file. The encryption
+key protects stored credentials and review continuations. Never reuse or expose
+its value.
