@@ -381,6 +381,15 @@
       "tracked": false
     },
     {
+      "route": "/profile-viewer/gitex-airline-coworker/index.html",
+      "label": "Gitex · Airline – Airline - Coworker",
+      "navGroup": "Demos",
+      "navGroupId": "demos",
+      "subgroup": "Gitex · Airline",
+      "inNav": true,
+      "tracked": false
+    },
+    {
       "route": "/profile-viewer/jet2-loyalty-demo.html",
       "label": "Jet2 – Loyalty",
       "navGroup": "Demos",

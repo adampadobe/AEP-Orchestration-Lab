@@ -31,6 +31,7 @@
     "vendor:spectrum-icons": "node scripts/build-spectrum-workflow-icons.cjs",
     "test:arch-line-e2e": "node web/profile-viewer/scripts/e2e-architecture-line-bend.mjs",
     "test:demo-workspace-e2e": "node scripts/test-demo-workspace-e2e.cjs",
+    "test:gitex-airline-coworker": "node scripts/test-gitex-airline-coworker.cjs",
     "test:riyadh-air": "node scripts/test-riyadh-air.cjs",
     "test:hm": "node --test scripts/test-hm-events.cjs && node scripts/test-hm-storefront.cjs",
     "test:vuse-italia": "node scripts/test-vuse-italia.cjs && node scripts/test-vuse-storefront.cjs && node --test scripts/test-vuse-italia-profile.cjs",

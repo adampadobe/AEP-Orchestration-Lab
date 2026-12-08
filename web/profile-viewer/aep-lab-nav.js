@@ -706,6 +706,15 @@
           ],
         },
         {
+          id: 'demoGitexAirline',
+          label: 'Gitex · Airline',
+          demoCustomer: true,
+          items: [
+            { label: 'Airline - Coworker', href: 'gitex-airline-coworker/index.html', navHideKey: 'gitexAirlineCoworker',
+              demoMeta: { owners: ['apalmer'], sandboxes: ['apalmer'] }, ico: '\u2708' },
+          ],
+        },
+        {
           id: 'demoBp',
           label: 'BP',
           demoCustomer: true,
