@@ -33,15 +33,36 @@ async function main() {
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => current === 1 && pending === null);
     await page.locator('[data-action="campaign-draft"]').click();
-    const preview = page.locator('#campaign-step-preview');
-    assert.match(await preview.textContent(), /A new way to Tokyo/, 'Canvas opens on treatment B email preview');
-    assert.equal(await preview.locator('img.msg-hero').evaluate(img => img.complete && img.naturalWidth > 0), true, 'Email hero image renders');
-    await page.locator('[data-campaign-step="destination"]').click();
-    assert.match(await preview.textContent(), /Tokyo is calling/);
-    await page.locator('[data-campaign-step="app"]').click();
-    assert.equal(await preview.locator('.msg-push').count(), 1, 'Push node shows the lock-screen preview');
-    await page.locator('[data-campaign-step="audience"]').click();
-    assert.equal((await preview.innerHTML()).trim(), '', 'Non-message nodes show no preview');
+    const flow = page.locator('#modal-body .ajo-flow');
+    await flow.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#modal-body .ajo-configuration').count(), 0, 'No side-rail preview panel');
+    assert.equal(await flow.locator('.journey-inline-content:not([hidden])').count(), 0, 'Canvas opens with every message collapsed');
+    assert.ok(await flow.locator('.ajo-flow-wires path').count() >= 15, 'Connectors are drawn between activities');
+    const baseWidth = await flow.evaluate(el => el.offsetWidth);
+
+    const emailToggle = flow.locator('[data-node="email-b"] .journey-message-toggle');
+    await emailToggle.click();
+    assert.equal(await emailToggle.getAttribute('aria-expanded'), 'true');
+    const emailPreview = flow.locator('[data-node="email-b"] .journey-inline-content');
+    assert.equal(await emailPreview.isVisible(), true, 'Email preview expands inline on the canvas node');
+    assert.match(await emailPreview.textContent(), /A new way to Tokyo/);
+    assert.equal(await emailPreview.locator('img.msg-hero').evaluate(img => img.complete && img.naturalWidth > 0), true, 'Email hero image renders');
+    assert.ok(await flow.evaluate(el => el.offsetWidth) > baseWidth, 'Canvas reflows around the expanded node');
+    assert.ok(await page.locator('#modal-body .ajo-flow-window').evaluate(el => el.scrollLeft) > 0, 'Canvas recentres on the expanded node');
+
+    const pushToggle = flow.locator('[data-node="push"] .journey-message-toggle');
+    await pushToggle.click();
+    assert.equal(await emailToggle.getAttribute('aria-expanded'), 'false', 'Opening push collapses the email');
+    assert.equal(await emailPreview.isHidden(), true);
+    const pushPreview = flow.locator('[data-node="push"] .journey-inline-content');
+    assert.equal(await pushPreview.isVisible(), true, 'Push preview expands inline on the canvas node');
+    assert.equal(await pushPreview.locator('.msg-push').count(), 1, 'Push node shows the lock-screen preview');
+
+    await flow.locator('[data-node="email-a"] .journey-message-toggle').click();
+    assert.match(await flow.locator('[data-node="email-a"] .journey-inline-content').textContent(), /Tokyo is calling/);
+    await flow.locator('[data-node="email-a"] .journey-message-toggle').click();
+    assert.equal(await flow.locator('.journey-inline-content:not([hidden])').count(), 0, 'Second click collapses the preview');
+    assert.equal(await flow.evaluate(el => el.offsetWidth), baseWidth, 'Canvas returns to its base layout');
     await page.keyboard.press('Escape');
 
     await page.locator('#next-button').click();
