@@ -37,7 +37,7 @@
     "test:vuse-italia": "node scripts/test-vuse-italia.cjs && node scripts/test-vuse-storefront.cjs && node --test scripts/test-vuse-italia-profile.cjs",
     "test:demo-env-bar": "node scripts/test-demo-env-bar.cjs",
     "test:cp-decisioning": "node --test scripts/test-cp-decisioning.cjs scripts/test-tui-decisioning-runtime.cjs && node scripts/test-cp-decisioning-browser.cjs",
-    "test:lloyds-loyalty": "node --test scripts/test-lloyds-loyalty.cjs && node scripts/test-lloyds-loyalty-browser.cjs",
+    "test:lloyds-loyalty": "node --test scripts/test-lloyds-loyalty.cjs && node scripts/test-lloyds-loyalty-browser.cjs && node scripts/test-lloyds-registration-browser.cjs",
     "test:jet2-loyalty": "node scripts/test-jet2-loyalty-browser.cjs",
     "test:loyalty-spend-presentation": "node scripts/test-loyalty-spend-presentation-browser.cjs",
     "preview:cp-decisioning": "node scripts/preview-cp-decisioning.mjs",

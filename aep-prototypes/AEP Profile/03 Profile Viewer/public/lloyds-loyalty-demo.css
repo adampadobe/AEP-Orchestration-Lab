@@ -2,6 +2,7 @@ body.lloyds-loyalty-page { display: flow-root; }
 .loyalty-demo-bar { color: var(--dash-text); }
 .loyalty-profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .loyalty-demo-controls #loyaltyProfileActions #queryProfileBtn { width: auto; flex: none; }
+.loyalty-demo-controls #loyaltyProfileActions #loyaltyCreateProfile { width: auto; flex: none; }
 .loyalty-profile-actions #loyaltyNotificationControl > * { margin: 0; }
 .loyalty-location-toggle { position: fixed; top: calc(50% - var(--lab-env-midrail-pair-step, 18px) - var(--lab-env-midrail-slot, 41px)); right: var(--lab-env-midrail-right, .85rem); z-index: 7152; display: grid; place-items: center; width: var(--lab-env-midrail-btn-size, 2rem); height: var(--lab-env-midrail-btn-size, 2rem); padding: 0; border: 1px solid var(--dash-border); border-radius: 50%; background: var(--dash-surface); color: var(--dash-blue); box-shadow: var(--dash-shadow); transform: translateY(-50%); cursor: pointer; }
 .loyalty-location-toggle:hover { background: var(--dash-hover); }
@@ -501,3 +502,23 @@ body[data-loyalty-preview="web"] .loyalty-web-preview { flex: 0 1 var(--loyalty-
   .loyalty-surface-field { grid-column: auto; }
   .loyalty-settings, .loyalty-challenges, .loyalty-promotion { padding: 18px; }
 }
+.loyalty-registration-panel { margin-top: 12px; color: var(--dash-text); }
+.loyalty-registration-panel [data-error="true"] { color: var(--dash-error-text, var(--dash-text)); }
+.loyalty-registration-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.loyalty-registration-dialog {
+  width: min(540px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
+  overflow: auto; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm);
+  background: var(--dash-surface); color: var(--dash-text); padding: 20px;
+}
+.loyalty-registration-dialog header { display: flex; justify-content: space-between; align-items: center; }
+.loyalty-registration-dialog h2 { font-size: 18px; margin: 0 0 12px; }
+.loyalty-registration-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.loyalty-registration-dialog label { display: block; font-size: 13px; margin-bottom: 8px; }
+.loyalty-registration-dialog input:not([type="checkbox"]) {
+  display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 8px;
+  border: 1px solid var(--dash-input-border); border-radius: 6px;
+  background: var(--dash-input-bg); color: var(--dash-text);
+}
+.loyalty-registration-dialog p { font-size: 12px; color: var(--dash-text-secondary); }
+.loyalty-registration-dialog details { margin: 12px 0; }
+@media (max-width: 480px) { .loyalty-registration-fields { grid-template-columns: 1fr; } }

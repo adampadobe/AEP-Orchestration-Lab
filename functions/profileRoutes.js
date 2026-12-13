@@ -115,6 +115,7 @@ function registerProfileRoutes(deps) {
           { strictRead: String(req.query.safeSnapshot || '') === '1' },
         );
         const payload = profileTableHelpers.buildProfileTablePayload(identifier, ups);
+        payload.sandbox = sandbox;
         if (String(req.query.safeSnapshot || '') === '1') {
           payload.safeSnapshot = true;
           payload.profileWriteConsentMode = 'preserve';

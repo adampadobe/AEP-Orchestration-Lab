@@ -152,6 +152,7 @@ function setByPath(obj, path, value) {
 function isDigitStringSchemaLeafPath(relativePath) {
   if (!relativePath || typeof relativePath !== 'string') return false;
   const p = relativePath.toLowerCase();
+  if (/^identification\.core\.(ecid|crmid|loyaltyid)$/.test(p)) return true;
   if (/^hotel\.bookingdetails\.(roomnumber|confirmationnumber|ratecode)$/.test(p)) return true;
   if (/^homeaddress\.postalcode$/.test(p)) return true;
   // Flight PNRs/confirmation codes can be digit-only (e.g. "526732").

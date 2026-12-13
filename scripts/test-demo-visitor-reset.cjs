@@ -197,6 +197,15 @@ test('cancel leaves all state untouched', async () => {
   assert.equal(f.reloads, 0);
 });
 
+test('explicit registration confirmation reuses the same guarded reload reset', async () => {
+  const f = fixture({ confirm: false });
+  await f.win.AepDemoVisitorReset.reset({ confirmed: true });
+  assert.equal(f.reloads, 1);
+  assert.ok(f.cookieWrites.length);
+  assert.ok(f.win.sessionStorage.getItem(MARKER));
+  assert.equal(f.sdkCalls.filter(call => call.command === 'sendEvent').length, 0);
+});
+
 test('no configured SDK and no usable live ECID refuse reset rather than using a cache', async () => {
   for (const sdk of [false, () => Promise.resolve({})]) {
     const f = fixture({ sdk, localStorage: storage({ testLastResolvedEcidBySandbox: JSON.stringify({ apalmer: OLD }) }) });

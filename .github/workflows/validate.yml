@@ -132,6 +132,9 @@ jobs:
           npm run verify:snowflake-industry-manifest
           PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s services/agentic-travel-runner/test
 
+      - name: Verify Lloyds profile registration and streamed identities (offline)
+        run: node --test functions/test/loyaltyDemoRegistration.test.cjs functions/test/profileStreamingCore.test.cjs
+
       - name: Verify profile identity, industry fields and release identity (offline)
         run: node --test functions/test/profileInfraDescriptors.test.cjs functions/test/profileIdentityReadback.test.cjs functions/test/profileGenerateService.test.cjs functions/test/profileGenerationSchema.test.cjs functions/test/profileRoutes.test.cjs functions/test/profileStreamDiagnostics.test.cjs functions/test/profileStreamObservability.test.cjs functions/test/profileUpdateRequestLog.test.cjs functions/test/profileGenerationUpdates.test.cjs functions/test/fsiProfileInfraService.test.cjs functions/test/mediaProfileInfraService.test.cjs functions/test/travelActiveFlightSchema.test.cjs tools/aep-lab-profile-mcp/test/buildInfo.test.mjs tools/aep-lab-profile-mcp/test/dualStreamGenerate.test.mjs tools/aep-lab-profile-mcp/test/generateProfileParams.test.mjs tools/aep-lab-profile-mcp/test/releaseMainScript.test.mjs
 

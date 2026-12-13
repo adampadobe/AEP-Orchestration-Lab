@@ -43,7 +43,7 @@
       modalBarJs: '20260617-modal-bar-v7',
       modalBarBoot: '20260617-modal-bar-v7',
       envBarJs: '20260721-presenter-strip-hide',
-      visitorReset: '20261029-new-visitor',
+      visitorReset: '20261213-registration',
       decisioningModuleCss: '20260618-reset-apply-spacing',
       decisioningPanelCss: '20260618-midrail-dynamic-stack',
       profileStreamingShared: '20260615',
