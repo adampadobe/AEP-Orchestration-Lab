@@ -99,7 +99,7 @@ async function main() {
         window.DemoTagsInjection.ensureAlloyReady = async () => window.alloy;
         window.DemoLabEdgeConfig.edgeConfigOverrides = () => ({});
         window.EnvBarCompact.undock();
-        window.envBar.openOverlay();
+        window.envBar.openOverlay({ pinned: true });
       });
     };
     const register = async () => {
@@ -185,6 +185,7 @@ async function main() {
       document.getElementById('sandboxSelect').value = 'other-demo';
       document.getElementById('sandboxSelect').dispatchEvent(new Event('change'));
     });
+    await setup();
     await page.locator('#loyaltyCreateProfile').click();
     assert.match(await page.locator('#loyaltyRegistrationEmail').inputValue(), /^other-demo\+/);
     await page.locator('#loyaltyRegistrationForm details summary').click();
