@@ -2949,6 +2949,8 @@ async function main() {
     await continuationPage.waitForFunction(() => document.getElementById('loyaltyFreeCoffee').parentElement.id === 'loyaltyWebBenefits');
     assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Desktop continuation never shows a phone overlay');
     assert.equal(await continuationPage.locator('#loyaltyWebBenefits #loyaltyFreeCoffee').isVisible(), true);
+    await waitForContinuationReady();
+    await continuationPage.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
     await continuationPage.locator('[data-loyalty-preview="mobile"]').click();
     assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Changing preview never invents another push');
     await continuationPage.emulateMedia({ reducedMotion: 'no-preference' });
