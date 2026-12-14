@@ -535,11 +535,11 @@
     return api;
   }
 
-  async function performReset() {
+  async function performReset(options) {
     if (!availability().canReset) {
       throw fail(new Error(availability().reason || 'A visitor reset is already in progress.'));
     }
-    if (!global.confirm('Reset this visitor and request a new ECID? Adobe identity cookies are shared across tabs on this origin/organization. Other open demos will be invalidated. Existing AEP profiles are NOT deleted. Sandbox, Tags, datastream, settings, and recent emails are preserved.')) return false;
+    if (!(options && options.confirmed === true) && !global.confirm('Reset this visitor and request a new ECID? Adobe identity cookies are shared across tabs on this origin/organization. Other open demos will be invalidated. Existing AEP profiles are NOT deleted. Sandbox, Tags, datastream, settings, and recent emails are preserved.')) return false;
     generation++;
     var token = generation;
     global.clearTimeout(timer);
@@ -581,9 +581,9 @@
     }
   }
 
-  function reset() {
+  function reset(options) {
     if (resetPromise) return resetPromise;
-    resetPromise = performReset().finally(function () { resetPromise = null; });
+    resetPromise = performReset(options).finally(function () { resetPromise = null; });
     return resetPromise;
   }
 

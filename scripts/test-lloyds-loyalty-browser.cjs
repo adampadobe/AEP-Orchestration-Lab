@@ -312,8 +312,8 @@ async function main() {
     assert.equal(await page.locator('#loyaltyAuto').isChecked(), false, 'Task polling requires explicit opt-in');
     assert.equal(await page.locator('#loyaltyNotificationControl #lloydsLoyaltyWebPushRetryBtn').count(), 1,
       'Reuse the shared push button, not another subscription control');
-    assert.equal(await page.locator('#loyaltyProfileActions #queryProfileBtn + #loyaltyNotificationControl').count(), 1,
-      'Load profile and enable notifications share the same action row');
+    assert.equal(await page.locator('#loyaltyProfileActions #queryProfileBtn + #loyaltyCreateProfile + #loyaltyNotificationControl').count(), 1,
+      'Load profile, Create Demo Profile and notifications share the same action row');
     assert.equal(await page.locator('#loyaltyDemoBar #loyaltyLocationEntry').count(), 0, 'Arrival no longer appears in the top bar');
     assert.equal(await page.locator('#loyaltyLocationPanel #loyaltyLocationEntry').count(), 1);
     assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false);
@@ -356,9 +356,12 @@ async function main() {
         await openAdvanced(page);
         await page.evaluate(() => window.EnvBarCompact.minimizeToProfileLookup());
         const loadGeometry = await page.locator('#queryProfileBtn').boundingBox();
+        const createGeometry = await page.locator('#loyaltyCreateProfile').boundingBox();
         const enableGeometry = await page.locator('#lloydsLoyaltyWebPushRetryBtn').boundingBox();
-        assert.ok(Math.abs(loadGeometry.y - enableGeometry.y) < 3,
-          'Load and enable stay beside each other: ' + JSON.stringify({ width, loadGeometry, enableGeometry }));
+        assert.ok(Math.abs(loadGeometry.y - createGeometry.y) < 3,
+          'Load and create stay beside each other: ' + JSON.stringify({ width, loadGeometry, createGeometry }));
+        assert.ok(width === 390 ? enableGeometry.y >= loadGeometry.y : Math.abs(loadGeometry.y - enableGeometry.y) < 3,
+          'Notifications remain visible in the responsive shared action row');
         if (process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT) await page.screenshot({
           path: process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT.replace(/\.png$/, '-profile-' + width + '-' + theme + '.png'),
         });
@@ -2946,6 +2949,8 @@ async function main() {
     await continuationPage.waitForFunction(() => document.getElementById('loyaltyFreeCoffee').parentElement.id === 'loyaltyWebBenefits');
     assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Desktop continuation never shows a phone overlay');
     assert.equal(await continuationPage.locator('#loyaltyWebBenefits #loyaltyFreeCoffee').isVisible(), true);
+    await waitForContinuationReady();
+    await continuationPage.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
     await continuationPage.locator('[data-loyalty-preview="mobile"]').click();
     assert.equal(await continuationPage.locator('#loyaltyPushNotification').isVisible(), false, 'Changing preview never invents another push');
     await continuationPage.emulateMedia({ reducedMotion: 'no-preference' });

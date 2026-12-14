@@ -1037,6 +1037,7 @@
     $('loyaltyUpdated').textContent = 'Read ' + new Date().toLocaleTimeString();
     $('loyaltyEvidence').textContent = JSON.stringify({ sandbox: ctx.sandbox, namespace: config.namespace,
       member, region: ctx.region || 'va7', state, metadata: Object.fromEntries(metadata) }, null, 2);
+    if (prefix === 'lloydsLoyalty') global.LloydsDemoRegistration?.loyaltyReady();
     return state;
   }
   function renderTasks(state, metadata, ctx, selectedMember) {
@@ -1708,6 +1709,7 @@
       if (token === version) {
         if (operation === lookup || operation === retryProfileLookup) profileLookupFailed = true;
         autoBlocked = true; $('loyaltyUpdated').textContent = 'Refresh failed / previous state may be stale';
+        if (prefix === 'lloydsLoyalty') global.LloydsDemoRegistration?.loyaltyUnverified();
         message(error.message + ' No automatic retry.', true);
         if (controller.signal.aborted) { version++; cardSubscription = null; pendingCard = false; pendingFeaturedRequest = false; pendingTaskState = false; }
       }
@@ -1918,6 +1920,7 @@
       if (data.found !== true || !Array.isArray(data.rows)) {
         throw new Error('No profile found. Ingestion or identity indexing may still be pending. Retry profile lookup; do not generate the profile again.');
       }
+      if (prefix === 'lloydsLoyalty') global.LloydsDemoRegistration?.verifyActive(data);
       data.profileLoyaltyId = global.TuiDecisioningProfile.signals(data.rows).loyaltyId;
       if (!drawerReady) {
         let drawerError = '';
@@ -2891,6 +2894,20 @@
       targets = await global.AepDemoGeneratorTargets.loadGeneratorTargetsIntoSelect($('generatorTarget'), {});
     });
     $('queryProfileBtn').addEventListener('click', () => void work(lookup));
+    if (prefix === 'lloydsLoyalty' && global.LloydsDemoRegistration) {
+      global.LloydsDemoRegistration.init({
+        loadProfile: record => {
+          $(prefix + 'Ns').value = 'email';
+          $('customerEmail').value = record.email;
+          $(prefix + 'Ns').dispatchEvent(new Event('change'));
+          $('customerEmail').dispatchEvent(new Event('change'));
+          return work(async (ctx, token) => {
+            await lookup(ctx, token);
+            return loaded;
+          });
+        },
+      });
+    }
     const retryProfile = node('button', 'Retry profile lookup');
     retryProfile.id = 'loyaltyRetryProfile'; retryProfile.type = 'button'; retryProfile.hidden = true;
     retryProfile.title = 'Read the selected profile again. Does not generate a profile or resend an event.';

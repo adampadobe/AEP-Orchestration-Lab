@@ -115,9 +115,17 @@ async function handleProfileGenerate(req, res, ctx) {
     res.status(204).send('');
     return;
   }
+  if (req.method === 'GET' && req.query?.registrationMode === 'loyalty-demo') {
+    res.status(200).json({ supported: true, registrationMode: 'loyalty-demo',
+      sandbox: resolveSandboxForProfileBody(req) });
+    return;
+  }
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
     return;
+  }
+  if (req.body?.registrationMode === 'loyalty-demo') {
+    return require('./loyaltyDemoRegistration').handleRegistration(req, res, ctx);
   }
 
   const body = req.body && typeof req.body === 'object' ? req.body : {};
