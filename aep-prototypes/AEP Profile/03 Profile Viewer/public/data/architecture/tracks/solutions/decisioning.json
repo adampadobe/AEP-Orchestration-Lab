@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-decide",
+  "audience": "customer",
+  "chapters": {
+    "decide-deep": {
+      "title": "Choose the next best offer at the edge",
+      "cam": [
+        0,
+        300,
+        1250
+      ],
+      "say": "One Web SDK request carries the event and asks Journey Optimizer for a decision on a configured surface. Decisioning filters eligible items using profile and context, applies policy rules such as ranking and caps, and returns the selected propositions. If no item qualifies, the configured fallback can show. This is item selection, not Adobe Target's assignment of visitors to A/B experiences.",
+      "ask": "Which page slot would you personalise first, and what should the fallback be?",
+      "steps": [
+        {
+          "show": [
+            "a-device",
+            "a-edge",
+            "l-device-edge",
+            "a-decide",
+            "l-edge-decide",
+            "a-profile",
+            "l-profile-decide"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-device-edge",
+              "ink": "orange",
+              "label": "request"
+            },
+            {
+              "l": "l-edge-decide",
+              "ink": "pink",
+              "label": "event + context",
+              "delay": 0.5
+            }
+          ],
+          "wait": 1500
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-profile-decide",
+              "ink": "pink",
+              "label": "profile"
+            }
+          ],
+          "wait": 1200
+        },
+        {
+          "show": [
+            "l-decide-p",
+            "p-elig",
+            "l-p1",
+            "p-rank",
+            "l-p2",
+            "p-cap",
+            "l-p3",
+            "p-ret"
+          ],
+          "gap": 180,
+          "wait": 1600
+        },
+        {
+          "flash": [
+            "p-elig"
+          ],
+          "pulse": [
+            {
+              "l": "l-p1",
+              "ink": "pink"
+            }
+          ],
+          "wait": 700
+        },
+        {
+          "flash": [
+            "p-rank"
+          ],
+          "pulse": [
+            {
+              "l": "l-p2",
+              "ink": "pink"
+            }
+          ],
+          "wait": 700
+        },
+        {
+          "flash": [
+            "p-cap"
+          ],
+          "pulse": [
+            {
+              "l": "l-p3",
+              "ink": "pink"
+            }
+          ],
+          "wait": 700
+        },
+        {
+          "flash": [
+            "p-ret"
+          ],
+          "wait": 800
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-edge-decide",
+              "ink": "pink",
+              "label": "propositions",
+              "rev": true
+            },
+            {
+              "l": "l-device-edge",
+              "ink": "orange",
+              "label": "render",
+              "rev": true,
+              "delay": 0.6
+            }
+          ],
+          "wait": 1800
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "decide": {
+      "label": "Journey Optimizer Decisioning",
+      "solution": true,
+      "chapters": [
+        "recognize",
+        "personalize",
+        "decide-deep",
+        "measure"
+      ],
+      "value": [
+        "The right offer in the same page load",
+        "Rules, ranking and caps in one place",
+        "Every impression teaches the next decision"
+      ],
+      "valueSay": "Journey Optimizer Decisioning selects eligible items using the configured policy and can return a fallback when no item qualifies.",
+      "audience": "customer"
+    }
+  }
+}

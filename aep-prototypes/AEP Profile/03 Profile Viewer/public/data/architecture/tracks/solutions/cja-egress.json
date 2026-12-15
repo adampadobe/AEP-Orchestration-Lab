@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-cja-egress",
+  "audience": "customer",
+  "chapters": {
+    "cja-bi-extension": {
+      "title": "Use CJA data views in a BI client",
+      "panel": "Governed analysis",
+      "thought": "Can we reuse the shared definitions?",
+      "moment": "For {customer}, the analyst selects a Customer Journey Analytics data view and reviews its shared metrics through a supported BI client.",
+      "cam": [0, 7410, 1920],
+      "say": "Customer Journey Analytics data views define the metrics and dimensions used by the analysis. The CJA BI extension exposes those data views to supported SQL-based BI tools; confirm the customer's client, access and entitlements. This is not a raw-dataset export.",
+      "ask": "Which BI client needs CJA data, and which shared data-view definitions should it use?",
+      "steps": [
+        {
+          "show": [
+            "cja-egress-view",
+            "cja-egress-extension",
+            "cja-egress-bi",
+            "cja-egress-l-view-extension",
+            "cja-egress-l-extension-bi"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "cja-egress-l-view-extension",
+              "ink": "blue",
+              "label": "CJA data view"
+            },
+            {
+              "l": "cja-egress-l-extension-bi",
+              "ink": "teal",
+              "label": "BI client",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    },
+    "cja-query-service": {
+      "title": "Separate source-dataset SQL from CJA views",
+      "panel": "Source-level route",
+      "thought": "Do we need the dataset or the shared metric?",
+      "moment": "For {customer}, the analyst clarifies whether the consumer needs CJA's governed data-view definitions or SQL analysis over selected AEP Data Lake datasets.",
+      "cam": [0, 7410, 1920],
+      "say": "A different route is AEP Query Service, which runs SQL over selected Data Lake datasets. It is not the CJA BI extension and does not export a CJA data view. Confirm data access, SQL workload, destination and an approved extraction or transfer process before designing egress.",
+      "ask": "Does the use case require CJA-defined metrics, source-level dataset rows, or both through separate routes?",
+      "steps": [
+        {
+          "show": [
+            "cja-egress-lake",
+            "cja-egress-query",
+            "cja-egress-warehouse",
+            "cja-egress-l-lake-query",
+            "cja-egress-l-query-warehouse"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "cja-egress-l-lake-query",
+              "ink": "orange",
+              "label": "AEP Data Lake SQL"
+            },
+            {
+              "l": "cja-egress-l-query-warehouse",
+              "ink": "ink-muted",
+              "label": "customer-managed transfer",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "cja-egress": {
+      "label": "CJA data views, BI & data egress",
+      "solution": true,
+      "chapters": ["cja-bi-extension", "cja-query-service"],
+      "value": [
+        "Reuse CJA data-view definitions in supported BI clients",
+        "Keep source-level dataset SQL as a separate path",
+        "Confirm data access and transfer ownership"
+      ],
+      "valueSay": "Choose the CJA BI extension for supported BI access to CJA data views. Use AEP Query Service only when the requirement is SQL over selected Data Lake datasets; these paths expose different data and require separate validation.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "cja-egress-view": {
+        "x": 60,
+        "y": 7450,
+        "w": 260,
+        "h": 126,
+        "ink": "blue",
+        "title": "CJA connection + data view",
+        "logo": "images/adobe-logo-spectrum-site.svg",
+        "sub": "selected datasets · shared definitions",
+        "info": {
+          "what": "The Customer Journey Analytics view used for analysis.",
+          "value": "Share agreed metrics and dimensions through a defined analytical model.",
+          "tech": "Connections and data views are customer-configured; access to datasets, identity stitching, entitlements and metric semantics must be checked."
+        }
+      },
+      "cja-egress-extension": {
+        "x": 350,
+        "y": 7450,
+        "w": 260,
+        "h": 126,
+        "ink": "purple",
+        "title": "CJA BI extension",
+        "sub": "SQL access to CJA data views",
+        "info": {
+          "what": "The BI extension provides SQL-based BI access to CJA data views.",
+          "value": "Reuse the configured CJA analytical layer in a supported BI client.",
+          "tech": "Confirm availability, permissions, client compatibility and entitlement. This is not a transfer of raw source datasets."
+        }
+      },
+      "cja-egress-bi": {
+        "x": 640,
+        "y": 7450,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Customer BI client",
+        "sub": "supported SQL-based consumer",
+        "info": {
+          "what": "The BI application selected by the customer's analytics team.",
+          "value": "Use a client already governed by the customer's reporting process.",
+          "tech": "Driver, connectivity, credentials, query limits and client support depend on product availability and the customer's environment."
+        }
+      },
+      "cja-egress-lake": {
+        "x": 60,
+        "y": 7700,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Selected AEP datasets",
+        "sub": "Data Lake · source-level records",
+        "optional": true,
+        "info": {
+          "what": "A separate set of Experience Platform Data Lake datasets selected for SQL analysis.",
+          "value": "Use source-level data only when the downstream question needs it.",
+          "tech": "Dataset access and schema must be verified. These records are not the same surface as a CJA data view."
+        }
+      },
+      "cja-egress-query": {
+        "x": 350,
+        "y": 7700,
+        "w": 260,
+        "h": 126,
+        "ink": "orange",
+        "title": "AEP Query Service",
+        "sub": "SQL over the Data Lake",
+        "info": {
+          "what": "Query Service supports SQL analysis over selected Data Lake datasets.",
+          "value": "Inspect and shape source-level data for an approved use case.",
+          "tech": "Query Service access is distinct from CJA BI Extension access. Query execution alone does not publish or deliver rows to an external warehouse."
+        }
+      },
+      "cja-egress-warehouse": {
+        "x": 640,
+        "y": 7700,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Customer-managed destination",
+        "sub": "warehouse · storage · approved process",
+        "optional": true,
+        "info": {
+          "what": "A customer-selected downstream destination for an approved data movement.",
+          "value": "Keep transfer method, retention and ownership under customer control.",
+          "tech": "No standard CJA export or automatic Query Service transfer is implied. Confirm supported egress, volume, schedule, permissions, lineage and operational responsibility."
+        }
+      }
+    },
+    "links": {
+      "cja-egress-l-view-extension": {
+        "from": "cja-egress-view",
+        "to": "cja-egress-extension",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cja-egress-l-extension-bi": {
+        "from": "cja-egress-extension",
+        "to": "cja-egress-bi",
+        "ink": "teal",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cja-egress-l-lake-query": {
+        "from": "cja-egress-lake",
+        "to": "cja-egress-query",
+        "ink": "orange",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cja-egress-l-query-warehouse": {
+        "from": "cja-egress-query",
+        "to": "cja-egress-warehouse",
+        "ink": "ink-muted",
+        "dash": true,
+        "fromSide": "r",
+        "toSide": "l"
+      }
+    }
+  }
+}

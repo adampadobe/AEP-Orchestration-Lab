@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 3,
+  "id": "coworker-security",
+  "audience": "employee",
+  "board": {
+    "nodes": {
+      "cw-client": {
+        "x": 55, "y": 525, "w": 345, "h": 115, "ink": "blue",
+        "title": "Coworker chat / AI client",
+        "sub": "prompt, attachments, decisions",
+        "info": {
+          "what": "The employee submits a prompt in Coworker or a compatible AI client.",
+          "value": "Start with a clear task and use fictional or non-sensitive inputs in the demo.",
+          "tech": "Adobe advises against using PII or sensitive data. Coworker does not mask or tokenize PII before sending relevant inputs to the model."
+        }
+      },
+      "cw-ims": {
+        "x": 55, "y": 350, "w": 345, "h": 115, "ink": "blue",
+        "title": "Adobe IMS",
+        "sub": "authenticate the employee",
+        "info": {
+          "what": "Adobe Identity Management Services authenticates the user.",
+          "value": "The work starts with a known user, not an unrestricted agent identity.",
+          "tech": "Authentication establishes who is asking; it is separate from permission to use Coworker or a product tool."
+        }
+      },
+      "cw-access": {
+        "x": 480, "y": 350, "w": 345, "h": 115, "ink": "blue",
+        "title": "Coworker access control",
+        "sub": "check Coworker entitlement",
+        "info": {
+          "what": "The access control service verifies entitlement to use Coworker.",
+          "value": "Sign-in alone does not grant application access.",
+          "tech": "The gateway separately checks which connected product tools are available to the requesting user."
+        }
+      },
+      "cw-harness": {
+        "x": 895, "y": 525, "w": 400, "h": 115, "ink": "purple",
+        "title": "CX Enterprise harness",
+        "sub": "assemble context, plan, coordinate",
+        "info": {
+          "what": "The harness selects skills, assembles relevant context and coordinates each action.",
+          "value": "Keep planning, tool execution and the human decision visible as separate responsibilities.",
+          "tech": "The harness can use relevant conversation history, its knowledge base and enabled memory. It applies moderation and tool guardrails and pauses for write confirmation."
+        }
+      },
+      "cw-model": {
+        "x": 1445, "y": 525, "w": 390, "h": 115, "ink": "teal",
+        "title": "Hosted model service",
+        "sub": "plan, inspect results, respond",
+        "info": {
+          "what": "The model receives the prompt, relevant context, skill instructions and tool descriptions. It returns a plan or the next instruction to the harness.",
+          "value": "A model suggesting an action is not the same as an application executing it.",
+          "tech": "Relevant attachment content and tool or code results can be sent in context. The harness executes tools; tool descriptions describe the available actions."
+        }
+      },
+      "cw-files": {
+        "x": 480, "y": 740, "w": 345, "h": 115, "ink": "purple",
+        "title": "Coworker file storage",
+        "sub": "retain prompts and attachments",
+        "info": {
+          "what": "Coworker stores the prompt and attached artifacts for later reference.",
+          "value": "Review what was attached independently of what the model needs for a step.",
+          "tech": "The November 2026 Security Overview describes TLS 1.2 or higher in transit and AES-256 at rest. It distinguishes 90-day default access to chat history from uploaded files that persist until deleted."
+        }
+      },
+      "cw-gateway": {
+        "x": 895, "y": 740, "w": 400, "h": 115, "ink": "blue",
+        "title": "Coworker gateway",
+        "sub": "authorized MCP tools only",
+        "info": {
+          "what": "The harness uses the user's IMS bearer token with the gateway to discover permitted tools.",
+          "value": "Coworker cannot grant the employee new product permissions.",
+          "tech": "Availability depends on licensed solutions, enabled MCP tools and the user's existing role and entitlements. Connected actions go through this boundary."
+        }
+      },
+      "cw-sandbox": {
+        "x": 1445, "y": 740, "w": 390, "h": 115, "ink": "teal",
+        "title": "Isolated code execution",
+        "sub": "sandbox without network access",
+        "info": {
+          "what": "For a step that needs code, the harness runs it in an isolated execution environment.",
+          "value": "File and data processing is separate from calls to connected applications.",
+          "tech": "Code execution has no network access. The harness runs native tools directly and routes connected MCP calls through the gateway."
+        }
+      },
+      "cw-confirm": {
+        "x": 55, "y": 740, "w": 345, "h": 115, "ink": "yellow",
+        "title": "Employee confirmation",
+        "sub": "approve or decline the write",
+        "info": {
+          "what": "Coworker pauses in the client before making a change and waits for the employee's decision.",
+          "value": "The employee can review the proposed action or decline it without writing anything.",
+          "tech": "Approval does not grant new permissions; if approved, the write still runs through the gateway under the requesting user's existing application permissions."
+        }
+      },
+      "cw-tools": {
+        "x": 895, "y": 925, "w": 400, "h": 115, "ink": "blue",
+        "title": "Connected MCP tools",
+        "sub": "read, or write after confirmation",
+        "info": {
+          "what": "Tools act in the connected solution, not directly from the model service.",
+          "value": "A read can inform the recommendation; a write is a separate, conditional action.",
+          "tech": "Use the tools enabled for the deployment. Customer-managed connectors, skills and endpoints have their own security and governance responsibilities."
+        }
+      },
+      "cw-audit": {
+        "x": 1445, "y": 925, "w": 390, "h": 115, "ink": "green",
+        "title": "Audit trail",
+        "sub": "actions, checks and decisions",
+        "info": {
+          "what": "The harness records actions, policy checks and approval or rejection outcomes.",
+          "value": "The response says what happened; the audit trail records the workflow outcome and decision.",
+          "tech": "The November 2026 Security Overview places audit records in the customer's provisioned Adobe cloud storage. Verify deployment-specific requirements with the Adobe account team."
+        }
+      }
+    },
+    "links": {
+      "cw-sign-in": { "from": "cw-client", "to": "cw-ims", "fromSide": "t", "toSide": "b", "ink": "blue" },
+      "cw-entitlement": { "from": "cw-ims", "to": "cw-access", "fromSide": "r", "toSide": "l", "ink": "blue" },
+      "cw-authorized": { "from": "cw-access", "to": "cw-harness", "fromSide": "r", "toSide": "t", "ink": "blue" },
+      "cw-prompt": { "from": "cw-client", "to": "cw-harness", "fromSide": "r", "toSide": "l", "ink": "purple" },
+      "cw-store": { "from": "cw-harness", "to": "cw-files", "fromSide": "b", "fromAt": 0.1, "toSide": "t", "toAt": 0.85, "ink": "purple" },
+      "cw-discover": { "from": "cw-harness", "to": "cw-gateway", "fromSide": "b", "fromAt": 0.53, "toSide": "t", "toAt": 0.53, "both": true, "ink": "blue" },
+      "cw-model-loop": { "from": "cw-harness", "to": "cw-model", "fromSide": "r", "toSide": "l", "both": true, "ink": "teal" },
+      "cw-run-code": { "from": "cw-harness", "to": "cw-sandbox", "fromSide": "b", "fromAt": 0.86, "toSide": "l", "ink": "teal", "dash": true },
+      "cw-read": { "from": "cw-gateway", "to": "cw-tools", "fromSide": "b", "fromAt": 0.25, "toSide": "t", "toAt": 0.25, "both": true, "ink": "blue" },
+      "cw-decision": { "from": "cw-client", "to": "cw-confirm", "fromSide": "b", "toSide": "t", "both": true, "ink": "orange" },
+      "cw-confirm-result": { "from": "cw-confirm", "to": "cw-harness", "fromSide": "t", "fromAt": 0.85, "toSide": "l", "toAt": 0.96, "via": [[348, 705], [850, 705], [850, 635]], "ink": "orange" },
+      "cw-write": { "from": "cw-gateway", "to": "cw-tools", "fromSide": "b", "fromAt": 0.75, "toSide": "t", "toAt": 0.75, "ink": "orange", "dash": true },
+      "cw-response": { "from": "cw-harness", "to": "cw-client", "fromSide": "l", "fromAt": 0.79, "toSide": "r", "toAt": 0.79, "ink": "green" },
+      "cw-audit-event": { "from": "cw-harness", "to": "cw-audit", "fromSide": "r", "fromAt": 0.82, "toSide": "l", "via": [[1360, 632], [1360, 982]], "ink": "green" }
+    },
+    "notes": {
+      "cw-enterprise-label": { "x": 55, "y": 325, "ink": "blue", "label": true, "lines": ["EMPLOYEE / CLIENT"] },
+      "cw-adobe-label": { "x": 895, "y": 325, "ink": "purple", "label": true, "lines": ["ADOBE ORCHESTRATION"] },
+      "cw-model-label": { "x": 1445, "y": 490, "ink": "teal", "label": true, "lines": ["MODEL PROVIDER"] },
+      "cw-write-label": { "x": 1212, "y": 900, "ink": "orange", "lines": ["only if approved"] }
+    }
+  },
+  "chapters": {
+    "cw-submit": {
+      "actor": "employee", "title": "Who is asking, and what goes in?", "panel": "Submit",
+      "thought": "Can you review the evidence and suggest a next step?",
+      "moment": "Example prompt: Review the evidence for {goal} and recommend a next step. Ask me before changing anything.",
+      "say": "Start with the employee and the prompt for {customer}'s story. Adobe IMS proves who is asking; the access control service checks Coworker entitlement. The prompt and any relevant attachments go to the harness and are stored for later reference.",
+      "ask": "Which inputs would your team exclude from prompts and attachments?",
+      "cam": [0, 300, 1920],
+      "steps": [
+        { "show": ["cw-enterprise-label", "cw-client", "cw-ims", "cw-sign-in", "cw-access", "cw-entitlement"] },
+        { "show": ["cw-adobe-label", "cw-harness", "cw-authorized", "cw-prompt", "cw-files", "cw-store"], "pulse": [{ "l": "cw-prompt", "ink": "purple" }] }
+      ]
+    },
+    "cw-plan": {
+      "actor": "employee", "title": "Separate what the model sees from what it can do", "panel": "Plan",
+      "thought": "What does the model see, and who can act?",
+      "moment": "The gateway lists entitled tools. The harness sends the model relevant context, skills and tool descriptions so it can propose a plan.",
+      "say": "The gateway checks the requesting user's entitlements using their IMS token. The model can see the prompt, relevant context, and descriptions of available tools; the harness coordinates execution. Depending on the task, context may include attachment content, conversation history or enabled memory.",
+      "ask": "Which roles should have access to the tools for this task?",
+      "cam": [0, 300, 1920],
+      "steps": [
+        { "show": ["cw-harness", "cw-gateway", "cw-discover"], "pulse": [{ "l": "cw-discover", "ink": "blue" }] },
+        { "show": ["cw-model-label", "cw-model", "cw-model-loop"], "pulse": [{ "l": "cw-model-loop", "ink": "teal" }] }
+      ]
+    },
+    "cw-run": {
+      "actor": "employee", "title": "Run a step and feed back the result", "panel": "Run",
+      "thought": "Read the evidence without changing the source.",
+      "moment": "The harness can use native tools, read from an entitled connected application, or run code in a sandbox without network access.",
+      "say": "Use the gateway for connected MCP calls. Native tools execute in the harness, and code runs in the isolated environment when needed. The harness sends relevant results back to the model, which can inspect them and propose the next step.",
+      "ask": "Can this task be answered with read-only tools?",
+      "cam": [0, 300, 1920],
+      "steps": [
+        { "show": ["cw-harness", "cw-gateway", "cw-tools", "cw-read"], "pulse": [{ "l": "cw-read", "ink": "blue" }] },
+        { "show": ["cw-sandbox", "cw-run-code"], "flash": ["cw-sandbox"] },
+        { "show": ["cw-model", "cw-model-loop"], "pulse": [{ "l": "cw-model-loop", "ink": "teal" }] }
+      ]
+    },
+    "cw-approve": {
+      "actor": "employee", "title": "Pause before a write", "panel": "Approve",
+      "thought": "Show me the change before you make it.",
+      "moment": "If a follow-up would change an application, Coworker requests confirmation. Decline means no write.",
+      "say": "This recommendation can finish read-only. If the employee asks to save a change, the harness pauses and shows it in the client. Only if the employee approves does the gateway attempt the write, using the same product permissions.",
+      "ask": "Who should make that decision, and what should they see first?",
+      "cam": [0, 300, 1920],
+      "steps": [
+        { "show": ["cw-client", "cw-confirm", "cw-decision", "cw-harness", "cw-confirm-result"], "flash": ["cw-confirm"] },
+        { "show": ["cw-gateway", "cw-tools", "cw-write", "cw-write-label"] }
+      ]
+    },
+    "cw-return": {
+      "actor": "employee", "title": "Return the answer and record what happened", "panel": "Return",
+      "thought": "What changed, and how can we verify it?",
+      "moment": "The employee sees the result in chat. The audit trail records actions, policy checks and approval or rejection outcomes.",
+      "say": "Close the loop with the evidence, any confirmed action and anything that did not run. Distinguish the customer-visible chat result from the audit trail. Reference: Adobe CX Enterprise Coworker Security Overview, November 2026, pp. 4–7.",
+      "ask": "What evidence would your team need to verify the result and the decision?",
+      "cam": [0, 300, 1920],
+      "steps": [
+        { "show": ["cw-harness", "cw-audit", "cw-audit-event"], "pulse": [{ "l": "cw-audit-event", "ink": "green" }] },
+        { "show": ["cw-client", "cw-response"], "pulse": [{ "l": "cw-response", "ink": "green" }] }
+      ]
+    }
+  },
+  "lenses": {
+    "coworker-prompt-flow": {
+      "label": "Coworker prompt data flow",
+      "audience": "employee",
+      "chapters": ["cw-submit", "cw-plan", "cw-run", "cw-approve", "cw-return"],
+      "value": ["Context is not permission", "No write without confirmation", "Decisions leave an audit trail"],
+      "valueSay": "A prompt can help the team work toward {goal} without changing who can act, who approves a write, or what gets recorded."
+    }
+  }
+}

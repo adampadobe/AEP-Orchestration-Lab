@@ -1,0 +1,218 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-workfront",
+  "audience": "customer",
+  "chapters": {
+    "workfront-intake": {
+      "title": "Turn a request into managed work",
+      "panel": "Work intake",
+      "thought": "Who owns the next step?",
+      "moment": "For {customer}, a campaign request becomes visible to the people who plan, assign and deliver the work.",
+      "cam": [0, 5610, 1920],
+      "say": "Adobe Workfront can organize work intake, planning and workflows. This lens shows a possible handoff from a customer request through planning to a delivery team; the customer's licensed capabilities, templates and integrations determine what can be configured.",
+      "ask": "Where do requests arrive today, and who decides the owner, priority and due date?",
+      "steps": [
+        {
+          "show": [
+            "wf-request",
+            "wf-workfront",
+            "wf-plan",
+            "wf-l-request-workfront",
+            "wf-l-workfront-plan"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "wf-l-request-workfront",
+              "ink": "blue",
+              "label": "triaged request"
+            },
+            {
+              "l": "wf-l-workfront-plan",
+              "ink": "red",
+              "label": "planned work",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    },
+    "workfront-handoff": {
+      "title": "Route reviews and delivery handoffs",
+      "panel": "Configured workflow",
+      "thought": "Which reviews are required here?",
+      "moment": "For {customer}, the team follows configured tasks and handoffs, showing only the approval gates required by its process.",
+      "cam": [0, 5610, 1920],
+      "say": "A Workfront workflow can route tasks, reviews and handoffs where those steps are configured. It does not make every review mandatory or guarantee that another Adobe product is connected; preserve existing project tools when they are the better fit.",
+      "ask": "Which approvals are policy requirements, and which handoffs should stay in your current tools?",
+      "steps": [
+        {
+          "show": [
+            "wf-workfront",
+            "wf-plan",
+            "wf-tasks",
+            "wf-deliverable",
+            "wf-l-workfront-plan",
+            "wf-l-plan-tasks",
+            "wf-l-tasks-deliverable",
+            "wf-existing-pm"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "wf-l-plan-tasks",
+              "ink": "red",
+              "label": "configured routing"
+            },
+            {
+              "l": "wf-l-tasks-deliverable",
+              "ink": "teal",
+              "label": "handoff owner",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "workfront": {
+      "label": "Adobe Workfront",
+      "solution": true,
+      "chapters": ["workfront-intake", "workfront-handoff"],
+      "value": [
+        "Make intake and ownership visible",
+        "Route work with customer-configured workflows",
+        "Retain existing planning tools where they fit"
+      ],
+      "valueSay": "Adobe Workfront can support work planning and workflow. Map the customer's intake, task and review process first, then confirm which licensed capabilities and integrations fit.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "wf-request": {
+        "x": 60,
+        "y": 5650,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Campaign or project request",
+        "sub": "customer-defined intake",
+        "info": {
+          "what": "A request from the team that needs work planned.",
+          "value": "Start with the business outcome, audience, scope and constraints.",
+          "tech": "Intake channel and required fields are customer-defined; a Workfront form or integration is not assumed."
+        }
+      },
+      "wf-workfront": {
+        "x": 350,
+        "y": 5650,
+        "w": 260,
+        "h": 126,
+        "ink": "red",
+        "title": "Adobe Workfront",
+        "sub": "work planning · workflow",
+        "logo": "images/corporate-express-product-logos/image46.png",
+        "info": {
+          "what": "Adobe Workfront supports work management and marketing operations.",
+          "value": "Make owners, work status and planned handoffs easier to discuss.",
+          "tech": "Capabilities vary by Workfront entitlement and customer configuration. Confirm whether Workfront Planning, projects, templates and any integrations are available in the target instance."
+        }
+      },
+      "wf-plan": {
+        "x": 640,
+        "y": 5650,
+        "w": 260,
+        "h": 126,
+        "ink": "purple",
+        "title": "Plan & assign",
+        "sub": "priority · owner · schedule",
+        "info": {
+          "what": "The customer-defined planning step that assigns responsibility and scope.",
+          "value": "Keep priorities and ownership visible to the people doing the work.",
+          "tech": "Planning fields, permissions and dependencies are specific to the customer's configured Workfront experience."
+        }
+      },
+      "wf-tasks": {
+        "x": 930,
+        "y": 5650,
+        "w": 260,
+        "h": 126,
+        "ink": "purple",
+        "title": "Configured tasks & reviews",
+        "sub": "only agreed gates",
+        "info": {
+          "what": "Tasks, review steps and status transitions configured for the workflow.",
+          "value": "Keep necessary human review visible without implying a universal approval gate.",
+          "tech": "Routing, reviewers, permissions, SLAs and approvals must be confirmed in the customer's Workfront configuration."
+        }
+      },
+      "wf-deliverable": {
+        "x": 1220,
+        "y": 5650,
+        "w": 260,
+        "h": 126,
+        "ink": "teal",
+        "title": "Owned delivery handoff",
+        "sub": "creative · campaign · operations",
+        "info": {
+          "what": "The deliverable or next process owner receives the completed work.",
+          "value": "Make the next owner and acceptance criteria explicit.",
+          "tech": "A handoff to AEM Assets, GenStudio or another system depends on a supported connector or customer-owned process; automatic transfer is not implied."
+        }
+      },
+      "wf-existing-pm": {
+        "x": 60,
+        "y": 5800,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Your current planning system",
+        "sub": "customer-owned alternative",
+        "optional": true,
+        "info": {
+          "what": "A project or planning tool the customer already uses.",
+          "value": "Keep established work ownership and governance when no change is needed.",
+          "tech": "Do not assume migration or synchronization. Confirm the business case, data ownership and a supported handoff before introducing Workfront."
+        }
+      }
+    },
+    "links": {
+      "wf-l-request-workfront": {
+        "from": "wf-request",
+        "to": "wf-workfront",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "wf-l-workfront-plan": {
+        "from": "wf-workfront",
+        "to": "wf-plan",
+        "ink": "red",
+        "fromSide": "l",
+        "toSide": "r"
+      },
+      "wf-l-plan-tasks": {
+        "from": "wf-plan",
+        "to": "wf-tasks",
+        "ink": "purple",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "wf-l-tasks-deliverable": {
+        "from": "wf-tasks",
+        "to": "wf-deliverable",
+        "ink": "teal",
+        "fromSide": "r",
+        "toSide": "l"
+      }
+    }
+  }
+}

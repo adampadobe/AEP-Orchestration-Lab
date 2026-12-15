@@ -1,0 +1,741 @@
+{
+  "schemaVersion": 3,
+  "id": "platform",
+  "audience": "customer",
+  "chapters": {
+    "pf-collection": {
+      "title": "Collect signals without confusing the edges",
+      "cam": [
+        0,
+        300,
+        1880
+      ],
+      "say": "For {customer}, the useful signal is the one that helps deliver {goal}. A website or app and its hosting/CDN are the customer-facing delivery layer; AEM Sites is only one possible choice. Tags and Web SDK can support a web collection path, while Mobile SDK can support an app path. The AEP Edge Network is a separate collection and configured-service boundary, not the website CDN. Existing customer systems and APIs remain configurable alternatives.",
+      "ask": "Which web, app, tag-management, consent, and hosting systems should remain in the design?",
+      "steps": [
+        {
+          "show": [
+            "a-device",
+            "a-sites",
+            "l-sites-device"
+          ],
+          "wait": 1000
+        },
+        {
+          "show": [
+            "pf-tags",
+            "pf-web-collection"
+          ],
+          "pulse": [
+            {
+              "l": "pf-web-collection",
+              "ink": "blue",
+              "label": "configured web collection"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "pf-mobile",
+            "pf-edge",
+            "pf-tags-edge",
+            "pf-mobile-edge"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "pf-tags-edge",
+              "ink": "orange",
+              "label": "web signals"
+            },
+            {
+              "l": "pf-mobile-edge",
+              "ink": "orange",
+              "label": "app signals",
+              "delay": 450
+            }
+          ],
+          "wait": 1500
+        }
+      ]
+    },
+    "pf-ingestion": {
+      "title": "Choose streaming or batch for each source",
+      "cam": [
+        180,
+        740,
+        1520
+      ],
+      "say": "For {customer}'s {goal}, choose an ingestion pattern source by source. Streaming can suit supported events or updates when current context matters; batch can suit historical loads, snapshots, or a cadence the business can operate. Neither label guarantees when a profile, audience, destination, or experience will reflect a change: source delivery, validation, profile processing, evaluation, and downstream systems each have their own conditions and timing.",
+      "ask": "Which information must be current for the experience, and which can follow a planned refresh cadence?",
+      "steps": [
+        {
+          "show": [
+            "c-crm",
+            "c-stream",
+            "pf-ingestion-choice",
+            "pf-source-crm",
+            "pf-source-stream"
+          ],
+          "wait": 1000
+        },
+        {
+          "show": [
+            "a-profile-ingest",
+            "a-lake",
+            "l-crm-ingest",
+            "l-ingest-lake",
+            "l-stream-lake"
+          ],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            {
+              "l": "pf-source-stream",
+              "ink": "teal",
+              "label": "event / update path"
+            },
+            {
+              "l": "pf-source-crm",
+              "ink": "teal",
+              "label": "record / file path",
+              "delay": 500
+            },
+            {
+              "l": "l-ingest-lake",
+              "ink": "blue",
+              "label": "illustrative profile flow",
+              "delay": 1000
+            }
+          ],
+          "wait": 1800
+        },
+        {
+          "show": [
+            "pf-xdm",
+            "pf-ingestion-xdm"
+          ],
+          "wait": 1000
+        }
+      ]
+    },
+    "pf-xdm-model": {
+      "title": "Map source meaning into XDM",
+      "cam": [
+        420,
+        300,
+        1440
+      ],
+      "say": "XDM gives {customer} a shared data model for the fields and events behind {goal}. Each source still needs an intentional schema choice and mapping: a common shape does not infer business meaning, reconcile conflicting values, or guarantee a match to a person. The diagram shows one path from customer systems and SDK collection into XDM datasets in the Data Lake.",
+      "ask": "Which fields and event meanings must agree across the systems that support this outcome?",
+      "steps": [
+        {
+          "show": [
+            "pf-edge",
+            "pf-xdm",
+            "pf-edge-xdm"
+          ],
+          "wait": 1000
+        },
+        {
+          "show": [
+            "c-crm",
+            "c-stream",
+            "pf-crm-xdm",
+            "pf-stream-xdm"
+          ],
+          "wait": 1100
+        },
+        {
+          "show": [
+            "a-lake",
+            "pf-xdm-lake"
+          ],
+          "pulse": [
+            {
+              "l": "pf-edge-xdm",
+              "ink": "blue",
+              "label": "event mapping"
+            },
+            {
+              "l": "pf-crm-xdm",
+              "ink": "teal",
+              "label": "record mapping",
+              "delay": 400
+            },
+            {
+              "l": "pf-xdm-lake",
+              "ink": "blue",
+              "label": "XDM dataset",
+              "delay": 900
+            }
+          ],
+          "wait": 1800
+        }
+      ]
+    },
+    "pf-profile-boundary": {
+      "title": "Separate stored data from Profile",
+      "cam": [
+        260,
+        420,
+        1500
+      ],
+      "say": "The Data Lake stores data in datasets; Real-Time Customer Profile is a separate service, not another name for the lake. Only datasets enabled for Profile contribute eligible data to Profile. Identity fields and the configured merge policy govern how eligible records are assembled. For {customer}, choose Profile participation deliberately for {goal}; ingestion or storage alone does not establish a unified person or guarantee a downstream result.",
+      "ask": "Which datasets need Profile participation, and what should happen when eligible records disagree?",
+      "steps": [
+        {
+          "show": [
+            "pf-xdm",
+            "a-lake",
+            "a-profile",
+            "pf-profile-dataset",
+            "pf-xdm-lake",
+            "pf-xdm-profile-dataset",
+            "pf-profile-dataset-profile"
+          ],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            {
+              "l": "pf-xdm-lake",
+              "ink": "blue",
+              "label": "stored dataset"
+            },
+            {
+              "l": "pf-xdm-profile-dataset",
+              "ink": "green",
+              "label": "Profile-enabled selection",
+              "delay": 600
+            },
+            {
+              "l": "pf-profile-dataset-profile",
+              "ink": "green",
+              "label": "merge policy applies",
+              "delay": 1100
+            }
+          ],
+          "flash": [
+            "pf-profile-dataset",
+            "a-profile"
+          ],
+          "wait": 1900
+        }
+      ]
+    },
+    "pf-identity-consent": {
+      "title": "Keep identity and permission distinct",
+      "cam": [
+        740,
+        500,
+        1120
+      ],
+      "say": "For {customer}, namespaces identify the type of an identifier, and the identity graph can relate identifiers when the required values and configured rules support that relationship. An anonymous device ID is not automatically a known account, and shared values do not prove every record belongs to one person. Consent is a separate boundary: identity linkage does not grant permission to collect, use, or activate data for {goal}.",
+      "ask": "Which identifiers may be collected or linked, and what consent or purpose limits each use?",
+      "steps": [
+        {
+          "show": [
+            "a-profile",
+            "pf-identity",
+            "pf-consent",
+            "pf-profile-identity"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "pf-profile-identity",
+              "ink": "purple",
+              "label": "namespaced identifiers"
+            }
+          ],
+          "flash": [
+            "pf-identity",
+            "pf-consent"
+          ],
+          "wait": 1500
+        }
+      ]
+    },
+    "pf-segmentation-governance": {
+      "title": "Qualify audiences under data-use controls",
+      "cam": [
+        820,
+        610,
+        1060
+      ],
+      "say": "Segments express criteria relevant to {customer}'s {goal}; they use data that is available and eligible under the configured profile and evaluation method. Qualification and freshness depend on the source, processing path, evaluation type, and service state—not on a blanket instant-result promise. Data-use labels classify data and policies constrain permitted uses; these controls and customer consent are separate checks.",
+      "ask": "What qualifies someone for this outcome, and which data-use rules and consent conditions must hold?",
+      "steps": [
+        {
+          "show": [
+            "a-profile",
+            "pf-segments",
+            "pf-profile-segments"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "pf-profile-segments",
+              "ink": "yellow",
+              "label": "configured criteria"
+            }
+          ],
+          "flash": [
+            "pf-segments"
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "pf-governance",
+            "pf-consent"
+          ],
+          "wait": 1000
+        }
+      ]
+    },
+    "pf-activation": {
+      "title": "Activate only through the path that fits",
+      "cam": [
+        760,
+        420,
+        1100
+      ],
+      "say": "If {customer}'s {goal} needs an audience sent to another system, Real-Time CDP is one optional route to configured destinations; use the destination and identifiers the customer supports. If the goal needs journey orchestration or messages, Journey Optimizer is another optional application, not a prerequisite for AEP or for every activation. Consent, data-use policy, destination mapping, eligibility, and the receiving system all shape what can happen.",
+      "ask": "Where must the eligible audience or experience go, and which existing systems should own the final action?",
+      "steps": [
+        {
+          "show": [
+            "a-profile",
+            "pf-segments",
+            "a-cdp",
+            "pf-profile-segments",
+            "pf-segments-cdp"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "pf-segments-cdp",
+              "ink": "yellow",
+              "label": "eligible audience"
+            }
+          ],
+          "wait": 1200
+        },
+        {
+          "show": [
+            "pf-destinations",
+            "pf-consent",
+            "c-ads",
+            "pf-cdp-destinations",
+            "pf-consent-destinations",
+            "l-cdp-ads"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "pf-cdp-destinations",
+              "ink": "purple",
+              "label": "configured destination"
+            },
+            {
+              "l": "l-cdp-ads",
+              "ink": "yellow",
+              "label": "customer-selected platform",
+              "delay": 500
+            }
+          ],
+          "wait": 1400
+        },
+        {
+          "show": [
+            "a-ajo",
+            "l-profile-ajo"
+          ],
+          "wait": 1000
+        }
+      ]
+    },
+    "pf-query-federated": {
+      "title": "Analyze the Lake or compose from a warehouse",
+      "cam": [
+        0,
+        630,
+        1500
+      ],
+      "say": "For {customer}, Query Service can run SQL over data in the AEP Data Lake and support analysis with the BI tools the team chooses. A different, optional route is Federated Audience Composition where a supported warehouse is configured: the query runs against warehouse data and an audience result is made available in AEP, rather than copying all source tables into the lake. Confirm supported systems, permissions, and the exact audience use before selecting either path for {goal}.",
+      "ask": "Which questions belong in the warehouse, which belong in AEP, and should source tables stay where they are?",
+      "steps": [
+        {
+          "show": [
+            "a-lake",
+            "pf-query",
+            "c-bi",
+            "pf-lake-query",
+            "pf-query-bi"
+          ],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            {
+              "l": "pf-lake-query",
+              "ink": "blue",
+              "label": "SQL over Lake data"
+            },
+            {
+              "l": "pf-query-bi",
+              "ink": "blue",
+              "label": "selected BI tool",
+              "delay": 500
+            }
+          ],
+          "wait": 1500
+        },
+        {
+          "show": [
+            "c-wh",
+            "a-fac",
+            "a-cdp",
+            "l-wh-fac",
+            "l-fac-cdp"
+          ],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-wh-fac",
+              "ink": "teal",
+              "label": "query in warehouse",
+              "rev": true,
+              "dur": 1200
+            },
+            {
+              "l": "l-wh-fac",
+              "ink": "teal",
+              "label": "audience result",
+              "delay": 1300,
+              "dur": 1200
+            },
+            {
+              "l": "l-fac-cdp",
+              "ink": "teal",
+              "label": "optional audience use",
+              "delay": 2600
+            }
+          ],
+          "wait": 3100
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "data": {
+      "label": "AEP + Apps deep dive",
+      "chapters": [
+        "discover",
+        "pf-collection",
+        "pf-ingestion",
+        "enterprise",
+        "pf-xdm-model",
+        "pf-profile-boundary",
+        "pf-identity-consent",
+        "pf-segmentation-governance",
+        "pf-activation",
+        "pf-query-federated"
+      ],
+      "value": [
+        "Keep customer systems configurable",
+        "Map source data to XDM, then choose Profile participation",
+        "Separate identity from consent and data-use policy",
+        "Use the apps, warehouse paths, and destinations that fit"
+      ],
+      "valueSay": "AEP is a configurable data foundation, not a mandate to replace customer systems. Select collection, storage, Profile participation, identity, governance, analytics, apps, and destinations according to the customer's outcome; validate each processing and permission boundary before promising results.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "pf-tags": {
+        "x": 960,
+        "y": 330,
+        "w": 250,
+        "h": 110,
+        "ink": "blue",
+        "title": "Tags + Web SDK",
+        "sub": "one configurable web path",
+        "info": {
+          "what": "Tags can manage web tag deployment; Web SDK can collect configured web events.",
+          "value": "Reuse a governed collection path for signals that support the selected customer outcome.",
+          "tech": "A customer can use an existing tag manager, SDK, or API instead. Collection depends on implementation, datastream configuration, and consent."
+        }
+      },
+      "pf-mobile": {
+        "x": 1240,
+        "y": 330,
+        "w": 250,
+        "h": 110,
+        "ink": "teal",
+        "title": "Mobile SDK",
+        "sub": "app collection option",
+        "info": {
+          "what": "A mobile application can send configured experience events through an SDK and datastream.",
+          "value": "Bring app behavior into the design when it helps the customer journey.",
+          "tech": "The customer may keep another app instrumentation or API path; collection and services depend on the implementation and consent configuration."
+        }
+      },
+      "pf-edge": {
+        "x": 1520,
+        "y": 330,
+        "w": 350,
+        "h": 110,
+        "ink": "orange",
+        "title": "AEP Edge Network",
+        "sub": "collection + configured services",
+        "info": {
+          "what": "The AEP Edge Network is a separate Adobe service boundary for supported collection and configured Experience Platform services.",
+          "value": "Route permitted signals through the services selected for the experience.",
+          "tech": "It is not the website hosting layer or CDN. Routing, returned experiences, and processing depend on the configured services; no universal latency is implied."
+        }
+      },
+      "pf-xdm": {
+        "x": 1390,
+        "y": 490,
+        "w": 260,
+        "h": 110,
+        "ink": "blue",
+        "title": "XDM + source mapping",
+        "sub": "shared model, deliberate mapping",
+        "info": {
+          "what": "XDM schemas describe the structure and meaning of Experience Data Model records and events.",
+          "value": "Give selected sources a consistent model for the data used by the customer outcome.",
+          "tech": "Map source fields into the chosen schema and dataset. XDM does not infer business meaning, reconcile values, or resolve identities by itself."
+        }
+      },
+      "pf-profile-dataset": {
+        "x": 1100,
+        "y": 670,
+        "w": 260,
+        "h": 110,
+        "ink": "green",
+        "title": "Profile-enabled dataset",
+        "sub": "selected data + merge policy",
+        "info": {
+          "what": "A dataset must be enabled for Real-Time Customer Profile before its eligible data participates in Profile.",
+          "value": "Choose which data should inform the customer's selected experience instead of treating all stored data as Profile data.",
+          "tech": "Applicable identity fields and the configured merge policy determine how eligible records contribute. Enablement alone does not guarantee identity resolution."
+        }
+      },
+      "pf-identity": {
+        "x": 1390,
+        "y": 670,
+        "w": 260,
+        "h": 110,
+        "ink": "purple",
+        "title": "Namespaces + identity graph",
+        "sub": "IDs can relate; not every record is a person",
+        "info": {
+          "what": "Identity namespaces identify the type of an identifier; the graph can relate identifiers when the data and configured rules support a link.",
+          "value": "Use the identifiers the customer is permitted to collect and needs for the intended outcome.",
+          "tech": "An ECID is not automatically a known account. Identity relationships are not proof of consent or permission for another use."
+        }
+      },
+      "pf-segments": {
+        "x": 1680,
+        "y": 670,
+        "w": 220,
+        "h": 110,
+        "ink": "yellow",
+        "title": "Segments",
+        "sub": "criteria + evaluation method",
+        "info": {
+          "what": "Audience criteria can qualify people from eligible profile and event data.",
+          "value": "Make the customer outcome actionable for the channels and systems selected.",
+          "tech": "Qualification and freshness depend on available data, processing, evaluation method, and service state; do not assume immediate results."
+        }
+      },
+      "pf-query": {
+        "x": 40,
+        "y": 835,
+        "w": 280,
+        "h": 100,
+        "ink": "blue",
+        "title": "Query Service + BI",
+        "sub": "analyze Data Lake datasets",
+        "info": {
+          "what": "Query Service provides SQL access to data in the AEP Data Lake for analysis.",
+          "value": "Answer agreed questions with the BI tools the customer chooses.",
+          "tech": "The query path is distinct from Real-Time Customer Profile. Export or downstream use depends on the configured data and customer tooling."
+        }
+      },
+      "pf-ingestion-choice": {
+        "x": 730,
+        "y": 835,
+        "w": 280,
+        "h": 100,
+        "ink": "teal",
+        "title": "Streaming or batch",
+        "sub": "choose per source and purpose",
+        "info": {
+          "what": "Experience Platform supports streaming and batch ingestion patterns for supported source and data shapes.",
+          "value": "Balance freshness needs with source capability, operating cadence, volume, and replay or correction needs.",
+          "tech": "Streaming does not guarantee end-to-end availability; batch freshness follows the load and downstream processing schedule. Profile, segment, destination, and experience timing are separate."
+        }
+      },
+      "pf-governance": {
+        "x": 1040,
+        "y": 835,
+        "w": 280,
+        "h": 100,
+        "ink": "orange",
+        "title": "Labels + data-use policies",
+        "sub": "classify and constrain use",
+        "info": {
+          "what": "Governance labels classify data and usage policies constrain how covered data may be used.",
+          "value": "Keep the customer's permitted uses aligned with the data selected for the outcome.",
+          "tech": "Policy coverage depends on the labels, policy configuration, and activation path. Labels are not consent and do not by themselves make a use permissible."
+        }
+      },
+      "pf-consent": {
+        "x": 1350,
+        "y": 835,
+        "w": 260,
+        "h": 100,
+        "ink": "pink",
+        "title": "Consent boundary",
+        "sub": "separate from identity",
+        "info": {
+          "what": "Consent and preference signals express whether a customer permits a defined collection or use, when modeled and available.",
+          "value": "Respect the customer's choices at the collection and activation boundaries for the intended outcome.",
+          "tech": "Consent handling depends on the customer's source, schema, policy, and channel implementation. A linked identity does not imply permission."
+        }
+      },
+      "pf-destinations": {
+        "x": 1640,
+        "y": 835,
+        "w": 260,
+        "h": 100,
+        "ink": "purple",
+        "title": "Customer-selected destinations",
+        "sub": "existing tools remain in scope",
+        "info": {
+          "what": "An eligible audience or experience can be used by a destination configured for the customer's requirements.",
+          "value": "Carry the selected outcome into systems the customer already uses.",
+          "tech": "Destination support, identifiers, mappings, consent, policies, and downstream processing must be verified for the target system. Adobe applications are optional."
+        }
+      }
+    },
+    "links": {
+      "pf-web-collection": {
+        "from": "a-device",
+        "to": "pf-tags",
+        "ink": "blue"
+      },
+      "pf-tags-edge": {
+        "from": "pf-tags",
+        "to": "pf-edge",
+        "ink": "orange"
+      },
+      "pf-mobile-edge": {
+        "from": "pf-mobile",
+        "to": "pf-edge",
+        "ink": "orange"
+      },
+      "pf-source-crm": {
+        "from": "c-crm",
+        "to": "pf-ingestion-choice",
+        "ink": "teal"
+      },
+      "pf-source-stream": {
+        "from": "c-stream",
+        "to": "pf-ingestion-choice",
+        "ink": "teal"
+      },
+      "pf-ingestion-xdm": {
+        "from": "pf-ingestion-choice",
+        "to": "pf-xdm",
+        "ink": "blue"
+      },
+      "pf-edge-xdm": {
+        "from": "pf-edge",
+        "to": "pf-xdm",
+        "ink": "blue"
+      },
+      "pf-crm-xdm": {
+        "from": "c-crm",
+        "to": "pf-xdm",
+        "ink": "teal"
+      },
+      "pf-stream-xdm": {
+        "from": "c-stream",
+        "to": "pf-xdm",
+        "ink": "teal"
+      },
+      "pf-xdm-lake": {
+        "from": "pf-xdm",
+        "to": "a-lake",
+        "ink": "blue"
+      },
+      "pf-xdm-profile-dataset": {
+        "from": "pf-xdm",
+        "to": "pf-profile-dataset",
+        "ink": "green"
+      },
+      "pf-profile-dataset-profile": {
+        "from": "pf-profile-dataset",
+        "to": "a-profile",
+        "ink": "green"
+      },
+      "pf-profile-identity": {
+        "from": "a-profile",
+        "to": "pf-identity",
+        "ink": "purple"
+      },
+      "pf-profile-segments": {
+        "from": "a-profile",
+        "to": "pf-segments",
+        "ink": "yellow"
+      },
+      "pf-segments-cdp": {
+        "from": "pf-segments",
+        "to": "a-cdp",
+        "ink": "yellow"
+      },
+      "pf-lake-query": {
+        "from": "a-lake",
+        "to": "pf-query",
+        "ink": "blue"
+      },
+      "pf-query-bi": {
+        "from": "pf-query",
+        "to": "c-bi",
+        "ink": "blue"
+      },
+      "pf-cdp-destinations": {
+        "from": "a-cdp",
+        "to": "pf-destinations",
+        "ink": "purple"
+      },
+      "pf-consent-destinations": {
+        "from": "pf-consent",
+        "to": "pf-destinations",
+        "ink": "pink"
+      }
+    },
+    "notes": {}
+  }
+}

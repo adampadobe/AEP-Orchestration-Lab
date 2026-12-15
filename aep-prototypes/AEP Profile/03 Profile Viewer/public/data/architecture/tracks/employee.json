@@ -1,0 +1,388 @@
+{
+  "schemaVersion": 3,
+  "id": "employee",
+  "audience": "employee",
+  "board": {
+    "nodes": {
+      "e-outcome": {
+        "x": 80,
+        "y": 480,
+        "w": 360,
+        "h": 125,
+        "ink": "blue",
+        "title": "Customer outcome",
+        "sub": "selected industry · persona · goal",
+        "info": {
+          "what": "The result selected for the current customer industry and persona.",
+          "value": "Work backward from the customer result to identify the employee task.",
+          "tech": "The story interpolates the selected persona and goal; it does not query customer data."
+        }
+      },
+      "e-task": {
+        "x": 520,
+        "y": 480,
+        "w": 360,
+        "h": 125,
+        "ink": "purple",
+        "title": "Employee task",
+        "sub": "frame the work from the outcome",
+        "info": {
+          "what": "The employee task that could contribute to the selected customer outcome.",
+          "value": "A clear task helps an agent gather only relevant context and stay in scope.",
+          "tech": "This outcome-to-task direction is a presentation frame, not the agent's operational sequence."
+        }
+      },
+      "e-context": {
+        "x": 60,
+        "y": 780,
+        "w": 320,
+        "h": 140,
+        "ink": "blue",
+        "title": "Gather context",
+        "sub": "permitted sources only",
+        "info": {
+          "what": "The configured workflow gathers only the context needed for its assigned task.",
+          "value": "Relevant, authorized context keeps the work grounded in the selected customer goal.",
+          "tech": "Available sources depend on configured skills, connections, and the employee's access."
+        }
+      },
+      "e-act": {
+        "x": 425,
+        "y": 780,
+        "w": 320,
+        "h": 140,
+        "ink": "purple",
+        "title": "Act within scope",
+        "sub": "query · draft · supported task",
+        "info": {
+          "what": "An agent performs the supported task using its configured tools.",
+          "value": "The action stays within the connected capability and the employee's permissions.",
+          "tech": "The local Agentic AI reference distinguishes non-agent queries from delegated agent execution."
+        }
+      },
+      "e-review": {
+        "x": 790,
+        "y": 780,
+        "w": 320,
+        "h": 140,
+        "ink": "yellow",
+        "title": "Review if configured",
+        "sub": "policy or workflow gate",
+        "info": {
+          "what": "A human review happens only when the workflow or policy configures one.",
+          "value": "Permissions still apply; review is not an assumed step for every action.",
+          "tech": "A configured review can hold a proposed change for the responsible person to decide."
+        }
+      },
+      "e-verify": {
+        "x": 1155,
+        "y": 780,
+        "w": 320,
+        "h": 140,
+        "ink": "green",
+        "title": "Verify / update",
+        "sub": "read back · measure · report",
+        "info": {
+          "what": "The employee verifies what actually changed and compares evidence with the goal.",
+          "value": "Report gaps or failures, then update the work based on measured results.",
+          "tech": "Use system readback or repeatable analysis; do not treat a successful tool call as proof of impact."
+        }
+      },
+      "e-experience": {
+        "x": 1520,
+        "y": 780,
+        "w": 320,
+        "h": 140,
+        "ink": "teal",
+        "title": "Customer experience",
+        "sub": "intended benefit, not a promise",
+        "info": {
+          "what": "The verified result can inform the selected customer's next experience.",
+          "value": "A relevant improvement is the aim; the outcome must still be measured.",
+          "tech": "The story describes a possible benefit, not an automatic or guaranteed customer change."
+        }
+      }
+    },
+    "links": {
+      "e-frame": {
+        "from": "e-task",
+        "to": "e-outcome",
+        "ink": "purple",
+        "fromSide": "l",
+        "toSide": "r"
+      },
+      "e-context-act": {
+        "from": "e-context",
+        "to": "e-act",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "e-act-review": {
+        "from": "e-act",
+        "to": "e-review",
+        "ink": "yellow",
+        "dash": true,
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "e-review-verify": {
+        "from": "e-review",
+        "to": "e-verify",
+        "ink": "yellow",
+        "dash": true,
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "e-act-verify": {
+        "from": "e-act",
+        "to": "e-verify",
+        "ink": "green",
+        "fromSide": "b",
+        "toSide": "b",
+        "via": [
+          [
+            585,
+            965
+          ],
+          [
+            1315,
+            965
+          ]
+        ]
+      },
+      "e-verify-experience": {
+        "from": "e-verify",
+        "to": "e-experience",
+        "ink": "teal",
+        "fromSide": "r",
+        "toSide": "l"
+      }
+    },
+    "notes": {
+      "e-frame-note": {
+        "x": 80,
+        "y": 445,
+        "ink": "ink-muted",
+        "size": 17,
+        "label": true,
+        "lines": [
+          "PRESENTATION FRAME · WORK BACK FROM THE CUSTOMER OUTCOME"
+        ]
+      },
+      "e-sequence-note": {
+        "x": 60,
+        "y": 720,
+        "ink": "ink-muted",
+        "size": 17,
+        "label": true,
+        "lines": [
+          "OPERATIONAL SEQUENCE · GATHER → ACT → VERIFY / UPDATE"
+        ]
+      }
+    }
+  },
+  "chapters": {
+    "agent-goal": {
+      "title": "Work backward from the customer outcome",
+      "cam": [
+        0,
+        322,
+        1920
+      ],
+      "actor": "employee",
+      "say": "For {customer}, the target outcome is {goal}. We work backward from that result to the employee's task; this is the presentation frame, not the agent's run order. If a team uses Coworker Chat or Projects, only configured skills and connections are in scope. The local Agentic AI reference shows an assistant and chat service passing a prompt to a coordinator, which can run a non-agent query or delegate an agent task; it does not establish a specific API, MCP, A2A, or gateway route.",
+      "ask": "Which employee task could help {customer} achieve {goal}?",
+      "steps": [
+        {
+          "show": [
+            "e-frame-note",
+            "g-marketer",
+            "e-outcome",
+            "e-task",
+            "e-frame"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "e-frame",
+              "ink": "purple",
+              "label": "work backward"
+            }
+          ],
+          "flash": [
+            "e-outcome"
+          ],
+          "wait": 1500
+        }
+      ]
+    },
+    "agent-review": {
+      "title": "Gather context and act within scope",
+      "cam": [
+        0,
+        322,
+        1920
+      ],
+      "actor": "employee",
+      "say": "The task is framed; the operational sequence is different: gather → act → verify or update. A configured workflow gathers permitted context through connected tools, then performs a supported query, draft, or change. Tool availability and the employee's permissions bound the action. A human review gate applies only when the workflow or policy configures one; approval is not universal.",
+      "ask": "Which sources and actions are actually available to this employee?",
+      "steps": [
+        {
+          "show": [
+            "e-sequence-note",
+            "e-context"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "e-act",
+            "e-context-act"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "e-context-act",
+              "ink": "blue",
+              "label": "gather → act"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "e-review",
+            "e-act-review"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "e-verify",
+            "e-review-verify",
+            "e-act-verify"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "e-experience",
+            "e-verify-experience"
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "agent-check": {
+      "title": "Verify the action and customer outcome",
+      "cam": [
+        0,
+        322,
+        1920
+      ],
+      "actor": "employee",
+      "say": "Read back what actually changed, or repeat the analysis, and compare the evidence with {goal}. If a configured review was required, confirm its recorded result; otherwise do not imply an approval. Report gaps or errors instead of claiming success. Close the loop by considering how the verified result can improve the selected customer experience; that is an intended effect, not a guarantee.",
+      "ask": "What evidence would show that {customer} achieved {goal}, rather than only showing that the agent ran?",
+      "steps": [
+        {
+          "show": [
+            "e-sequence-note",
+            "e-context",
+            "e-act",
+            "e-review",
+            "e-verify",
+            "e-experience",
+            "e-context-act",
+            "e-act-review",
+            "e-review-verify",
+            "e-act-verify",
+            "e-verify-experience"
+          ],
+          "wait": 1000
+        },
+        {
+          "pulse": [
+            {
+              "l": "e-context-act",
+              "ink": "blue",
+              "label": "gather"
+            },
+            {
+              "l": "e-act-verify",
+              "ink": "green",
+              "label": "verify when no review is configured"
+            },
+            {
+              "l": "e-verify-experience",
+              "ink": "teal",
+              "label": "inform the next experience"
+            }
+          ],
+          "flash": [
+            "e-verify",
+            "e-experience"
+          ],
+          "wait": 1800
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "agentic": {
+      "label": "Marketer agentic workstream",
+      "employeeRole": "marketer",
+      "chapters": [
+        "agent-goal",
+        "agent-review",
+        "agent-check"
+      ],
+      "value": [
+        "RT-CDP audience context",
+        "GenStudio + AJO campaign",
+        "Measure and update"
+      ],
+      "valueThought": "Can the campaign make this experience more relevant?",
+      "valueSay": "Working backward from {customer}'s outcome — {goal} — the marketer gathers permitted audience, consent, and campaign context with Real-Time CDP, then prepares a relevant campaign experience with GenStudio and Adobe Journey Optimizer. Any activation or send must be supported by the configured connection, the employee's permissions, consent, and any review gate actually required by policy. Verify the campaign state and measured response against the goal, then update the plan. This could make the selected customer's campaign more relevant; it is not a guaranteed result.",
+      "audience": "employee"
+    },
+    "analyst-agentic": {
+      "label": "Data analyst agentic workstream",
+      "employeeRole": "data-analyst",
+      "chapters": [
+        "agent-goal",
+        "agent-review",
+        "agent-check"
+      ],
+      "value": [
+        "CJA + Query Service / BI",
+        "Measured findings",
+        "No audience activation"
+      ],
+      "valueThought": "What evidence would show the outcome changed?",
+      "valueSay": "Working backward from {customer}'s outcome — {goal} — the analyst gathers authorized behavioral and campaign evidence in Customer Journey Analytics, Query Service, or approved BI views, then compares it with a baseline and reports findings or a recommendation. The analyst workstream measures and explains; it does not activate an audience, edit a campaign, or send a message. Data permissions always apply; review is included only when configured for the report or its use. Re-run the analysis, record limitations, and share evidence that could guide a better customer experience without overstating causation.",
+      "audience": "employee"
+    },
+    "producer-agentic": {
+      "label": "Content producer agentic workstream",
+      "employeeRole": "content-producer",
+      "chapters": [
+        "agent-goal",
+        "agent-review",
+        "agent-check"
+      ],
+      "value": [
+        "Workfront brief + rights",
+        "Creative Cloud / Frame.io",
+        "GenStudio / Firefly → AEM Assets"
+      ],
+      "valueThought": "Is the approved content right for this customer moment?",
+      "valueSay": "Working backward from {customer}'s outcome — {goal} — the content producer gathers the Workfront brief, approved assets, rights, and channel context. They prepare variants with Creative Cloud, GenStudio, or Firefly, collaborate in Frame.io, and place approved deliverables in AEM Assets through permitted workflows. Source access and usage rights constrain the work; brand, legal, or owner review happens only where configured. Verify approval status, asset readiness, and the customer-facing presentation, then revise if needed. The aim is clearer, more relevant content for the selected customer experience, not a guaranteed lift.",
+      "audience": "employee"
+    }
+  }
+}

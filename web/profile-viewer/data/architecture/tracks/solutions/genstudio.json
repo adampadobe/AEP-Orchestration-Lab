@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-genstudio",
+  "audience": "customer",
+  "chapters": {
+    "gs-create": {
+      "title": "Generate on-brand variants",
+      "cam": [
+        600,
+        300,
+        1100
+      ],
+      "say": "In GenStudio for Performance Marketing, marketers start from a brief and approved templates, generate copy and image variants with Firefly, and check them against brand guidelines before review. Workfront can carry the request and approvals where teams already plan work there.",
+      "ask": "How many ad variants does your team ship per campaign, and what slows them down?",
+      "steps": [
+        {
+          "show": [
+            "a-gen",
+            "a-assets",
+            "l-gen-assets"
+          ],
+          "wait": 1000
+        },
+        {
+          "show": [
+            "l-gen-v",
+            "v-brief",
+            "l-v1",
+            "v-gen",
+            "l-v2",
+            "v-check",
+            "l-v3",
+            "v-activate"
+          ],
+          "gap": 180,
+          "wait": 1600
+        },
+        {
+          "flash": [
+            "v-brief"
+          ],
+          "pulse": [
+            {
+              "l": "l-v1",
+              "ink": "red",
+              "label": "brief"
+            }
+          ],
+          "wait": 900
+        },
+        {
+          "flash": [
+            "v-gen"
+          ],
+          "pulse": [
+            {
+              "l": "l-v2",
+              "ink": "red",
+              "label": "variants"
+            }
+          ],
+          "wait": 900
+        },
+        {
+          "flash": [
+            "v-check"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-gen-assets",
+              "ink": "red",
+              "label": "approved"
+            }
+          ],
+          "wait": 1400
+        }
+      ]
+    },
+    "gs-activate": {
+      "title": "Activate and learn",
+      "cam": [
+        0,
+        300,
+        1920
+      ],
+      "say": "Approved ads publish to connected ad platforms. Performance comes back into GenStudio insights, so the team can see which variants and creative attributes worked, and brief the next round. What can be measured depends on the channels the customer connects.",
+      "ask": "Which channels would you connect first, and how do you judge creative performance today?",
+      "steps": [
+        {
+          "show": [
+            "v-gen",
+            "l-v2",
+            "v-check",
+            "l-v3",
+            "v-activate"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-v3",
+              "ink": "red"
+            }
+          ],
+          "flash": [
+            "v-activate"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "n-yourtech",
+            "c-ads",
+            "l-v-ads"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-v-ads",
+              "ink": "red",
+              "label": "approved ads"
+            }
+          ],
+          "wait": 1600
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-v-ads",
+              "ink": "teal",
+              "label": "performance",
+              "rev": true
+            }
+          ],
+          "flash": [
+            "v-gen"
+          ],
+          "wait": 1800
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "genstudio": {
+      "label": "GenStudio for Performance Marketing",
+      "solution": true,
+      "chapters": [
+        "create",
+        "gs-create",
+        "gs-activate"
+      ],
+      "value": [
+        "More on-brand variants, faster",
+        "Brand checks before review",
+        "Performance feeds the next brief"
+      ],
+      "valueSay": "GenStudio for Performance Marketing scales on-brand ad creation and closes the loop with performance insights.",
+      "audience": "customer"
+    }
+  }
+}

@@ -1,0 +1,676 @@
+{
+  "schemaVersion": 3,
+  "id": "customer-narrative",
+  "audience": "customer",
+  "chapters": {
+    "discover": {
+      "title": "Start with the person’s outcome",
+      "panel": "Customer outcome",
+      "thought": "What does this person need to accomplish?",
+      "moment": "Begin with {customer}’s goal: {goal}. Trace backward from the outcome to the experience and channel.",
+      "cam": [
+        0,
+        170,
+        1400
+      ],
+      "say": "Begin with {customer}’s goal: {goal}. Start at the change this person needs, then trace back to the channel and experience that could deliver it. Brand Concierge is shown as one optional, customer-facing AI story. AEM Sites and Assets are optional examples; the customer’s existing site, CDN and content stack may fill those roles.",
+      "ask": "Which channels does {customer} use today, and where should this person be able to reach {goal}? What experience would make that outcome useful?",
+      "steps": [
+        {
+          "show": [
+            "c3-outcome"
+          ],
+          "wait": 850
+        },
+        {
+          "show": [
+            "a-device",
+            "c3-brand-concierge",
+            "c3-approved-context",
+            "c3-brand-concierge-logo-note"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "c3-device-outcome",
+            "c3-device-brand-concierge",
+            "c3-context-brand-concierge"
+          ],
+          "wait": 650
+        },
+        {
+          "pulse": [
+            {
+              "l": "c3-device-outcome",
+              "ink": "green",
+              "label": "the moment that matters"
+            },
+            {
+              "l": "c3-device-brand-concierge",
+              "ink": "pink",
+              "label": "optional experience to explore",
+              "delay": 500
+            },
+            {
+              "l": "c3-context-brand-concierge",
+              "ink": "teal",
+              "label": "proposed context · validate first",
+              "delay": 1000
+            }
+          ],
+          "wait": 1900
+        },
+        {
+          "show": [
+            "a-sites",
+            "l-sites-device"
+          ],
+          "wait": 1000
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-sites-device",
+              "ink": "red",
+              "label": "one site/CDN option"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "a-assets",
+            "l-assets-device"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-assets-device",
+              "ink": "red",
+              "label": "approved content · optional"
+            }
+          ],
+          "wait": 1500
+        }
+      ]
+    },
+    "recognize": {
+      "title": "Recognise a person only within agreed identity rules",
+      "panel": "Identity and permission",
+      "thought": "Which signals can this experience use?",
+      "moment": "Anonymous activity and a known account are different until an allowed identity rule connects them.",
+      "cam": [
+        0,
+        220,
+        1400
+      ],
+      "say": "A permitted web or app interaction is an event; an anonymous ECID is not a known account. An authenticated identifier can be linked only under the customer’s identity rules, consent and merge policy. Whether Profile context can inform Brand Concierge is a separate design question, not an assumed integration.",
+      "ask": "How does {customer} recognise a returning person across web, app and sign-in? Which identifiers, consent signals, retention limits or identity-stitching rules are constraints?",
+      "steps": [
+        {
+          "show": [
+            "c3-brand-concierge",
+            "c3-approved-context",
+            "c3-context-brand-concierge"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "c3-context-brand-concierge",
+              "ink": "teal",
+              "label": "only with approved data & connection"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "a-device",
+            "a-edge",
+            "l-device-edge"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-device-edge",
+              "ink": "orange",
+              "label": "permitted event"
+            }
+          ],
+          "wait": 1100
+        },
+        {
+          "show": [
+            "a-profile",
+            "l-edge-profile"
+          ],
+          "wait": 1000
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-edge-profile",
+              "ink": "green",
+              "label": "identity rules apply"
+            }
+          ],
+          "flash": [
+            "a-profile"
+          ],
+          "wait": 1400
+        },
+        {
+          "show": [
+            "a-lake",
+            "l-edge-lake"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-edge-lake",
+              "ink": "blue",
+              "label": "XDM event"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "enterprise": {
+      "title": "Map customer-owned systems to Adobe services",
+      "cam": [
+        0,
+        470,
+        1500
+      ],
+      "say": "The teal CRM, event-stream and warehouse boxes are customer-owned systems; the blue/green XDM, Profile and analytics boxes are Adobe services. This is an illustrative profile-record path: select batch or streaming routes that match the customer’s source, consent and residency constraints. Federated Audiences is an optional path when supported and appropriate; Real-Time CDP activation is optional when a governed downstream audience is actually needed.",
+      "ask": "Which customer-owned systems hold the fields needed for {goal}? What may be collected, linked, retained or transferred—and what identity, residency, consent or governance constraints apply?",
+      "steps": [
+        {
+          "show": [
+            "a-lake",
+            "a-profile",
+            "n-yourtech",
+            "c-crm",
+            "c-stream",
+            "c-wh"
+          ],
+          "gap": 260,
+          "wait": 1300
+        },
+        {
+          "show": [
+            "a-profile-ingest",
+            "l-crm-ingest",
+            "l-ingest-lake",
+            "l-stream-lake"
+          ],
+          "wait": 1000
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-crm-ingest",
+              "ink": "teal",
+              "label": "profile record",
+              "dur": 700
+            },
+            {
+              "l": "l-ingest-lake",
+              "ink": "teal",
+              "label": "XDM",
+              "delay": 700,
+              "dur": 750
+            },
+            {
+              "l": "l-stream-lake",
+              "ink": "teal",
+              "label": "stream",
+              "delay": 300,
+              "dur": 1000
+            }
+          ],
+          "wait": 1800
+        },
+        {
+          "show": [
+            "l-lake-profile"
+          ],
+          "wait": 800
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-lake-profile",
+              "ink": "green",
+              "label": "profile-enabled"
+            }
+          ],
+          "flash": [
+            "a-profile"
+          ],
+          "wait": 1500
+        },
+        {
+          "show": [
+            "a-fac",
+            "l-wh-fac"
+          ],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-wh-fac",
+              "ink": "teal",
+              "label": "query runs here",
+              "rev": true,
+              "dur": 1100
+            },
+            {
+              "l": "l-wh-fac",
+              "ink": "teal",
+              "label": "audience result",
+              "delay": 1200,
+              "dur": 1100
+            }
+          ],
+          "wait": 2500
+        },
+        {
+          "show": [
+            "a-cdp",
+            "l-fac-cdp"
+          ],
+          "wait": 1000
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-fac-cdp",
+              "ink": "teal",
+              "label": "audience"
+            }
+          ],
+          "wait": 1400
+        }
+      ],
+      "panel": "Customer and Adobe architecture",
+      "thought": "Where does the information live, and what may move?",
+      "moment": "Separate the customer’s source systems from Adobe services before drawing a data path."
+    },
+    "personalize": {
+      "title": "Choose a relevant next moment",
+      "panel": "Decision and experience",
+      "thought": "What should the person see or ask next?",
+      "moment": "Personalisation is an option only when the surface, context and policy allow it; keep a clear standard fallback.",
+      "cam": [
+        0,
+        210,
+        1400
+      ],
+      "say": "For a configured placement, Adobe Decisioning is an optional path to select an eligible offer or content through the Edge Network; the site or app renders the result. Brand Concierge is a separate customer-facing conversation story. Its approved knowledge, policy boundaries, integrations and data access require customer discovery and validation—no product scope or availability is implied here.",
+      "ask": "What should the person see or ask at this moment? Which data may inform the response, what must never be used, and what helpful fallback should appear when context or policy is missing?",
+      "steps": [
+        {
+          "show": [
+            "a-device",
+            "c3-brand-concierge",
+            "c3-approved-context",
+            "c3-device-brand-concierge",
+            "c3-context-brand-concierge"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "c3-device-brand-concierge",
+              "ink": "pink",
+              "label": "customer-facing conversation"
+            },
+            {
+              "l": "c3-context-brand-concierge",
+              "ink": "teal",
+              "label": "validate before connecting",
+              "delay": 650
+            }
+          ],
+          "wait": 1600
+        },
+        {
+          "show": [
+            "a-edge",
+            "l-device-edge"
+          ],
+          "wait": 800
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-device-edge",
+              "ink": "orange",
+              "label": "experience request"
+            }
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "a-decide",
+            "l-edge-decide",
+            "a-profile",
+            "l-profile-decide"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-edge-decide",
+              "ink": "pink",
+              "label": "optional decision"
+            },
+            {
+              "l": "l-profile-decide",
+              "ink": "green",
+              "label": "permitted context",
+              "delay": 450
+            }
+          ],
+          "flash": [
+            "a-profile"
+          ],
+          "wait": 1500
+        },
+        {
+          "show": [
+            "n-fallback"
+          ],
+          "wait": 900
+        }
+      ]
+    },
+    "follow-up": {
+      "title": "Continue only when it helps the customer",
+      "cam": [
+        450,
+        300,
+        1250
+      ],
+      "say": "A follow-up is optional. If the customer wants it, Journey Optimizer can illustrate a configured journey that checks whether the person still needs a reminder and exits after conversion. A message is sent only when channel configuration, consent and business rules allow it; the customer’s existing journey tools can remain in place.",
+      "ask": "Which channels are in scope, what consent and suppression rules apply, and which customer event should stop a follow-up? What would count as a useful outcome rather than more messages?",
+      "steps": [
+        {
+          "show": [
+            "a-profile",
+            "a-ajo",
+            "l-profile-ajo"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "l-ajo-j",
+            "j-trigger",
+            "l-j1",
+            "j-wait",
+            "l-j2",
+            "j-check",
+            "l-j3",
+            "j-send",
+            "l-j4",
+            "j-exit"
+          ],
+          "gap": 120,
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-profile-ajo",
+              "ink": "purple",
+              "label": "still needs a reminder?"
+            }
+          ],
+          "flash": [
+            "j-wait",
+            "j-check"
+          ],
+          "wait": 1400
+        },
+        {
+          "show": [
+            "r-msg",
+            "l-ajo-msg"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-ajo-msg",
+              "ink": "purple",
+              "label": "reminder · if opted in"
+            }
+          ],
+          "flash": [
+            "j-send",
+            "r-msg"
+          ],
+          "wait": 1800
+        },
+        {
+          "show": [
+            "n-exit"
+          ],
+          "flash": [
+            "j-exit"
+          ],
+          "wait": 1500
+        }
+      ]
+    },
+    "measure": {
+      "title": "Agree how success will be measured",
+      "cam": [
+        0,
+        470,
+        1500
+      ],
+      "say": "Measure the outcome the customer named, not just activity. Capture permitted interaction and conversion events, then—if cross-channel analysis is in scope—connect selected datasets to Customer Journey Analytics. The customer’s BI tools remain their own; a reporting connection is not an activation path, and an observed conversion alone does not prove lift.",
+      "ask": "How will {customer} know {goal} was achieved? Which KPI, baseline, conversion event and system of record define success, and who owns those measures?",
+      "steps": [
+        {
+          "show": [
+            "a-device",
+            "a-edge",
+            "l-device-edge",
+            "a-lake",
+            "l-edge-lake"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-device-edge",
+              "ink": "orange",
+              "label": "conversion"
+            },
+            {
+              "l": "l-edge-lake",
+              "ink": "blue",
+              "label": "XDM",
+              "delay": 800
+            }
+          ],
+          "wait": 1900
+        },
+        {
+          "show": [
+            "a-cja",
+            "l-lake-cja"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-lake-cja",
+              "ink": "blue",
+              "label": "datasets"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "n-yourtech",
+            "c-bi",
+            "l-cja-bi"
+          ],
+          "wait": 1000
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-cja-bi",
+              "ink": "blue",
+              "label": "BI extension"
+            }
+          ],
+          "wait": 1500
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "full": {
+      "label": "Full story",
+      "chapters": [
+        "discover",
+        "create",
+        "recognize",
+        "enterprise",
+        "personalize",
+        "follow-up",
+        "measure"
+      ],
+      "value": [
+        "Start with the person’s outcome",
+        "Use the channels and content the customer already owns",
+        "Use only permitted data and identity",
+        "Measure against customer-defined success"
+      ],
+      "valueSay": "For {customer}, work backward from {goal}: identify the customer moment, choose the channels and content, then validate identity, customer-owned systems and optional Adobe paths. Keep consent, fallback and data boundaries visible. Measure success using criteria the customer agrees to.",
+      "audience": "customer"
+    },
+    "brand-concierge": {
+      "label": "Brand Concierge",
+      "chapters": [
+        "discover",
+        "recognize",
+        "enterprise",
+        "personalize",
+        "measure"
+      ],
+      "value": [
+        "A customer-facing experience, not an employee agent",
+        "Ground responses only in customer-approved information",
+        "Validate channel, context and guardrails before implementation",
+        "Evaluate against customer-defined outcomes"
+      ],
+      "valueSay": "Brand Concierge is shown as a distinct, optional customer-facing AI story, separate from Adobe CX Enterprise Coworker. The generic Adobe corporate mark is a temporary visual stand-in, not a Brand Concierge product-logo claim. Validate product scope, connections, data permissions and success criteria before making an implementation proposal.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "c3-outcome": {
+        "x": 40,
+        "y": 150,
+        "w": 260,
+        "h": 110,
+        "ink": "green",
+        "title": "Customer outcome",
+        "sub": "the change this person needs",
+        "customer": true,
+        "info": {
+          "what": "The result a person is trying to achieve with the brand.",
+          "value": "Design backward from a meaningful customer outcome, not a product list.",
+          "tech": "Confirm the goal, baseline, constraints and measure with the customer before choosing an architecture."
+        }
+      },
+      "c3-brand-concierge": {
+        "x": 340,
+        "y": 150,
+        "w": 260,
+        "h": 110,
+        "ink": "pink",
+        "title": "Brand Concierge",
+        "sub": "optional · customer-facing AI",
+        "logo": "images/adobe-logo-spectrum-site.svg",
+        "optional": true,
+        "info": {
+          "what": "An illustrative customer-facing conversational AI experience.",
+          "value": "Explore a useful, on-brand next step for the customer in a conversation.",
+          "tech": "Illustrative customer-facing concept only. Product scope, availability, integrations, data flows and safeguards are not assumed; validate them with the customer before proposing an implementation."
+        }
+      },
+      "c3-approved-context": {
+        "x": 640,
+        "y": 150,
+        "w": 300,
+        "h": 110,
+        "ink": "teal",
+        "title": "Customer-approved context",
+        "sub": "your content · identity · policies",
+        "customer": true,
+        "info": {
+          "what": "Customer-owned information selected for a customer-facing experience.",
+          "value": "Use only approved content and context within the customer’s boundaries.",
+          "tech": "Discover the source systems, identity rules, consent, data minimisation and access constraints. Any connection shown here is a proposal to validate, not an assumed integration."
+        }
+      }
+    },
+    "links": {
+      "c3-device-outcome": {
+        "from": "a-device",
+        "to": "c3-outcome",
+        "ink": "green"
+      },
+      "c3-device-brand-concierge": {
+        "from": "a-device",
+        "to": "c3-brand-concierge",
+        "ink": "pink"
+      },
+      "c3-context-brand-concierge": {
+        "from": "c3-approved-context",
+        "to": "c3-brand-concierge",
+        "ink": "teal"
+      }
+    },
+    "notes": {
+      "c3-brand-concierge-logo-note": {
+        "x": 340,
+        "y": 275,
+        "ink": "ink-muted",
+        "size": 14,
+        "lines": [
+          "Artwork placeholder: generic Adobe corporate logo,",
+          "not a Brand Concierge product-logo claim. Replace the node logo with approved Brand Concierge artwork later."
+        ]
+      }
+    }
+  }
+}

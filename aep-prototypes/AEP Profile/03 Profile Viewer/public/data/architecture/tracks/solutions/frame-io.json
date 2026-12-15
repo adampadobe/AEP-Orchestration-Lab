@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-frame-io",
+  "audience": "customer",
+  "chapters": {
+    "frame-review": {
+      "title": "Collect creative feedback in context",
+      "panel": "Review in context",
+      "thought": "Can reviewers point to the exact moment?",
+      "moment": "For {customer}, the creative team shares a selected media version and gathers feedback before its review decision.",
+      "cam": [0, 6510, 1920],
+      "say": "Frame.io supports creative collaboration and review. Use it where the customer wants reviewers to comment on a specific media asset or moment; confirm the team's product access, sharing controls and review workflow.",
+      "ask": "Which media types, reviewers and review evidence are part of your current process?",
+      "steps": [
+        {
+          "show": [
+            "frame-source",
+            "frame-io",
+            "frame-feedback",
+            "frame-l-source-review",
+            "frame-l-review-feedback"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "frame-l-source-review",
+              "ink": "red",
+              "label": "selected version"
+            },
+            {
+              "l": "frame-l-review-feedback",
+              "ink": "blue",
+              "label": "time-based feedback",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    },
+    "frame-handoff": {
+      "title": "Confirm the approval and handoff boundary",
+      "panel": "Review outcome",
+      "thought": "Who confirms this is ready to use?",
+      "moment": "For {customer}, the asset owner confirms whether feedback is resolved, then hands off the version through the configured asset or work-management process.",
+      "cam": [0, 6510, 1920],
+      "say": "A Frame.io review can inform a customer-defined approval decision, but it does not automatically publish or move an asset in every architecture. If approval status should gate publication, verify the specific event, integration, permissions and downstream owner.",
+      "ask": "What system records the approval, and what must happen before the asset is published or reused?",
+      "steps": [
+        {
+          "show": [
+            "frame-io",
+            "frame-feedback",
+            "frame-approved",
+            "frame-l-review-feedback",
+            "frame-l-feedback-approved",
+            "frame-customer-dam",
+            "frame-l-approved-dam"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "frame-l-feedback-approved",
+              "ink": "teal",
+              "label": "customer decision"
+            },
+            {
+              "l": "frame-l-approved-dam",
+              "ink": "ink-muted",
+              "label": "configured handoff",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "frame-io": {
+      "label": "Frame.io",
+      "solution": true,
+      "chapters": ["frame-review", "frame-handoff"],
+      "value": [
+        "Keep creative feedback with the media",
+        "Make the decision owner explicit",
+        "Connect review to publishing only when verified"
+      ],
+      "valueSay": "Frame.io can support collaborative creative review. Map who reviews, what constitutes approval and how the approved version reaches the next system; those handoffs depend on the customer's configuration.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "frame-source": {
+        "x": 60,
+        "y": 6550,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Creative source media",
+        "sub": "customer-owned version · rights",
+        "info": {
+          "what": "The source video or other creative asset selected for review.",
+          "value": "Preserve the asset owner, version and usage rights.",
+          "tech": "Access, supported media, file size, versioning and rights depend on the customer's product and workflow."
+        }
+      },
+      "frame-io": {
+        "x": 350,
+        "y": 6550,
+        "w": 260,
+        "h": 126,
+        "ink": "red",
+        "title": "Frame.io",
+        "sub": "creative review · collaboration",
+        "logo": "images/corporate-express-product-logos/image17.png",
+        "info": {
+          "what": "Frame.io is the collaborative review surface in this optional creative workflow.",
+          "value": "Bring review and feedback into the media context.",
+          "tech": "Confirm product access, collaborator roles, sharing and retention controls, supported workflows and the intended source-of-truth for approval."
+        }
+      },
+      "frame-feedback": {
+        "x": 640,
+        "y": 6550,
+        "w": 260,
+        "h": 126,
+        "ink": "blue",
+        "title": "Review feedback",
+        "sub": "comments · requested changes",
+        "info": {
+          "what": "Feedback gathered from the reviewers the customer selects.",
+          "value": "Keep feedback tied to the correct creative version.",
+          "tech": "Reviewer access and feedback state do not by themselves establish formal approval; use the customer's defined decision process."
+        }
+      },
+      "frame-approved": {
+        "x": 930,
+        "y": 6550,
+        "w": 260,
+        "h": 126,
+        "ink": "teal",
+        "title": "Customer review decision",
+        "sub": "approve · revise · hold",
+        "info": {
+          "what": "The decision recorded by the customer's authorized reviewer.",
+          "value": "Make the review outcome and decision owner visible.",
+          "tech": "A final approval state and its audit trail depend on the customer's configuration and policy; do not infer them from comments alone."
+        }
+      },
+      "frame-customer-dam": {
+        "x": 1220,
+        "y": 6550,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Customer asset system",
+        "sub": "AEM Assets · DAM · delivery process",
+        "optional": true,
+        "info": {
+          "what": "The system or process that owns the approved asset for reuse or publication.",
+          "value": "Retain the customer's content, rights and publishing governance.",
+          "tech": "No automatic Frame.io-to-DAM handoff is assumed. Verify the supported integration, version selection, metadata, access and owner."
+        }
+      }
+    },
+    "links": {
+      "frame-l-source-review": {
+        "from": "frame-source",
+        "to": "frame-io",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "frame-l-review-feedback": {
+        "from": "frame-io",
+        "to": "frame-feedback",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "frame-l-feedback-approved": {
+        "from": "frame-feedback",
+        "to": "frame-approved",
+        "ink": "teal",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "frame-l-approved-dam": {
+        "from": "frame-approved",
+        "to": "frame-customer-dam",
+        "ink": "ink-muted",
+        "dash": true,
+        "fromSide": "r",
+        "toSide": "l"
+      }
+    }
+  }
+}

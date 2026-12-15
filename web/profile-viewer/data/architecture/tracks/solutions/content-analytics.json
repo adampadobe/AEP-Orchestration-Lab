@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-content-analytics",
+  "audience": "customer",
+  "chapters": {
+    "content-analytics-question": {
+      "title": "Define what content analytics means here",
+      "panel": "Customer discovery",
+      "thought": "Which content decision should this answer?",
+      "moment": "For {customer}, the team names the content decision, then clarifies which Adobe product or customer-owned analysis the term Content Analytics refers to.",
+      "cam": [0, 8310, 1920],
+      "say": "The repository does not establish a single product architecture for the phrase “Content Analytics.” Confirm the intended Adobe product or existing tool, the customer question, user roles and the required evidence before presenting a product-specific flow.",
+      "ask": "When you say Content Analytics, which product do you mean, and what decision should its analysis support?",
+      "steps": [
+        {
+          "show": [
+            "ca-question",
+            "ca-scope",
+            "ca-l-question-scope",
+            "ca-candidates"
+          ],
+          "wait": 1400
+        },
+        {
+          "pulse": [
+            {
+              "l": "ca-l-question-scope",
+              "ink": "blue",
+              "label": "scope before solution"
+            }
+          ],
+          "flash": ["ca-scope"],
+          "wait": 1500
+        }
+      ]
+    },
+    "content-analytics-evidence": {
+      "title": "Validate content sources and measurement",
+      "panel": "Evidence & governance",
+      "thought": "Are the content and outcome linked?",
+      "moment": "For {customer}, the data owner maps content identifiers, permitted sources and an agreed outcome, then checks whether the selected product can answer the question.",
+      "cam": [0, 8310, 1920],
+      "say": "Possible evidence may sit in a configured GenStudio Insights connection, CJA, Adobe Analytics or a customer-owned system, but those sources are not interchangeable. Validate product access, content identifiers, source coverage, permissions, attribution rules and refresh behavior before proposing the measurement path.",
+      "ask": "Which content identifiers and outcome data can be joined, and how will the team validate that relationship?",
+      "steps": [
+        {
+          "show": [
+            "ca-sources",
+            "ca-method",
+            "ca-evidence",
+            "ca-l-sources-method",
+            "ca-l-method-evidence",
+            "ca-existing-workflow",
+            "ca-l-existing-workflow"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "ca-l-sources-method",
+              "ink": "teal",
+              "label": "confirm supported source"
+            },
+            {
+              "l": "ca-l-method-evidence",
+              "ink": "purple",
+              "label": "validate before claiming",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "content-analytics": {
+      "label": "Content Analytics · discovery",
+      "solution": true,
+      "chapters": ["content-analytics-question", "content-analytics-evidence"],
+      "value": [
+        "Resolve the product and customer question first",
+        "Map source coverage and content identifiers",
+        "Validate evidence before proposing a solution"
+      ],
+      "valueSay": "This is intentionally a discovery lens, not a product capability claim. Confirm what the customer means by Content Analytics, which sources are available and how the proposed measure will be validated.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "ca-question": {
+        "x": 60,
+        "y": 8350,
+        "w": 260,
+        "h": 126,
+        "ink": "green",
+        "title": "Customer content question",
+        "sub": "decision · audience · outcome",
+        "customer": true,
+        "info": {
+          "what": "The content-related decision the customer wants to make.",
+          "value": "Begin with the business question rather than an assumed product feature.",
+          "tech": "Define the user, content types, market, time horizon and outcome. The Lab has no source evidence for one universal Adobe Content Analytics architecture."
+        }
+      },
+      "ca-scope": {
+        "x": 350,
+        "y": 8350,
+        "w": 260,
+        "h": 126,
+        "ink": "orange",
+        "title": "Product scope to confirm",
+        "sub": "Adobe product · version · access",
+        "info": {
+          "what": "The product and capability the customer means by “Content Analytics.”",
+          "value": "Avoid conflating CJA, GenStudio Insights, Adobe Analytics or another tool.",
+          "tech": "Validate the exact product name, release, entitlements, availability, supported sources and user's access with the customer."
+        }
+      },
+      "ca-candidates": {
+        "x": 640,
+        "y": 8350,
+        "w": 300,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Candidate analysis surfaces",
+        "sub": "GenStudio Insights · CJA · Analytics · your tool",
+        "optional": true,
+        "info": {
+          "what": "Possible analysis surfaces to investigate, not an asserted product integration.",
+          "value": "Reuse a surface the customer already has if it answers the question.",
+          "tech": "Coverage, data model, attribution, permissions and connectivity differ. Confirm each candidate rather than treating the surfaces as equivalent."
+        }
+      },
+      "ca-sources": {
+        "x": 60,
+        "y": 8600,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Approved content & outcome sources",
+        "sub": "IDs · metadata · observed results",
+        "info": {
+          "what": "The sources that contain content identity, context and the outcomes selected for analysis.",
+          "value": "Make data ownership, coverage and permitted use explicit.",
+          "tech": "Identify available fields, join keys, rights, consent, refresh cadence and known gaps. Do not assume a source can be connected or joined."
+        }
+      },
+      "ca-method": {
+        "x": 350,
+        "y": 8600,
+        "w": 260,
+        "h": 126,
+        "ink": "purple",
+        "title": "Verified measurement method",
+        "sub": "product-specific · customer-approved",
+        "info": {
+          "what": "The method confirmed to answer the chosen content question.",
+          "value": "Match the analysis to the evidence the customer can actually observe.",
+          "tech": "The reporting product, metrics, attribution and supported data inputs remain discovery items until confirmed against the customer's product and configuration."
+        }
+      },
+      "ca-evidence": {
+        "x": 640,
+        "y": 8600,
+        "w": 300,
+        "h": 126,
+        "ink": "teal",
+        "title": "Validated content evidence",
+        "sub": "baseline · limitations · next decision",
+        "info": {
+          "what": "Evidence reviewed by the customer against the agreed content decision.",
+          "value": "State what is measured and what cannot be concluded.",
+          "tech": "A measured association is not automatically causal lift. Document baseline, sample or coverage limitations, and the customer's validation method."
+        }
+      },
+      "ca-existing-workflow": {
+        "x": 60,
+        "y": 8830,
+        "w": 260,
+        "h": 108,
+        "ink": "ink-muted",
+        "title": "Customer-owned alternative",
+        "sub": "keep the existing analytics workflow if it fits",
+        "optional": true,
+        "info": {
+          "what": "An existing customer-owned analytics or BI process.",
+          "value": "No product change is required unless discovery identifies a real gap.",
+          "tech": "Confirm data access, analyst ownership, approved transformations and delivery process before connecting another service."
+        }
+      }
+    },
+    "links": {
+      "ca-l-question-scope": {
+        "from": "ca-question",
+        "to": "ca-scope",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "ca-l-sources-method": {
+        "from": "ca-sources",
+        "to": "ca-method",
+        "ink": "teal",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "ca-l-method-evidence": {
+        "from": "ca-method",
+        "to": "ca-evidence",
+        "ink": "purple",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "ca-l-existing-workflow": {
+        "from": "ca-sources",
+        "to": "ca-existing-workflow",
+        "ink": "ink-muted",
+        "dash": true,
+        "fromSide": "b",
+        "toSide": "t"
+      }
+    },
+    "notes": {}
+  }
+}
