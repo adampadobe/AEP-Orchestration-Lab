@@ -190,7 +190,6 @@
         "ink": "red",
         "title": "AEM Sites",
         "sub": "Edge Delivery · CDN",
-        "logo": "images/corporate-express-product-logos/image44.png",
         "info": {
           "what": "Builds and publishes the website. Edge Delivery Services serves pages from a CDN.",
           "value": "Fast pages help conversion and search; authors publish without a developer queue.",
@@ -205,7 +204,6 @@
         "ink": "red",
         "title": "AEM Assets",
         "sub": "approved images & video",
-        "logo": "images/corporate-express-product-logos/image44.png",
         "info": {
           "what": "The library of approved brand assets.",
           "value": "Create once, reuse everywhere, with fewer off-brand or expired assets.",

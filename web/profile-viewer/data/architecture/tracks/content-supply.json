@@ -337,7 +337,7 @@
         "ink": "red",
         "title": "Workfront Planning + Workflow",
         "sub": "campaign plan · routed work",
-        "logo": "images/corporate-express-product-logos/image46.png",
+        "logo": "images/corporate-express-product-logos/image44.png",
         "info": {
           "what": "Workfront Planning can organize campaign plans; Workfront workflows can route tasks, reviews and handoffs.",
           "value": "Connect the campaign ask to work owners and review steps without losing the approved brief.",
@@ -413,7 +413,6 @@
         "ink": "red",
         "title": "AEM Assets · Content Hub",
         "sub": "governed reuse · delivery",
-        "logo": "images/corporate-express-product-logos/image44.png",
         "info": {
           "what": "AEM Assets can govern approved content; Content Hub can surface approved assets to users, and Dynamic Media can deliver renditions when configured.",
           "value": "Reuse assets with the relevant metadata, status and usage rules instead of treating every campaign as a new library.",
