@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script>(function(){try{var d=document.documentElement;if(localStorage.getItem('aepTheme')==='dark')d.setAttribute('data-aep-theme','dark');if(localStorage.getItem('aepSidebarCollapsed')==='1')d.setAttribute('data-sidebar-collapsed','');}catch(e){}})();</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Architecture whiteboard | AEP Orchestration Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="architecture.css">
+  <link rel="stylesheet" href="home.css">
+  <link rel="stylesheet" href="aep-theme.css">
+</head>
+<body class="home-dashboard-concierge architecture-whiteboard-page">
+  <div class="dashboard-shell">
+    <aside class="dashboard-sidebar" aria-label="Primary"></aside>
+    <div class="dashboard-main-wrap">
+      <header class="dashboard-topbar">
+        <div class="dashboard-topbar-brand"><h1 class="dashboard-topbar-title">Architecture</h1></div>
+        <div class="dashboard-topbar-right"><a href="aep-architecture-apps.html" class="dashboard-topbar-link">AEP &amp; Apps editor</a></div>
+      </header>
+      <main class="dashboard-main app-page">
+        <section class="wb-hero" aria-labelledby="wb-heading">
+          <div>
+            <p class="wb-eyebrow">Architecture whiteboard</p>
+            <h2 id="wb-heading" class="wb-hero-title">Start with a person. <span>Draw what makes it possible.</span></h2>
+            <p class="wb-hero-sub">Pick an industry, persona and talk track. Step through their moments, and the architecture behind each one is drawn underneath them: Adobe and the customer's own technology.</p>
+          </div>
+          <ul class="wb-keys" aria-label="Keyboard shortcuts">
+            <li><kbd>&larr;</kbd><kbd>&rarr;</kbd> chapters</li>
+            <li><kbd>Space</kbd> pause</li>
+            <li><kbd>F</kbd> present</li>
+            <li><kbd>P</kbd> pen</li>
+            <li><kbd>L</kbd> laser</li>
+            <li><kbd>B</kbd> blank</li>
+            <li><kbd>N</kbd> notes</li>
+          </ul>
+        </section>
+
+        <p id="wb-status" class="wb-status" role="status">Loading the architecture whiteboard…</p>
+        <noscript><p>Enable JavaScript to use the architecture whiteboard.</p></noscript>
+
+        <div id="wb-app" hidden>
+          <div class="wb-toolbar">
+            <label class="wb-field"><span>Industry</span><select id="wb-industry"></select></label>
+            <label class="wb-field"><span>Persona</span><select id="wb-persona"></select></label>
+            <label class="wb-field"><span>Talk track</span><select id="wb-lens"></select></label>
+            <label class="wb-field"><span>Customer technology</span><select id="wb-stack"></select></label>
+            <div class="wb-toolbar-actions">
+              <button type="button" class="wb-btn" id="wb-notes-toggle" aria-pressed="false">Speaker notes</button>
+              <button type="button" class="wb-btn" id="wb-presenter">Presenter view</button>
+              <button type="button" class="wb-btn wb-btn--primary" id="wb-present">Present</button>
+            </div>
+          </div>
+
+          <div class="wb-stage" id="wb-stage">
+            <div class="wb-canvas" id="wb-canvas">
+              <svg id="wb-strip" class="wb-strip" viewBox="0 0 1920 300" role="img" aria-label="The persona, what they are thinking, and their journey"></svg>
+              <svg id="wb-board" class="wb-board" viewBox="0 300 1920 780" role="group" aria-label="Architecture drawn for the current chapter. Select a box for details."></svg>
+              <canvas id="wb-ink" class="wb-ink" aria-hidden="true"></canvas>
+              <div id="wb-laser-dot" class="wb-laser-dot" hidden></div>
+              <div id="wb-blank-board" class="wb-blank" hidden></div>
+              <div class="wb-overlay" aria-hidden="true">
+                <strong id="wb-overlay-title"></strong>
+                <span id="wb-overlay-moment"></span>
+              </div>
+              <div id="wb-card" class="wb-card" role="dialog" aria-labelledby="wb-card-title" hidden>
+                <button type="button" class="wb-card-close" id="wb-card-close" aria-label="Close details">&times;</button>
+                <h3 id="wb-card-title"></h3>
+                <dl>
+                  <dt>What it is</dt><dd id="wb-card-what"></dd>
+                  <dt>Why it matters</dt><dd id="wb-card-value"></dd>
+                  <dt>Under the hood</dt><dd id="wb-card-tech"></dd>
+                </dl>
+              </div>
+            </div>
+
+            <div class="wb-transport">
+              <div class="wb-transport-group" role="group" aria-label="Playback">
+                <button type="button" class="wb-icon" id="wb-prev" aria-label="Previous chapter" title="Previous (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+                <button type="button" class="wb-icon wb-icon--play" id="wb-play" aria-label="Pause" aria-pressed="true" title="Play / pause (Space)">
+                  <svg id="wb-pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+                  <svg id="wb-play-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 4v16l13-8z"/></svg>
+                </button>
+                <button type="button" class="wb-icon" id="wb-next" aria-label="Next chapter" title="Next (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l11 7L4 19z"/></svg></button>
+                <button type="button" class="wb-icon" id="wb-replay" aria-label="Redraw this chapter" title="Redraw (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6.5 12 11V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z"/></svg></button>
+                <select id="wb-speed" class="wb-speed" aria-label="Drawing speed">
+                  <option value="0.75">0.75×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2×</option>
+                </select>
+                <button type="button" class="wb-chip-btn" id="wb-auto" aria-pressed="false" title="Advance to the next chapter automatically">Auto-advance</button>
+              </div>
+              <div class="wb-scrubber" id="wb-scrubber" role="group" aria-label="Chapters"></div>
+              <div class="wb-transport-group" role="group" aria-label="Whiteboard tools">
+                <button type="button" class="wb-icon" id="wb-pen" aria-pressed="false" aria-label="Marker pen" title="Marker pen (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"/></svg></button>
+                <button type="button" class="wb-swatch-btn" id="wb-pen-color" aria-label="Change marker colour" title="Marker colour"><span id="wb-pen-swatch" class="wb-swatch"></span></button>
+                <button type="button" class="wb-icon" id="wb-laser" aria-pressed="false" aria-label="Laser pointer" title="Laser pointer (L)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
+                <button type="button" class="wb-icon" id="wb-clear" aria-label="Clear marker ink" title="Clear ink (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.24 3.56 21.19 8.5a2 2 0 0 1 0 2.83L12 20.5H7l-4.2-4.2a2 2 0 0 1 0-2.83l10.6-10.6a2 2 0 0 1 2.84 0zM5.5 15.5 8.5 18.5h2.67l2-2L9.5 12.8z"/></svg></button>
+                <button type="button" class="wb-icon" id="wb-blank" aria-label="Blank the board" title="Blank board (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+              </div>
+            </div>
+          </div>
+
+          <section class="wb-caption" aria-live="polite">
+            <p class="wb-count" id="wb-count"></p>
+            <h3 id="wb-title"></h3>
+            <p class="wb-moment" id="wb-moment"></p>
+          </section>
+          <aside class="wb-notes" id="wb-notes" aria-label="Speaker notes" hidden>
+            <div><h4>Say</h4><p id="wb-say"></p></div>
+            <div><h4>Ask them</h4><p id="wb-ask"></p></div>
+          </aside>
+          <p class="wb-footnote">Illustrative reference architecture · Fictional personas · No live data or actions · Select any box for details</p>
+        </div>
+
+        <section id="wb-presenter-view" class="wb-presenter" hidden aria-label="Presenter view">
+          <header><p class="wb-count" id="wb-p-count">Waiting for the whiteboard window…</p><span class="wb-timer" id="wb-p-timer">0:00</span></header>
+          <h2 id="wb-p-title">Open or move the whiteboard to start.</h2>
+          <p class="wb-moment" id="wb-p-moment"></p>
+          <h3>Say</h3><p id="wb-p-say"></p>
+          <h3>Ask them</h3><p id="wb-p-ask"></p>
+          <p class="wb-next" id="wb-p-upnext"></p>
+          <div class="wb-presenter-controls">
+            <button type="button" class="wb-btn" id="wb-p-prev">Back</button>
+            <button type="button" class="wb-btn" id="wb-p-toggle">Pause</button>
+            <button type="button" class="wb-btn" id="wb-p-replay">Redraw</button>
+            <button type="button" class="wb-btn wb-btn--primary" id="wb-p-next">Next</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script defer src="aep-lab-nav.js"></script>
+  <script defer src="aep-theme.js"></script>
+  <script defer src="architecture.js"></script>
+</body>
+</html>

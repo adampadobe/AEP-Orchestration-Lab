@@ -291,6 +291,15 @@
       "tracked": true
     },
     {
+      "route": "/profile-viewer/architecture.html",
+      "label": "Architecture",
+      "navGroup": "Architecture",
+      "navGroupId": "architecture",
+      "subgroup": null,
+      "inNav": true,
+      "tracked": false
+    },
+    {
       "route": "/profile-viewer/my-data-flows.html",
       "label": "My data flows",
       "navGroup": "Architecture",

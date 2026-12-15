@@ -24,6 +24,11 @@ const REQUIRED_FILES = [
   'web/profile-viewer/eds-quickstart/index.html',
   'web/profile-viewer/assets/eds-doc-starter.zip',
   'web/profile-viewer/content-decision-live-edge.html',
+  'web/profile-viewer/architecture.html',
+  'web/profile-viewer/architecture.css',
+  'web/profile-viewer/architecture.js',
+  'web/profile-viewer/data/architecture-story.json',
+  'web/profile-viewer/aep-architecture-apps.html',
 ];
 
 // Files that were intentionally hard-deleted and must NOT come back via copy-paste,
@@ -140,6 +145,11 @@ if (!nav.includes("href: 'content-decision-live-edge.html'")) {
 }
 if (nav.includes('architecture-end-to-end.html') || nav.includes("navHideKey: 'architectureEndToEnd'")) {
   console.error('aep-lab-nav.js must NOT include the retired Adobe integration flow');
+  failed = true;
+}
+const architectureNav = nav.match(/group: 'Architecture'[\s\S]*?(?=\n      group:)/)?.[0] ?? '';
+if (!architectureNav.includes("href: 'architecture.html'") || !architectureNav.includes("href: 'aep-architecture-apps.html'")) {
+  console.error('Architecture navigation must include the walkthrough and the separate AEP & Apps editor');
   failed = true;
 }
 if (!nav.includes('journey-arbitration-v3.html')) {

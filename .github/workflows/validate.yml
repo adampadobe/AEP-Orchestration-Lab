@@ -44,6 +44,9 @@ jobs:
       - name: Verify Profile Viewer decisioning routes (journey-arbitration redirects, v3, eds-quickstart)
         run: npm run verify:profile-viewer-routes
 
+      - name: Verify Architecture walkthrough story data
+        run: node --test scripts/architecture-story.test.mjs
+
       - name: Verify changed Profile Viewer files match their Express mirror
         if: github.event_name == 'pull_request'
         env:

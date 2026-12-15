@@ -741,6 +741,25 @@ body.home-dashboard-concierge {
   --dash-env-bar-border: var(--dash-border);
   --dash-shadow: 0 2px 14px rgba(15, 15, 25, 0.07);
   --dash-shadow-hover: 0 8px 28px rgba(15, 15, 25, 0.1);
+  /* Architecture whiteboard (architecture.html): whiteboard surface + marker inks */
+  --wb-board: #fdfdfa;
+  --wb-board-grid: rgba(31, 36, 48, 0.07);
+  --wb-board-edge: #c9ccd3;
+  --wb-ink: #1f2430;
+  --wb-ink-muted: #5b6272;
+  --wb-ink-red: #d7263d;
+  --wb-ink-orange: #e8590c;
+  --wb-ink-yellow: #b88700;
+  --wb-ink-green: #2b8a3e;
+  --wb-ink-blue: #1864ab;
+  --wb-ink-purple: #6741d9;
+  --wb-ink-pink: #c2255c;
+  --wb-ink-teal: #0c8599;
+  --wb-sticky: #fff1a1;
+  --wb-sticky-ink: #2a2410;
+  --wb-pulse-core: #ffffff;
+  --wb-stage-shadow: 0 30px 70px rgba(15, 20, 35, 0.18);
+  --wb-logo-plate: #ffffff;
 
   /* Menu / shell aliases (sidebar + nav); overridden per palette in aep-theme-palettes.css */
   --menu-bg: var(--dash-sidebar);
