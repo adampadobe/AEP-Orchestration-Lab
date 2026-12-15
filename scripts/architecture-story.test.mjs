@@ -72,7 +72,7 @@ test('every chapter draws its own prerequisites, so any talk-track order renders
 
 test('talk tracks and personas cover every chapter with a drawable character', () => {
   for (const id of ['full', 'content', 'data', 'agentic']) assert.ok(has(lenses, id), `${id}: missing talk track`);
-  for (const id of ['ajo', 'cdp', 'cja', 'decide', 'aem', 'genstudio']) assert.ok(lenses[id]?.solution, `${id}: missing solution deep dive`);
+  for (const id of ['ajo', 'cdp', 'cja', 'decide', 'target', 'aem', 'genstudio']) assert.ok(lenses[id]?.solution, `${id}: missing solution deep dive`);
   const used = new Set();
   for (const [id, lens] of Object.entries(lenses)) {
     assert.ok(text(lens.label) && lens.chapters.length > 1, `${id}: incomplete talk track`);
@@ -84,9 +84,7 @@ test('talk tracks and personas cover every chapter with a drawable character', (
     }
   }
   assert.ok(characters.has(team.character) && text(team.name), 'team character is not drawable');
-  const industryIds = industries.map(({ id }) => id);
-  assert.ok(industryIds.includes('travel') && industryIds.includes('retail'));
-  assert.equal(new Set(industryIds).size, industryIds.length, 'duplicate industry ID');
+  assert.deepEqual(industries.map(({ id }) => id).sort(), ['fsi', 'media', 'retail', 'sports', 'telecom', 'travel']);
   for (const industry of industries) {
     assert.ok(text(industry.label) && industry.personas.length > 0, `${industry.id}: invalid industry`);
     for (const persona of industry.personas) {
@@ -98,6 +96,48 @@ test('talk tracks and personas cover every chapter with a drawable character', (
         const moment = persona.moments[chapter];
         assert.ok(moment && text(moment.panel) && text(moment.thought) && text(moment.moment), `${persona.id}: missing moment ${chapter}`);
       }
+    }
+  }
+});
+
+test('enterprise chapters depict the Lab profile-record route for every industry', () => {
+  const flowNames = new Set();
+  for (const { id, profileFlow } of industries) {
+    assert.ok(text(profileFlow?.name) && text(profileFlow.fields), `${id}: missing Profile Generation example`);
+    flowNames.add(profileFlow.name);
+  }
+  assert.equal(flowNames.size, industries.length, 'example flows must be industry-specific');
+
+  const drawn = new Set(chapters.enterprise.steps.flatMap(({ show }) => show || []));
+  for (const [from, to] of [
+    ['c-crm', 'a-profile-ingest'],
+    ['a-profile-ingest', 'a-lake'],
+    ['a-lake', 'a-profile'],
+  ]) {
+    assert.ok(Object.entries(board.links).some(([id, link]) => drawn.has(id) && link.from === from && link.to === to),
+      `enterprise: no visible profile-record path from ${from} to ${to}`);
+  }
+});
+
+test('Target experiments draw a separate web delivery and measurement path', () => {
+  const drawn = (ids) => new Set(ids.flatMap((id) => chapters[id].steps.flatMap(({ show }) => show || [])));
+  const target = drawn(lenses.target.chapters);
+  const decisioning = drawn(lenses.decide.chapters);
+  assert.ok(decisioning.has('a-decide') && !target.has('a-decide'), 'offer selection belongs to Decisioning');
+  for (const [from, to] of [
+    ['t-web', 't-edge'],
+    ['t-edge', 't-target'],
+    ['t-target', 't-control'],
+    ['t-target', 't-challenger'],
+    ['t-edge', 't-report'],
+  ]) {
+    assert.ok(Object.entries(board.links).some(([id, link]) => target.has(id) && !decisioning.has(id) && link.from === from && link.to === to),
+      `Target: no exclusive path from ${from} to ${to}`);
+  }
+  for (const { personas } of industries) {
+    for (const { id, targetExample } of personas) {
+      assert.ok(['control', 'challenger', 'metric'].every((key) => text(targetExample?.[key])), `${id}: incomplete A/B example`);
+      assert.notEqual(targetExample.control, targetExample.challenger, `${id}: A and B are identical`);
     }
   }
 });

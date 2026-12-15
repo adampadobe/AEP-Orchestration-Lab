@@ -16,6 +16,12 @@
   const inkVar = (name) => (name === 'ink' || name === 'ink-muted' ? `var(--wb-${name})` : `var(--wb-ink-${name})`);
   const fx = (n) => Number(n).toFixed(1);
 
+  const CUSTOMER_SKETCH = [
+    ['ink', 'M127,58 C127,76 113,90 95,90 C77,90 63,76 63,58 C63,40 77,26 95,26 C113,26 127,40 127,58 Z'],
+    ['ink', 'M85,54 l0,6 M105,54 l0,6 M84,70 Q95,80 106,70'],
+    ['ink', 'M95,90 L95,172 M95,172 L72,240 M95,172 L118,240'],
+  ];
+
   const CHARACTERS = {
     traveller: [
       ['ink', 'M127,58 C127,76 113,90 95,90 C77,90 63,76 63,58 C63,40 77,26 95,26 C113,26 127,40 127,58 Z'],
@@ -37,6 +43,26 @@
       ['blue', 'M138,44 L160,44 L160,76 L138,76 Z'],
       ['ink', 'M24,150 L80,150 L86,226 L18,226 Z M38,150 Q52,122 66,150'],
       ['pink', 'M38,182 L66,182 M40,196 L60,196'],
+    ],
+    bankCustomer: [
+      ...CUSTOMER_SKETCH,
+      ['ink', 'M64,51 Q72,25 99,23 Q118,24 128,47 M95,113 L63,145 L48,136 M95,113 L127,143'],
+      ['purple', 'M16,109 L64,109 L64,139 L16,139 Z M16,119 H64 M24,130 H35'],
+    ],
+    mobile: [
+      ...CUSTOMER_SKETCH,
+      ['ink', 'M64,46 Q84,17 118,31 M95,112 L65,153 M95,112 L131,128 L146,110'],
+      ['blue', 'M135,66 H158 V109 H135 Z M143,102 H150 M164,75 Q174,85 164,95 M172,67 Q190,85 172,103'],
+    ],
+    viewer: [
+      ...CUSTOMER_SKETCH,
+      ['ink', 'M63,57 Q57,22 94,20 Q127,22 128,55 M95,112 L54,139 M95,112 L128,155'],
+      ['pink', 'M10,111 H59 V145 H10 Z M28,151 H41 M28,120 L43,128 L28,136 Z'],
+    ],
+    fan: [
+      ...CUSTOMER_SKETCH,
+      ['ink', 'M63,47 Q67,22 101,24 Q122,26 128,45 H151 M95,112 L65,149 M95,112 L137,95 L151,83'],
+      ['teal', 'M151,33 V112 M151,36 H204 L187,52 L204,68 H151 M80,92 L107,101 L111,137 M78,99 L100,107 L103,142'],
     ],
     marketer: [
       ['ink', 'M127,58 C127,76 113,90 95,90 C77,90 63,76 63,58 C63,40 77,26 95,26 C113,26 127,40 127,58 Z'],
@@ -151,6 +177,11 @@
 
   function nodeView(id) {
     const node = data.board.nodes[id];
+    if (id === 'a-profile-ingest') {
+      const { name, fields } = industryRecord.profileFlow;
+      return { ...node, sub: fields, info: { ...node.info, tech: `${node.info.tech} Lab example: ${name}.` } };
+    }
+    if (node.targetExample) return { ...node, sub: personaRecord.targetExample[node.targetExample] };
     if (!node.slot) return node;
     const slot = stack.slots[node.slot] || {};
     return { ...node, title: slot.label || node.title, logo: slot.logo };
@@ -871,8 +902,8 @@
   }
 
   function bindControls() {
-    $('industry').addEventListener('change', () => { chooseIndustry(); restart(); });
-    $('persona').addEventListener('change', () => { choosePersona(); restart(); });
+    $('industry').addEventListener('change', () => { chooseIndustry(); buildBoard(); restart(); });
+    $('persona').addEventListener('change', () => { choosePersona(); buildBoard(); restart(); });
     $('lens').addEventListener('change', () => {
       const previous = chapters[cur]?.id;
       lensId = $('lens').value;
