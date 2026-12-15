@@ -1,0 +1,581 @@
+{
+  "schemaVersion": 3,
+  "id": "insight-flow",
+  "audience": "customer",
+  "layouts": {
+    "insight-detail": {
+      "label": "How Customer Journey Analytics answers a question",
+      "zones": [
+        {
+          "id": "data",
+          "label": "Experience Platform datasets",
+          "x": 0,
+          "width": 620
+        },
+        {
+          "id": "cja",
+          "label": "Customer Journey Analytics",
+          "x": 620,
+          "width": 840
+        },
+        {
+          "id": "act",
+          "label": "Findings & next steps",
+          "x": 1460,
+          "width": 460
+        }
+      ]
+    }
+  },
+  "board": {
+    "nodes": {
+      "in-persona": {
+        "layout": "insight-detail",
+        "zone": "data",
+        "x": 20,
+        "y": 290,
+        "w": 176,
+        "h": 300,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The person whose journey the team wants to understand.",
+          "value": "Keep every architecture choice tied to a real customer moment.",
+          "tech": "A fictional industry persona. No live customer information is used."
+        },
+        "persona": true,
+        "customer": true
+      },
+      "in-web": {
+        "layout": "insight-detail",
+        "zone": "data",
+        "x": 230,
+        "y": 290,
+        "w": 360,
+        "h": 100,
+        "ink": "orange",
+        "title": "Web & app events",
+        "sub": "event dataset",
+        "info": {
+          "what": "Experience events collected with Web SDK and Mobile SDK.",
+          "value": "See what people actually do online.",
+          "tech": "Event datasets in Experience Platform; they do not need to be enabled for Profile."
+        }
+      },
+      "in-store": {
+        "layout": "insight-detail",
+        "zone": "data",
+        "x": 230,
+        "y": 420,
+        "w": 360,
+        "h": 100,
+        "ink": "teal",
+        "title": "Store & call-centre events",
+        "sub": "event dataset",
+        "info": {
+          "what": "Offline interactions ingested as events.",
+          "value": "Join online behaviour with what happens offline.",
+          "tech": "Batch or streaming ingestion into event datasets with a person identifier."
+        }
+      },
+      "in-records": {
+        "layout": "insight-detail",
+        "zone": "data",
+        "x": 230,
+        "y": 550,
+        "w": 360,
+        "h": 100,
+        "ink": "blue",
+        "title": "Customer & product records",
+        "sub": "lookup and profile datasets",
+        "info": {
+          "what": "Reference data such as product catalogue, store list or loyalty tier.",
+          "value": "Describe events with business context.",
+          "tech": "Lookup datasets join on a key; profile datasets join on the person ID."
+        }
+      },
+      "in-journey": {
+        "layout": "insight-detail",
+        "zone": "data",
+        "x": 230,
+        "y": 680,
+        "w": 360,
+        "h": 100,
+        "ink": "purple",
+        "title": "Journey events",
+        "sub": "Journey Optimizer datasets",
+        "info": {
+          "what": "Journey step events and message feedback.",
+          "value": "Analyse journeys with every other channel.",
+          "tech": "System datasets created by Journey Optimizer, added to the connection where configured."
+        }
+      },
+      "in-connection": {
+        "layout": "insight-detail",
+        "zone": "cja",
+        "x": 650,
+        "y": 290,
+        "w": 240,
+        "h": 490,
+        "ink": "blue",
+        "title": "Connection",
+        "sub": "datasets joined on a person ID",
+        "info": {
+          "what": "The CJA connection that combines selected datasets.",
+          "value": "One person-level timeline across channels.",
+          "tech": "Each dataset declares a person ID; stitching can re-key anonymous device events after login, where configured."
+        }
+      },
+      "in-dataview": {
+        "layout": "insight-detail",
+        "zone": "cja",
+        "x": 930,
+        "y": 290,
+        "w": 240,
+        "h": 240,
+        "ink": "blue",
+        "title": "Data view",
+        "sub": "metrics & dimensions agreed once",
+        "info": {
+          "what": "Components, filters, attribution and session settings.",
+          "value": "Every team uses the same definitions.",
+          "tech": "Several data views can sit on one connection for different teams or governance needs."
+        }
+      },
+      "in-workspace": {
+        "layout": "insight-detail",
+        "zone": "cja",
+        "x": 1200,
+        "y": 290,
+        "w": 240,
+        "h": 240,
+        "ink": "blue",
+        "title": "Workspace",
+        "sub": "funnels, flows, cohorts",
+        "info": {
+          "what": "Analysis Workspace projects built on a data view.",
+          "value": "Explore freely without writing SQL.",
+          "tech": "Fallout, flow, cohort and attribution panels, with AI-assisted insights where available."
+        }
+      },
+      "in-finding": {
+        "layout": "insight-detail",
+        "zone": "act",
+        "x": 1490,
+        "y": 290,
+        "w": 400,
+        "h": 110,
+        "ink": "yellow",
+        "title": "Finding",
+        "sub": "where people drop out",
+        "info": {
+          "what": "The answer to the business question.",
+          "value": "Turn data into a decision.",
+          "tech": "Projects can be shared, scheduled or annotated."
+        }
+      },
+      "in-audience": {
+        "layout": "insight-detail",
+        "zone": "act",
+        "x": 1490,
+        "y": 440,
+        "w": 400,
+        "h": 100,
+        "ink": "yellow",
+        "title": "Published audience",
+        "sub": "to Real-Time CDP, optional",
+        "info": {
+          "what": "A CJA audience published to Experience Platform.",
+          "value": "Act on the insight in journeys and destinations.",
+          "tech": "Published audiences appear in Real-Time CDP; CJA itself does not send messages."
+        }
+      },
+      "in-bi": {
+        "layout": "insight-detail",
+        "zone": "act",
+        "x": 1490,
+        "y": 580,
+        "w": 400,
+        "h": 100,
+        "ink": "teal",
+        "title": "Customer BI",
+        "sub": "BI extension, same metrics",
+        "info": {
+          "what": "The customer’s BI tool querying a data view.",
+          "value": "Dashboards use the same governed definitions.",
+          "tech": "The CJA BI extension exposes data views to SQL clients such as Power BI and Tableau."
+        },
+        "customer": true,
+        "slot": "bi"
+      }
+    },
+    "links": {
+      "in-l-persona-web": {
+        "from": "in-persona",
+        "to": "in-web",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.17
+      },
+      "in-l-web-connection": {
+        "from": "in-web",
+        "to": "in-connection",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.112
+      },
+      "in-l-store-connection": {
+        "from": "in-store",
+        "to": "in-connection",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.378
+      },
+      "in-l-records-connection": {
+        "from": "in-records",
+        "to": "in-connection",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.643
+      },
+      "in-l-journey-connection": {
+        "from": "in-journey",
+        "to": "in-connection",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.908,
+        "dash": true
+      },
+      "in-l-connection-dataview": {
+        "from": "in-connection",
+        "to": "in-dataview",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.245
+      },
+      "in-l-dataview-workspace": {
+        "from": "in-dataview",
+        "to": "in-workspace",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "in-l-workspace-finding": {
+        "from": "in-workspace",
+        "to": "in-finding",
+        "ink": "yellow",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.229
+      },
+      "in-l-workspace-audience": {
+        "from": "in-workspace",
+        "to": "in-audience",
+        "ink": "yellow",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.75,
+        "dash": true
+      },
+      "in-l-dataview-bi": {
+        "from": "in-dataview",
+        "to": "in-bi",
+        "ink": "teal",
+        "flow": "egress",
+        "fromSide": "b",
+        "toSide": "l",
+        "via": [
+          [
+            1050,
+            630
+          ]
+        ]
+      }
+    }
+  },
+  "chapters": {
+    "inl-question": {
+      "title": "Start with a business question",
+      "panel": "Ask",
+      "thought": "I nearly gave up at the payment page.",
+      "moment": "The team wants to know where people like {customer} drop out.",
+      "scene": "insight-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Analysis starts with a question, such as where people like {customer} drop out between search and checkout. Every page and screen {customer} sees is collected as an event and lands in an event dataset in Experience Platform.",
+      "ask": "What is the one question you would ask your customer data today?",
+      "steps": [
+        {
+          "show": [
+            "in-persona",
+            "in-web",
+            "in-l-persona-web"
+          ],
+          "wait": 700
+        },
+        {
+          "flash": [
+            "in-web"
+          ],
+          "wait": 900
+        }
+      ]
+    },
+    "inl-datasets": {
+      "title": "Bring every channel together",
+      "panel": "Select datasets",
+      "thought": "I also phoned them about it.",
+      "moment": "Part of {customer}’s journey happened in store and on the phone.",
+      "scene": "insight-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Customer Journey Analytics reads datasets already in Experience Platform: web and app events, store and call-centre events, customer and product records used as lookups or profile data, and Journey Optimizer step events. Datasets are selected per connection; they do not have to be enabled for Profile to be analysed.",
+      "ask": "Which channels are missing from your analysis today?",
+      "steps": [
+        {
+          "show": [
+            "in-persona",
+            "in-web",
+            "in-l-persona-web"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "in-store",
+            "in-records",
+            "in-journey"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "inl-connect": {
+      "title": "Join them on a person",
+      "panel": "Connect",
+      "thought": "It’s all me, on every device.",
+      "moment": "Every dataset joins on a person, so {customer}’s journey reads as one timeline.",
+      "scene": "insight-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "A connection combines the selected datasets on a shared person ID. Where identifiers differ by channel, stitching can re-key anonymous device events to a person ID after login, where configured. CJA keeps its own copy of the connected data under the connection’s retention settings, separate from the Profile store.",
+      "ask": "Which identifier links your channels today?",
+      "steps": [
+        {
+          "show": [
+            "in-persona",
+            "in-web",
+            "in-store",
+            "in-records",
+            "in-journey",
+            "in-l-persona-web"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "in-connection",
+            "in-l-web-connection",
+            "in-l-store-connection",
+            "in-l-records-connection",
+            "in-l-journey-connection"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "in-l-web-connection",
+              "ink": "orange"
+            },
+            {
+              "l": "in-l-store-connection",
+              "ink": "teal"
+            },
+            {
+              "l": "in-l-records-connection",
+              "ink": "blue"
+            },
+            {
+              "l": "in-l-journey-connection",
+              "ink": "purple"
+            }
+          ],
+          "wait": 1500
+        }
+      ]
+    },
+    "inl-analyse": {
+      "title": "Agree the metrics once, then explore",
+      "panel": "Analyse",
+      "thought": "So that’s where I got stuck.",
+      "moment": "The funnel shows the step where people like {customer} leave.",
+      "scene": "insight-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "A data view defines the metrics and dimensions people use, such as sessions, bookings or conversion, including filters and attribution settings. Workspace projects use the data view to build funnels, flows and cohorts. The output is a finding, such as a drop-off between search and checkout, and the next question to ask.",
+      "ask": "Which metric definitions do your teams argue about today?",
+      "steps": [
+        {
+          "show": [
+            "in-persona",
+            "in-web",
+            "in-store",
+            "in-records",
+            "in-journey",
+            "in-connection",
+            "in-l-persona-web",
+            "in-l-web-connection",
+            "in-l-store-connection",
+            "in-l-records-connection",
+            "in-l-journey-connection"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "in-dataview",
+            "in-l-connection-dataview"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "in-workspace",
+            "in-l-dataview-workspace"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "in-finding",
+            "in-l-workspace-finding"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "in-l-workspace-finding",
+              "ink": "yellow",
+              "label": "drop-off found"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "inl-act": {
+      "title": "Share it, or act on it",
+      "panel": "Act",
+      "thought": "Next time, make that step easier.",
+      "moment": "The finding becomes an improvement for the next person like {customer}.",
+      "scene": "insight-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Findings can be shared, or a defined group of people can be published as an audience to Real-Time CDP for journeys and activation; CJA itself does not send messages. BI tools can query the same governed data view through the BI extension, so dashboards use the same definitions as Workspace.",
+      "ask": "Who needs to act on this finding, and in which tool?",
+      "steps": [
+        {
+          "show": [
+            "in-persona",
+            "in-connection",
+            "in-dataview",
+            "in-workspace",
+            "in-finding",
+            "in-l-connection-dataview",
+            "in-l-dataview-workspace",
+            "in-l-workspace-finding"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "in-audience",
+            "in-l-workspace-audience"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "in-l-workspace-audience",
+              "ink": "yellow",
+              "label": "optional"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "in-bi",
+            "in-l-dataview-bi"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "in-l-dataview-bi",
+              "ink": "teal",
+              "label": "BI extension"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "insight-flow": {
+      "label": "Insight · how analysis reaches a decision",
+      "value": [
+        "Start from a business question",
+        "Analyse every channel on one person timeline",
+        "Agree metric definitions once",
+        "Act on findings in the right tool"
+      ],
+      "valueSay": "Customer Journey Analytics joins every channel on a person, so the team sees where people like {customer} struggle and fixes the experience, using the same definitions in Workspace and BI.",
+      "selectable": false,
+      "chapters": [
+        "inl-question",
+        "inl-datasets",
+        "inl-connect",
+        "inl-analyse",
+        "inl-act"
+      ],
+      "audience": "customer"
+    }
+  }
+}

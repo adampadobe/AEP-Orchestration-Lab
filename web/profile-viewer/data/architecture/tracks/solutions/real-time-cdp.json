@@ -2,115 +2,17 @@
   "schemaVersion": 3,
   "id": "solution-cdp",
   "audience": "customer",
-  "chapters": {
-    "cdp-activation": {
-      "title": "Qualify and activate an audience",
-      "cam": [
-        420,
-        470,
-        1500
-      ],
-      "say": "Real-Time CDP evaluates audience rules using the configured evaluation method. An eligible destination receives supported data or audience membership only when identifiers, destination configuration and policies permit it. Activating an audience is not authoring or sending a Journey Optimizer message.",
-      "ask": "Which platforms do you need to reach your audiences in?",
-      "steps": [
-        {
-          "show": [
-            "a-profile",
-            "a-cdp",
-            "l-profile-cdp"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-profile-cdp",
-              "ink": "yellow",
-              "label": "qualifies"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "l-cdp-q",
-            "q-qualify",
-            "l-q1",
-            "q-govern",
-            "l-q2",
-            "q-activate"
-          ],
-          "gap": 200,
-          "wait": 1500
-        },
-        {
-          "flash": [
-            "q-qualify"
-          ],
-          "pulse": [
-            {
-              "l": "l-q1",
-              "ink": "yellow"
-            }
-          ],
-          "wait": 800
-        },
-        {
-          "flash": [
-            "q-govern"
-          ],
-          "pulse": [
-            {
-              "l": "l-q2",
-              "ink": "yellow",
-              "label": "policy check"
-            }
-          ],
-          "wait": 1100
-        },
-        {
-          "flash": [
-            "q-activate"
-          ],
-          "wait": 800
-        },
-        {
-          "show": [
-            "n-yourtech",
-            "c-ads",
-            "l-cdp-ads"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-cdp-ads",
-              "ink": "yellow",
-              "label": "governed audience",
-              "dur": 1200
-            }
-          ],
-          "wait": 1600
-        },
-        {
-          "show": [
-            "n-activate"
-          ],
-          "wait": 1400
-        }
-      ]
-    }
-  },
+  "chapters": {},
   "lenses": {
     "cdp": {
       "label": "Real-Time CDP",
       "solution": true,
       "chapters": [
-        "recognize",
-        "enterprise",
-        "cdp-activation",
-        "measure"
+        "act-qualify",
+        "act-federated",
+        "act-govern",
+        "act-destinations",
+        "act-lookup"
       ],
       "value": [
         "Audiences from all your data",

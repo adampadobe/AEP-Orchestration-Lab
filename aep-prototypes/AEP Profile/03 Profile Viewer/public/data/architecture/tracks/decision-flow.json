@@ -1,0 +1,621 @@
+{
+  "schemaVersion": 3,
+  "id": "decision-flow",
+  "audience": "customer",
+  "layouts": {
+    "decision-detail": {
+      "label": "How Journey Optimizer Decisioning chooses an item",
+      "zones": [
+        {
+          "id": "page",
+          "label": "Customer & placement",
+          "x": 0,
+          "width": 560
+        },
+        {
+          "id": "edge",
+          "label": "Edge Network request",
+          "x": 560,
+          "width": 620
+        },
+        {
+          "id": "decide",
+          "label": "Experience Decisioning",
+          "x": 1180,
+          "width": 740
+        }
+      ]
+    }
+  },
+  "board": {
+    "nodes": {
+      "dc-persona": {
+        "layout": "decision-detail",
+        "zone": "page",
+        "x": 20,
+        "y": 290,
+        "w": 176,
+        "h": 300,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The person whose visit asks for a decision.",
+          "value": "Keep every architecture choice tied to a real customer moment.",
+          "tech": "A fictional industry persona. No live customer information is used."
+        },
+        "persona": true,
+        "customer": true
+      },
+      "dc-page": {
+        "layout": "decision-detail",
+        "zone": "page",
+        "x": 230,
+        "y": 290,
+        "w": 300,
+        "h": 240,
+        "ink": "teal",
+        "title": "Web page or app screen",
+        "sub": "a code-based placement",
+        "info": {
+          "what": "The customer-owned page or screen with a placement for decisioned content.",
+          "value": "Personalise one slot without rebuilding the page.",
+          "tech": "A code-based experience campaign targets the placement by surface URI."
+        },
+        "customer": true
+      },
+      "dc-events": {
+        "layout": "decision-detail",
+        "zone": "page",
+        "x": 230,
+        "y": 700,
+        "w": 300,
+        "h": 100,
+        "ink": "orange",
+        "title": "Display & click events",
+        "sub": "sent back by the SDK",
+        "info": {
+          "what": "Interaction events for the rendered item.",
+          "value": "Learn which items people saw and chose.",
+          "tech": "Web SDK and Mobile SDK send display and interaction events for propositions."
+        }
+      },
+      "dc-edge": {
+        "layout": "decision-detail",
+        "zone": "edge",
+        "x": 590,
+        "y": 290,
+        "w": 560,
+        "h": 240,
+        "ink": "orange",
+        "title": "Edge Network",
+        "sub": "datastream with decisioning enabled",
+        "info": {
+          "what": "Adobe’s edge layer that receives the request and returns the decision.",
+          "value": "Decide close to the customer, fast enough for page load.",
+          "tech": "The datastream must have Edge decisioning enabled for Journey Optimizer."
+        },
+        "logo": "images/adobe-experience-platform-logo-tags.png"
+      },
+      "dc-policy": {
+        "layout": "decision-detail",
+        "zone": "decide",
+        "x": 1210,
+        "y": 290,
+        "w": 330,
+        "h": 110,
+        "ink": "purple",
+        "title": "Decision policy",
+        "sub": "inside the code-based campaign",
+        "info": {
+          "what": "The policy that decides which items to return for the placement.",
+          "value": "One place to define what can appear here.",
+          "tech": "Defines the number of items and the selection strategies to evaluate in order."
+        }
+      },
+      "dc-catalog": {
+        "layout": "decision-detail",
+        "zone": "decide",
+        "x": 1570,
+        "y": 290,
+        "w": 330,
+        "h": 110,
+        "ink": "yellow",
+        "title": "Offer catalog",
+        "sub": "items, attributes, constraints",
+        "info": {
+          "what": "Decision items with attributes, priority, eligibility and capping constraints.",
+          "value": "Marketers manage offers once and reuse them.",
+          "tech": "Catalog schema attributes can be extended; capping is set per item as a constraint."
+        }
+      },
+      "dc-select": {
+        "layout": "decision-detail",
+        "zone": "decide",
+        "x": 1210,
+        "y": 440,
+        "w": 330,
+        "h": 110,
+        "ink": "purple",
+        "title": "Selection strategy",
+        "sub": "eligibility + ranking",
+        "info": {
+          "what": "A collection of items plus eligibility rules and a ranking method.",
+          "value": "Only items {customer} qualifies for are considered.",
+          "tech": "Eligibility uses audiences, decision rules on profile attributes and context data sent with the request."
+        }
+      },
+      "dc-profile": {
+        "layout": "decision-detail",
+        "zone": "decide",
+        "x": 1570,
+        "y": 440,
+        "w": 330,
+        "h": 110,
+        "ink": "green",
+        "title": "Profile & context",
+        "sub": "audiences, attributes, page data",
+        "info": {
+          "what": "Real-Time Customer Profile data available at the edge, plus request context.",
+          "value": "Decide with what the business knows right now.",
+          "tech": "Edge decisioning uses the edge profile and the context sent in the request."
+        },
+        "logo": "images/smock-realtime-customer-profile-18.svg"
+      },
+      "dc-ranked": {
+        "layout": "decision-detail",
+        "zone": "decide",
+        "x": 1210,
+        "y": 590,
+        "w": 330,
+        "h": 100,
+        "ink": "purple",
+        "title": "Ranked items",
+        "sub": "priority, formula or AI model",
+        "info": {
+          "what": "Eligible items ordered by the chosen ranking method.",
+          "value": "Show the most relevant eligible item first.",
+          "tech": "Ranking can use static priority, a ranking formula or an AI model trained on outcomes."
+        }
+      },
+      "dc-fallback": {
+        "layout": "decision-detail",
+        "zone": "decide",
+        "x": 1570,
+        "y": 590,
+        "w": 330,
+        "h": 100,
+        "ink": "ink",
+        "title": "Fallback item",
+        "sub": "when nothing qualifies",
+        "info": {
+          "what": "A default item returned if no item is eligible.",
+          "value": "The placement is never empty.",
+          "tech": "Configured in the decision policy."
+        }
+      },
+      "dc-datasets": {
+        "layout": "decision-detail",
+        "zone": "decide",
+        "x": 1210,
+        "y": 700,
+        "w": 690,
+        "h": 100,
+        "ink": "blue",
+        "title": "Experience event datasets",
+        "sub": "reporting, capping and ranking models",
+        "info": {
+          "what": "Datasets that store proposition displays and interactions.",
+          "value": "Close the loop between decisions and outcomes.",
+          "tech": "Feed decisioning reports, capping counts and AI ranking models, where configured."
+        }
+      }
+    },
+    "links": {
+      "dc-l-persona-page": {
+        "from": "dc-persona",
+        "to": "dc-page",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.17
+      },
+      "dc-l-page-edge": {
+        "from": "dc-page",
+        "to": "dc-edge",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.25,
+        "toAt": 0.25
+      },
+      "dc-l-edge-policy": {
+        "from": "dc-edge",
+        "to": "dc-policy",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.229
+      },
+      "dc-l-catalog-policy": {
+        "from": "dc-catalog",
+        "to": "dc-policy",
+        "ink": "yellow",
+        "flow": "intra",
+        "fromSide": "l",
+        "toSide": "r"
+      },
+      "dc-l-policy-select": {
+        "from": "dc-policy",
+        "to": "dc-select",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "dc-l-profile-select": {
+        "from": "dc-profile",
+        "to": "dc-select",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "l",
+        "toSide": "r"
+      },
+      "dc-l-select-ranked": {
+        "from": "dc-select",
+        "to": "dc-ranked",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "dc-l-fallback-ranked": {
+        "from": "dc-fallback",
+        "to": "dc-ranked",
+        "ink": "ink-muted",
+        "flow": "intra",
+        "fromSide": "l",
+        "toSide": "r",
+        "dash": true
+      },
+      "dc-l-ranked-edge": {
+        "from": "dc-ranked",
+        "to": "dc-edge",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "l",
+        "toSide": "r",
+        "toAt": 0.85
+      },
+      "dc-l-edge-page": {
+        "from": "dc-edge",
+        "to": "dc-page",
+        "ink": "purple",
+        "flow": "activation",
+        "fromSide": "l",
+        "toSide": "r",
+        "fromAt": 0.75,
+        "toAt": 0.75
+      },
+      "dc-l-page-events": {
+        "from": "dc-page",
+        "to": "dc-events",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "dc-l-events-datasets": {
+        "from": "dc-events",
+        "to": "dc-datasets",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      }
+    }
+  },
+  "chapters": {
+    "dcl-request": {
+      "title": "A placement asks for content",
+      "panel": "Request",
+      "thought": "What’s on offer for me today?",
+      "moment": "{customer} opens a page with a placement for personalised content.",
+      "scene": "decision-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "A code-based experience defines a placement on a page or app screen. When {customer} opens it, Web SDK or Mobile SDK sends a request through the Edge Network, using a datastream configured for Journey Optimizer decisioning, with context such as the page and device.",
+      "ask": "Which placement would you personalise first?",
+      "steps": [
+        {
+          "show": [
+            "dc-persona",
+            "dc-page",
+            "dc-l-persona-page"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "dc-edge",
+            "dc-l-page-edge"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "dc-l-page-edge",
+              "ink": "orange",
+              "label": "request + context"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "dcl-policy": {
+      "title": "The decision policy reads the catalog",
+      "panel": "Evaluate",
+      "thought": "Only show me offers I can actually use.",
+      "moment": "Only items {customer} is eligible for are considered.",
+      "scene": "decision-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "The code-based campaign contains a decision policy. It reads the offer catalog — items with attributes, priority and constraints — and evaluates selection strategies. Each strategy applies eligibility rules using audiences, profile attributes and the context sent with the request. Capping is configured on items as a constraint.",
+      "ask": "Which rules decide who is eligible for an offer?",
+      "steps": [
+        {
+          "show": [
+            "dc-persona",
+            "dc-page",
+            "dc-edge",
+            "dc-l-persona-page",
+            "dc-l-page-edge"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "dc-policy",
+            "dc-l-edge-policy"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "dc-l-edge-policy",
+              "ink": "orange",
+              "label": "decision request"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "dc-catalog",
+            "dc-l-catalog-policy"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "dc-select",
+            "dc-profile",
+            "dc-l-policy-select",
+            "dc-l-profile-select"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "dc-l-profile-select",
+              "ink": "green",
+              "label": "eligibility"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "dcl-rank": {
+      "title": "Rank, or fall back",
+      "panel": "Rank",
+      "thought": "The best one for me, not the newest.",
+      "moment": "Eligible items are ordered for {customer}.",
+      "scene": "decision-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Eligible items are ordered by priority, a ranking formula or an AI model, and the number of items the policy asks for is chosen. If nothing qualifies, the configured fallback item is used, so the placement is never empty.",
+      "ask": "How should competing offers be ranked?",
+      "steps": [
+        {
+          "show": [
+            "dc-persona",
+            "dc-page",
+            "dc-edge",
+            "dc-l-persona-page",
+            "dc-l-page-edge",
+            "dc-policy",
+            "dc-select",
+            "dc-l-edge-policy",
+            "dc-l-policy-select"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "dc-ranked",
+            "dc-l-select-ranked"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "dc-l-select-ranked",
+              "ink": "purple",
+              "label": "ranked"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "dc-fallback",
+            "dc-l-fallback-ranked"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "dc-l-fallback-ranked",
+              "ink": "ink-muted",
+              "label": "if none"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "dcl-render": {
+      "title": "Render it in the same placement",
+      "panel": "Render",
+      "thought": "Oh, that’s exactly what I needed.",
+      "moment": "{customer} sees the chosen item where the placement was.",
+      "scene": "decision-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "The chosen item returns through the Edge Network and the page or app renders it in the same placement, usually as the page loads. The decision is returned to the experience; it is not written to the profile by default.",
+      "ask": "What should happen if the decision takes too long?",
+      "steps": [
+        {
+          "show": [
+            "dc-persona",
+            "dc-page",
+            "dc-edge",
+            "dc-l-persona-page",
+            "dc-l-page-edge",
+            "dc-ranked"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "dc-l-ranked-edge",
+            "dc-l-edge-page"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "dc-l-ranked-edge",
+              "ink": "purple",
+              "label": "item"
+            },
+            {
+              "l": "dc-l-edge-page",
+              "ink": "purple",
+              "label": "render"
+            }
+          ],
+          "wait": 1600
+        },
+        {
+          "flash": [
+            "dc-page"
+          ],
+          "wait": 800
+        }
+      ]
+    },
+    "dcl-learn": {
+      "title": "Record what was seen and chosen",
+      "panel": "Learn",
+      "thought": "I clicked it — good call.",
+      "moment": "What {customer} saw and clicked becomes learning for the next decision.",
+      "scene": "decision-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Display and click events are sent back through the SDK and land in experience event datasets. They feed decisioning reports, capping counts and AI ranking models, where configured.",
+      "ask": "Which outcome should the ranking learn from?",
+      "steps": [
+        {
+          "show": [
+            "dc-persona",
+            "dc-page",
+            "dc-l-persona-page"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "dc-events",
+            "dc-l-page-events"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "dc-datasets",
+            "dc-l-events-datasets"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "dc-l-events-datasets",
+              "ink": "orange",
+              "label": "display · click"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "decision-flow": {
+      "label": "Decisioning · how one placement is decided",
+      "value": [
+        "Personalise a placement without rebuilding the page",
+        "Only eligible items, ranked for the person",
+        "Never an empty slot",
+        "Every display teaches the next decision"
+      ],
+      "valueSay": "Decisioning picks the best eligible item for {customer} at the edge and renders it in place, with a fallback when nothing qualifies, and learns from every display and click.",
+      "selectable": false,
+      "chapters": [
+        "dcl-request",
+        "dcl-policy",
+        "dcl-rank",
+        "dcl-render",
+        "dcl-learn"
+      ],
+      "audience": "customer"
+    }
+  }
+}

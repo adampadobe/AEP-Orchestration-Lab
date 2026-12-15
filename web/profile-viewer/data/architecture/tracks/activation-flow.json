@@ -1,0 +1,730 @@
+{
+  "schemaVersion": 3,
+  "id": "activation-flow",
+  "audience": "customer",
+  "layouts": {
+    "activation-detail": {
+      "label": "How Real-Time CDP activates audiences",
+      "zones": [
+        {
+          "id": "audiences",
+          "label": "Profile & audiences",
+          "x": 0,
+          "width": 560
+        },
+        {
+          "id": "govern",
+          "label": "Mapping & data-use checks",
+          "x": 560,
+          "width": 620
+        },
+        {
+          "id": "send",
+          "label": "Destinations & live lookups",
+          "x": 1180,
+          "width": 740
+        }
+      ]
+    }
+  },
+  "board": {
+    "nodes": {
+      "act-persona": {
+        "layout": "activation-detail",
+        "zone": "audiences",
+        "x": 20,
+        "y": 290,
+        "w": 176,
+        "h": 300,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The person whose behaviour changes which audiences they belong to.",
+          "value": "Keep every architecture choice tied to a real customer moment.",
+          "tech": "A fictional industry persona. No live customer information is used."
+        },
+        "persona": true,
+        "customer": true
+      },
+      "act-profile": {
+        "layout": "activation-detail",
+        "zone": "audiences",
+        "x": 230,
+        "y": 290,
+        "w": 310,
+        "h": 110,
+        "ink": "green",
+        "title": "Real-Time Customer Profile",
+        "sub": "profile-enabled data",
+        "info": {
+          "what": "The unified profile built from profile-enabled datasets and identities.",
+          "value": "Every audience starts from the same governed view of the person.",
+          "tech": "Audiences evaluate profile attributes, experience events and audience membership."
+        },
+        "logo": "images/smock-realtime-customer-profile-18.svg"
+      },
+      "act-audiences": {
+        "layout": "activation-detail",
+        "zone": "audiences",
+        "x": 230,
+        "y": 440,
+        "w": 310,
+        "h": 120,
+        "ink": "yellow",
+        "title": "Audience evaluation",
+        "sub": "batch · streaming · edge",
+        "info": {
+          "what": "Audience Portal rules evaluated against the profile.",
+          "value": "The freshness of an audience matches how quickly the business needs to act.",
+          "tech": "Batch evaluation runs on a schedule; streaming and edge evaluation apply only to rules that qualify for them."
+        }
+      },
+      "act-fac": {
+        "layout": "activation-detail",
+        "zone": "audiences",
+        "x": 230,
+        "y": 600,
+        "w": 310,
+        "h": 100,
+        "ink": "teal",
+        "title": "Federated audiences",
+        "sub": "composed in place",
+        "info": {
+          "what": "Federated Audience Composition builds audiences with queries that run in the warehouse.",
+          "value": "Use warehouse audiences without copying the warehouse into Experience Platform.",
+          "tech": "Only the resulting audience, and enrichment attributes the team selects, is brought in as an external audience."
+        }
+      },
+      "act-warehouse": {
+        "layout": "activation-detail",
+        "zone": "audiences",
+        "x": 230,
+        "y": 740,
+        "w": 310,
+        "h": 100,
+        "ink": "teal",
+        "title": "Customer warehouse",
+        "sub": "data stays here",
+        "info": {
+          "what": "The customer-owned cloud data warehouse.",
+          "value": "Keep the system the data team already trusts.",
+          "tech": "Supported warehouses include Snowflake, Google BigQuery, Databricks and Amazon Redshift."
+        },
+        "customer": true,
+        "slot": "warehouse"
+      },
+      "act-mapping": {
+        "layout": "activation-detail",
+        "zone": "govern",
+        "x": 590,
+        "y": 440,
+        "w": 560,
+        "h": 120,
+        "ink": "blue",
+        "title": "Activation & mapping",
+        "sub": "audiences, identities and attributes",
+        "info": {
+          "what": "The activation workflow selects audiences and maps identities and attributes to destination fields.",
+          "value": "Each destination receives only what it needs.",
+          "tech": "Mapping is configured per destination dataflow, with the identity namespaces the partner accepts."
+        }
+      },
+      "act-policy": {
+        "layout": "activation-detail",
+        "zone": "govern",
+        "x": 590,
+        "y": 600,
+        "w": 560,
+        "h": 110,
+        "ink": "red",
+        "title": "Data-use policy check",
+        "sub": "labels vs. the destination's marketing action",
+        "info": {
+          "what": "Data-use labels are compared with the marketing actions configured on the destination.",
+          "value": "Sensitive data cannot leave by accident.",
+          "tech": "Policy evaluation runs when the activation is saved and when audiences or mappings change."
+        }
+      },
+      "act-blocked": {
+        "layout": "activation-detail",
+        "zone": "govern",
+        "x": 590,
+        "y": 750,
+        "w": 560,
+        "h": 100,
+        "ink": "red",
+        "title": "Violation: export stops",
+        "sub": "the reason is shown",
+        "info": {
+          "what": "A conflicting label and policy blocks the activation.",
+          "value": "The team sees which field and policy caused the block.",
+          "tech": "Data lineage in the violation dialog shows where the restricted field came from."
+        }
+      },
+      "act-lookup": {
+        "layout": "activation-detail",
+        "zone": "send",
+        "x": 1210,
+        "y": 290,
+        "w": 450,
+        "h": 110,
+        "ink": "teal",
+        "title": "Call centre & store systems",
+        "sub": "read a profile on request",
+        "info": {
+          "what": "Customer-owned agent and store applications.",
+          "value": "Answer a live request with the same profile marketing uses.",
+          "tech": "Applications call the Real-Time Customer Profile API with an identity the agent already has."
+        },
+        "customer": true,
+        "slot": "callcenter"
+      },
+      "act-monitor": {
+        "layout": "activation-detail",
+        "zone": "send",
+        "x": 1690,
+        "y": 290,
+        "w": 210,
+        "h": 110,
+        "ink": "blue",
+        "title": "Monitoring",
+        "sub": "runs & failures",
+        "info": {
+          "what": "Dataflow monitoring for every destination.",
+          "value": "Operations can see what was sent and what was held back.",
+          "tech": "Shows dataflow runs, profiles activated, identities excluded and failures."
+        }
+      },
+      "act-flow": {
+        "layout": "activation-detail",
+        "zone": "send",
+        "x": 1210,
+        "y": 440,
+        "w": 200,
+        "h": 402,
+        "ink": "blue",
+        "title": "Destination dataflows",
+        "sub": "streaming or scheduled files",
+        "info": {
+          "what": "The configured connection from audiences to one destination.",
+          "value": "Each partner gets its own schedule, mapping and policy check.",
+          "tech": "Streaming destinations update as membership changes; file-based destinations export on a schedule."
+        }
+      },
+      "act-edge": {
+        "layout": "activation-detail",
+        "zone": "send",
+        "x": 1440,
+        "y": 440,
+        "w": 460,
+        "h": 90,
+        "ink": "orange",
+        "title": "Edge personalization",
+        "sub": "Target or custom, next page",
+        "info": {
+          "what": "Edge destinations such as Adobe Target and custom personalization.",
+          "value": "Use an audience on the same or next page.",
+          "tech": "Edge destinations need audiences that qualify for edge or streaming evaluation and a configured datastream."
+        },
+        "logo": "images/adobe-experience-platform-logo-tags.png"
+      },
+      "act-ads": {
+        "layout": "activation-detail",
+        "zone": "send",
+        "x": 1440,
+        "y": 544,
+        "w": 460,
+        "h": 90,
+        "ink": "pink",
+        "title": "Paid media & social",
+        "sub": "streaming audience export",
+        "info": {
+          "what": "Advertising and social platforms.",
+          "value": "Suppress converted customers and reach look-alikes with consented audiences.",
+          "tech": "Streaming destinations send hashed identities the platform matches; match rates depend on the partner."
+        },
+        "customer": true,
+        "slot": "ads"
+      },
+      "act-files": {
+        "layout": "activation-detail",
+        "zone": "send",
+        "x": 1440,
+        "y": 648,
+        "w": 460,
+        "h": 90,
+        "ink": "teal",
+        "title": "Email & cloud files",
+        "sub": "ESP, Amazon S3, Azure Blob, SFTP",
+        "info": {
+          "what": "File-based destinations for email platforms and cloud storage.",
+          "value": "Feed the tools that work from files.",
+          "tech": "Exports run on a configured schedule with selected attributes."
+        },
+        "customer": true
+      },
+      "act-streams": {
+        "layout": "activation-detail",
+        "zone": "send",
+        "x": 1440,
+        "y": 752,
+        "w": 460,
+        "h": 90,
+        "ink": "teal",
+        "title": "Enterprise streams",
+        "sub": "Kinesis · Event Hubs · HTTP API",
+        "info": {
+          "what": "Enterprise destinations that stream audience changes to customer-owned systems.",
+          "value": "Let the customer’s own applications react to audience changes.",
+          "tech": "Amazon Kinesis, Azure Event Hubs and HTTP API destinations, where licensed. Destination SDK supports partner and custom destinations."
+        },
+        "customer": true
+      }
+    },
+    "links": {
+      "act-l-persona-profile": {
+        "from": "act-persona",
+        "to": "act-profile",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.18
+      },
+      "act-l-profile-audiences": {
+        "from": "act-profile",
+        "to": "act-audiences",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "act-l-warehouse-fac": {
+        "from": "act-warehouse",
+        "to": "act-fac",
+        "ink": "teal",
+        "flow": "ingress",
+        "fromSide": "t",
+        "toSide": "b",
+        "both": true
+      },
+      "act-l-fac-audiences": {
+        "from": "act-fac",
+        "to": "act-audiences",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "t",
+        "toSide": "b"
+      },
+      "act-l-audiences-mapping": {
+        "from": "act-audiences",
+        "to": "act-mapping",
+        "ink": "yellow",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "act-l-mapping-policy": {
+        "from": "act-mapping",
+        "to": "act-policy",
+        "ink": "red",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "act-l-policy-blocked": {
+        "from": "act-policy",
+        "to": "act-blocked",
+        "ink": "red",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t",
+        "dash": true
+      },
+      "act-l-policy-flow": {
+        "from": "act-policy",
+        "to": "act-flow",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.535
+      },
+      "act-l-flow-edge": {
+        "from": "act-flow",
+        "to": "act-edge",
+        "ink": "orange",
+        "flow": "activation",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.112
+      },
+      "act-l-flow-ads": {
+        "from": "act-flow",
+        "to": "act-ads",
+        "ink": "pink",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.371
+      },
+      "act-l-flow-files": {
+        "from": "act-flow",
+        "to": "act-files",
+        "ink": "teal",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.629
+      },
+      "act-l-flow-streams": {
+        "from": "act-flow",
+        "to": "act-streams",
+        "ink": "teal",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.888
+      },
+      "act-l-profile-lookup": {
+        "from": "act-profile",
+        "to": "act-lookup",
+        "ink": "green",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      }
+    }
+  },
+  "chapters": {
+    "act-qualify": {
+      "title": "Who qualifies, and how fast",
+      "panel": "Evaluate audiences",
+      "thought": "Why am I seeing this offer?",
+      "moment": "{customer} just did something that changes which audiences they belong to.",
+      "scene": "activation-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Audiences are evaluated against the profile in three ways. Batch evaluation runs on a schedule. Streaming evaluation updates eligible audiences within minutes as events arrive. Edge evaluation handles eligible audiences on the Edge Network for same-page or next-page personalization. Not every audience rule qualifies for streaming or edge evaluation.",
+      "ask": "Which audiences need to change in minutes, and which can wait until tomorrow?",
+      "steps": [
+        {
+          "show": [
+            "act-persona",
+            "act-profile",
+            "act-l-persona-profile"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "act-audiences",
+            "act-l-profile-audiences"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "act-l-profile-audiences",
+              "ink": "green",
+              "label": "batch · streaming · edge"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "act-federated": {
+      "title": "Use warehouse audiences without copying the warehouse",
+      "panel": "Compose in place",
+      "thought": "My membership tier lives in their warehouse.",
+      "moment": "Some of what the business knows about {customer} stays in the data warehouse.",
+      "scene": "activation-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Federated Audience Composition runs queries in the customer's warehouse, such as Snowflake, Google BigQuery, Databricks or Amazon Redshift. The warehouse data is not copied; only the resulting audience, with any enrichment attributes the team selects, comes into Experience Platform as an external audience that can be activated.",
+      "ask": "Which audiences already live in your warehouse today?",
+      "steps": [
+        {
+          "show": [
+            "act-persona",
+            "act-profile",
+            "act-audiences",
+            "act-l-persona-profile",
+            "act-l-profile-audiences"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "act-warehouse",
+            "act-fac",
+            "act-l-warehouse-fac"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "act-l-warehouse-fac",
+              "ink": "teal",
+              "label": "query in place"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "act-l-fac-audiences"
+          ],
+          "wait": 500
+        },
+        {
+          "pulse": [
+            {
+              "l": "act-l-fac-audiences",
+              "ink": "teal",
+              "label": "external audience"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "act-govern": {
+      "title": "Check policy before anything leaves",
+      "panel": "Map and govern",
+      "thought": "Don’t share my health data with advertisers.",
+      "moment": "Before an audience including {customer} leaves Adobe, the platform checks how that data may be used.",
+      "scene": "activation-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "An activation selects audiences, then maps identities and attributes to the destination's fields. Data-use labels on datasets and fields are compared with the marketing actions configured on the destination. If a label conflicts with a policy, the activation is blocked and the reason is shown, so restricted data is not exported by accident. Consent policies, where licensed, also remove profiles that have not agreed.",
+      "ask": "Which data must never leave for advertising?",
+      "steps": [
+        {
+          "show": [
+            "act-persona",
+            "act-profile",
+            "act-audiences",
+            "act-l-persona-profile",
+            "act-l-profile-audiences"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "act-mapping",
+            "act-l-audiences-mapping"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "act-l-audiences-mapping",
+              "ink": "yellow",
+              "label": "select + map"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "act-policy",
+            "act-l-mapping-policy"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "act-l-mapping-policy",
+              "ink": "red",
+              "label": "labels vs. action"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "act-blocked",
+            "act-l-policy-blocked"
+          ],
+          "wait": 1200
+        }
+      ]
+    },
+    "act-destinations": {
+      "title": "Send to the systems that act",
+      "panel": "Activate",
+      "thought": "Stop showing me ads for what I bought.",
+      "moment": "Permitted audiences reach the systems that will act for {customer}.",
+      "scene": "activation-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Permitted audiences flow through destination dataflows. Streaming destinations, such as advertising and social platforms, update as membership changes. File-based destinations deliver scheduled exports to email platforms and cloud storage like Amazon S3 or Azure Blob. Edge destinations make audiences available to Adobe Target or custom personalization on the next page. Enterprise destinations — Amazon Kinesis, Azure Event Hubs and the HTTP API — stream to the customer’s own systems where licensed, and Destination SDK supports partner and custom destinations.",
+      "ask": "Which systems should act on these audiences, and how fresh must they be?",
+      "steps": [
+        {
+          "show": [
+            "act-persona",
+            "act-profile",
+            "act-audiences",
+            "act-mapping",
+            "act-policy",
+            "act-l-persona-profile",
+            "act-l-profile-audiences",
+            "act-l-audiences-mapping",
+            "act-l-mapping-policy"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "act-flow",
+            "act-l-policy-flow"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "act-l-policy-flow",
+              "ink": "blue",
+              "label": "permitted"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "act-edge",
+            "act-ads",
+            "act-files",
+            "act-streams",
+            "act-l-flow-edge",
+            "act-l-flow-ads",
+            "act-l-flow-files",
+            "act-l-flow-streams"
+          ],
+          "wait": 1000
+        },
+        {
+          "pulse": [
+            {
+              "l": "act-l-flow-edge",
+              "ink": "orange",
+              "label": "next page"
+            },
+            {
+              "l": "act-l-flow-ads",
+              "ink": "pink",
+              "label": "streaming"
+            },
+            {
+              "l": "act-l-flow-files",
+              "ink": "teal",
+              "label": "scheduled"
+            },
+            {
+              "l": "act-l-flow-streams",
+              "ink": "teal",
+              "label": "where licensed"
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    },
+    "act-lookup": {
+      "title": "Answer a live request, then watch every run",
+      "panel": "Look up and monitor",
+      "thought": "Do they know I called yesterday?",
+      "moment": "{customer} calls the contact centre, and the agent needs context now.",
+      "scene": "activation-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Some systems need to ask rather than receive. A call centre or store application can read a profile on demand through the Real-Time Customer Profile API, using an identity the agent already has. Every destination dataflow is monitored for runs, profiles activated, identities excluded and failures, so operations teams can see what was sent and what was held back.",
+      "ask": "Which teams need to look up a customer in the moment?",
+      "steps": [
+        {
+          "show": [
+            "act-persona",
+            "act-profile",
+            "act-l-persona-profile"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "act-lookup",
+            "act-l-profile-lookup"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "act-l-profile-lookup",
+              "ink": "green",
+              "label": "Profile API"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "act-monitor"
+          ],
+          "wait": 500
+        },
+        {
+          "flash": [
+            "act-monitor"
+          ],
+          "wait": 900
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "activation-flow": {
+      "label": "Activation · how audiences reach destinations",
+      "value": [
+        "Evaluate audiences at the speed the use case needs",
+        "Use warehouse audiences without copying data",
+        "Block restricted data before it leaves",
+        "Send to every system that acts, and see every run"
+      ],
+      "valueSay": "One governed profile feeds every audience, and every export is checked against the customer’s own policies before it leaves. {customer} sees consistent, permitted experiences across advertising, email, the website and the contact centre.",
+      "selectable": false,
+      "chapters": [
+        "act-qualify",
+        "act-federated",
+        "act-govern",
+        "act-destinations",
+        "act-lookup"
+      ],
+      "audience": "customer"
+    }
+  }
+}

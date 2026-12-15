@@ -169,6 +169,36 @@
         "file": "tracks/ingest-flow.json",
         "category": "platform",
         "audience": "customer"
+      },
+      {
+        "id": "activation-flow",
+        "file": "tracks/activation-flow.json",
+        "category": "platform",
+        "audience": "customer"
+      },
+      {
+        "id": "journey-flow",
+        "file": "tracks/journey-flow.json",
+        "category": "platform",
+        "audience": "customer"
+      },
+      {
+        "id": "insight-flow",
+        "file": "tracks/insight-flow.json",
+        "category": "platform",
+        "audience": "customer"
+      },
+      {
+        "id": "governance-flow",
+        "file": "tracks/governance-flow.json",
+        "category": "platform",
+        "audience": "customer"
+      },
+      {
+        "id": "decision-flow",
+        "file": "tracks/decision-flow.json",
+        "category": "platform",
+        "audience": "customer"
       }
     ]
   },
@@ -1695,6 +1725,36 @@
       ]
     }
   ],
+  "products": [
+    {
+      "id": "aem",
+      "label": "AEM Sites & Assets"
+    },
+    {
+      "id": "creative-cloud",
+      "label": "Creative Cloud"
+    },
+    {
+      "id": "rtcdp",
+      "label": "Real-Time CDP"
+    },
+    {
+      "id": "fac",
+      "label": "Federated Audience Composition"
+    },
+    {
+      "id": "decisioning",
+      "label": "Journey Optimizer Decisioning"
+    },
+    {
+      "id": "ajo",
+      "label": "Journey Optimizer"
+    },
+    {
+      "id": "cja",
+      "label": "Customer Journey Analytics"
+    }
+  ],
   "stacks": [
     {
       "id": "snowflake",
@@ -1780,35 +1840,10 @@
               "thought": "Those Lisbon photos look amazing.",
               "moment": "Maya sees the same approved Lisbon imagery and messaging across the route page and relevant campaign content."
             },
-            "recognize": {
-              "panel": "Signs in",
-              "thought": "Let me log in on the app to check.",
-              "moment": "Maya compares flight times in her browser, then signs in to the app. The airline can now recognise her there, and can connect earlier activity only if the right identity signals were collected and linked."
-            },
             "enterprise": {
               "panel": "Loyalty member",
               "thought": "They know I’m a Gold member, right?",
               "moment": "Maya is already a loyalty member. The airline can use authorised loyalty or booking context rather than asking for information it already has."
-            },
-            "personalize": {
-              "panel": "Comes back",
-              "thought": "Oh — a Friday flight that fits.",
-              "moment": "When Maya returns, she sees a relevant flight option if she qualifies. Otherwise she gets the same standard flight search as any visitor."
-            },
-            "ajo-entry": {
-              "panel": "Saves trip",
-              "thought": "I’ll save it and decide later.",
-              "moment": "Maya saves an itinerary but does not book. The airline can use that moment to start checking whether a reminder would help."
-            },
-            "follow-up": {
-              "panel": "Reminder",
-              "thought": "Good timing — the fare’s still there.",
-              "moment": "Maya gets a reminder only if she still has not booked and has opted in to the channel. If she books first, the reminder is withheld."
-            },
-            "cdp-activation": {
-              "panel": "Sees an ad",
-              "thought": "Lisbon again… tempting.",
-              "moment": "Maya qualifies for a saved-itinerary audience. The airline can use it in an eligible ad destination, without treating membership as permission to message her."
             },
             "measure": {
               "panel": "Books",
@@ -1829,21 +1864,6 @@
               "panel": "Verifies",
               "thought": "Did it actually work?",
               "moment": "After an approved change, the marketer verifies what was applied and monitors bookings and unsubscribes against the original goal."
-            },
-            "cja-analyze": {
-              "panel": "Compares fares",
-              "thought": "Lisbon again… still deciding.",
-              "moment": "Maya's searches, app visits and email clicks from the last two weeks become one journey the airline can analyse, not three separate reports."
-            },
-            "cja-act": {
-              "panel": "Joins audience",
-              "thought": "Huh, that offer is spot on.",
-              "moment": "Maya falls into an analyst-built 'Lisbon intenders' audience. It is published to her profile so journeys and paid media can use it."
-            },
-            "decide-deep": {
-              "panel": "Sees offer",
-              "thought": "Extra legroom on Friday? Nice.",
-              "moment": "As Maya's page loads, the edge picks the best offer she is eligible for, or the standard fallback, before the page renders."
             },
             "target-design": {
               "panel": "Compares flights",
@@ -1914,6 +1934,36 @@
               "panel": "Answer questions where data belongs",
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
+            },
+            "jfl-entry": {
+              "panel": "Saves trip",
+              "thought": "I’ll save it and decide later.",
+              "moment": "Maya saves an itinerary but does not book. The airline can use that moment to start checking whether a reminder would help."
+            },
+            "jfl-send": {
+              "panel": "Reminder",
+              "thought": "Good timing — the fare’s still there.",
+              "moment": "Maya gets a reminder only if she still has not booked and has opted in to the channel. If she books first, the reminder is withheld."
+            },
+            "act-destinations": {
+              "panel": "Sees an ad",
+              "thought": "Lisbon again… tempting.",
+              "moment": "Maya qualifies for a saved-itinerary audience. The airline can use it in an eligible ad destination, without treating membership as permission to message her."
+            },
+            "inl-datasets": {
+              "panel": "Compares fares",
+              "thought": "Lisbon again… still deciding.",
+              "moment": "Maya's searches, app visits and email clicks from the last two weeks become one journey the airline can analyse, not three separate reports."
+            },
+            "inl-act": {
+              "panel": "Joins audience",
+              "thought": "Huh, that offer is spot on.",
+              "moment": "Maya falls into an analyst-built 'Lisbon intenders' audience. It is published to her profile so journeys and paid media can use it."
+            },
+            "dcl-render": {
+              "panel": "Sees offer",
+              "thought": "Extra legroom on Friday? Nice.",
+              "moment": "As Maya's page loads, the edge picks the best offer she is eligible for, or the standard fallback, before the page renders."
             }
           },
           "concierge": {
@@ -1970,35 +2020,10 @@
               "thought": "That jacket looks great in the photos.",
               "moment": "Sam sees consistent jacket photography and fit messaging on the product page and in approved campaign variants."
             },
-            "recognize": {
-              "panel": "Signs in",
-              "thought": "I saved one last week — let me sign in.",
-              "moment": "Sam browses without signing in, then signs in to check a saved basket. With eligible identity signals, the retailer can connect what Sam did across those visits."
-            },
             "enterprise": {
               "panel": "Member",
               "thought": "I’m a loyalty member; does that count?",
               "moment": "Sam already has a loyalty account. The retailer can use permitted purchase and loyalty context rather than treating Sam as a new customer."
-            },
-            "personalize": {
-              "panel": "Comes back",
-              "thought": "Nice — jackets I’d actually wear.",
-              "moment": "When Sam comes back, the site can show a relevant jacket placement when eligible. Otherwise the standard product page still works."
-            },
-            "ajo-entry": {
-              "panel": "Leaves basket",
-              "thought": "I’ll think about it.",
-              "moment": "Sam adds the jacket to a basket and leaves before paying. The retailer can use the basket event to start a recovery journey."
-            },
-            "follow-up": {
-              "panel": "Reminder",
-              "thought": "Oh right — is it still in stock?",
-              "moment": "A basket reminder is useful only while Sam has not purchased, the channel is permitted and the journey conditions are met. Buying first stops a later reminder."
-            },
-            "cdp-activation": {
-              "panel": "Sees an ad",
-              "thought": "That jacket again… okay, okay.",
-              "moment": "Sam qualifies for an audience of interested shoppers. A supported destination may receive the approved membership; no message is sent just because Sam qualifies."
             },
             "measure": {
               "panel": "Buys",
@@ -2019,21 +2044,6 @@
               "panel": "Verifies",
               "thought": "Did the new fit guide help?",
               "moment": "The marketer verifies that the approved placement changed and monitors product-page conversion before deciding what to do next."
-            },
-            "cja-analyze": {
-              "panel": "Browses",
-              "thought": "Still deciding on that jacket.",
-              "moment": "Sam's browsing, app sessions and store visit become one journey the retailer can analyse across channels."
-            },
-            "cja-act": {
-              "panel": "Joins audience",
-              "thought": "They know I like outerwear.",
-              "moment": "Sam lands in an analyst-built 'high-intent outerwear' audience, published to the profile for journeys and paid media."
-            },
-            "decide-deep": {
-              "panel": "Sees offer",
-              "thought": "Free returns on this one? Sold.",
-              "moment": "As the product page loads, the edge chooses the best offer Sam is eligible for, or a standard message if none apply."
             },
             "target-design": {
               "panel": "Checks the fit",
@@ -2104,6 +2114,36 @@
               "panel": "Answer questions where data belongs",
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
+            },
+            "jfl-entry": {
+              "panel": "Leaves basket",
+              "thought": "I’ll think about it.",
+              "moment": "Sam adds the jacket to a basket and leaves before paying. The retailer can use the basket event to start a recovery journey."
+            },
+            "jfl-send": {
+              "panel": "Reminder",
+              "thought": "Oh right — is it still in stock?",
+              "moment": "A basket reminder is useful only while Sam has not purchased, the channel is permitted and the journey conditions are met. Buying first stops a later reminder."
+            },
+            "act-destinations": {
+              "panel": "Sees an ad",
+              "thought": "That jacket again… okay, okay.",
+              "moment": "Sam qualifies for an audience of interested shoppers. A supported destination may receive the approved membership; no message is sent just because Sam qualifies."
+            },
+            "inl-datasets": {
+              "panel": "Browses",
+              "thought": "Still deciding on that jacket.",
+              "moment": "Sam's browsing, app sessions and store visit become one journey the retailer can analyse across channels."
+            },
+            "inl-act": {
+              "panel": "Joins audience",
+              "thought": "They know I like outerwear.",
+              "moment": "Sam lands in an analyst-built 'high-intent outerwear' audience, published to the profile for journeys and paid media."
+            },
+            "dcl-render": {
+              "panel": "Sees offer",
+              "thought": "Free returns on this one? Sold.",
+              "moment": "As the product page loads, the edge chooses the best offer Sam is eligible for, or a standard message if none apply."
             }
           },
           "concierge": {
@@ -2160,35 +2200,10 @@
               "thought": "Finally, a plain-English guide.",
               "moment": "The bank reuses compliance-approved savings copy, illustrations and disclosures across the guide and campaign."
             },
-            "recognize": {
-              "panel": "Signs in",
-              "thought": "Let me check in my banking app.",
-              "moment": "Nia reads on the web, then signs into the app. A permitted bank customer ID identifies her in the app; earlier browsing only joins if the identity signals support it."
-            },
             "enterprise": {
               "panel": "Known customer",
               "thought": "They already have my account details.",
               "moment": "The bank's customer system supplies permitted product holdings and banking-channel preferences. The bank does not need to use balances or credit scores to offer an adviser appointment."
-            },
-            "personalize": {
-              "panel": "Sees help",
-              "thought": "I can talk to someone without calling?",
-              "moment": "An eligible signed-in visitor sees an adviser-booking prompt. Otherwise the bank serves the standard savings guide. This is not a product approval or a credit decision."
-            },
-            "ajo-entry": {
-              "panel": "Leaves form",
-              "thought": "I'll pick a time after work.",
-              "moment": "Nia starts choosing an adviser slot without confirming. A configured form-start event can enter her into a reminder journey."
-            },
-            "follow-up": {
-              "panel": "Reminder",
-              "thought": "Right, I still need to book that.",
-              "moment": "The bank sends a reminder only if Nia has not booked and the configured channel and consent allow it. It keeps account details out of the message."
-            },
-            "cdp-activation": {
-              "panel": "Savings guide",
-              "thought": "That guide might be useful.",
-              "moment": "A policy-approved audience built from eligible savings-guide engagement can go to a supported destination. The bank does not send account holdings, balances or credit scores."
             },
             "measure": {
               "panel": "Books time",
@@ -2210,21 +2225,6 @@
               "panel": "Verifies",
               "thought": "Did more people book a time?",
               "moment": "The team confirms the approved prompt went live and compares booking completion and reminder volume against the goal."
-            },
-            "cja-analyze": {
-              "panel": "Checks slots",
-              "thought": "I can't find a time that works.",
-              "moment": "The analyst compares eligible guide visits, booking starts and confirmed slots across web and app to see where people drop out."
-            },
-            "cja-act": {
-              "panel": "Gets help",
-              "thought": "A booking link is all I need.",
-              "moment": "The analyst publishes an eligible started-but-not-booked audience to Profile. The bank can use it in AJO if permission and journey rules allow."
-            },
-            "decide-deep": {
-              "panel": "Sees prompt",
-              "thought": "Yes, show me the available times.",
-              "moment": "The bank chooses between an approved savings guide and an adviser-booking prompt for this surface. It never uses the placement to assess product eligibility."
             },
             "target-design": {
               "panel": "Looks for advice",
@@ -2295,6 +2295,36 @@
               "panel": "Answer questions where data belongs",
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
+            },
+            "jfl-entry": {
+              "panel": "Leaves form",
+              "thought": "I'll pick a time after work.",
+              "moment": "Nia starts choosing an adviser slot without confirming. A configured form-start event can enter her into a reminder journey."
+            },
+            "jfl-send": {
+              "panel": "Reminder",
+              "thought": "Right, I still need to book that.",
+              "moment": "The bank sends a reminder only if Nia has not booked and the configured channel and consent allow it. It keeps account details out of the message."
+            },
+            "act-destinations": {
+              "panel": "Savings guide",
+              "thought": "That guide might be useful.",
+              "moment": "A policy-approved audience built from eligible savings-guide engagement can go to a supported destination. The bank does not send account holdings, balances or credit scores."
+            },
+            "inl-datasets": {
+              "panel": "Checks slots",
+              "thought": "I can't find a time that works.",
+              "moment": "The analyst compares eligible guide visits, booking starts and confirmed slots across web and app to see where people drop out."
+            },
+            "inl-act": {
+              "panel": "Gets help",
+              "thought": "A booking link is all I need.",
+              "moment": "The analyst publishes an eligible started-but-not-booked audience to Profile. The bank can use it in AJO if permission and journey rules allow."
+            },
+            "dcl-render": {
+              "panel": "Sees prompt",
+              "thought": "Yes, show me the available times.",
+              "moment": "The bank chooses between an approved savings guide and an adviser-booking prompt for this surface. It never uses the placement to assess product eligibility."
             }
           },
           "concierge": {
@@ -2351,35 +2381,10 @@
               "thought": "Now I can see what's included.",
               "moment": "The team reuses approved plan cards and pricing terms across the public comparison page and renewal campaign."
             },
-            "recognize": {
-              "panel": "Signs in",
-              "thought": "What am I paying now?",
-              "moment": "Leo signs into the carrier app. A configured subscriber ID can resolve his known profile, without assuming everyone on the account is the same person."
-            },
             "enterprise": {
               "panel": "Checks plan",
               "thought": "They know what plan I'm on.",
               "moment": "The carrier's subscription system supplies permitted plan-tier and data-allowance attributes. It remains the authority for plan eligibility and renewal terms."
-            },
-            "personalize": {
-              "panel": "Sees option",
-              "thought": "That's more data without a new phone.",
-              "moment": "Leo sees a SIM-only renewal option only if the configured rules allow it. If eligibility or account context is unavailable, the page shows the standard comparison."
-            },
-            "ajo-entry": {
-              "panel": "Saves plan",
-              "thought": "I'll decide when I get home.",
-              "moment": "Leo saves a SIM-only option. A configured event can start a renewal journey without booking or changing his plan."
-            },
-            "follow-up": {
-              "panel": "Reminder",
-              "thought": "Good, I can go straight back to it.",
-              "moment": "A permitted reminder takes Leo back to his saved comparison. An already completed renewal exits the journey before the reminder."
-            },
-            "cdp-activation": {
-              "panel": "Sees ad",
-              "thought": "I was just comparing those.",
-              "moment": "The carrier can activate permitted SIM-only intenders to an eligible destination and exclude customers who already renewed."
             },
             "measure": {
               "panel": "Renews",
@@ -2401,21 +2406,6 @@
               "panel": "Verifies",
               "thought": "Did more renewals go through?",
               "moment": "The team verifies the approved change and compares completed renewals and related support contacts."
-            },
-            "cja-analyze": {
-              "panel": "Revisits",
-              "thought": "I'm still weighing up two plans.",
-              "moment": "The analyst connects eligible plan views, app sessions and account outcome events to locate friction in the renewal flow."
-            },
-            "cja-act": {
-              "panel": "Gets help",
-              "thought": "I can finish that renewal in the app.",
-              "moment": "An analyst builds an audience of customers who compared a plan but did not renew. AJO can use it for an eligible follow-up."
-            },
-            "decide-deep": {
-              "panel": "Sees offer",
-              "thought": "That's a plan I can actually use.",
-              "moment": "Decisioning ranks offers from the permitted renewal set. The carrier still validates terms and eligibility when Leo places an order."
             },
             "target-design": {
               "panel": "Shops SIM-only",
@@ -2486,6 +2476,36 @@
               "panel": "Answer questions where data belongs",
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
+            },
+            "jfl-entry": {
+              "panel": "Saves plan",
+              "thought": "I'll decide when I get home.",
+              "moment": "Leo saves a SIM-only option. A configured event can start a renewal journey without booking or changing his plan."
+            },
+            "jfl-send": {
+              "panel": "Reminder",
+              "thought": "Good, I can go straight back to it.",
+              "moment": "A permitted reminder takes Leo back to his saved comparison. An already completed renewal exits the journey before the reminder."
+            },
+            "act-destinations": {
+              "panel": "Sees ad",
+              "thought": "I was just comparing those.",
+              "moment": "The carrier can activate permitted SIM-only intenders to an eligible destination and exclude customers who already renewed."
+            },
+            "inl-datasets": {
+              "panel": "Revisits",
+              "thought": "I'm still weighing up two plans.",
+              "moment": "The analyst connects eligible plan views, app sessions and account outcome events to locate friction in the renewal flow."
+            },
+            "inl-act": {
+              "panel": "Gets help",
+              "thought": "I can finish that renewal in the app.",
+              "moment": "An analyst builds an audience of customers who compared a plan but did not renew. AJO can use it for an eligible follow-up."
+            },
+            "dcl-render": {
+              "panel": "Sees offer",
+              "thought": "That's a plan I can actually use.",
+              "moment": "Decisioning ranks offers from the permitted renewal set. The carrier still validates terms and eligibility when Leo places an order."
             }
           },
           "concierge": {
@@ -2542,35 +2562,10 @@
               "thought": "That looks worth watching.",
               "moment": "Approved key art and trailer cuts carry the same series story across the public title page and campaign."
             },
-            "recognize": {
-              "panel": "Signs in",
-              "thought": "Let me switch to my TV profile.",
-              "moment": "Imani signs in and selects her own viewer profile. The service uses a permitted viewer identity rather than treating a shared TV or household account as one person."
-            },
             "enterprise": {
               "panel": "Checks access",
               "thought": "Is it included in my subscription?",
               "moment": "The subscription system supplies authorised tier information, and genre preferences provide viewing context. Playback rights stay with the entitlement service."
-            },
-            "personalize": {
-              "panel": "Sees picks",
-              "thought": "Yes, more documentaries like that.",
-              "moment": "Imani sees an eligible documentary recommendation on a configured surface. Without a permitted viewer profile, she sees the standard catalogue."
-            },
-            "ajo-entry": {
-              "panel": "Saves title",
-              "thought": "I'll watch it on the TV later.",
-              "moment": "Imani saves the documentary. A configured watchlist event can start a journey that checks whether she actually starts playback."
-            },
-            "follow-up": {
-              "panel": "Reminder",
-              "thought": "Perfect, I was looking for that.",
-              "moment": "A reminder is useful only while the title is still available, unplayed and the selected channel is permitted."
-            },
-            "cdp-activation": {
-              "panel": "Sees trailer",
-              "thought": "That's the new series I heard about.",
-              "moment": "Marketing can use a permitted genre-interest audience in a supported destination without sending an individual's viewing history."
             },
             "measure": {
               "panel": "Presses play",
@@ -2592,21 +2587,6 @@
               "panel": "Verifies",
               "thought": "Did playback starts actually rise?",
               "moment": "The team checks that the approved prompt shipped and compares saved-to-play conversion and opt-outs."
-            },
-            "cja-analyze": {
-              "panel": "Changes device",
-              "thought": "Where did I save that series?",
-              "moment": "The analyst compares catalogue, watchlist and player events by eligible viewer identity and device, keeping household and viewer identities distinct."
-            },
-            "cja-act": {
-              "panel": "Gets a nudge",
-              "thought": "That's the series I saved.",
-              "moment": "The analyst publishes a saved-but-unplayed audience to Profile. AJO can act on it only when entitlement, availability and permission checks pass."
-            },
-            "decide-deep": {
-              "panel": "Sees pick",
-              "thought": "Another documentary I'd watch.",
-              "moment": "Decisioning ranks eligible titles for a configured homepage slot, using allowed preferences. It does not grant playback rights."
             },
             "target-design": {
               "panel": "Browses titles",
@@ -2677,6 +2657,36 @@
               "panel": "Answer questions where data belongs",
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
+            },
+            "jfl-entry": {
+              "panel": "Saves title",
+              "thought": "I'll watch it on the TV later.",
+              "moment": "Imani saves the documentary. A configured watchlist event can start a journey that checks whether she actually starts playback."
+            },
+            "jfl-send": {
+              "panel": "Reminder",
+              "thought": "Perfect, I was looking for that.",
+              "moment": "A reminder is useful only while the title is still available, unplayed and the selected channel is permitted."
+            },
+            "act-destinations": {
+              "panel": "Sees trailer",
+              "thought": "That's the new series I heard about.",
+              "moment": "Marketing can use a permitted genre-interest audience in a supported destination without sending an individual's viewing history."
+            },
+            "inl-datasets": {
+              "panel": "Changes device",
+              "thought": "Where did I save that series?",
+              "moment": "The analyst compares catalogue, watchlist and player events by eligible viewer identity and device, keeping household and viewer identities distinct."
+            },
+            "inl-act": {
+              "panel": "Gets a nudge",
+              "thought": "That's the series I saved.",
+              "moment": "The analyst publishes a saved-but-unplayed audience to Profile. AJO can act on it only when entitlement, availability and permission checks pass."
+            },
+            "dcl-render": {
+              "panel": "Sees pick",
+              "thought": "Another documentary I'd watch.",
+              "moment": "Decisioning ranks eligible titles for a configured homepage slot, using allowed preferences. It does not grant playback rights."
             }
           },
           "concierge": {
@@ -2733,35 +2743,10 @@
               "thought": "I know who I'm bringing to this one.",
               "moment": "The club reuses approved fixture artwork across the site, the app and match promotion."
             },
-            "recognize": {
-              "panel": "Signs in",
-              "thought": "I'll sign into my fan account.",
-              "moment": "Jules checks fixtures on the web, then signs in on the club app. With eligible identity signals, the club can connect the same fan across those visits."
-            },
             "enterprise": {
               "panel": "Checks pass",
               "thought": "Does my season pass cover a guest?",
               "moment": "The club can combine permitted favourite-team and season-ticket attributes with ticketing-system context. Ticketing remains authoritative for seats and entitlements."
-            },
-            "personalize": {
-              "panel": "Sees seats",
-              "thought": "Nice, my friend can sit near me.",
-              "moment": "An eligible fan sees an entry point for guest tickets on the chosen fixture. Otherwise the club shows the standard fixture page, not a promise of availability."
-            },
-            "ajo-entry": {
-              "panel": "Saves match",
-              "thought": "I'll check if my friend can make it.",
-              "moment": "Jules saves the fixture without ordering a ticket. A configured save event can start a journey without creating a reservation."
-            },
-            "follow-up": {
-              "panel": "Reminder",
-              "thought": "Good timing, my friend just said yes.",
-              "moment": "If there is still no order and the club can use the channel, Jules gets a fixture reminder. An existing order takes Jules out of the reminder path."
-            },
-            "cdp-activation": {
-              "panel": "Sees ad",
-              "thought": "That's the next home match.",
-              "moment": "The club can activate a policy-approved match-interest audience, excluding fans who already bought and those it cannot reach through that destination."
             },
             "measure": {
               "panel": "Buys ticket",
@@ -2783,21 +2768,6 @@
               "panel": "Verifies",
               "thought": "Did guest orders go up?",
               "moment": "The team confirms the approved prompt went live and checks guest orders and repeat reminders."
-            },
-            "cja-analyze": {
-              "panel": "Checks again",
-              "thought": "Where did I put that match on my list?",
-              "moment": "The analyst connects fixture views, saves and ticket orders to see where fans move between the site, app and ticketing checkout."
-            },
-            "cja-act": {
-              "panel": "Gets update",
-              "thought": "That's the match I'm interested in.",
-              "moment": "The analyst publishes a saved-fixture audience to Profile. The club can use it in a permitted journey and suppress existing orders."
-            },
-            "decide-deep": {
-              "panel": "Sees option",
-              "thought": "Guest ticket? That's exactly it.",
-              "moment": "Decisioning displays an eligible ticket option or a standard fixture message. Ticketing rechecks availability when the fan goes to buy."
             },
             "target-design": {
               "panel": "Finds the fixture",
@@ -2868,6 +2838,36 @@
               "panel": "Answer questions where data belongs",
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
+            },
+            "jfl-entry": {
+              "panel": "Saves match",
+              "thought": "I'll check if my friend can make it.",
+              "moment": "Jules saves the fixture without ordering a ticket. A configured save event can start a journey without creating a reservation."
+            },
+            "jfl-send": {
+              "panel": "Reminder",
+              "thought": "Good timing, my friend just said yes.",
+              "moment": "If there is still no order and the club can use the channel, Jules gets a fixture reminder. An existing order takes Jules out of the reminder path."
+            },
+            "act-destinations": {
+              "panel": "Sees ad",
+              "thought": "That's the next home match.",
+              "moment": "The club can activate a policy-approved match-interest audience, excluding fans who already bought and those it cannot reach through that destination."
+            },
+            "inl-datasets": {
+              "panel": "Checks again",
+              "thought": "Where did I put that match on my list?",
+              "moment": "The analyst connects fixture views, saves and ticket orders to see where fans move between the site, app and ticketing checkout."
+            },
+            "inl-act": {
+              "panel": "Gets update",
+              "thought": "That's the match I'm interested in.",
+              "moment": "The analyst publishes a saved-fixture audience to Profile. The club can use it in a permitted journey and suppress existing orders."
+            },
+            "dcl-render": {
+              "panel": "Sees option",
+              "thought": "Guest ticket? That's exactly it.",
+              "moment": "Decisioning displays an eligible ticket option or a standard fixture message. Ticketing rechecks availability when the fan goes to buy."
             }
           },
           "concierge": {

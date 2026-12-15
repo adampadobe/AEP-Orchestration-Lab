@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="architecture.css?v=20261216a">
+  <link rel="stylesheet" href="architecture.css?v=20261216b">
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="aep-theme.css">
 </head>
@@ -39,6 +39,7 @@
             <li><kbd>B</kbd> blank</li>
             <li><kbd>N</kbd> notes</li>
             <li><kbd>H</kbd> caption</li>
+            <li><kbd>D</kbd> detail badges</li>
           </ul>
         </section>
 
@@ -69,7 +70,19 @@
                 </div>
               </details>
             </div>
+            <div class="wb-field wb-tech-field">
+              <span id="wb-products-label">Adobe products</span>
+              <details class="wb-tech" id="wb-products">
+                <summary class="wb-tech-summary" aria-describedby="wb-products-label"><span id="wb-products-summary-text">Loading…</span></summary>
+                <div class="wb-tech-panel" role="group" aria-labelledby="wb-products-label">
+                  <div class="wb-tech-list" id="wb-products-list"></div>
+                  <p class="wb-tech-hint">Unchecked products leave the Full story, along with the chapters that depend on them. AEP stays on the board.</p>
+                </div>
+              </details>
+            </div>
             <div class="wb-toolbar-actions">
+              <button type="button" class="wb-btn" id="wb-detail" aria-pressed="true" aria-controls="wb-board" title="Show or hide the + and arrow badges (D)">Detail badges on</button>
+              <button type="button" class="wb-btn" id="wb-share" title="Copy a link that reopens this industry, persona, talk track, chapter and checklist">Copy setup link</button>
               <button type="button" class="wb-btn" id="wb-concierge" aria-pressed="true" aria-controls="wb-board">Concierge on</button>
               <button type="button" class="wb-btn" id="wb-coworker" aria-pressed="true" aria-controls="wb-board" hidden>Coworker on</button>
               <button type="button" class="wb-btn" id="wb-prompt-flow" hidden>Behind the prompt</button>
@@ -188,6 +201,6 @@
   </div>
   <script defer src="aep-lab-nav.js"></script>
   <script defer src="aep-theme.js"></script>
-  <script defer src="architecture.js?v=20261216a"></script>
+  <script defer src="architecture.js?v=20261216b"></script>
 </body>
 </html>

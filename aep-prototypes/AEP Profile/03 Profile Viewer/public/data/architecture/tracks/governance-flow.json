@@ -1,0 +1,597 @@
+{
+  "schemaVersion": 3,
+  "id": "governance-flow",
+  "audience": "customer",
+  "layouts": {
+    "governance-detail": {
+      "label": "How data use is governed",
+      "zones": [
+        {
+          "id": "label",
+          "label": "Consent & labels",
+          "x": 0,
+          "width": 640
+        },
+        {
+          "id": "policy",
+          "label": "Policies",
+          "x": 640,
+          "width": 640
+        },
+        {
+          "id": "enforce",
+          "label": "Enforce, control & prove",
+          "x": 1280,
+          "width": 640
+        }
+      ]
+    }
+  },
+  "board": {
+    "nodes": {
+      "gv-persona": {
+        "layout": "governance-detail",
+        "zone": "label",
+        "x": 20,
+        "y": 290,
+        "w": 176,
+        "h": 300,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The person whose choices and data the policies protect.",
+          "value": "Keep every architecture choice tied to a real customer moment.",
+          "tech": "A fictional industry persona. No live customer information is used."
+        },
+        "persona": true,
+        "customer": true
+      },
+      "gv-capture": {
+        "layout": "governance-detail",
+        "zone": "label",
+        "x": 230,
+        "y": 290,
+        "w": 380,
+        "h": 110,
+        "ink": "orange",
+        "title": "Consent captured",
+        "sub": "website, app or CRM preference",
+        "info": {
+          "what": "The customer’s consent and preferences, collected where they are given.",
+          "value": "Respect choices from the first interaction.",
+          "tech": "Web SDK and Mobile SDK send consent with the Adobe consent standard; CRM preferences can be ingested in batch."
+        }
+      },
+      "gv-datasets": {
+        "layout": "governance-detail",
+        "zone": "label",
+        "x": 230,
+        "y": 440,
+        "w": 380,
+        "h": 110,
+        "ink": "blue",
+        "title": "Datasets & schema fields",
+        "sub": "where the data lives",
+        "info": {
+          "what": "Datasets and the XDM fields they contain.",
+          "value": "Govern data where it is stored, not in every tool.",
+          "tech": "Labels can be applied to whole datasets or individual schema fields."
+        }
+      },
+      "gv-labels": {
+        "layout": "governance-detail",
+        "zone": "label",
+        "x": 230,
+        "y": 590,
+        "w": 380,
+        "h": 110,
+        "ink": "red",
+        "title": "Data-use labels",
+        "sub": "contract · identity · sensitive · custom",
+        "info": {
+          "what": "Labels describing how data may be used.",
+          "value": "Make restrictions visible to every team.",
+          "tech": "Core labels cover contracts (C), identity (I) and sensitive data (S); organisations can add custom labels."
+        }
+      },
+      "gv-consent": {
+        "layout": "governance-detail",
+        "zone": "policy",
+        "x": 670,
+        "y": 290,
+        "w": 580,
+        "h": 110,
+        "ink": "green",
+        "title": "Consent attributes",
+        "sub": "stored on the profile",
+        "info": {
+          "what": "Consent and preference fields on Real-Time Customer Profile.",
+          "value": "One answer to “may we?” for every application.",
+          "tech": "Uses the Consents and Preferences field group."
+        }
+      },
+      "gv-consent-policy": {
+        "layout": "governance-detail",
+        "zone": "policy",
+        "x": 670,
+        "y": 440,
+        "w": 580,
+        "h": 110,
+        "ink": "green",
+        "title": "Consent policies",
+        "sub": "where licensed",
+        "info": {
+          "what": "Policies that require a consent value for a marketing action.",
+          "value": "Automatically leave out people who have not agreed.",
+          "tech": "Available with Privacy and Security Shield or Healthcare Shield."
+        }
+      },
+      "gv-policy": {
+        "layout": "governance-detail",
+        "zone": "policy",
+        "x": 670,
+        "y": 590,
+        "w": 580,
+        "h": 110,
+        "ink": "red",
+        "title": "Data-use policies",
+        "sub": "label + marketing action = allowed?",
+        "info": {
+          "what": "Rules that combine labels with marketing actions.",
+          "value": "Write the rule once; apply it everywhere.",
+          "tech": "Core policies ship with Experience Platform; custom policies can be added."
+        }
+      },
+      "gv-sandbox": {
+        "layout": "governance-detail",
+        "zone": "policy",
+        "x": 670,
+        "y": 740,
+        "w": 580,
+        "h": 100,
+        "ink": "blue",
+        "title": "Sandboxes & access control",
+        "sub": "roles, permissions, label-based access",
+        "info": {
+          "what": "Separate environments and permissions.",
+          "value": "Keep development away from production and limit who sees what.",
+          "tech": "Attribute-based access control can restrict fields by label."
+        }
+      },
+      "gv-privacy": {
+        "layout": "governance-detail",
+        "zone": "enforce",
+        "x": 1310,
+        "y": 290,
+        "w": 580,
+        "h": 110,
+        "ink": "blue",
+        "title": "Privacy requests",
+        "sub": "access and delete",
+        "info": {
+          "what": "Customer rights requests.",
+          "value": "Honour access and deletion requests across applications.",
+          "tech": "Privacy Service processes requests across supported Experience Cloud applications."
+        }
+      },
+      "gv-journeys": {
+        "layout": "governance-detail",
+        "zone": "enforce",
+        "x": 1310,
+        "y": 440,
+        "w": 580,
+        "h": 110,
+        "ink": "purple",
+        "title": "Journeys & campaigns",
+        "sub": "consent checked on actions",
+        "info": {
+          "what": "Journey Optimizer channel and custom actions.",
+          "value": "Messages respect the same consent as activation.",
+          "tech": "Consent policies apply to channel and custom actions, where configured."
+        }
+      },
+      "gv-enforce": {
+        "layout": "governance-detail",
+        "zone": "enforce",
+        "x": 1310,
+        "y": 590,
+        "w": 580,
+        "h": 110,
+        "ink": "red",
+        "title": "Enforcement at activation",
+        "sub": "a violating export is blocked",
+        "info": {
+          "what": "Policy evaluation when audiences are activated to destinations.",
+          "value": "Restricted data cannot leave by accident.",
+          "tech": "Violations show the policy, label and data lineage that caused the block."
+        }
+      },
+      "gv-audit": {
+        "layout": "governance-detail",
+        "zone": "enforce",
+        "x": 1310,
+        "y": 740,
+        "w": 580,
+        "h": 100,
+        "ink": "blue",
+        "title": "Audit logs",
+        "sub": "who changed what, and when",
+        "info": {
+          "what": "A record of actions on platform resources.",
+          "value": "Prove to auditors how data was governed.",
+          "tech": "Covers schemas, datasets, policies, audiences, destinations and more."
+        }
+      }
+    },
+    "links": {
+      "gv-l-persona-capture": {
+        "from": "gv-persona",
+        "to": "gv-capture",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.18
+      },
+      "gv-l-capture-consent": {
+        "from": "gv-capture",
+        "to": "gv-consent",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "gv-l-labels-datasets": {
+        "from": "gv-labels",
+        "to": "gv-datasets",
+        "ink": "red",
+        "flow": "intra",
+        "fromSide": "t",
+        "toSide": "b"
+      },
+      "gv-l-consent-policy": {
+        "from": "gv-consent",
+        "to": "gv-consent-policy",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "gv-l-labels-policy": {
+        "from": "gv-labels",
+        "to": "gv-policy",
+        "ink": "red",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "gv-l-consent-journeys": {
+        "from": "gv-consent-policy",
+        "to": "gv-journeys",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "gv-l-consent-enforce": {
+        "from": "gv-consent-policy",
+        "to": "gv-enforce",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.8,
+        "toAt": 0.2
+      },
+      "gv-l-policy-enforce": {
+        "from": "gv-policy",
+        "to": "gv-enforce",
+        "ink": "red",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "gv-l-sandbox-audit": {
+        "from": "gv-sandbox",
+        "to": "gv-audit",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      }
+    }
+  },
+  "chapters": {
+    "gvl-consent": {
+      "title": "Start with what the customer agreed",
+      "panel": "Consent",
+      "thought": "Email me, but don’t track me for ads.",
+      "moment": "{customer} sets their preferences, and the platform remembers them.",
+      "scene": "governance-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Governance begins with the customer’s choices. Consent and preferences are collected on the website, in the app or from the CRM, and stored as consent attributes on the profile. {customer} can change them at any time, and the profile updates.",
+      "ask": "Where do your customers give consent today?",
+      "steps": [
+        {
+          "show": [
+            "gv-persona",
+            "gv-capture",
+            "gv-l-persona-capture"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "gv-consent",
+            "gv-l-capture-consent"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "gv-l-capture-consent",
+              "ink": "orange",
+              "label": "consent"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "gvl-labels": {
+      "title": "Label the data where it lives",
+      "panel": "Label",
+      "thought": "My health details are private.",
+      "moment": "Some of what the business knows about {customer} needs extra care.",
+      "scene": "governance-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Data stewards apply data-use labels to datasets and individual schema fields: contract labels for agreed restrictions, identity labels for identifying data, sensitive labels for data such as health or financial information, and custom labels. Labels travel with the data into audiences and activations.",
+      "ask": "Which data carries contractual or regulatory restrictions?",
+      "steps": [
+        {
+          "show": [
+            "gv-persona",
+            "gv-capture",
+            "gv-l-persona-capture"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "gv-datasets"
+          ],
+          "wait": 600
+        },
+        {
+          "show": [
+            "gv-labels",
+            "gv-l-labels-datasets"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "gv-l-labels-datasets",
+              "ink": "red",
+              "label": "applied to"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "gvl-policies": {
+      "title": "Write the rule once",
+      "panel": "Policy",
+      "thought": "Only use my data the way I agreed.",
+      "moment": "The rules about {customer}’s data are written once, not in every tool.",
+      "scene": "governance-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Data-use policies combine labels with marketing actions, such as “no sensitive data for advertising”. Consent policies, where licensed through Privacy and Security Shield or Healthcare Shield, require a consent value before data is used for a purpose. Both are defined once and evaluated wherever the data is used.",
+      "ask": "Which rules do your teams enforce by hand today?",
+      "steps": [
+        {
+          "show": [
+            "gv-persona",
+            "gv-capture",
+            "gv-consent",
+            "gv-datasets",
+            "gv-labels",
+            "gv-l-persona-capture",
+            "gv-l-capture-consent",
+            "gv-l-labels-datasets"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "gv-policy",
+            "gv-l-labels-policy"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "gv-consent-policy",
+            "gv-l-consent-policy"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "gv-l-labels-policy",
+              "ink": "red",
+              "label": "label + action"
+            },
+            {
+              "l": "gv-l-consent-policy",
+              "ink": "green",
+              "label": "consent required"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "gvl-enforce": {
+      "title": "Enforce at the point of use",
+      "panel": "Enforce",
+      "thought": "They didn’t send that to the ad network.",
+      "moment": "When an audience containing {customer} is activated, the rules are checked automatically.",
+      "scene": "governance-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "When a destination is activated, mapped fields and audiences are checked against the destination’s marketing actions; a violation blocks the activation and shows the reason. Consent policies remove profiles without consent from the export. Journey Optimizer applies consent policies to channel and custom actions, where configured.",
+      "ask": "Where would an accidental export hurt you most?",
+      "steps": [
+        {
+          "show": [
+            "gv-persona",
+            "gv-consent",
+            "gv-labels",
+            "gv-policy",
+            "gv-consent-policy",
+            "gv-l-labels-policy",
+            "gv-l-consent-policy"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "gv-enforce",
+            "gv-l-policy-enforce",
+            "gv-l-consent-enforce"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "gv-l-policy-enforce",
+              "ink": "red",
+              "label": "checked at activation"
+            },
+            {
+              "l": "gv-l-consent-enforce",
+              "ink": "green"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "gv-journeys",
+            "gv-l-consent-journeys"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "gv-l-consent-journeys",
+              "ink": "green",
+              "label": "where configured"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "gvl-control": {
+      "title": "Control access, and prove it",
+      "panel": "Control",
+      "thought": "Can I see what they hold about me?",
+      "moment": "{customer} asks what the business holds, and the team can show how it was governed.",
+      "scene": "governance-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Sandboxes separate development and production. Role-based permissions, and attribute-based access control using labels, limit who can see which fields. Audit logs record who changed schemas, policies, datasets or activations, and Privacy Service fulfils access and delete requests across supported applications.",
+      "ask": "Who needs to prove how customer data was used?",
+      "steps": [
+        {
+          "show": [
+            "gv-persona",
+            "gv-policy",
+            "gv-enforce",
+            "gv-l-policy-enforce"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "gv-sandbox",
+            "gv-audit",
+            "gv-l-sandbox-audit"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "gv-l-sandbox-audit",
+              "ink": "blue",
+              "label": "logged"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "gv-privacy"
+          ],
+          "wait": 600
+        },
+        {
+          "flash": [
+            "gv-privacy"
+          ],
+          "wait": 900
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "governance-flow": {
+      "label": "Governance · how data use is controlled",
+      "value": [
+        "Respect consent from the first interaction",
+        "Label data where it lives",
+        "Write policies once",
+        "Enforce automatically, and prove it"
+      ],
+      "valueSay": "Consent, labels and policies are defined once in Experience Platform and enforced wherever {customer}’s data is used, so teams move faster without putting trust at risk.",
+      "selectable": false,
+      "chapters": [
+        "gvl-consent",
+        "gvl-labels",
+        "gvl-policies",
+        "gvl-enforce",
+        "gvl-control"
+      ],
+      "audience": "customer"
+    }
+  }
+}

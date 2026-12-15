@@ -2,152 +2,17 @@
   "schemaVersion": 3,
   "id": "solution-ajo",
   "audience": "customer",
-  "chapters": {
-    "ajo-entry": {
-      "title": "Start a one-to-one journey",
-      "cam": [
-        450,
-        300,
-        1250
-      ],
-      "say": "A configured individual event or a supported audience entry type can start a journey. The journey reads profile context and applies its own waits and conditions. Audience membership is an input, not a message or a guarantee of entry.",
-      "ask": "Which customer moments should start a journey for you?",
-      "steps": [
-        {
-          "show": [
-            "a-profile",
-            "a-ajo",
-            "l-profile-ajo"
-          ],
-          "wait": 1200
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-profile-ajo",
-              "ink": "purple",
-              "label": "event + profile"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "l-ajo-j",
-            "j-trigger",
-            "l-j1",
-            "j-wait",
-            "l-j2",
-            "j-check",
-            "l-j3",
-            "j-send",
-            "l-j4",
-            "j-exit"
-          ],
-          "gap": 180,
-          "wait": 1800
-        },
-        {
-          "flash": [
-            "j-trigger"
-          ],
-          "pulse": [
-            {
-              "l": "l-j1",
-              "ink": "purple"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "j-wait"
-          ],
-          "pulse": [
-            {
-              "l": "l-j2",
-              "ink": "purple"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "j-check"
-          ],
-          "pulse": [
-            {
-              "l": "l-j3",
-              "ink": "purple"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "j-send"
-          ],
-          "pulse": [
-            {
-              "l": "l-j4",
-              "ink": "purple"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "j-exit"
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "a-cdp",
-            "l-profile-cdp",
-            "l-cdp-ajo"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-cdp-ajo",
-              "ink": "yellow",
-              "label": "audience entry"
-            }
-          ],
-          "wait": 1400
-        },
-        {
-          "show": [
-            "r-apps",
-            "l-ajo-apps"
-          ],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-ajo-apps",
-              "ink": "purple",
-              "label": "custom action"
-            }
-          ],
-          "wait": 1500
-        }
-      ]
-    }
-  },
+  "chapters": {},
   "lenses": {
     "ajo": {
       "label": "Journey Optimizer",
       "solution": true,
       "chapters": [
-        "recognize",
-        "ajo-entry",
-        "follow-up",
-        "measure"
+        "jfl-entry",
+        "jfl-check",
+        "jfl-exit",
+        "jfl-send",
+        "jfl-learn"
       ],
       "value": [
         "Journeys triggered by real behaviour",
