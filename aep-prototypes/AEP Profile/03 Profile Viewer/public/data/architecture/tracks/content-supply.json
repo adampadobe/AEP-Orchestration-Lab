@@ -1,0 +1,716 @@
+{
+  "schemaVersion": 3,
+  "id": "content-supply",
+  "audience": "customer",
+  "chapters": {
+    "create": {
+      "title": "Create and approve the content",
+      "cam": [
+        0,
+        1120,
+        1500
+      ],
+      "say": "Follow one campaign from a customer need and shared brief through planning, creative development and review, scaled variants, governed assets, channel activation and performance insights. The five stages are a guide to the work, not a claim that every product or connector is deployed. The customer may keep its own systems, and every integration depends on availability and configuration.",
+      "ask": "Which handoff, approval or performance signal would make the biggest difference in your content cycle?",
+      "steps": [
+        {
+          "show": [
+            "cs-note-plan",
+            "cs-brief",
+            "cs-workfront"
+          ],
+          "wait": 800
+        },
+        {
+          "show": [
+            "cs-l-brief-work"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-brief-work",
+              "ink": "blue",
+              "label": "brief → planned work"
+            }
+          ],
+          "flash": [
+            "cs-workfront"
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "cs-note-create",
+            "cs-creative",
+            "cs-frame"
+          ],
+          "wait": 800
+        },
+        {
+          "show": [
+            "cs-l-creative-frame"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-creative-frame",
+              "ink": "red",
+              "label": "creative review"
+            }
+          ],
+          "flash": [
+            "cs-frame"
+          ],
+          "wait": 1000
+        },
+        {
+          "show": [
+            "cs-firefly"
+          ],
+          "wait": 750
+        },
+        {
+          "show": [
+            "cs-l-frame-firefly"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-frame-firefly",
+              "ink": "red",
+              "label": "approved direction"
+            }
+          ],
+          "flash": [
+            "cs-firefly"
+          ],
+          "wait": 1100
+        },
+        {
+          "show": [
+            "cs-note-production",
+            "cs-firefly",
+            "cs-production"
+          ],
+          "wait": 800
+        },
+        {
+          "show": [
+            "cs-l-firefly-production"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-firefly-production",
+              "ink": "orange",
+              "label": "optional scale-up"
+            }
+          ],
+          "flash": [
+            "cs-production"
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "cs-note-manage",
+            "cs-production",
+            "cs-assets"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "cs-l-production-assets"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-production-assets",
+              "ink": "red",
+              "label": "reviewed content"
+            }
+          ],
+          "flash": [
+            "cs-assets"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "cs-genstudio"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "cs-l-assets-genstudio"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-assets-genstudio",
+              "ink": "red",
+              "label": "if connected"
+            }
+          ],
+          "flash": [
+            "cs-genstudio"
+          ],
+          "wait": 1200
+        },
+        {
+          "show": [
+            "cs-note-activate",
+            "cs-assets",
+            "cs-cms-cdn",
+            "cs-genstudio",
+            "cs-customer-dam",
+            "cs-ads"
+          ],
+          "wait": 800
+        },
+        {
+          "show": [
+            "cs-l-assets-cms",
+            "cs-l-customerdam-genstudio"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-assets-cms",
+              "ink": "ink-muted",
+              "label": "optional site path"
+            },
+            {
+              "l": "cs-l-customerdam-genstudio",
+              "ink": "ink-muted",
+              "label": "if supported"
+            }
+          ],
+          "wait": 1000
+        },
+        {
+          "show": [
+            "cs-l-genstudio-ads"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-genstudio-ads",
+              "ink": "red",
+              "label": "connected account"
+            }
+          ],
+          "flash": [
+            "cs-ads"
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "cs-note-insights",
+            "cs-ads",
+            "cs-insights"
+          ],
+          "wait": 800
+        },
+        {
+          "show": [
+            "cs-l-ads-insights"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-ads-insights",
+              "ink": "teal",
+              "label": "where data is available"
+            }
+          ],
+          "flash": [
+            "cs-insights"
+          ],
+          "wait": 1000
+        },
+        {
+          "show": [
+            "cs-brief",
+            "cs-commerce",
+            "cs-product-api"
+          ],
+          "wait": 800
+        },
+        {
+          "show": [
+            "cs-l-insights-brief",
+            "cs-l-commerce-brief",
+            "cs-l-productapi-brief"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "cs-l-insights-brief",
+              "ink": "teal",
+              "label": "learning → next brief"
+            },
+            {
+              "l": "cs-l-commerce-brief",
+              "ink": "purple",
+              "label": "optional context"
+            },
+            {
+              "l": "cs-l-productapi-brief",
+              "ink": "ink-muted",
+              "label": "optional alternative"
+            }
+          ],
+          "flash": [
+            "cs-brief",
+            "cs-commerce",
+            "cs-product-api"
+          ],
+          "wait": 1700
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "content": {
+      "label": "Content",
+      "chapters": [
+        "discover",
+        "create",
+        "measure"
+      ],
+      "value": [
+        "A shared brief gives the work a clear start",
+        "Creative teams retain review and brand control",
+        "Reuse approved content; scale variants where useful",
+        "Connect only the channels and systems the customer supports",
+        "Performance informs the next brief"
+      ],
+      "valueSay": "One campaign brief travels through planning, creative review, governed content and configured channels—then performance helps shape the next wave.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "cs-brief": {
+        "x": 60,
+        "y": 1200,
+        "w": 260,
+        "h": 132,
+        "ink": "ink-muted",
+        "title": "Customer campaign brief",
+        "sub": "need · audience · KPI · constraints",
+        "info": {
+          "what": "The customer's need and campaign brief start the work, regardless of which team owns the document or system.",
+          "value": "A single, reviewable brief gives teams a shared target before they create or activate content.",
+          "tech": "Capture the goal, audience, market, channel, KPI, call to action and claim or usage-right constraints. The customer owns the brief and decides which data can be shared."
+        }
+      },
+      "cs-workfront": {
+        "x": 350,
+        "y": 1200,
+        "w": 260,
+        "h": 132,
+        "ink": "red",
+        "title": "Workfront Planning + Workflow",
+        "sub": "campaign plan · routed work",
+        "logo": "images/corporate-express-product-logos/image46.png",
+        "info": {
+          "what": "Workfront Planning can organize campaign plans; Workfront workflows can route tasks, reviews and handoffs.",
+          "value": "Connect the campaign ask to work owners and review steps without losing the approved brief.",
+          "tech": "Use the planning and workflow capabilities available in the customer's licensed Workfront configuration. Existing project or planning tools can remain in place; integrations and templates vary."
+        }
+      },
+      "cs-creative": {
+        "x": 640,
+        "y": 1200,
+        "w": 260,
+        "h": 132,
+        "ink": "red",
+        "title": "Creative Cloud",
+        "sub": "art direction · master assets",
+        "logo": "images/corporate-express-product-logos/image1.png",
+        "info": {
+          "what": "Creative teams develop the visual concept and editable master assets in the tools suited to the work.",
+          "value": "Keep craft and brand judgment with creative practitioners while preparing reusable source material.",
+          "tech": "Creative Cloud applications and collaboration patterns depend on the team's entitlements and workflow. This stage does not imply automatic transfer between every Adobe product."
+        }
+      },
+      "cs-frame": {
+        "x": 930,
+        "y": 1200,
+        "w": 260,
+        "h": 132,
+        "ink": "red",
+        "title": "Frame.io review",
+        "sub": "feedback · approval",
+        "logo": "images/corporate-express-product-logos/image17.png",
+        "info": {
+          "what": "Frame.io can support collaborative creative review and feedback where it fits the team's process.",
+          "value": "Keep review visible so teams can resolve feedback before using creative work in campaign variants.",
+          "tech": "Use the review product and approval path available to the customer. Frame.io is an optional workflow choice, not a required GenStudio dependency."
+        }
+      },
+      "cs-firefly": {
+        "x": 1220,
+        "y": 1200,
+        "w": 260,
+        "h": 132,
+        "ink": "red",
+        "title": "Firefly + Firefly Services",
+        "sub": "generate · transform variants",
+        "logo": "images/corporate-express-product-logos/image3.png",
+        "info": {
+          "what": "Firefly and Firefly Services can support generation or transformation of campaign content where the use case and configuration fit.",
+          "value": "Adapt a reviewed creative direction into channel, audience or market variants without treating generation as final approval.",
+          "tech": "Available models, services, inputs, rights and integrations vary. Apply the customer's brand, legal and human-review controls to generated outputs."
+        }
+      },
+      "cs-production": {
+        "x": 1220,
+        "y": 1480,
+        "w": 260,
+        "h": 132,
+        "ink": "red",
+        "title": "Firefly Creative Production",
+        "sub": "optional repeatable scale-up",
+        "logo": "images/corporate-express-product-logos/image3.png",
+        "optional": true,
+        "info": {
+          "what": "Firefly Creative Production may support repeatable, scaled production for suitable workflows.",
+          "value": "Automate repetitive versioning where it helps the team, while preserving review for higher-risk creative decisions.",
+          "tech": "Treat this as an optional capability, subject to availability, access, supported workflow design and customer configuration. Direct Firefly Services or existing production tools are alternatives."
+        }
+      },
+      "cs-assets": {
+        "x": 930,
+        "y": 1480,
+        "w": 260,
+        "h": 132,
+        "ink": "red",
+        "title": "AEM Assets · Content Hub",
+        "sub": "governed reuse · delivery",
+        "logo": "images/corporate-express-product-logos/image44.png",
+        "info": {
+          "what": "AEM Assets can govern approved content; Content Hub can surface approved assets to users, and Dynamic Media can deliver renditions when configured.",
+          "value": "Reuse assets with the relevant metadata, status and usage rules instead of treating every campaign as a new library.",
+          "tech": "These are distinct capabilities and are not assumed to be licensed or enabled together. Confirm customer entitlements, metadata and rights behavior, and the delivery or connector path."
+        }
+      },
+      "cs-genstudio": {
+        "x": 640,
+        "y": 1480,
+        "w": 260,
+        "h": 132,
+        "ink": "red",
+        "title": "GenStudio for Performance Marketing",
+        "sub": "create · approve · activate",
+        "logo": "images/corporate-express-product-logos/image47.png",
+        "info": {
+          "what": "GenStudio for Performance Marketing helps marketers create and manage campaign content and connect activation and insights workflows.",
+          "value": "Scale content for selected channels while keeping brand guidelines and review in the process.",
+          "tech": "Templates, guidelines, assets, brand checks and channel connections must be configured for the customer's environment. Supported capabilities and integrations vary; this is not a dependency on Adobe Commerce."
+        }
+      },
+      "cs-ads": {
+        "x": 350,
+        "y": 1480,
+        "w": 260,
+        "h": 132,
+        "ink": "ink-muted",
+        "title": "Connected ad platforms",
+        "sub": "customer-owned paid media",
+        "optional": true,
+        "info": {
+          "what": "The customer selects and owns the paid-media accounts that may receive approved campaign content.",
+          "value": "Activate on channels the team actually uses, without implying every platform is connected or supported.",
+          "tech": "Account authorization, eligible channels and available metrics depend on GenStudio support and customer configuration. If a connection is unavailable, the team can use its existing approved export and activation process."
+        }
+      },
+      "cs-insights": {
+        "x": 60,
+        "y": 1480,
+        "w": 260,
+        "h": 132,
+        "ink": "red",
+        "title": "GenStudio Insights",
+        "sub": "channel results · creative signals",
+        "logo": "images/corporate-express-product-logos/image47.png",
+        "info": {
+          "what": "Insights can report on performance data available from connected channels and campaign experiences.",
+          "value": "Use observed creative performance to inform the next brief instead of repeating a prior asset mix by habit.",
+          "tech": "Coverage, attribution, refresh timing and creative attributes depend on connected platforms and available data. Observed performance alone does not establish causal lift."
+        }
+      },
+      "cs-commerce": {
+        "x": 60,
+        "y": 1760,
+        "w": 260,
+        "h": 132,
+        "ink": "red",
+        "title": "Adobe Commerce",
+        "sub": "optional product context",
+        "logo": "images/corporate-express-product-logos/image45.png",
+        "optional": true,
+        "info": {
+          "what": "Adobe Commerce can be a separate source of catalog, product, pricing and inventory context for commerce experiences.",
+          "value": "Ground a commerce campaign in customer-approved product facts when those facts are relevant to the brief.",
+          "tech": "This is an optional context path, not a required GenStudio integration or dependency. Availability, freshness, permissions and any connection to campaign workflows must be confirmed."
+        }
+      },
+      "cs-product-api": {
+        "x": 350,
+        "y": 1760,
+        "w": 260,
+        "h": 132,
+        "ink": "ink-muted",
+        "title": "Your product APIs",
+        "sub": "customer-owned alternative",
+        "optional": true,
+        "info": {
+          "what": "The customer may keep product, price and inventory truth in its own commerce services or product APIs.",
+          "value": "Reuse the product source the business already trusts rather than making Adobe Commerce mandatory.",
+          "tech": "Any API access, fields, freshness, permissions and brief integration are customer-configured and should be validated before use."
+        }
+      },
+      "cs-customer-dam": {
+        "x": 640,
+        "y": 1760,
+        "w": 260,
+        "h": 132,
+        "ink": "ink-muted",
+        "title": "Your DAM / asset API",
+        "sub": "optional customer-owned source",
+        "optional": true,
+        "info": {
+          "what": "A customer-owned DAM can remain the system of record for approved content and rights metadata.",
+          "value": "Keep existing governance and asset ownership while using supported ways to make relevant content available to campaign teams.",
+          "tech": "Connection to GenStudio depends on a supported connector, extension or customer integration and its data and rights behavior. Do not assume a universal or native connection."
+        }
+      },
+      "cs-cms-cdn": {
+        "x": 930,
+        "y": 1760,
+        "w": 260,
+        "h": 132,
+        "ink": "ink-muted",
+        "title": "Your CMS / CDN",
+        "sub": "customer-owned site delivery",
+        "optional": true,
+        "info": {
+          "what": "The customer's existing CMS and CDN can continue to publish landing pages and site content.",
+          "value": "Preserve the web stack the customer owns; AEM Sites with Edge Delivery Services is another possible approach, not a prerequisite.",
+          "tech": "Publishing, rendition delivery and asset handoff require the customer's chosen integration or export workflow. The diagram does not imply automatic synchronization."
+        }
+      }
+    },
+    "links": {
+      "cs-l-brief-work": {
+        "from": "cs-brief",
+        "to": "cs-workfront",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cs-l-work-creative": {
+        "from": "cs-workfront",
+        "to": "cs-creative",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cs-l-creative-frame": {
+        "from": "cs-creative",
+        "to": "cs-frame",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cs-l-frame-firefly": {
+        "from": "cs-frame",
+        "to": "cs-firefly",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cs-l-firefly-production": {
+        "from": "cs-firefly",
+        "to": "cs-production",
+        "ink": "orange",
+        "dash": true,
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "cs-l-production-assets": {
+        "from": "cs-production",
+        "to": "cs-assets",
+        "ink": "red",
+        "dash": true,
+        "fromSide": "l",
+        "toSide": "r"
+      },
+      "cs-l-assets-genstudio": {
+        "from": "cs-assets",
+        "to": "cs-genstudio",
+        "ink": "red",
+        "dash": true,
+        "fromSide": "l",
+        "toSide": "r"
+      },
+      "cs-l-genstudio-ads": {
+        "from": "cs-genstudio",
+        "to": "cs-ads",
+        "ink": "red",
+        "dash": true,
+        "fromSide": "l",
+        "toSide": "r"
+      },
+      "cs-l-ads-insights": {
+        "from": "cs-ads",
+        "to": "cs-insights",
+        "ink": "teal",
+        "dash": true,
+        "fromSide": "l",
+        "toSide": "r"
+      },
+      "cs-l-insights-brief": {
+        "from": "cs-insights",
+        "to": "cs-brief",
+        "ink": "teal",
+        "fromSide": "t",
+        "toSide": "b"
+      },
+      "cs-l-commerce-brief": {
+        "from": "cs-commerce",
+        "to": "cs-brief",
+        "ink": "purple",
+        "dash": true,
+        "fromSide": "t",
+        "toSide": "b"
+      },
+      "cs-l-productapi-brief": {
+        "from": "cs-product-api",
+        "to": "cs-brief",
+        "ink": "ink-muted",
+        "dash": true,
+        "fromSide": "t",
+        "toSide": "r",
+        "via": [
+          [
+            480,
+            1680
+          ],
+          [
+            330,
+            1680
+          ],
+          [
+            330,
+            1266
+          ]
+        ]
+      },
+      "cs-l-customerdam-genstudio": {
+        "from": "cs-customer-dam",
+        "to": "cs-genstudio",
+        "ink": "ink-muted",
+        "dash": true,
+        "fromSide": "t",
+        "toSide": "b"
+      },
+      "cs-l-assets-cms": {
+        "from": "cs-assets",
+        "to": "cs-cms-cdn",
+        "ink": "ink-muted",
+        "dash": true,
+        "fromSide": "b",
+        "toSide": "t"
+      }
+    },
+    "notes": {
+      "cs-note-plan": {
+        "x": 60,
+        "y": 1158,
+        "ink": "blue",
+        "lines": [
+          "1 · PLANNING"
+        ],
+        "size": 17,
+        "label": true
+      },
+      "cs-note-create": {
+        "x": 640,
+        "y": 1158,
+        "ink": "red",
+        "lines": [
+          "2 · CREATION & PRODUCTION"
+        ],
+        "size": 17,
+        "label": true
+      },
+      "cs-note-production": {
+        "x": 1220,
+        "y": 1438,
+        "ink": "orange",
+        "lines": [
+          "OPTIONAL SCALE-UP"
+        ],
+        "size": 17,
+        "label": true
+      },
+      "cs-note-manage": {
+        "x": 930,
+        "y": 1438,
+        "ink": "red",
+        "lines": [
+          "3 · CONTENT MANAGEMENT"
+        ],
+        "size": 17,
+        "label": true
+      },
+      "cs-note-activate": {
+        "x": 350,
+        "y": 1438,
+        "ink": "red",
+        "lines": [
+          "4 · DELIVERY & ACTIVATION"
+        ],
+        "size": 17,
+        "label": true
+      },
+      "cs-note-insights": {
+        "x": 60,
+        "y": 1438,
+        "ink": "teal",
+        "lines": [
+          "5 · REPORTING & INSIGHTS ↺"
+        ],
+        "size": 17,
+        "label": true
+      }
+    }
+  }
+}

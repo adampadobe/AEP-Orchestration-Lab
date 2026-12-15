@@ -26,7 +26,7 @@
           <div>
             <p class="wb-eyebrow">Architecture whiteboard</p>
             <h2 id="wb-heading" class="wb-hero-title">Start with a person. <span>Draw what makes it possible.</span></h2>
-            <p class="wb-hero-sub">Pick an industry, persona and talk track. Step through their moments, and the architecture behind each one is drawn underneath them: Adobe and the customer's own technology.</p>
+            <p class="wb-hero-sub">Choose a customer story or an employee role, then follow the architecture back to the experience it supports.</p>
           </div>
           <ul class="wb-keys" aria-label="Keyboard shortcuts">
             <li><kbd>&larr;</kbd><kbd>&rarr;</kbd> chapters</li>
@@ -46,6 +46,14 @@
 
         <div id="wb-app" hidden>
           <div class="wb-toolbar">
+            <div class="wb-field">
+              <span>View</span>
+              <div class="wb-view-toggle" role="group" aria-label="Story view">
+                <button type="button" class="wb-btn wb-view-choice" id="wb-view-customer" aria-pressed="true">Customer</button>
+                <button type="button" class="wb-btn wb-view-choice" id="wb-view-employee" aria-pressed="false">Employee</button>
+              </div>
+            </div>
+            <label class="wb-field" id="wb-role-field" hidden><span>Employee role</span><select id="wb-role"></select></label>
             <label class="wb-field"><span>Industry</span><select id="wb-industry"></select></label>
             <label class="wb-field"><span>Persona</span><select id="wb-persona"></select></label>
             <label class="wb-field"><span>Talk track</span><select id="wb-lens"></select></label>

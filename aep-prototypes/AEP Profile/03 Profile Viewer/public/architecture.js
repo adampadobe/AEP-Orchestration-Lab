@@ -1,6 +1,6 @@
 /* Architecture whiteboard: a persona drawn on the board, then the architecture that supports them.
    The animation engine (draw-on strokes, travelling pulses, camera, pausable clock) is adapted from
-   the animated AEP + Apps architecture (v2) and generalised to data in data/architecture-story.json. */
+   the animated AEP + Apps architecture (v2) and generalised to schema v3 modules in data/architecture/. */
 (() => {
   'use strict';
 
@@ -20,6 +20,16 @@
     ['ink', 'M127,58 C127,76 113,90 95,90 C77,90 63,76 63,58 C63,40 77,26 95,26 C113,26 127,40 127,58 Z'],
     ['ink', 'M85,54 l0,6 M105,54 l0,6 M84,70 Q95,80 106,70'],
     ['ink', 'M95,90 L95,172 M95,172 L72,240 M95,172 L118,240'],
+  ];
+
+  const EMPLOYEE_BASE = [
+    ['ink', 'M127,58 C127,76 113,90 95,90 C77,90 63,76 63,58 C63,40 77,26 95,26 C113,26 127,40 127,58 Z'],
+    ['ink', 'M64,46 Q72,20 98,22 Q122,24 126,46'],
+    ['ink', 'M78,56 A8,8 0 1 0 94,56 A8,8 0 1 0 78,56 M96,56 A8,8 0 1 0 112,56 A8,8 0 1 0 96,56 M94,56 L96,56 M86,74 Q95,80 104,74'],
+    ['ink', 'M95,90 L95,150 M95,112 L62,150 M95,112 L128,150'],
+    ['ink', 'M36,150 L154,150 L142,196 L48,196 Z M26,200 L164,200'],
+    ['green', 'M66,182 L82,170 L96,176 L122,160'],
+    ['ink', 'M95,200 L76,240 M95,200 L114,240'],
   ];
 
   const CHARACTERS = {
@@ -64,15 +74,9 @@
       ['ink', 'M63,47 Q67,22 101,24 Q122,26 128,45 H151 M95,112 L65,149 M95,112 L137,95 L151,83'],
       ['teal', 'M151,33 V112 M151,36 H204 L187,52 L204,68 H151 M80,92 L107,101 L111,137 M78,99 L100,107 L103,142'],
     ],
-    marketer: [
-      ['ink', 'M127,58 C127,76 113,90 95,90 C77,90 63,76 63,58 C63,40 77,26 95,26 C113,26 127,40 127,58 Z'],
-      ['ink', 'M64,46 Q72,20 98,22 Q122,24 126,46'],
-      ['ink', 'M78,56 A8,8 0 1 0 94,56 A8,8 0 1 0 78,56 M96,56 A8,8 0 1 0 112,56 A8,8 0 1 0 96,56 M94,56 L96,56 M86,74 Q95,80 104,74'],
-      ['ink', 'M95,90 L95,150 M95,112 L62,150 M95,112 L128,150'],
-      ['ink', 'M36,150 L154,150 L142,196 L48,196 Z M26,200 L164,200'],
-      ['green', 'M66,182 L82,170 L96,176 L122,160'],
-      ['ink', 'M95,200 L76,240 M95,200 L114,240'],
-    ],
+    marketer: EMPLOYEE_BASE,
+    dataAnalyst: [...EMPLOYEE_BASE, ['blue', 'M174,169 V192 M188,157 V192 M202,178 V192 M170,195 H207']],
+    contentProducer: [...EMPLOYEE_BASE, ['orange', 'M177,165 L199,187 M194,160 L204,170 L190,184 L180,174 Z']],
   };
 
   function el(name, attrs = {}, parent) {
@@ -133,6 +137,9 @@
   let data;
   let industryRecord;
   let personaRecord;
+  let employeeRecord;
+  let viewId = 'customer';
+  let employeeId;
   let lensId;
   let stack;
   let chapters = [];
@@ -182,6 +189,18 @@
       return { ...node, sub: fields, info: { ...node.info, tech: `${node.info.tech} Lab example: ${name}.` } };
     }
     if (node.targetExample) return { ...node, sub: personaRecord.targetExample[node.targetExample] };
+    if (node.slot === 'employee') {
+      return {
+        ...node,
+        title: employeeRecord.label,
+        sub: employeeRecord.nodeSub,
+        info: {
+          ...node.info,
+          what: `The ${employeeRecord.label.toLowerCase()} who owns this part of the customer outcome.`,
+          tech: `Works in Adobe apps or Coworker chat as a ${employeeRecord.label.toLowerCase()}; defines success criteria before any agent acts.`,
+        },
+      };
+    }
     if (!node.slot) return node;
     const slot = stack.slots[node.slot] || {};
     return { ...node, title: slot.label || node.title, logo: slot.logo };
@@ -552,20 +571,30 @@
 
   function buildChapters() {
     const lens = data.lenses[lensId];
+    const goal = (personaRecord.kpis || []).find((kpi) => /^goal:/i.test(kpi))?.replace(/^goal:\s*/i, '') || '';
+    const interpolate = (value) => typeof value === 'string'
+      ? value.replaceAll('{customer}', personaRecord.name).replaceAll('{goal}', goal)
+      : value;
     chapters = lens.chapters.map((id) => {
       const chapter = data.chapters[id];
-      const moment = personaRecord.moments[id];
-      return { id, ...chapter, ...moment };
+      const moment = personaRecord.moments?.[id] || {};
+      const resolved = { ...chapter, ...moment };
+      for (const key of ['panel', 'thought', 'moment', 'say', 'ask']) resolved[key] = interpolate(resolved[key]);
+      return { id, ...resolved };
     });
     chapters.push({
       id: 'value', value: true, title: 'Why it matters', cam: FULL, steps: [],
+      ...(viewId === 'employee' ? { actor: 'employee' } : {}),
       panel: 'Why it matters', thought: lens.valueThought || 'So what does this mean for us?',
-      moment: lens.valueSay, say: lens.valueSay, ask: 'Which of these matters most to you right now?',
+      moment: interpolate(lens.valueSay), say: interpolate(lens.valueSay), ask: 'Which of these matters most to you right now?',
     });
   }
 
   function actorFor(chapter) {
-    return chapter.actor === 'team' ? data.team : { name: personaRecord.name, character: personaRecord.character, role: personaRecord.label.split('\u00b7')[1]?.trim() };
+    if (chapter.actor === 'employee') {
+      return { name: employeeRecord.name, character: employeeRecord.character, role: employeeRecord.label };
+    }
+    return { name: personaRecord.name, character: personaRecord.character, role: personaRecord.label.split('\u00b7')[1]?.trim() };
   }
 
   function updateCaption(chapter) {
@@ -714,6 +743,30 @@
 
   function setOptions(select, entries) {
     select.replaceChildren(...entries.map(([id, label]) => new Option(label, id)));
+  }
+
+  function renderLensOptions(preferred = lensId) {
+    const entries = Object.entries(data.lenses).filter(([, lens]) => (
+      lens.audience === viewId && (viewId !== 'employee' || lens.employeeRole === employeeId)
+    ));
+    const group = (label, items) => {
+      if (!items.length) return null;
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = label;
+      optgroup.append(...items.map(([id, lens]) => new Option(lens.label, id)));
+      return optgroup;
+    };
+    const stories = entries.filter(([, lens]) => !lens.solution);
+    const solutions = entries.filter(([, lens]) => lens.solution);
+    $('lens').replaceChildren(...[group('Story', stories), group('Solution deep dive', solutions)].filter(Boolean));
+    const defaultLens = viewId === 'employee'
+      ? entries.find(([, lens]) => lens.employeeRole === employeeId)?.[0]
+      : 'full';
+    lensId = entries.some(([id]) => id === preferred)
+      ? preferred
+      : entries.find(([id]) => id === defaultLens)?.[0] || entries[0]?.[0];
+    if (!lensId) throw new Error(`No talk tracks are available for the ${viewId} view`);
+    $('lens').value = lensId;
   }
 
   function chooseIndustry() {
@@ -902,6 +955,22 @@
   }
 
   function bindControls() {
+    for (const { id } of data.views) $(`view-${id}`).addEventListener('click', () => {
+      if (viewId === id) return;
+      viewId = id;
+      for (const view of data.views) $(`view-${view.id}`).setAttribute('aria-pressed', String(view.id === viewId));
+      $('role-field').hidden = viewId !== 'employee';
+      renderLensOptions();
+      buildBoard();
+      restart();
+    });
+    $('role').addEventListener('change', () => {
+      employeeId = $('role').value;
+      employeeRecord = data.employees.find(({ id }) => id === employeeId);
+      renderLensOptions();
+      buildBoard();
+      restart();
+    });
     $('industry').addEventListener('change', () => { chooseIndustry(); buildBoard(); restart(); });
     $('persona').addEventListener('change', () => { choosePersona(); buildBoard(); restart(); });
     $('lens').addEventListener('change', () => {
@@ -1041,22 +1110,17 @@
       startPresenter();
       return;
     }
-    const response = await fetch('data/architecture-story.json');
-    if (!response.ok) throw new Error(`Story data request failed (${response.status})`);
-    data = await response.json();
-    if (data.version !== 2) throw new Error(`Unsupported story data version: ${data.version}`);
+    data = await loadStoryData();
+    viewId = data.view;
+    for (const { id } of data.views) $(`view-${id}`).setAttribute('aria-pressed', String(id === viewId));
+    setOptions($('role'), data.employees.map(({ id, label }) => [id, label]));
+    employeeId = data.employees[0].id;
+    employeeRecord = data.employees.find(({ id }) => id === employeeId);
+    $('role-field').hidden = viewId !== 'employee';
 
     setOptions($('industry'), data.industries.map(({ id, label }) => [id, label]));
-    const group = (label, entries) => {
-      const optgroup = document.createElement('optgroup');
-      optgroup.label = label;
-      optgroup.append(...entries.map(([id, lens]) => new Option(lens.label, id)));
-      return optgroup;
-    };
-    const lenses = Object.entries(data.lenses);
-    $('lens').append(group('Story', lenses.filter(([, lens]) => !lens.solution)), group('Solution deep dive', lenses.filter(([, lens]) => lens.solution)));
+    renderLensOptions();
     setOptions($('stack'), data.stacks.map(({ id, label }) => [id, label]));
-    lensId = $('lens').value;
     stack = data.stacks[0];
     chooseIndustry();
 
@@ -1073,6 +1137,29 @@
     requestAnimationFrame(frame);
     restart();
     if (document.fonts?.ready) document.fonts.ready.then(refit);
+  }
+
+  async function loadStoryData() {
+    const { mergeArchitectureTracks } = await import(new URL('architecture-data.mjs', window.location.href));
+    const fetchJson = async (path) => {
+      const response = await fetch(path);
+      if (!response.ok) throw new Error(`Story data request failed (${response.status}): ${path}`);
+      return response.json();
+    };
+    const core = await fetchJson('data/architecture/core.json');
+    if (core.version !== 3 || core.manifest?.schemaVersion !== 3) {
+      throw new Error(`Unsupported story data version: ${core.version}`);
+    }
+    if (!Array.isArray(core.manifest.tracks) || !core.manifest.tracks.length) {
+      throw new Error('Story data manifest has no track modules');
+    }
+    const modules = await Promise.all(core.manifest.tracks.map(async ({ file }) => {
+      if (typeof file !== 'string' || !file.startsWith('tracks/') || file.includes('..')) {
+        throw new Error(`Invalid story track path: ${file}`);
+      }
+      return fetchJson(`data/architecture/${file}`);
+    }));
+    return mergeArchitectureTracks(core, modules);
   }
 
   start().catch((error) => {

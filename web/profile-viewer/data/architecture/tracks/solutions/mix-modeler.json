@@ -1,0 +1,268 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-mix-modeler",
+  "audience": "customer",
+  "chapters": {
+    "mm-data": {
+      "title": "Choose the marketing data for the model",
+      "panel": "Selected evidence",
+      "thought": "Are these inputs complete enough to compare?",
+      "moment": "For {customer}, the team checks whether selected marketing inputs cover the agreed objective, {goal}, before drawing conclusions.",
+      "cam": [0, 2010, 1920],
+      "say": "Adobe Mix Modeler is an Experience Platform application. This view starts with customer-selected historical marketing inputs and outcome data, including the Data Lake route represented in the Lab architecture. Confirm the supported sources, available history, definitions and package entitlements before proposing a model.",
+      "ask": "Which investment and business-outcome sources are in scope, and how far back can you trust them?",
+      "steps": [
+        {
+          "show": [
+            "mm-data-sources",
+            "mm-data-modeler",
+            "mm-l-data-modeler",
+            "mm-logo-note"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "mm-l-data-modeler",
+              "ink": "blue",
+              "label": "selected inputs"
+            }
+          ],
+          "flash": ["mm-data-modeler"],
+          "wait": 1500
+        }
+      ]
+    },
+    "mm-planning": {
+      "title": "Compare planning scenarios",
+      "panel": "Planning choice",
+      "thought": "What changes if we adjust the mix?",
+      "moment": "For {customer}, the marketing team compares candidate investment assumptions against the agreed objective, {goal}, before deciding what evidence to review.",
+      "cam": [0, 2010, 1920],
+      "say": "Use Mix Modeler to explore a configured planning scenario and its modeled outcome. Results depend on the input data, model design and assumptions; this board is not a forecast guarantee or a promise of incremental lift.",
+      "ask": "Which budget decision should a scenario help you examine, and what would count as credible evidence?",
+      "steps": [
+        {
+          "show": [
+            "mm-data-modeler",
+            "mm-scenarios",
+            "mm-l-modeler-scenarios",
+            "mm-planning-view",
+            "mm-l-scenarios-view",
+            "mm-logo-note"
+          ],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            {
+              "l": "mm-l-modeler-scenarios",
+              "ink": "purple",
+              "label": "modeled scenario"
+            },
+            {
+              "l": "mm-l-scenarios-view",
+              "ink": "teal",
+              "label": "review assumptions",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    },
+    "mm-review": {
+      "title": "Review modeled marketing performance",
+      "panel": "Decision evidence",
+      "thought": "What do we know, and what remains uncertain?",
+      "moment": "For {customer}, the analyst shares modeled results and the assumptions that matter to the next investment decision about {goal}.",
+      "cam": [0, 2010, 1920],
+      "say": "The Lab's reference architecture shows Mix Modeler connected with marketing-performance reporting. Interpret modeled outputs alongside the customer's own validation and other measurement; do not treat correlation, a scenario or one report as proof of causation.",
+      "ask": "Who reviews the model, and what independent evidence would you use before changing spend?",
+      "steps": [
+        {
+          "show": [
+            "mm-planning-view",
+            "mm-performance",
+            "mm-l-view-performance",
+            "mm-review-check",
+            "mm-l-performance-check",
+            "mm-logo-note"
+          ],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            {
+              "l": "mm-l-view-performance",
+              "ink": "teal",
+              "label": "modeled results"
+            },
+            {
+              "l": "mm-l-performance-check",
+              "ink": "blue",
+              "label": "validate before acting",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "mix-modeler": {
+      "label": "Adobe Mix Modeler",
+      "solution": true,
+      "chapters": ["mm-data", "mm-planning", "mm-review"],
+      "value": [
+        "Model only the sources the customer selects",
+        "Compare scenarios against an agreed outcome",
+        "Validate assumptions before reallocating investment"
+      ],
+      "valueSay": "Adobe Mix Modeler can help teams examine marketing investment and modeled performance when the data, model and entitlements fit the use case. Validate the evidence before acting.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "mm-data-sources": {
+        "x": 60,
+        "y": 2050,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Selected marketing inputs",
+        "sub": "customer-owned sources · definitions",
+        "optional": true,
+        "info": {
+          "what": "The customer's chosen marketing, investment and business-outcome evidence.",
+          "value": "Start with data the team can explain and has permission to use.",
+          "tech": "Source availability, history, grain, mappings, quality and package entitlements must be confirmed. This is a conceptual input, not a claim that every connector or source is available."
+        }
+      },
+      "mm-data-modeler": {
+        "x": 350,
+        "y": 2050,
+        "w": 260,
+        "h": 126,
+        "ink": "red",
+        "title": "Adobe Mix Modeler",
+        "sub": "Experience Platform application",
+        "logo": "images/adobe-logo-spectrum-site.svg",
+        "info": {
+          "what": "Adobe Mix Modeler is represented as an Experience Platform application in the Lab architecture.",
+          "value": "Bring selected marketing evidence into a modeled planning discussion.",
+          "tech": "The generic Adobe corporate logo is only an artwork placeholder, not a Mix Modeler product mark. Confirm product access, supported inputs and the customer's modeling design."
+        }
+      },
+      "mm-scenarios": {
+        "x": 640,
+        "y": 2050,
+        "w": 260,
+        "h": 126,
+        "ink": "purple",
+        "title": "Configured planning scenario",
+        "sub": "assumptions · candidate mix",
+        "info": {
+          "what": "A scenario the team chooses to examine within its Mix Modeler setup.",
+          "value": "Make the decision and assumptions visible before discussing a modeled result.",
+          "tech": "Scenario capabilities and outputs depend on the licensed product configuration, model setup and validated inputs. Do not interpret a scenario as a guaranteed outcome."
+        }
+      },
+      "mm-planning-view": {
+        "x": 930,
+        "y": 2050,
+        "w": 260,
+        "h": 126,
+        "ink": "teal",
+        "title": "Marketing performance review",
+        "sub": "modeled view · customer validation",
+        "info": {
+          "what": "A review point for modeled marketing performance and the evidence behind it.",
+          "value": "Keep assumptions, limitations and the decision owner in view.",
+          "tech": "The architecture-tour reference labels a Mix Modeler to Marketing Performance path. Validate the actual report, data coverage and interpretation in the customer's environment."
+        }
+      },
+      "mm-performance": {
+        "x": 1220,
+        "y": 2050,
+        "w": 260,
+        "h": 126,
+        "ink": "teal",
+        "title": "Marketing performance",
+        "sub": "modeled output · not causal proof",
+        "info": {
+          "what": "A place for the team to review the configured modeled results.",
+          "value": "Use the output as evidence to assess, not as a performance guarantee.",
+          "tech": "The model, source coverage and validation method determine what conclusions are warranted. Compare with suitable independent evidence and document uncertainty."
+        }
+      },
+      "mm-review-check": {
+        "x": 1510,
+        "y": 2050,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Customer decision review",
+        "sub": "owners · evidence · next test",
+        "info": {
+          "what": "A customer-owned review before making investment changes.",
+          "value": "Keep the decision tied to an agreed business objective and evidence standard.",
+          "tech": "Decision rights, validation criteria and any independent measurement are customer-defined; no automatic budget change is implied."
+        }
+      }
+    },
+    "links": {
+      "mm-l-data-modeler": {
+        "from": "mm-data-sources",
+        "to": "mm-data-modeler",
+        "ink": "blue",
+        "dash": true,
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "mm-l-modeler-scenarios": {
+        "from": "mm-data-modeler",
+        "to": "mm-scenarios",
+        "ink": "purple",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "mm-l-scenarios-view": {
+        "from": "mm-scenarios",
+        "to": "mm-planning-view",
+        "ink": "teal",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "mm-l-view-performance": {
+        "from": "mm-planning-view",
+        "to": "mm-performance",
+        "ink": "teal",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "mm-l-performance-check": {
+        "from": "mm-performance",
+        "to": "mm-review-check",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      }
+    },
+    "notes": {
+      "mm-logo-note": {
+        "x": 350,
+        "y": 2188,
+        "ink": "ink-muted",
+        "size": 12,
+        "lines": [
+          "Artwork placeholder: generic Adobe corporate logo;",
+          "not a Mix Modeler product mark."
+        ]
+      }
+    }
+  }
+}

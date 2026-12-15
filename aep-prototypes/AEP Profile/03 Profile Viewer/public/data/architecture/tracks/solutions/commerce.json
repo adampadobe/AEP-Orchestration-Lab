@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-commerce",
+  "audience": "customer",
+  "chapters": {
+    "commerce-foundation": {
+      "title": "Map the storefront and commerce services",
+      "panel": "Product discovery",
+      "thought": "Where are product and price facts owned?",
+      "moment": "{customer} explores a product while the team confirms which system owns the catalog and commerce experience.",
+      "cam": [0, 2910, 1920],
+      "say": "Adobe Commerce can provide commerce storefront and catalog capabilities. Map the customer's actual storefront, catalog, pricing and inventory ownership first; this is one possible architecture, not a requirement to replace existing commerce services.",
+      "ask": "Which system is authoritative for products, price, availability and checkout?",
+      "steps": [
+        {
+          "show": [
+            "commerce-storefront",
+            "commerce-platform",
+            "commerce-catalog",
+            "commerce-l-platform-catalog",
+            "commerce-l-catalog-storefront"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "commerce-l-platform-catalog",
+              "ink": "red",
+              "label": "catalog & commerce data"
+            },
+            {
+              "l": "commerce-l-catalog-storefront",
+              "ink": "orange",
+              "label": "store experience",
+              "delay": 0.6
+            }
+          ],
+          "wait": 1600
+        }
+      ]
+    },
+    "commerce-ownership": {
+      "title": "Keep product-data ownership explicit",
+      "panel": "Source of truth",
+      "thought": "Can the existing system stay in place?",
+      "moment": "For {customer}, the team compares Adobe Commerce with the current commerce source and checks a supported handoff rather than assuming a migration.",
+      "cam": [0, 2910, 1920],
+      "say": "Adobe Commerce is optional. A customer-owned catalog, product service or storefront can remain the system of record; any synchronization, API access, inventory freshness and identity or audience connection must be validated for the customer's actual setup.",
+      "ask": "Would you keep your current commerce stack, adopt Adobe Commerce, or compare both for a defined use case?",
+      "steps": [
+        {
+          "show": [
+            "commerce-customer-source",
+            "commerce-platform",
+            "commerce-catalog",
+            "commerce-l-source-platform",
+            "commerce-l-platform-catalog"
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "commerce-l-source-platform",
+              "ink": "ink-muted",
+              "label": "only if configured"
+            }
+          ],
+          "flash": ["commerce-customer-source"],
+          "wait": 1500
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "commerce": {
+      "label": "Adobe Commerce",
+      "solution": true,
+      "chapters": ["commerce-foundation", "commerce-ownership"],
+      "value": [
+        "Clarify catalog, price and inventory ownership",
+        "Map the storefront to the customer's operating model",
+        "Keep existing commerce systems as valid alternatives"
+      ],
+      "valueSay": "Adobe Commerce is one option for a commerce experience. Start with the customer's product, price, inventory and storefront requirements, then validate the fit and integration path.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "commerce-storefront": {
+        "x": 930,
+        "y": 2950,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Customer storefront",
+        "sub": "web · app · selected channel",
+        "info": {
+          "what": "The experience where a customer browses and buys.",
+          "value": "Keep the commerce journey grounded in the channels the customer actually operates.",
+          "tech": "The storefront can be Adobe Commerce or customer-owned. Confirm rendering, checkout, identity and API boundaries before proposing a topology."
+        }
+      },
+      "commerce-platform": {
+        "x": 350,
+        "y": 2950,
+        "w": 260,
+        "h": 126,
+        "ink": "red",
+        "title": "Adobe Commerce",
+        "sub": "storefront · commerce services",
+        "logo": "images/corporate-express-product-logos/image45.png",
+        "info": {
+          "what": "Adobe Commerce is an optional commerce platform in this reference view.",
+          "value": "Explore whether its commerce capabilities fit the customer's storefront and operating needs.",
+          "tech": "Product edition, hosting, APIs, extensions and entitlements vary. This diagram does not imply that Adobe Commerce is required for AEP, AJO, CJA or another Adobe solution."
+        }
+      },
+      "commerce-catalog": {
+        "x": 640,
+        "y": 2950,
+        "w": 260,
+        "h": 126,
+        "ink": "orange",
+        "title": "Product & catalog context",
+        "sub": "price · availability · inventory",
+        "info": {
+          "what": "Product facts used by the commerce experience.",
+          "value": "Make ownership and freshness visible before using product data in an experience.",
+          "tech": "Catalog, pricing and inventory behavior depend on the customer's services and configuration. Confirm the authoritative source and update path."
+        }
+      },
+      "commerce-customer-source": {
+        "x": 60,
+        "y": 3200,
+        "w": 260,
+        "h": 126,
+        "ink": "ink-muted",
+        "title": "Your commerce services",
+        "sub": "customer-owned alternative",
+        "optional": true,
+        "info": {
+          "what": "The customer's existing storefront, catalog APIs or commerce services.",
+          "value": "Preserve the current system of record where it already meets the need.",
+          "tech": "A connector, API or synchronization path is not assumed. Validate supported integration, ownership, permissions and data freshness."
+        }
+      }
+    },
+    "links": {
+      "commerce-l-platform-catalog": {
+        "from": "commerce-platform",
+        "to": "commerce-catalog",
+        "ink": "orange",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "commerce-l-catalog-storefront": {
+        "from": "commerce-catalog",
+        "to": "commerce-storefront",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "commerce-l-source-platform": {
+        "from": "commerce-customer-source",
+        "to": "commerce-platform",
+        "ink": "ink-muted",
+        "dash": true,
+        "fromSide": "r",
+        "toSide": "l"
+      }
+    }
+  }
+}

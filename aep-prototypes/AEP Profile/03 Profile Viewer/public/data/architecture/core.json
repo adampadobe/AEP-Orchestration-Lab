@@ -1,6 +1,153 @@
 {
-  "version": 2,
-  "note": "Illustrative reference architecture with fictional personas. The persona strip uses a fixed 1920x300 viewBox; the board uses 1920x780 starting at y=300, and cameras are [x, y, width] with height = width x 780/1920. Engine pattern adapted from the animated AEP + Apps architecture (v2).",
+  "version": 3,
+  "note": "Modular architecture story. Track modules are listed in manifest.tracks; modules share this schema version and merge chapters/lenses by unique ID.",
+  "view": "customer",
+  "views": [
+    {
+      "id": "customer",
+      "label": "Customer"
+    },
+    {
+      "id": "employee",
+      "label": "Employee"
+    }
+  ],
+  "employees": [
+    {
+      "id": "marketer",
+      "label": "Marketer",
+      "name": "The marketing team",
+      "character": "marketer",
+      "nodeSub": "sets the goal"
+    },
+    {
+      "id": "data-analyst",
+      "label": "Data analyst",
+      "name": "The analytics team",
+      "character": "dataAnalyst",
+      "nodeSub": "checks the outcome"
+    },
+    {
+      "id": "content-producer",
+      "label": "Content producer",
+      "name": "The content team",
+      "character": "contentProducer",
+      "nodeSub": "prepares approved content"
+    }
+  ],
+  "manifest": {
+    "schemaVersion": 3,
+    "tracks": [
+      {
+        "id": "customer-narrative",
+        "file": "tracks/customer-narrative.json",
+        "category": "customer-narrative",
+        "audience": "customer"
+      },
+      {
+        "id": "content-supply",
+        "file": "tracks/content-supply.json",
+        "category": "content-supply-chain",
+        "audience": "customer"
+      },
+      {
+        "id": "platform",
+        "file": "tracks/platform.json",
+        "category": "platform",
+        "audience": "customer"
+      },
+      {
+        "id": "employee",
+        "file": "tracks/employee.json",
+        "category": "employee",
+        "audience": "employee"
+      },
+      {
+        "id": "solution-ajo",
+        "file": "tracks/solutions/ajo.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-cdp",
+        "file": "tracks/solutions/real-time-cdp.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-cja",
+        "file": "tracks/solutions/cja.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-decide",
+        "file": "tracks/solutions/decisioning.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-target",
+        "file": "tracks/solutions/target.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-aem",
+        "file": "tracks/solutions/aem.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-genstudio",
+        "file": "tracks/solutions/genstudio.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-mix-modeler",
+        "file": "tracks/solutions/mix-modeler.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-commerce",
+        "file": "tracks/solutions/commerce.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-marketo-campaign",
+        "file": "tracks/solutions/marketo-campaign.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-workfront",
+        "file": "tracks/solutions/workfront.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-frame-io",
+        "file": "tracks/solutions/frame-io.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-cja-egress",
+        "file": "tracks/solutions/cja-egress.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
+        "id": "solution-content-analytics",
+        "file": "tracks/solutions/content-analytics.json",
+        "category": "solutions",
+        "audience": "customer"
+      }
+    ]
+  },
   "inks": [
     "ink",
     "ink-muted",
@@ -304,6 +451,7 @@
         "h": 100,
         "ink": "blue",
         "title": "Customer Journey Analytics",
+        "logo": "images/adobe-logo-spectrum-site.svg",
         "sub": "what happened next",
         "info": {
           "what": "Analyses the whole cross-channel journey.",
@@ -531,7 +679,8 @@
           "what": "A practitioner who owns the outcome.",
           "value": "People stay in charge of goals, scope and approval.",
           "tech": "Works in Adobe apps or Coworker chat; defines success criteria before any agent acts."
-        }
+        },
+        "slot": "employee"
       },
       "g-agent": {
         "x": 1600,
@@ -1461,1720 +1610,6 @@
       }
     }
   ],
-  "chapters": {
-    "discover": {
-      "title": "Open the experience",
-      "cam": [
-        0,
-        300,
-        1300
-      ],
-      "say": "Site pages and media reach the browser through a delivery path. One option is AEM Sites with Edge Delivery Services and a CDN, with approved assets delivered alongside. An existing site and CDN can play the same role. This is separate from the AEP Edge Network that handles experience signals.",
-      "ask": "How do you build and serve your site and images today?",
-      "steps": [
-        {
-          "show": [
-            "a-device"
-          ],
-          "wait": 1100
-        },
-        {
-          "show": [
-            "a-sites",
-            "l-sites-device"
-          ],
-          "wait": 1200
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-sites-device",
-              "ink": "red",
-              "label": "page via CDN"
-            }
-          ],
-          "wait": 1400
-        },
-        {
-          "show": [
-            "a-assets",
-            "l-assets-device"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-assets-device",
-              "ink": "red",
-              "label": "images & video",
-              "dur": 1300
-            }
-          ],
-          "wait": 1700
-        }
-      ]
-    },
-    "create": {
-      "title": "Create and approve the content",
-      "cam": [
-        0,
-        300,
-        1400
-      ],
-      "say": "Start with a brief, create fit-for-channel variants with tools such as GenStudio, review them, then make approved assets available to the site or channel. Workfront, GenStudio and AEM Assets illustrate the handoffs; the exact tools depend on the operating model.",
-      "ask": "How long does it take to get an approved asset live?",
-      "steps": [
-        {
-          "show": [
-            "a-device",
-            "a-assets",
-            "l-assets-device"
-          ]
-        },
-        {
-          "show": [
-            "a-gen"
-          ],
-          "wait": 1200
-        },
-        {
-          "show": [
-            "l-gen-assets"
-          ],
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-gen-assets",
-              "ink": "red",
-              "label": "approved"
-            }
-          ],
-          "flash": [
-            "a-assets"
-          ],
-          "wait": 1500
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-assets-device",
-              "ink": "red",
-              "label": "on-brand",
-              "dur": 1300
-            }
-          ],
-          "wait": 1800
-        }
-      ]
-    },
-    "recognize": {
-      "title": "Collect signals and recognize a returning customer",
-      "cam": [
-        0,
-        300,
-        1350
-      ],
-      "say": "With collection permitted, the SDK sends an XDM event through a configured datastream. An anonymous ECID is not a known account. An authenticated event can supply a namespaced account or loyalty ID; linking rules, Profile-enabled data and merge policy decide what can be assembled. Storing an event and resolving identity are separate concerns.",
-      "ask": "How do you recognise a customer across web, app and sign-in today?",
-      "steps": [
-        {
-          "show": [
-            "a-device"
-          ],
-          "wait": 600
-        },
-        {
-          "show": [
-            "a-edge",
-            "l-device-edge"
-          ],
-          "wait": 1200
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-device-edge",
-              "ink": "orange",
-              "label": "page view"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "a-profile",
-            "l-edge-profile"
-          ],
-          "wait": 1200
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-edge-profile",
-              "ink": "green",
-              "label": "ECID + login ID",
-              "dur": 1300
-            }
-          ],
-          "flash": [
-            "a-profile"
-          ],
-          "wait": 1700
-        },
-        {
-          "show": [
-            "a-lake",
-            "l-edge-lake"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-edge-lake",
-              "ink": "blue",
-              "label": "XDM event"
-            }
-          ],
-          "wait": 1500
-        }
-      ]
-    },
-    "enterprise": {
-      "title": "Bring in enterprise context",
-      "cam": [
-        0,
-        470,
-        1500
-      ],
-      "say": "Follow a customer record from its source to XDM and Real-Time Customer Profile. This board shows the Lab's HTTP API profile dataflow as one ingestion option; customer implementations can also use batch or other streaming connectors. Profile records are separate from SDK events. On the optional federated path, the query runs in the warehouse and AEP receives the audience result without copying the source tables.",
-      "ask": "Which system owns this account context, and which fields can we use in the experience?",
-      "steps": [
-        {
-          "show": [
-            "a-lake",
-            "a-profile",
-            "n-yourtech",
-            "c-crm",
-            "c-stream",
-            "c-wh"
-          ],
-          "gap": 260,
-          "wait": 1300
-        },
-        {
-          "show": [
-            "a-profile-ingest",
-            "l-crm-ingest",
-            "l-ingest-lake",
-            "l-stream-lake"
-          ],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-crm-ingest",
-              "ink": "teal",
-              "label": "profile record",
-              "dur": 700
-            },
-            {
-              "l": "l-ingest-lake",
-              "ink": "teal",
-              "label": "XDM",
-              "delay": 700,
-              "dur": 750
-            },
-            {
-              "l": "l-stream-lake",
-              "ink": "teal",
-              "label": "stream",
-              "delay": 300,
-              "dur": 1000
-            }
-          ],
-          "wait": 1800
-        },
-        {
-          "show": [
-            "l-lake-profile"
-          ],
-          "wait": 800
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-lake-profile",
-              "ink": "green",
-              "label": "profile-enabled"
-            }
-          ],
-          "flash": [
-            "a-profile"
-          ],
-          "wait": 1500
-        },
-        {
-          "show": [
-            "a-fac",
-            "l-wh-fac"
-          ],
-          "wait": 1200
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-wh-fac",
-              "ink": "teal",
-              "label": "query runs here",
-              "rev": true,
-              "dur": 1100
-            },
-            {
-              "l": "l-wh-fac",
-              "ink": "teal",
-              "label": "audience result",
-              "delay": 1200,
-              "dur": 1100
-            }
-          ],
-          "wait": 2500
-        },
-        {
-          "show": [
-            "a-cdp",
-            "l-fac-cdp"
-          ],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-fac-cdp",
-              "ink": "teal",
-              "label": "audience"
-            }
-          ],
-          "wait": 1400
-        }
-      ]
-    },
-    "personalize": {
-      "title": "Decide what to show",
-      "cam": [
-        0,
-        300,
-        1350
-      ],
-      "say": "With a configured decisioning surface, an eligible request returns a proposition through the Edge Network. Profile context, audience membership and decision rules inform the result. The site or app renders it separately from loading the page. Show the standard experience when context, policy or placement do not allow a personalized result.",
-      "ask": "What would you show a returning customer if you knew more about them?",
-      "steps": [
-        {
-          "show": [
-            "a-device",
-            "a-edge",
-            "l-device-edge",
-            "a-profile"
-          ]
-        },
-        {
-          "show": [
-            "a-decide",
-            "l-edge-decide"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-device-edge",
-              "ink": "orange",
-              "label": "returns"
-            }
-          ],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-edge-decide",
-              "ink": "pink",
-              "label": "request"
-            }
-          ],
-          "wait": 1000
-        },
-        {
-          "show": [
-            "l-profile-decide"
-          ],
-          "wait": 700
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-profile-decide",
-              "ink": "green",
-              "label": "context"
-            }
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-edge-decide",
-              "ink": "pink",
-              "label": "decision",
-              "rev": true
-            },
-            {
-              "l": "l-device-edge",
-              "ink": "pink",
-              "label": "in milliseconds",
-              "rev": true,
-              "delay": 800
-            }
-          ],
-          "wait": 2000
-        },
-        {
-          "show": [
-            "n-fallback"
-          ],
-          "wait": 1400
-        }
-      ]
-    },
-    "ajo-entry": {
-      "title": "Start a one-to-one journey",
-      "cam": [
-        450,
-        300,
-        1250
-      ],
-      "say": "A configured individual event or a supported audience entry type can start a journey. The journey reads profile context and applies its own waits and conditions. Audience membership is an input, not a message or a guarantee of entry.",
-      "ask": "Which customer moments should start a journey for you?",
-      "steps": [
-        {
-          "show": [
-            "a-profile",
-            "a-ajo",
-            "l-profile-ajo"
-          ],
-          "wait": 1200
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-profile-ajo",
-              "ink": "purple",
-              "label": "event + profile"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "l-ajo-j",
-            "j-trigger",
-            "l-j1",
-            "j-wait",
-            "l-j2",
-            "j-check",
-            "l-j3",
-            "j-send",
-            "l-j4",
-            "j-exit"
-          ],
-          "gap": 180,
-          "wait": 1800
-        },
-        {
-          "flash": [
-            "j-trigger"
-          ],
-          "pulse": [
-            {
-              "l": "l-j1",
-              "ink": "purple"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "j-wait"
-          ],
-          "pulse": [
-            {
-              "l": "l-j2",
-              "ink": "purple"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "j-check"
-          ],
-          "pulse": [
-            {
-              "l": "l-j3",
-              "ink": "purple"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "j-send"
-          ],
-          "pulse": [
-            {
-              "l": "l-j4",
-              "ink": "purple"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "j-exit"
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "a-cdp",
-            "l-profile-cdp",
-            "l-cdp-ajo"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-cdp-ajo",
-              "ink": "yellow",
-              "label": "audience entry"
-            }
-          ],
-          "wait": 1400
-        },
-        {
-          "show": [
-            "r-apps",
-            "l-ajo-apps"
-          ],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-ajo-apps",
-              "ink": "purple",
-              "label": "custom action"
-            }
-          ],
-          "wait": 1500
-        }
-      ]
-    },
-    "follow-up": {
-      "title": "Follow up only when it still makes sense",
-      "cam": [
-        450,
-        300,
-        1250
-      ],
-      "say": "Journey Optimizer starts from a qualifying event or a supported audience entry. Here it waits, checks whether the customer still needs a reminder, and sends only through a configured channel when consent and business rules allow. A conversion event can exit the journey before a later reminder.",
-      "ask": "How do you stop messages once someone converts?",
-      "steps": [
-        {
-          "show": [
-            "a-profile",
-            "a-ajo",
-            "l-profile-ajo"
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "l-ajo-j",
-            "j-trigger",
-            "l-j1",
-            "j-wait",
-            "l-j2",
-            "j-check",
-            "l-j3",
-            "j-send",
-            "l-j4",
-            "j-exit"
-          ],
-          "gap": 120,
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-profile-ajo",
-              "ink": "purple",
-              "label": "still needs a reminder?"
-            }
-          ],
-          "flash": [
-            "j-wait",
-            "j-check"
-          ],
-          "wait": 1400
-        },
-        {
-          "show": [
-            "r-msg",
-            "l-ajo-msg"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-ajo-msg",
-              "ink": "purple",
-              "label": "reminder · if opted in"
-            }
-          ],
-          "flash": [
-            "j-send",
-            "r-msg"
-          ],
-          "wait": 1800
-        },
-        {
-          "show": [
-            "n-exit"
-          ],
-          "flash": [
-            "j-exit"
-          ],
-          "wait": 1500
-        }
-      ]
-    },
-    "cdp-activation": {
-      "title": "Qualify and activate an audience",
-      "cam": [
-        420,
-        470,
-        1500
-      ],
-      "say": "Real-Time CDP evaluates audience rules using the configured evaluation method. An eligible destination receives supported data or audience membership only when identifiers, destination configuration and policies permit it. Activating an audience is not authoring or sending a Journey Optimizer message.",
-      "ask": "Which platforms do you need to reach your audiences in?",
-      "steps": [
-        {
-          "show": [
-            "a-profile",
-            "a-cdp",
-            "l-profile-cdp"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-profile-cdp",
-              "ink": "yellow",
-              "label": "qualifies"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "l-cdp-q",
-            "q-qualify",
-            "l-q1",
-            "q-govern",
-            "l-q2",
-            "q-activate"
-          ],
-          "gap": 200,
-          "wait": 1500
-        },
-        {
-          "flash": [
-            "q-qualify"
-          ],
-          "pulse": [
-            {
-              "l": "l-q1",
-              "ink": "yellow"
-            }
-          ],
-          "wait": 800
-        },
-        {
-          "flash": [
-            "q-govern"
-          ],
-          "pulse": [
-            {
-              "l": "l-q2",
-              "ink": "yellow",
-              "label": "policy check"
-            }
-          ],
-          "wait": 1100
-        },
-        {
-          "flash": [
-            "q-activate"
-          ],
-          "wait": 800
-        },
-        {
-          "show": [
-            "n-yourtech",
-            "c-ads",
-            "l-cdp-ads"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-cdp-ads",
-              "ink": "yellow",
-              "label": "governed audience",
-              "dur": 1200
-            }
-          ],
-          "wait": 1600
-        },
-        {
-          "show": [
-            "n-activate"
-          ],
-          "wait": 1400
-        }
-      ]
-    },
-    "measure": {
-      "title": "Measure what happened next",
-      "cam": [
-        0,
-        470,
-        1500
-      ],
-      "say": "Capture permitted conversion and interaction events, then connect selected datasets to Customer Journey Analytics. Compare exposure, return and conversion, and use the findings to refine the next experience. A reporting connection is not an activation path, and an observed conversion is not proof of lift.",
-      "ask": "How do you connect a web visit to the outcome in your app or another system today?",
-      "steps": [
-        {
-          "show": [
-            "a-device",
-            "a-edge",
-            "l-device-edge",
-            "a-lake",
-            "l-edge-lake"
-          ],
-          "wait": 700
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-device-edge",
-              "ink": "orange",
-              "label": "conversion"
-            },
-            {
-              "l": "l-edge-lake",
-              "ink": "blue",
-              "label": "XDM",
-              "delay": 800
-            }
-          ],
-          "wait": 1900
-        },
-        {
-          "show": [
-            "a-cja",
-            "l-lake-cja"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-lake-cja",
-              "ink": "blue",
-              "label": "datasets"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "n-yourtech",
-            "c-bi",
-            "l-cja-bi"
-          ],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-cja-bi",
-              "ink": "blue",
-              "label": "BI extension"
-            }
-          ],
-          "wait": 1500
-        }
-      ]
-    },
-    "agent-goal": {
-      "title": "Give the agent a goal",
-      "cam": [
-        420,
-        322,
-        1500
-      ],
-      "actor": "team",
-      "say": "A practitioner sets a measurable goal and working boundaries. In a configured Coworker workflow, authorized skills and tools gather context from Adobe or partner systems. This supports the team; it does not run inline when a customer requests a page.",
-      "ask": "Which repetitive marketing tasks would you hand to an agent first?",
-      "steps": [
-        {
-          "show": [
-            "n-agentic",
-            "g-marketer"
-          ],
-          "wait": 1100
-        },
-        {
-          "show": [
-            "g-agent",
-            "l-marketer-agent"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-marketer-agent",
-              "ink": "purple",
-              "label": "goal + guardrails"
-            }
-          ],
-          "wait": 1400
-        },
-        {
-          "show": [
-            "g-tools",
-            "l-tools-agent"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-tools-agent",
-              "ink": "purple",
-              "label": "context",
-              "dur": 1200
-            }
-          ],
-          "flash": [
-            "g-agent"
-          ],
-          "wait": 1700
-        }
-      ]
-    },
-    "agent-review": {
-      "title": "Review the proposed improvement",
-      "cam": [
-        420,
-        322,
-        1500
-      ],
-      "actor": "team",
-      "say": "Given the goal, the agent proposes a change using authorized context. A person reviews the proposal and decides whether to proceed. A supported action runs only after approval and permission checks; a rejection means no change is applied.",
-      "ask": "Who needs to approve a change before it goes live?",
-      "steps": [
-        {
-          "show": [
-            "n-agentic",
-            "g-marketer",
-            "g-agent",
-            "l-marketer-agent",
-            "g-tools"
-          ]
-        },
-        {
-          "show": [
-            "g-approve",
-            "l-agent-approve"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-agent-approve",
-              "ink": "purple",
-              "label": "proposal"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "flash": [
-            "g-approve"
-          ],
-          "pulse": [
-            {
-              "l": "l-agent-approve",
-              "ink": "green",
-              "label": "approved",
-              "rev": true
-            }
-          ],
-          "wait": 1400
-        },
-        {
-          "show": [
-            "l-approve-tools"
-          ],
-          "wait": 800
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-approve-tools",
-              "ink": "purple",
-              "label": "approved action"
-            }
-          ],
-          "flash": [
-            "g-tools"
-          ],
-          "wait": 1600
-        }
-      ]
-    },
-    "agent-check": {
-      "title": "Verify the outcome",
-      "cam": [
-        420,
-        322,
-        1500
-      ],
-      "actor": "team",
-      "say": "The team checks what the tool actually changed, then compares measured outcomes with the original goal. If evidence is missing or the action failed, report that and return to review rather than claiming success.",
-      "ask": "How would you prove that an AI-proposed change worked?",
-      "steps": [
-        {
-          "show": [
-            "n-agentic",
-            "g-marketer",
-            "g-tools"
-          ]
-        },
-        {
-          "show": [
-            "l-tools-marketer"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-tools-marketer",
-              "ink": "green",
-              "label": "verify against the goal",
-              "dur": 1600
-            }
-          ],
-          "flash": [
-            "g-marketer"
-          ],
-          "wait": 2200
-        }
-      ]
-    },
-    "cja-analyze": {
-      "title": "Analyse the whole journey",
-      "cam": [
-        0,
-        610,
-        1150
-      ],
-      "say": "Customer Journey Analytics connects to selected AEP datasets and stitches events into one timeline per person. Data views define the metrics everyone shares. Analysts explore funnels, flows and attribution in Analysis Workspace, and the BI extension serves the same data views to SQL-based BI tools.",
-      "ask": "Which customer question can't you answer today because the data sits in different tools?",
-      "steps": [
-        {
-          "show": [
-            "a-lake",
-            "a-cja",
-            "l-lake-cja"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-lake-cja",
-              "ink": "blue",
-              "label": "datasets"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "l-cja-k",
-            "k-conn",
-            "l-k1",
-            "k-view",
-            "l-k2",
-            "k-ws",
-            "l-k3",
-            "k-aud"
-          ],
-          "gap": 180,
-          "wait": 1600
-        },
-        {
-          "flash": [
-            "k-conn"
-          ],
-          "pulse": [
-            {
-              "l": "l-k1",
-              "ink": "blue"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "k-view"
-          ],
-          "pulse": [
-            {
-              "l": "l-k2",
-              "ink": "blue"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "k-ws"
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "n-yourtech",
-            "c-bi",
-            "l-cja-bi"
-          ],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-cja-bi",
-              "ink": "blue",
-              "label": "BI extension"
-            }
-          ],
-          "wait": 1500
-        }
-      ]
-    },
-    "cja-act": {
-      "title": "Turn insight into an audience",
-      "cam": [
-        0,
-        465,
-        1500
-      ],
-      "say": "An analyst can publish a CJA audience to Real-Time Customer Profile. Real-Time CDP can then send it to destinations, and Journey Optimizer can use it in journeys. CJA reports and builds the audience; activation happens in the applications that use the profile.",
-      "ask": "Which insight would you act on first if analysts could publish it as an audience?",
-      "steps": [
-        {
-          "show": [
-            "a-cja",
-            "k-aud",
-            "a-cdp",
-            "l-k-cdp"
-          ],
-          "wait": 1100
-        },
-        {
-          "flash": [
-            "k-aud"
-          ],
-          "pulse": [
-            {
-              "l": "l-k-cdp",
-              "ink": "blue",
-              "label": "published audience"
-            }
-          ],
-          "wait": 1500
-        },
-        {
-          "show": [
-            "a-ajo",
-            "l-cdp-ajo"
-          ],
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-cdp-ajo",
-              "ink": "purple",
-              "label": "journey entry"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "n-yourtech",
-            "c-ads",
-            "l-cdp-ads"
-          ],
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-cdp-ads",
-              "ink": "yellow",
-              "label": "destination"
-            }
-          ],
-          "wait": 1500
-        }
-      ]
-    },
-    "decide-deep": {
-      "title": "Choose the next best offer at the edge",
-      "cam": [
-        0,
-        300,
-        1250
-      ],
-      "say": "One Web SDK request carries the event and asks Journey Optimizer for a decision on a configured surface. Decisioning filters eligible items using profile and context, applies policy rules such as ranking and caps, and returns the selected propositions. If no item qualifies, the configured fallback can show. This is item selection, not Adobe Target's assignment of visitors to A/B experiences.",
-      "ask": "Which page slot would you personalise first, and what should the fallback be?",
-      "steps": [
-        {
-          "show": [
-            "a-device",
-            "a-edge",
-            "l-device-edge",
-            "a-decide",
-            "l-edge-decide",
-            "a-profile",
-            "l-profile-decide"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-device-edge",
-              "ink": "orange",
-              "label": "request"
-            },
-            {
-              "l": "l-edge-decide",
-              "ink": "pink",
-              "label": "event + context",
-              "delay": 0.5
-            }
-          ],
-          "wait": 1500
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-profile-decide",
-              "ink": "pink",
-              "label": "profile"
-            }
-          ],
-          "wait": 1200
-        },
-        {
-          "show": [
-            "l-decide-p",
-            "p-elig",
-            "l-p1",
-            "p-rank",
-            "l-p2",
-            "p-cap",
-            "l-p3",
-            "p-ret"
-          ],
-          "gap": 180,
-          "wait": 1600
-        },
-        {
-          "flash": [
-            "p-elig"
-          ],
-          "pulse": [
-            {
-              "l": "l-p1",
-              "ink": "pink"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "p-rank"
-          ],
-          "pulse": [
-            {
-              "l": "l-p2",
-              "ink": "pink"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "p-cap"
-          ],
-          "pulse": [
-            {
-              "l": "l-p3",
-              "ink": "pink"
-            }
-          ],
-          "wait": 700
-        },
-        {
-          "flash": [
-            "p-ret"
-          ],
-          "wait": 800
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-edge-decide",
-              "ink": "pink",
-              "label": "propositions",
-              "rev": true
-            },
-            {
-              "l": "l-device-edge",
-              "ink": "orange",
-              "label": "render",
-              "rev": true,
-              "delay": 0.6
-            }
-          ],
-          "wait": 1800
-        }
-      ]
-    },
-    "target-design": {
-      "title": "Design the A/B activity",
-      "cam": [315, 395, 775],
-      "say": "Set up an A/B activity in Adobe Target. Use the Visual Experience Composer for page edits, or the Form-Based Experience Composer for a defined location. Keep the existing experience as the control, build a challenger, choose the reporting source and use activity QA to preview both before launch. This example splits eligible traffic 50/50.",
-      "ask": "Which one change would you test, and what outcome would tell you it helped?",
-      "steps": [
-        { "show": ["t-target"], "wait": 1000 },
-        { "show": ["t-control", "t-challenger", "l-target-control", "l-target-challenger"], "gap": 250, "wait": 1800 },
-        {
-          "pulse": [
-            { "l": "l-target-control", "ink": "blue", "label": "50%" },
-            { "l": "l-target-challenger", "ink": "purple", "label": "50%" }
-          ],
-          "wait": 1450
-        }
-      ]
-    },
-    "target-deliver": {
-      "title": "Assign and render a Target experience",
-      "cam": [0, 315, 1110],
-      "say": "In this Web SDK implementation, the page requests personalisation through the Edge Network and a datastream with the Target service enabled. Target evaluates the activity and audience at the requested location and assigns an eligible visitor to A or B. The page renders the returned experience or keeps the default when no activity applies. The A/B split is not offer ranking.",
-      "ask": "Where would you deliver the experience, and what should an ineligible visitor see?",
-      "steps": [
-        { "show": ["t-web", "t-edge", "l-target-web-edge", "t-target", "l-edge-target"], "gap": 160, "wait": 1700 },
-        {
-          "pulse": [
-            { "l": "l-target-web-edge", "ink": "orange", "label": "Web SDK request", "dur": 700 },
-            { "l": "l-edge-target", "ink": "purple", "label": "Target enabled", "delay": 700 }
-          ],
-          "wait": 1750
-        },
-        { "show": ["t-control", "t-challenger", "l-target-control", "l-target-challenger"], "gap": 120, "wait": 1450 },
-        {
-          "pulse": [{ "l": "l-target-challenger", "ink": "purple", "label": "assigned B" }],
-          "flash": ["t-challenger"],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            { "l": "l-edge-target", "ink": "purple", "label": "proposition", "rev": true, "dur": 750 },
-            { "l": "l-target-web-edge", "ink": "orange", "label": "render B", "rev": true, "delay": 750 }
-          ],
-          "flash": ["t-web"],
-          "wait": 1800
-        }
-      ]
-    },
-    "target-measure": {
-      "title": "Measure control against challenger",
-      "cam": [0, 315, 1250],
-      "say": "Record which Target experience was displayed and send the configured success event when it happens. Read the A/B activity in the chosen reporting source, Target or Analytics for Target (A4T). Compare the experiences using the experiment's sample and decision rule; a single conversion does not establish lift.",
-      "ask": "Where will you measure the experiment, and what evidence would justify rolling out the challenger?",
-      "steps": [
-        { "show": ["t-web", "t-edge", "l-target-web-edge", "t-report", "l-edge-target-report"], "gap": 170, "wait": 1550 },
-        {
-          "pulse": [
-            { "l": "l-target-web-edge", "ink": "orange", "label": "display + success events", "dur": 850 },
-            { "l": "l-edge-target-report", "ink": "blue", "label": "compare A and B", "delay": 850 }
-          ],
-          "flash": ["t-report"],
-          "wait": 1900
-        }
-      ]
-    },
-    "aem-build": {
-      "title": "Build and publish the page",
-      "cam": [
-        0,
-        300,
-        1150
-      ],
-      "say": "Authors build pages in AEM Sites with visual or document-based authoring, using approved images from AEM Assets. They preview, then publish. Edge Delivery Services serves the pages from a CDN so they load fast. In a customer architecture, an existing CMS or CDN can play this role.",
-      "ask": "How long does it take your team to get a page change live today?",
-      "steps": [
-        {
-          "show": [
-            "a-device",
-            "a-sites",
-            "l-sites-device",
-            "a-assets"
-          ],
-          "wait": 1000
-        },
-        {
-          "show": [
-            "l-sites-m",
-            "m-author",
-            "l-assets-m",
-            "l-m1",
-            "m-preview",
-            "l-m2",
-            "m-publish",
-            "l-m3",
-            "m-cdn"
-          ],
-          "gap": 180,
-          "wait": 1600
-        },
-        {
-          "flash": [
-            "m-author"
-          ],
-          "pulse": [
-            {
-              "l": "l-assets-m",
-              "ink": "red",
-              "label": "approved assets"
-            }
-          ],
-          "wait": 1200
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-m1",
-              "ink": "red"
-            }
-          ],
-          "flash": [
-            "m-preview"
-          ],
-          "wait": 700
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-m2",
-              "ink": "red"
-            }
-          ],
-          "flash": [
-            "m-publish"
-          ],
-          "wait": 700
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-m3",
-              "ink": "red"
-            }
-          ],
-          "flash": [
-            "m-cdn"
-          ],
-          "wait": 800
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-sites-device",
-              "ink": "red",
-              "label": "fast page"
-            }
-          ],
-          "wait": 1500
-        }
-      ]
-    },
-    "gs-create": {
-      "title": "Generate on-brand variants",
-      "cam": [
-        600,
-        300,
-        1100
-      ],
-      "say": "In GenStudio for Performance Marketing, marketers start from a brief and approved templates, generate copy and image variants with Firefly, and check them against brand guidelines before review. Workfront can carry the request and approvals where teams already plan work there.",
-      "ask": "How many ad variants does your team ship per campaign, and what slows them down?",
-      "steps": [
-        {
-          "show": [
-            "a-gen",
-            "a-assets",
-            "l-gen-assets"
-          ],
-          "wait": 1000
-        },
-        {
-          "show": [
-            "l-gen-v",
-            "v-brief",
-            "l-v1",
-            "v-gen",
-            "l-v2",
-            "v-check",
-            "l-v3",
-            "v-activate"
-          ],
-          "gap": 180,
-          "wait": 1600
-        },
-        {
-          "flash": [
-            "v-brief"
-          ],
-          "pulse": [
-            {
-              "l": "l-v1",
-              "ink": "red",
-              "label": "brief"
-            }
-          ],
-          "wait": 900
-        },
-        {
-          "flash": [
-            "v-gen"
-          ],
-          "pulse": [
-            {
-              "l": "l-v2",
-              "ink": "red",
-              "label": "variants"
-            }
-          ],
-          "wait": 900
-        },
-        {
-          "flash": [
-            "v-check"
-          ],
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-gen-assets",
-              "ink": "red",
-              "label": "approved"
-            }
-          ],
-          "wait": 1400
-        }
-      ]
-    },
-    "gs-activate": {
-      "title": "Activate and learn",
-      "cam": [
-        0,
-        300,
-        1920
-      ],
-      "say": "Approved ads publish to connected ad platforms. Performance comes back into GenStudio insights, so the team can see which variants and creative attributes worked, and brief the next round. What can be measured depends on the channels the customer connects.",
-      "ask": "Which channels would you connect first, and how do you judge creative performance today?",
-      "steps": [
-        {
-          "show": [
-            "v-gen",
-            "l-v2",
-            "v-check",
-            "l-v3",
-            "v-activate"
-          ],
-          "wait": 700
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-v3",
-              "ink": "red"
-            }
-          ],
-          "flash": [
-            "v-activate"
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "n-yourtech",
-            "c-ads",
-            "l-v-ads"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-v-ads",
-              "ink": "red",
-              "label": "approved ads"
-            }
-          ],
-          "wait": 1600
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-v-ads",
-              "ink": "teal",
-              "label": "performance",
-              "rev": true
-            }
-          ],
-          "flash": [
-            "v-gen"
-          ],
-          "wait": 1800
-        }
-      ]
-    }
-  },
-  "lenses": {
-    "full": {
-      "label": "Full story",
-      "chapters": [
-        "discover",
-        "create",
-        "recognize",
-        "enterprise",
-        "personalize",
-        "follow-up",
-        "measure",
-        "agent-goal",
-        "agent-review",
-        "agent-check"
-      ],
-      "value": [
-        "One profile powers every channel",
-        "Content made once, reused everywhere",
-        "Decisions in milliseconds at the edge",
-        "Agents propose, people approve"
-      ],
-      "valueSay": "Bring it back to the customer: one recognised person, one approved set of content, one decision made in the moment, and a team that improves the next experience with agents under human control."
-    },
-    "content": {
-      "label": "Content",
-      "chapters": [
-        "discover",
-        "create",
-        "measure"
-      ],
-      "value": [
-        "Brief to live page in one workflow",
-        "Approved assets reused across channels",
-        "Measure which content worked"
-      ],
-      "valueSay": "Content velocity is the story: plan, create on-brand, approve once and deliver fast, then learn what worked."
-    },
-    "data": {
-      "label": "Data",
-      "chapters": [
-        "discover",
-        "recognize",
-        "enterprise",
-        "personalize",
-        "measure"
-      ],
-      "value": [
-        "Collect once with one SDK",
-        "Recognise customers across devices",
-        "Use warehouse data without copying it",
-        "Personalise in milliseconds"
-      ],
-      "valueSay": "Data is the story: collect once, resolve identity with consent, enrich with the enterprise data you already own, and act on it in real time."
-    },
-    "agentic": {
-      "label": "Agentic",
-      "chapters": [
-        "agent-goal",
-        "agent-review",
-        "agent-check"
-      ],
-      "value": [
-        "Goals in, proposals out",
-        "People approve every change",
-        "Outcomes verified against the goal"
-      ],
-      "valueSay": "Agents accelerate the team, not replace its judgement: goals and guardrails in, proposals out, people approve, and results are verified."
-    },
-    "ajo": {
-      "label": "Journey Optimizer",
-      "solution": true,
-      "chapters": [
-        "recognize",
-        "ajo-entry",
-        "follow-up",
-        "measure"
-      ],
-      "value": [
-        "Journeys triggered by real behaviour",
-        "Consent respected, exits on conversion",
-        "One decision across every channel"
-      ],
-      "valueSay": "Journey Optimizer turns real-time signals into timely, permitted conversations that stop when the customer has what they need."
-    },
-    "cdp": {
-      "label": "Real-Time CDP",
-      "solution": true,
-      "chapters": [
-        "recognize",
-        "enterprise",
-        "cdp-activation",
-        "measure"
-      ],
-      "value": [
-        "Audiences from all your data",
-        "Governed by labels and policies",
-        "Activate to the platforms you use"
-      ],
-      "valueSay": "Real-Time CDP unifies first-party data into governed audiences and shares them with the platforms you already pay for."
-    },
-    "cja": {
-      "label": "Customer Journey Analytics",
-      "solution": true,
-      "chapters": [
-        "recognize",
-        "cja-analyze",
-        "cja-act"
-      ],
-      "value": [
-        "One journey across every channel",
-        "Shared metrics, faster answers",
-        "Insights become audiences"
-      ],
-      "valueSay": "Customer Journey Analytics shows what really happened across channels, and lets the team act on what it learns."
-    },
-    "decide": {
-      "label": "Journey Optimizer Decisioning",
-      "solution": true,
-      "chapters": [
-        "recognize",
-        "personalize",
-        "decide-deep",
-        "measure"
-      ],
-      "value": [
-        "The right offer in the same page load",
-        "Rules, ranking and caps in one place",
-        "Every impression teaches the next decision"
-      ],
-      "valueSay": "Journey Optimizer Decisioning selects eligible items using the configured policy and can return a fallback when no item qualifies."
-    },
-    "target": {
-      "label": "Adobe Target",
-      "solution": true,
-      "chapters": [
-        "target-design",
-        "target-deliver",
-        "target-measure"
-      ],
-      "value": [
-        "Test a clear hypothesis",
-        "Compare control and challenger",
-        "Roll out based on evidence"
-      ],
-      "valueSay": "Adobe Target lets you test a web experience against the existing one. Define the audience and metric, deliver the assigned experience, then decide what to ship based on the results."
-    },
-    "aem": {
-      "label": "AEM Sites & Assets",
-      "solution": true,
-      "chapters": [
-        "discover",
-        "create",
-        "aem-build",
-        "measure"
-      ],
-      "value": [
-        "Fast pages that convert",
-        "Publish without a developer queue",
-        "Approved assets, reused everywhere"
-      ],
-      "valueSay": "AEM gets approved content onto fast pages quickly, so the experience is ready when the customer arrives."
-    },
-    "genstudio": {
-      "label": "GenStudio for Performance Marketing",
-      "solution": true,
-      "chapters": [
-        "create",
-        "gs-create",
-        "gs-activate"
-      ],
-      "value": [
-        "More on-brand variants, faster",
-        "Brand checks before review",
-        "Performance feeds the next brief"
-      ],
-      "valueSay": "GenStudio for Performance Marketing scales on-brand ad creation and closes the loop with performance insights."
-    }
-  },
-  "team": {
-    "name": "The marketing team",
-    "character": "marketer"
-  },
   "industries": [
     {
       "id": "travel",
@@ -3304,6 +1739,46 @@
               "panel": "Taps ad",
               "thought": "Let me look at those dates.",
               "moment": "Maya taps the ad. Its results flow back so the team can see which variant worked and brief the next round."
+            },
+            "pf-collection": {
+              "panel": "Choose useful signals",
+              "thought": "Which web or app signal matters to {customer} now?",
+              "moment": "For {customer}, {goal} starts with a useful web or app signal. Hosting and a CDN deliver the site; the AEP Edge Network is a separate collection and configured-service boundary."
+            },
+            "pf-ingestion": {
+              "panel": "Choose a cadence per source",
+              "thought": "Which updates must be current, and which can arrive on a schedule?",
+              "moment": "For {customer}, event streams and planned batch history can serve different needs. Neither path promises an exact time for downstream profile or audience changes."
+            },
+            "pf-xdm-model": {
+              "panel": "Give each signal shared meaning",
+              "thought": "Will every source describe this event the same way?",
+              "moment": "For {customer}, XDM schemas and deliberate source mappings give the events behind {goal} a shared shape; teams still decide what each field means."
+            },
+            "pf-profile-boundary": {
+              "panel": "Choose what contributes to Profile",
+              "thought": "Which records should inform {customer}’s experience?",
+              "moment": "For {customer}, the Data Lake stores dataset records while Profile uses only eligible data from Profile-enabled datasets, identity fields, and the configured merge policy."
+            },
+            "pf-identity-consent": {
+              "panel": "Keep identity and permission distinct",
+              "thought": "Can these identifiers relate, and is this use permitted?",
+              "moment": "For {customer}, an anonymous device is not automatically a known person. Identity rules govern linkage; consent and purpose separately govern permitted use for {goal}."
+            },
+            "pf-segmentation-governance": {
+              "panel": "Qualify audiences responsibly",
+              "thought": "What evidence makes this experience relevant to {customer}?",
+              "moment": "For {customer}, audience criteria use available data under the selected evaluation method; freshness varies, while data-use policy and consent remain separate checks."
+            },
+            "pf-activation": {
+              "panel": "Select the system that owns the action",
+              "thought": "Where should a relevant signal lead next?",
+              "moment": "For {customer}, an eligible audience might go to a configured RT-CDP destination, or a journey/message could use Journey Optimizer. Neither product is required for every outcome."
+            },
+            "pf-query-federated": {
+              "panel": "Answer questions where data belongs",
+              "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
+              "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
             }
           }
         }
@@ -3437,6 +1912,46 @@
               "panel": "Taps ad",
               "thought": "Let me check sizes.",
               "moment": "Sam taps through. Performance data returns so the team can see which variant worked and refine the next brief."
+            },
+            "pf-collection": {
+              "panel": "Choose useful signals",
+              "thought": "Which web or app signal matters to {customer} now?",
+              "moment": "For {customer}, {goal} starts with a useful web or app signal. Hosting and a CDN deliver the site; the AEP Edge Network is a separate collection and configured-service boundary."
+            },
+            "pf-ingestion": {
+              "panel": "Choose a cadence per source",
+              "thought": "Which updates must be current, and which can arrive on a schedule?",
+              "moment": "For {customer}, event streams and planned batch history can serve different needs. Neither path promises an exact time for downstream profile or audience changes."
+            },
+            "pf-xdm-model": {
+              "panel": "Give each signal shared meaning",
+              "thought": "Will every source describe this event the same way?",
+              "moment": "For {customer}, XDM schemas and deliberate source mappings give the events behind {goal} a shared shape; teams still decide what each field means."
+            },
+            "pf-profile-boundary": {
+              "panel": "Choose what contributes to Profile",
+              "thought": "Which records should inform {customer}’s experience?",
+              "moment": "For {customer}, the Data Lake stores dataset records while Profile uses only eligible data from Profile-enabled datasets, identity fields, and the configured merge policy."
+            },
+            "pf-identity-consent": {
+              "panel": "Keep identity and permission distinct",
+              "thought": "Can these identifiers relate, and is this use permitted?",
+              "moment": "For {customer}, an anonymous device is not automatically a known person. Identity rules govern linkage; consent and purpose separately govern permitted use for {goal}."
+            },
+            "pf-segmentation-governance": {
+              "panel": "Qualify audiences responsibly",
+              "thought": "What evidence makes this experience relevant to {customer}?",
+              "moment": "For {customer}, audience criteria use available data under the selected evaluation method; freshness varies, while data-use policy and consent remain separate checks."
+            },
+            "pf-activation": {
+              "panel": "Select the system that owns the action",
+              "thought": "Where should a relevant signal lead next?",
+              "moment": "For {customer}, an eligible audience might go to a configured RT-CDP destination, or a journey/message could use Journey Optimizer. Neither product is required for every outcome."
+            },
+            "pf-query-federated": {
+              "panel": "Answer questions where data belongs",
+              "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
+              "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
             }
           }
         }
@@ -3571,6 +2086,46 @@
               "panel": "Taps ad",
               "thought": "I'll read the guide first.",
               "moment": "Nia opens the public guide from a reviewed ad. The team compares creative performance on connected platforms without sharing private account data."
+            },
+            "pf-collection": {
+              "panel": "Choose useful signals",
+              "thought": "Which web or app signal matters to {customer} now?",
+              "moment": "For {customer}, {goal} starts with a useful web or app signal. Hosting and a CDN deliver the site; the AEP Edge Network is a separate collection and configured-service boundary."
+            },
+            "pf-ingestion": {
+              "panel": "Choose a cadence per source",
+              "thought": "Which updates must be current, and which can arrive on a schedule?",
+              "moment": "For {customer}, event streams and planned batch history can serve different needs. Neither path promises an exact time for downstream profile or audience changes."
+            },
+            "pf-xdm-model": {
+              "panel": "Give each signal shared meaning",
+              "thought": "Will every source describe this event the same way?",
+              "moment": "For {customer}, XDM schemas and deliberate source mappings give the events behind {goal} a shared shape; teams still decide what each field means."
+            },
+            "pf-profile-boundary": {
+              "panel": "Choose what contributes to Profile",
+              "thought": "Which records should inform {customer}’s experience?",
+              "moment": "For {customer}, the Data Lake stores dataset records while Profile uses only eligible data from Profile-enabled datasets, identity fields, and the configured merge policy."
+            },
+            "pf-identity-consent": {
+              "panel": "Keep identity and permission distinct",
+              "thought": "Can these identifiers relate, and is this use permitted?",
+              "moment": "For {customer}, an anonymous device is not automatically a known person. Identity rules govern linkage; consent and purpose separately govern permitted use for {goal}."
+            },
+            "pf-segmentation-governance": {
+              "panel": "Qualify audiences responsibly",
+              "thought": "What evidence makes this experience relevant to {customer}?",
+              "moment": "For {customer}, audience criteria use available data under the selected evaluation method; freshness varies, while data-use policy and consent remain separate checks."
+            },
+            "pf-activation": {
+              "panel": "Select the system that owns the action",
+              "thought": "Where should a relevant signal lead next?",
+              "moment": "For {customer}, an eligible audience might go to a configured RT-CDP destination, or a journey/message could use Journey Optimizer. Neither product is required for every outcome."
+            },
+            "pf-query-federated": {
+              "panel": "Answer questions where data belongs",
+              "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
+              "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
             }
           }
         }
@@ -3705,6 +2260,46 @@
               "panel": "Taps ad",
               "thought": "Let's compare the allowances.",
               "moment": "Leo reaches the comparison page from the ad. The team reviews connected-channel results to improve its next creative brief."
+            },
+            "pf-collection": {
+              "panel": "Choose useful signals",
+              "thought": "Which web or app signal matters to {customer} now?",
+              "moment": "For {customer}, {goal} starts with a useful web or app signal. Hosting and a CDN deliver the site; the AEP Edge Network is a separate collection and configured-service boundary."
+            },
+            "pf-ingestion": {
+              "panel": "Choose a cadence per source",
+              "thought": "Which updates must be current, and which can arrive on a schedule?",
+              "moment": "For {customer}, event streams and planned batch history can serve different needs. Neither path promises an exact time for downstream profile or audience changes."
+            },
+            "pf-xdm-model": {
+              "panel": "Give each signal shared meaning",
+              "thought": "Will every source describe this event the same way?",
+              "moment": "For {customer}, XDM schemas and deliberate source mappings give the events behind {goal} a shared shape; teams still decide what each field means."
+            },
+            "pf-profile-boundary": {
+              "panel": "Choose what contributes to Profile",
+              "thought": "Which records should inform {customer}’s experience?",
+              "moment": "For {customer}, the Data Lake stores dataset records while Profile uses only eligible data from Profile-enabled datasets, identity fields, and the configured merge policy."
+            },
+            "pf-identity-consent": {
+              "panel": "Keep identity and permission distinct",
+              "thought": "Can these identifiers relate, and is this use permitted?",
+              "moment": "For {customer}, an anonymous device is not automatically a known person. Identity rules govern linkage; consent and purpose separately govern permitted use for {goal}."
+            },
+            "pf-segmentation-governance": {
+              "panel": "Qualify audiences responsibly",
+              "thought": "What evidence makes this experience relevant to {customer}?",
+              "moment": "For {customer}, audience criteria use available data under the selected evaluation method; freshness varies, while data-use policy and consent remain separate checks."
+            },
+            "pf-activation": {
+              "panel": "Select the system that owns the action",
+              "thought": "Where should a relevant signal lead next?",
+              "moment": "For {customer}, an eligible audience might go to a configured RT-CDP destination, or a journey/message could use Journey Optimizer. Neither product is required for every outcome."
+            },
+            "pf-query-federated": {
+              "panel": "Answer questions where data belongs",
+              "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
+              "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
             }
           }
         }
@@ -3839,6 +2434,46 @@
               "panel": "Taps ad",
               "thought": "I'll take a look at the trailer.",
               "moment": "Imani opens the public title page from a connected ad channel. The team compares which premiere creatives get people to explore the title."
+            },
+            "pf-collection": {
+              "panel": "Choose useful signals",
+              "thought": "Which web or app signal matters to {customer} now?",
+              "moment": "For {customer}, {goal} starts with a useful web or app signal. Hosting and a CDN deliver the site; the AEP Edge Network is a separate collection and configured-service boundary."
+            },
+            "pf-ingestion": {
+              "panel": "Choose a cadence per source",
+              "thought": "Which updates must be current, and which can arrive on a schedule?",
+              "moment": "For {customer}, event streams and planned batch history can serve different needs. Neither path promises an exact time for downstream profile or audience changes."
+            },
+            "pf-xdm-model": {
+              "panel": "Give each signal shared meaning",
+              "thought": "Will every source describe this event the same way?",
+              "moment": "For {customer}, XDM schemas and deliberate source mappings give the events behind {goal} a shared shape; teams still decide what each field means."
+            },
+            "pf-profile-boundary": {
+              "panel": "Choose what contributes to Profile",
+              "thought": "Which records should inform {customer}’s experience?",
+              "moment": "For {customer}, the Data Lake stores dataset records while Profile uses only eligible data from Profile-enabled datasets, identity fields, and the configured merge policy."
+            },
+            "pf-identity-consent": {
+              "panel": "Keep identity and permission distinct",
+              "thought": "Can these identifiers relate, and is this use permitted?",
+              "moment": "For {customer}, an anonymous device is not automatically a known person. Identity rules govern linkage; consent and purpose separately govern permitted use for {goal}."
+            },
+            "pf-segmentation-governance": {
+              "panel": "Qualify audiences responsibly",
+              "thought": "What evidence makes this experience relevant to {customer}?",
+              "moment": "For {customer}, audience criteria use available data under the selected evaluation method; freshness varies, while data-use policy and consent remain separate checks."
+            },
+            "pf-activation": {
+              "panel": "Select the system that owns the action",
+              "thought": "Where should a relevant signal lead next?",
+              "moment": "For {customer}, an eligible audience might go to a configured RT-CDP destination, or a journey/message could use Journey Optimizer. Neither product is required for every outcome."
+            },
+            "pf-query-federated": {
+              "panel": "Answer questions where data belongs",
+              "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
+              "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
             }
           }
         }
@@ -3973,6 +2608,46 @@
               "panel": "Taps ad",
               "thought": "Let's see when tickets go on sale.",
               "moment": "Jules opens the fixture from the ad. The club compares creative performance from connected platforms to plan the next campaign."
+            },
+            "pf-collection": {
+              "panel": "Choose useful signals",
+              "thought": "Which web or app signal matters to {customer} now?",
+              "moment": "For {customer}, {goal} starts with a useful web or app signal. Hosting and a CDN deliver the site; the AEP Edge Network is a separate collection and configured-service boundary."
+            },
+            "pf-ingestion": {
+              "panel": "Choose a cadence per source",
+              "thought": "Which updates must be current, and which can arrive on a schedule?",
+              "moment": "For {customer}, event streams and planned batch history can serve different needs. Neither path promises an exact time for downstream profile or audience changes."
+            },
+            "pf-xdm-model": {
+              "panel": "Give each signal shared meaning",
+              "thought": "Will every source describe this event the same way?",
+              "moment": "For {customer}, XDM schemas and deliberate source mappings give the events behind {goal} a shared shape; teams still decide what each field means."
+            },
+            "pf-profile-boundary": {
+              "panel": "Choose what contributes to Profile",
+              "thought": "Which records should inform {customer}’s experience?",
+              "moment": "For {customer}, the Data Lake stores dataset records while Profile uses only eligible data from Profile-enabled datasets, identity fields, and the configured merge policy."
+            },
+            "pf-identity-consent": {
+              "panel": "Keep identity and permission distinct",
+              "thought": "Can these identifiers relate, and is this use permitted?",
+              "moment": "For {customer}, an anonymous device is not automatically a known person. Identity rules govern linkage; consent and purpose separately govern permitted use for {goal}."
+            },
+            "pf-segmentation-governance": {
+              "panel": "Qualify audiences responsibly",
+              "thought": "What evidence makes this experience relevant to {customer}?",
+              "moment": "For {customer}, audience criteria use available data under the selected evaluation method; freshness varies, while data-use policy and consent remain separate checks."
+            },
+            "pf-activation": {
+              "panel": "Select the system that owns the action",
+              "thought": "Where should a relevant signal lead next?",
+              "moment": "For {customer}, an eligible audience might go to a configured RT-CDP destination, or a journey/message could use Journey Optimizer. Neither product is required for every outcome."
+            },
+            "pf-query-federated": {
+              "panel": "Answer questions where data belongs",
+              "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
+              "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
             }
           }
         }

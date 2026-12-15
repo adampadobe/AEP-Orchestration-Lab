@@ -27,7 +27,8 @@ const REQUIRED_FILES = [
   'web/profile-viewer/architecture.html',
   'web/profile-viewer/architecture.css',
   'web/profile-viewer/architecture.js',
-  'web/profile-viewer/data/architecture-story.json',
+  'web/profile-viewer/architecture-data.mjs',
+  'web/profile-viewer/data/architecture/core.json',
   'web/profile-viewer/aep-architecture-apps.html',
 ];
 
@@ -60,7 +61,27 @@ const FORBIDDEN_FILES = [
 
 let failed = false;
 
-for (const rel of REQUIRED_FILES) {
+const requiredFiles = [...REQUIRED_FILES];
+const architectureCorePath = path.join(root, 'web/profile-viewer/data/architecture/core.json');
+if (fs.existsSync(architectureCorePath)) {
+  try {
+    const core = JSON.parse(fs.readFileSync(architectureCorePath, 'utf8'));
+    if (core.version !== 3 || core.manifest?.schemaVersion !== 3 || !Array.isArray(core.manifest.tracks)) {
+      throw new Error('Unsupported or invalid schema v3 track manifest');
+    }
+    for (const track of core.manifest.tracks) {
+      if (typeof track.file !== 'string' || !track.file.startsWith('tracks/') || track.file.includes('..')) {
+        throw new Error(`Invalid architecture track path: ${track.file}`);
+      }
+      requiredFiles.push(`web/profile-viewer/data/architecture/${track.file}`);
+    }
+  } catch (error) {
+    console.error('Invalid architecture whiteboard core:', error.message);
+    failed = true;
+  }
+}
+
+for (const rel of requiredFiles) {
   const abs = path.join(root, rel);
   if (!fs.existsSync(abs)) {
     console.error('Missing required file:', rel);

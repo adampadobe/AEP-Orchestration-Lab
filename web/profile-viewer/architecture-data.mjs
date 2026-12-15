@@ -1,0 +1,90 @@
+const boardNamespaces = [
+  ['nodes', 'node'],
+  ['links', 'link'],
+  ['notes', 'note'],
+];
+
+function entriesOf(value, label) {
+  if (value === undefined || value === null) return [];
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`Invalid architecture ${label}: expected an object`);
+  }
+  return Object.entries(value);
+}
+
+export function mergeArchitectureTracks(core, modules) {
+  if (core.version !== 3 || core.manifest?.schemaVersion !== 3) {
+    throw new Error(`Unsupported story data version: ${core.version}`);
+  }
+  const manifest = core.manifest.tracks;
+  if (!Array.isArray(manifest) || !manifest.length || modules.length !== manifest.length) {
+    throw new Error('Story data manifest and loaded track modules do not match');
+  }
+  if (!core.board || typeof core.board !== 'object' || Array.isArray(core.board)) {
+    throw new Error('Invalid architecture core board');
+  }
+
+  const merged = {
+    ...core,
+    board: {
+      ...core.board,
+      nodes: { ...core.board.nodes },
+      links: { ...core.board.links },
+      notes: { ...core.board.notes },
+    },
+    chapters: {},
+    lenses: {},
+  };
+  const elementOwners = new Map();
+  const registerElement = (id, namespace, owner) => {
+    if (!id || id === '__proto__') throw new Error(`Invalid board element ID in ${owner}`);
+    const previous = elementOwners.get(id);
+    if (previous) {
+      throw new Error(
+        `Duplicate board element ID "${id}" across ${previous.namespace} (${previous.owner}) and ${namespace} (${owner})`,
+      );
+    }
+    elementOwners.set(id, { namespace, owner });
+  };
+  const mergeBoard = (contribution, owner) => {
+    if (contribution === undefined) return;
+    for (const key of Object.keys(contribution)) {
+      if (!boardNamespaces.some(([namespace]) => namespace === key)) {
+        throw new Error(`Invalid board contribution from ${owner}: unknown namespace "${key}"`);
+      }
+    }
+    for (const [key, label] of boardNamespaces) {
+      for (const [id, element] of entriesOf(contribution[key], `${owner} board.${key}`)) {
+        registerElement(id, label, owner);
+        merged.board[key][id] = element;
+      }
+    }
+  };
+
+  for (const [key, label] of boardNamespaces) {
+    for (const id of Object.keys(core.board[key] || {})) registerElement(id, label, 'core');
+  }
+
+  for (let index = 0; index < modules.length; index += 1) {
+    const track = modules[index];
+    const entry = manifest[index];
+    if (track.schemaVersion !== core.version || track.id !== entry.id || track.audience !== entry.audience) {
+      throw new Error(`Story track metadata does not match the manifest: ${entry.id}`);
+    }
+    const owner = `track "${track.id}"`;
+    if (track.board !== undefined && (!track.board || typeof track.board !== 'object' || Array.isArray(track.board))) {
+      throw new Error(`Invalid board contribution from ${owner}: expected an object`);
+    }
+    mergeBoard(track.board, owner);
+    for (const [id, chapter] of entriesOf(track.chapters, `${owner} chapters`)) {
+      if (Object.hasOwn(merged.chapters, id)) throw new Error(`Duplicate story chapter ID: ${id}`);
+      merged.chapters[id] = chapter;
+    }
+    for (const [id, lens] of entriesOf(track.lenses, `${owner} lenses`)) {
+      if (Object.hasOwn(merged.lenses, id)) throw new Error(`Duplicate story lens ID: ${id}`);
+      if (lens.audience !== track.audience) throw new Error(`Story lens audience does not match its track: ${id}`);
+      merged.lenses[id] = lens;
+    }
+  }
+  return merged;
+}
