@@ -14,6 +14,8 @@
   const DETAIL_SCENES = ['concierge', 'creative', 'ingest'];
   const PERSONA_SCENES = ['experience', 'marketer', ...DETAIL_SCENES];
   const TECH_KEY = 'aepArchitectureTech';
+  const PRODUCTS_KEY = 'aepArchitectureProducts';
+  const DETAIL_KEY = 'aepArchitectureDetail';
   const FLOW_LABELS = {
     ingress: 'data entering Adobe',
     intra: 'data within the platform',
@@ -149,6 +151,7 @@
   let data;
   let architectureLayouts;
   let architectureElementEnabled;
+  let architectureChapterIncluded;
   let concierge = true;
   let coworker = true;
   let zoneGuides = [];
@@ -170,6 +173,8 @@
   let stack;
   let tech = {};
   let techOn = {};
+  let products = {};
+  let detailed = true;
   let expanded = null;
   let chapters = [];
   let cur = -1;
@@ -198,6 +203,7 @@
     concierge: lensId !== 'full' || concierge,
     coworker: lensId !== 'agentic' || coworker,
     tech: techOn,
+    products,
   });
   const sceneFor = (chapter) => chapter?.scene || 'architecture';
 
@@ -1115,7 +1121,7 @@
   function buildChapters() {
     const lens = data.lenses[lensId];
     const persona = personaRecord;
-    chapters = lens.chapters.map((id) => {
+    chapters = lens.chapters.filter((id) => architectureChapterIncluded(data.chapters[id], products)).map((id) => {
       const chapter = data.chapters[id];
       const moment = persona.moments?.[id] || {};
       const resolved = { ...chapter, ...moment };
@@ -1705,6 +1711,137 @@
     });
   }
 
+  /* ---------- Adobe products checklist ---------- */
+
+  function loadProducts() {
+    products = Object.fromEntries(data.products.map(({ id }) => [id, true]));
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(PRODUCTS_KEY) || 'null');
+    } catch (error) {
+      console.error('Saved Adobe products could not be read; showing every product.', error);
+    }
+    if (saved && typeof saved === 'object') {
+      for (const { id } of data.products) if (typeof saved[id] === 'boolean') products[id] = saved[id];
+    }
+  }
+
+  function buildProductsPanel() {
+    $('products-list').replaceChildren(...data.products.map((product) => {
+      const label = document.createElement('label');
+      label.className = 'wb-tech-check';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.dataset.product = product.id;
+      label.append(box, document.createTextNode(product.label));
+      return label;
+    }));
+    syncProductsPanel();
+  }
+
+  function syncProductsPanel() {
+    for (const { id } of data.products) $('products-list').querySelector(`[data-product="${id}"]`).checked = products[id];
+    const on = data.products.filter(({ id }) => products[id]).length;
+    $('products-summary-text').textContent = on === data.products.length ? 'All products' : `${on} of ${data.products.length} products`;
+  }
+
+  function onProductsChange() {
+    try {
+      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(products));
+    } catch (error) {
+      console.error('Adobe products could not be saved for next time.', error);
+    }
+    syncProductsPanel();
+    const chapterId = chapters[cur]?.id;
+    buildBoard();
+    restart(chapterId, { complete: true });
+  }
+
+  /* ---------- story or detailed board ---------- */
+
+  function setDetailed(value, save = true) {
+    detailed = value;
+    $('stage').classList.toggle('wb-story-mode', !detailed);
+    $('detail').setAttribute('aria-pressed', String(detailed));
+    $('detail').textContent = detailed ? 'Detail badges on' : 'Detail badges off';
+    if (!detailed) closeExpand();
+    if (!save) return;
+    try {
+      localStorage.setItem(DETAIL_KEY, detailed ? '1' : '0');
+    } catch (error) {
+      console.error('The detail setting could not be saved for next time.', error);
+    }
+  }
+
+  /* ---------- shareable setup link ---------- */
+
+  function setupUrl() {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    const params = url.searchParams;
+    params.set('view', viewId);
+    if (viewId === 'employee') params.set('role', employeeId);
+    params.set('industry', industryRecord.id);
+    params.set('persona', personaRecord.id);
+    params.set('track', lensId);
+    if (cur > 0 && chapters[cur]) params.set('ch', chapters[cur].id);
+    params.set('tech', data.techCategories.map(({ id }) => `${id}:${tech[id].on ? '' : '!'}${tech[id].vendor}`).join(','));
+    const off = data.products.filter(({ id }) => !products[id]).map(({ id }) => id);
+    if (off.length) params.set('without', off.join(','));
+    if (!concierge) params.set('concierge', '0');
+    if (!detailed) params.set('detail', '0');
+    return url.toString();
+  }
+
+  function readSetupUrl() {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.toString()) return null;
+    const setup = {};
+    const pick = (value, list) => (list.some(({ id }) => id === value) ? value : undefined);
+    setup.view = pick(params.get('view'), data.views);
+    setup.role = pick(params.get('role'), data.employees);
+    setup.industry = pick(params.get('industry'), data.industries);
+    const industry = data.industries.find(({ id }) => id === (setup.industry || data.industries[0].id));
+    setup.persona = pick(params.get('persona'), industry.personas);
+    if (params.get('track') && data.lenses[params.get('track')]?.selectable !== false) setup.track = params.get('track');
+    setup.chapter = params.get('ch') || undefined;
+    if (params.has('tech')) {
+      for (const pair of params.get('tech').split(',')) {
+        const [categoryId, raw = ''] = pair.split(':');
+        const category = techCategory(categoryId);
+        if (!category) continue;
+        const vendor = raw.replace(/^!/, '');
+        tech[categoryId] = {
+          on: !raw.startsWith('!'),
+          vendor: category.vendors.some(({ id }) => id === vendor) ? vendor : tech[categoryId].vendor,
+        };
+      }
+      applyTech();
+    }
+    if (params.has('without')) {
+      const off = new Set(params.get('without').split(','));
+      products = Object.fromEntries(data.products.map(({ id }) => [id, !off.has(id)]));
+    }
+    if (params.get('concierge') === '0') concierge = false;
+    if (params.get('detail') === '0') setup.detail = false;
+    return setup;
+  }
+
+  async function copySetupLink() {
+    const link = setupUrl();
+    const button = $('share');
+    try {
+      await navigator.clipboard.writeText(link);
+      button.textContent = 'Link copied';
+    } catch (error) {
+      console.error('The setup link could not be copied to the clipboard.', error);
+      window.prompt('Copy this setup link', link);
+      return;
+    }
+    window.setTimeout(() => { button.textContent = 'Copy setup link'; }, 1800);
+  }
+
   function bindControls() {
     for (const { id } of data.views) $(`view-${id}`).addEventListener('click', () => {
       if (viewId === id) return;
@@ -1750,6 +1887,24 @@
       chooseLens(lensId === promptFlowId ? roleLens : promptFlowId);
     });
     bindTechControls();
+    $('products-list').addEventListener('change', (event) => {
+      const id = event.target.dataset.product;
+      if (!id) return;
+      products[id] = event.target.checked;
+      onProductsChange();
+    });
+    const productsMenu = $('products');
+    productsMenu.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !productsMenu.open) return;
+      event.stopPropagation();
+      productsMenu.open = false;
+      productsMenu.querySelector('summary').focus();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (productsMenu.open && !productsMenu.contains(event.target)) productsMenu.open = false;
+    });
+    $('detail').addEventListener('click', () => setDetailed(!detailed));
+    $('share').addEventListener('click', copySetupLink);
     $('prev').addEventListener('click', () => command('prev'));
     $('next').addEventListener('click', () => command('next'));
     $('play').addEventListener('click', () => command('toggle'));
@@ -1855,6 +2010,7 @@
       else if (key === 'n' || key === 'N') $('notes-toggle').click();
       else if (key === 'h' || key === 'H') setCaptionCollapsed(!$('stage').classList.contains('wb-caption-collapsed'));
       else if (key === 'r' || key === 'R') command('replay');
+      else if (key === 'd' || key === 'D') setDetailed(!detailed);
       else if (key === 'Escape') {
         const legend = $('flow-legend');
         if (legend.open) {
@@ -1922,18 +2078,36 @@
       return;
     }
     data = await loadStoryData();
-    viewId = data.view;
+    loadTech();
+    loadProducts();
+    let savedDetail = null;
+    try {
+      savedDetail = localStorage.getItem(DETAIL_KEY);
+    } catch (error) {
+      console.error('The saved detail setting could not be read.', error);
+    }
+    // A shared setup link overrides the presenter's saved choices for this visit.
+    const setup = readSetupUrl() || {};
+    viewId = setup.view || data.view;
     for (const { id } of data.views) $(`view-${id}`).setAttribute('aria-pressed', String(id === viewId));
     setOptions($('role'), data.employees.map(({ id, label }) => [id, label]));
-    employeeId = data.employees[0].id;
+    employeeId = setup.role || data.employees[0].id;
+    $('role').value = employeeId;
     employeeRecord = data.employees.find(({ id }) => id === employeeId);
     $('role-field').hidden = viewId !== 'employee';
 
     setOptions($('industry'), data.industries.map(({ id, label }) => [id, label]));
-    renderLensOptions();
-    loadTech();
+    if (setup.industry) $('industry').value = setup.industry;
+    renderLensOptions(setup.track);
     buildTechPanel();
+    buildProductsPanel();
+    $('concierge').setAttribute('aria-pressed', String(concierge));
+    $('concierge').textContent = concierge ? 'Concierge on' : 'Concierge off';
     chooseIndustry();
+    if (setup.persona) {
+      $('persona').value = setup.persona;
+      choosePersona();
+    }
 
     $('status').hidden = true;
     $('app').hidden = false;
@@ -1945,18 +2119,20 @@
       $('play').disabled = true;
       setPaused(true);
     }
+    setDetailed(setup.detail ?? savedDetail !== '0', false);
     requestAnimationFrame(frame);
-    restart();
+    restart(setup.chapter);
     if (document.fonts?.ready) document.fonts.ready.then(refit);
   }
 
   async function loadStoryData() {
     const [storyData, layout] = await Promise.all([
-      import(new URL('architecture-data.mjs?v=20261216a', window.location.href)),
-      import(new URL('architecture-layout.mjs?v=20261216a', window.location.href)),
+      import(new URL('architecture-data.mjs?v=20261216b', window.location.href)),
+      import(new URL('architecture-layout.mjs?v=20261216b', window.location.href)),
     ]);
     const { mergeArchitectureTracks } = storyData;
     architectureElementEnabled = storyData.architectureElementEnabled;
+    architectureChapterIncluded = storyData.architectureChapterIncluded;
     architectureLayouts = layout.ARCHITECTURE_LAYOUTS;
     const fetchJson = async (path) => {
       const response = await fetch(path, { cache: 'no-cache' });
@@ -1976,7 +2152,14 @@
       }
       return fetchJson(`data/architecture/${file}`);
     }));
-    return layout.prepareArchitectureLayout(mergeArchitectureTracks(core, modules));
+    const prepared = layout.prepareArchitectureLayout(mergeArchitectureTracks(core, modules));
+    architectureLayouts = prepared.layouts;
+    for (const [id, trackLayout] of Object.entries(prepared.layouts)) {
+      if (!trackLayout.sourceTrack || DETAIL_SCENES.includes(id)) continue;
+      DETAIL_SCENES.push(id);
+      PERSONA_SCENES.push(id);
+    }
+    return prepared;
   }
 
   start().catch((error) => {

@@ -274,6 +274,7 @@ const CUSTOMER_OWNED = new Set([
 const FLOW_TYPES = new Set(['ingress', 'intra', 'egress', 'activation', 'approval']);
 
 function layoutForNode(node) {
+  if (node.layout) return node.layout;
   if (Object.values(NODE_ZONES['marketer-story']).some((ids) => ids.includes(node.id))) return 'marketer-story';
   if (Object.values(NODE_ZONES['platform-intro']).some((ids) => ids.includes(node.id))) return 'platform-intro';
   if (Object.values(NODE_ZONES.experience).some((ids) => ids.includes(node.id))) return 'experience';
@@ -306,17 +307,22 @@ function zoneGeometry(layout, zoneId) {
 }
 
 export function prepareArchitectureLayout(story) {
+  const trackLayouts = story.layouts || {};
+  for (const id of Object.keys(trackLayouts)) {
+    if (Object.hasOwn(ARCHITECTURE_LAYOUTS, id)) throw new Error(`Track layout ${id} would replace a built-in layout`);
+  }
+  const layouts = { ...ARCHITECTURE_LAYOUTS, ...trackLayouts };
   const nodes = {};
   const pending = [];
   for (const [id, source] of Object.entries(story.board.nodes)) {
     const node = { ...source, id };
     const layoutId = layoutForNode(node);
-    const layout = ARCHITECTURE_LAYOUTS[layoutId];
+    const layout = layouts[layoutId];
     const zoneId = Object.entries(NODE_ZONES[layoutId] || {})
-      .find(([, ids]) => ids.includes(id))?.[0];
-    if (!layout || !zoneId) throw new Error(`${id}: no architecture zone is defined for ${node.sourceTrack}`);
-    const geometry = zoneGeometry(layout, zoneId);
-    const layer = LAYER_BY_NODE.get(id) || (CUSTOMER_OWNED.has(id) ? 'customer' : 'platform');
+      .find(([, ids]) => ids.includes(id))?.[0] || (trackLayouts[layoutId] ? node.zone : undefined);
+    const geometry = layout && zoneId ? zoneGeometry(layout, zoneId) : null;
+    if (!geometry) throw new Error(`${id}: no architecture zone is defined for ${node.sourceTrack}`);
+    const layer = LAYER_BY_NODE.get(id) || node.layer || (CUSTOMER_OWNED.has(id) || node.customer ? 'customer' : 'platform');
     const owner = CUSTOMER_OWNED.has(id) || node.customer ? 'customer' : 'adobe';
     const kind = node.chip ? 'step' : (node.customer || owner === 'customer' ? 'system' : (node.logo ? 'product' : 'capability'));
     const width = node.chip ? node.w : Math.min(node.w, Math.floor(geometry.width - BOARD_GAP));
@@ -351,7 +357,7 @@ export function prepareArchitectureLayout(story) {
   }
 
   const stacks = new Map();
-  for (const item of pending.filter(({ node }) => node.kind !== 'step' && !ARCHITECTURE_LAYOUTS[node.layoutId].fixed)) {
+  for (const item of pending.filter(({ node }) => node.kind !== 'step' && !layouts[node.layoutId].fixed)) {
     const key = `${item.node.layoutId}:${item.node.zone}`;
     if (!stacks.has(key)) stacks.set(key, []);
     stacks.get(key).push(item);
@@ -385,15 +391,15 @@ export function prepareArchitectureLayout(story) {
     for (const { node } of items) node.y = y;
   }
 
-  for (const node of Object.values(nodes)) node.y += LAYOUT_OFFSETS[node.layoutId];
+  for (const node of Object.values(nodes)) node.y += LAYOUT_OFFSETS[node.layoutId] ?? 0;
 
   const links = {};
   for (const [id, source] of Object.entries(story.board.links)) {
     const link = { ...source, flow: flowForLink(id, source, nodes) };
     const from = nodes[link.from];
     const to = nodes[link.to];
-    if (from.layoutId === to.layoutId && ARCHITECTURE_LAYOUTS[from.layoutId].authoredRoutes) {
-      if (link.via) link.via = link.via.map(([x, y]) => [x, y + LAYOUT_OFFSETS[from.layoutId]]);
+    if (from.layoutId === to.layoutId && layouts[from.layoutId].authoredRoutes) {
+      if (link.via) link.via = link.via.map(([x, y]) => [x, y + (LAYOUT_OFFSETS[from.layoutId] ?? 0)]);
       links[id] = link;
       continue;
     }
@@ -409,14 +415,14 @@ export function prepareArchitectureLayout(story) {
     delete link.via;
     links[id] = link;
   }
-  return { ...story, board: { ...story.board, nodes, links } };
+  return { ...story, layouts, board: { ...story.board, nodes, links } };
 }
 
 export function architectureFlowForLink(link) {
   return FLOW_TYPES.has(link.flow) ? link.flow : 'intra';
 }
 
-export function architectureZoneGeometry(layoutId, zoneId) {
-  const layout = ARCHITECTURE_LAYOUTS[layoutId];
+export function architectureZoneGeometry(layoutId, zoneId, layouts = ARCHITECTURE_LAYOUTS) {
+  const layout = layouts[layoutId];
   return layout ? zoneGeometry(layout, zoneId) : null;
 }

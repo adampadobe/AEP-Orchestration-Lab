@@ -598,3 +598,6 @@
 .wb-icon .wb-fs-exit,
 .wb-icon[aria-pressed='true'] .wb-fs-enter { display: none; }
 .wb-icon[aria-pressed='true'] .wb-fs-exit { display: block; }
+
+/* ---------- story mode: a clean customer board without detail badges ---------- */
+.wb-stage.wb-story-mode .wb-badges { display: none; }

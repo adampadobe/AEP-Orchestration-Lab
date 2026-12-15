@@ -4,12 +4,24 @@ const boardNamespaces = [
   ['notes', 'note'],
 ];
 
-export function architectureElementEnabled(board, id, { concierge = true, coworker = true, tech } = {}) {
+export function architectureProductsOn(required, products) {
+  if (!required || !products) return true;
+  return [].concat(required).every((id) => products[id] !== false);
+}
+
+export function architectureChapterIncluded(chapter, products) {
+  if (!chapter?.requires || !products) return true;
+  return [].concat(chapter.requires).some((id) => products[id] !== false);
+}
+
+export function architectureElementEnabled(board, id, { concierge = true, coworker = true, tech, products } = {}) {
   const enabled = (node) => Boolean(node)
     && (concierge || node.feature !== 'concierge')
     && (coworker || node.feature !== 'coworker')
     // Customer-technology boxes follow the presenter's checklist; `tech` maps a category to on/off.
-    && !(tech && node.slot && tech[node.slot] === false);
+    && !(tech && node.slot && tech[node.slot] === false)
+    // Adobe-product boxes follow the products checklist; every listed product must be on.
+    && architectureProductsOn(node.product, products);
   if (board.nodes[id]) return enabled(board.nodes[id]);
   const link = board.links[id];
   if (link) return enabled(board.nodes[link.from]) && enabled(board.nodes[link.to]);
@@ -49,6 +61,7 @@ export function mergeArchitectureTracks(core, modules) {
     },
     chapters: {},
     lenses: {},
+    layouts: {},
   };
   const elementOwners = new Map();
   const registerElement = (id, namespace, owner) => {
@@ -93,6 +106,12 @@ export function mergeArchitectureTracks(core, modules) {
       throw new Error(`Invalid board contribution from ${owner}: expected an object`);
     }
     mergeBoard(track.board, owner, track.id);
+    // A track may declare its own fixed layout (zones it owns), so it can be drawn without editing the shared layout module.
+    for (const [id, layout] of entriesOf(track.layouts, `${owner} layouts`)) {
+      if (Object.hasOwn(merged.layouts, id)) throw new Error(`Duplicate story layout ID: ${id}`);
+      if (!Array.isArray(layout.zones) || !layout.zones.length) throw new Error(`Story layout ${id} in ${owner} has no zones`);
+      merged.layouts[id] = { ...layout, fixed: true, authoredRoutes: true, sourceTrack: track.id };
+    }
     for (const [id, chapter] of entriesOf(track.chapters, `${owner} chapters`)) {
       if (Object.hasOwn(merged.chapters, id)) throw new Error(`Duplicate story chapter ID: ${id}`);
       merged.chapters[id] = chapter;

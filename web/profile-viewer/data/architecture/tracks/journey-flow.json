@@ -1,0 +1,685 @@
+{
+  "schemaVersion": 3,
+  "id": "journey-flow",
+  "audience": "customer",
+  "layouts": {
+    "journey-detail": {
+      "label": "How a Journey Optimizer journey runs",
+      "zones": [
+        {
+          "id": "entry",
+          "label": "What starts the journey",
+          "x": 0,
+          "width": 560
+        },
+        {
+          "id": "journey",
+          "label": "Journey Optimizer journey",
+          "x": 560,
+          "width": 920
+        },
+        {
+          "id": "reach",
+          "label": "Channels & analysis",
+          "x": 1480,
+          "width": 440
+        }
+      ]
+    }
+  },
+  "board": {
+    "nodes": {
+      "jf-persona": {
+        "layout": "journey-detail",
+        "zone": "entry",
+        "x": 20,
+        "y": 290,
+        "w": 176,
+        "h": 300,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The person whose action starts, or stops, the journey.",
+          "value": "Keep every architecture choice tied to a real customer moment.",
+          "tech": "A fictional industry persona. No live customer information is used."
+        },
+        "persona": true,
+        "customer": true
+      },
+      "jf-event": {
+        "layout": "journey-detail",
+        "zone": "entry",
+        "x": 230,
+        "y": 290,
+        "w": 300,
+        "h": 100,
+        "ink": "orange",
+        "title": "Customer event",
+        "sub": "{customer} leaves before finishing",
+        "info": {
+          "what": "A configured unitary event sent through the Edge Network or streaming ingestion.",
+          "value": "React to one person’s moment in real time.",
+          "tech": "The event is defined in Journey Optimizer with a schema and identity, and an optional condition on its payload."
+        }
+      },
+      "jf-audience": {
+        "layout": "journey-detail",
+        "zone": "entry",
+        "x": 230,
+        "y": 420,
+        "w": 300,
+        "h": 100,
+        "ink": "yellow",
+        "title": "Audience entry",
+        "sub": "read, qualify or exit",
+        "info": {
+          "what": "Read Audience runs on a schedule; Audience Qualification reacts as people enter or leave a streaming audience.",
+          "value": "Start a journey for a group when that suits the use case better.",
+          "tech": "Audiences come from Real-Time CDP Audience Portal, including composed and federated audiences."
+        }
+      },
+      "jf-profile": {
+        "layout": "journey-detail",
+        "zone": "entry",
+        "x": 230,
+        "y": 550,
+        "w": 300,
+        "h": 100,
+        "ink": "green",
+        "title": "Real-Time Customer Profile",
+        "sub": "attributes & audiences",
+        "info": {
+          "what": "Profile attributes and audience membership read during the journey.",
+          "value": "Decide with the latest view of the person.",
+          "tech": "Conditions read the profile at the moment the step runs."
+        },
+        "logo": "images/smock-realtime-customer-profile-18.svg"
+      },
+      "jf-api": {
+        "layout": "journey-detail",
+        "zone": "entry",
+        "x": 230,
+        "y": 680,
+        "w": 300,
+        "h": 100,
+        "ink": "teal",
+        "title": "Customer API",
+        "sub": "external data source",
+        "info": {
+          "what": "A customer-owned API, such as a booking or inventory service.",
+          "value": "Check live facts the profile does not hold.",
+          "tech": "Configured in Journey Optimizer as an external data source with capping and timeouts."
+        },
+        "customer": true
+      },
+      "jf-entry": {
+        "layout": "journey-detail",
+        "zone": "journey",
+        "x": 760,
+        "y": 290,
+        "w": 300,
+        "h": 100,
+        "ink": "purple",
+        "title": "Journey entry",
+        "sub": "re-entry rules apply",
+        "info": {
+          "what": "The journey starts for this person.",
+          "value": "Decide once whether someone can re-enter, and how often.",
+          "tech": "Entry management sets re-entry and wait periods per journey."
+        }
+      },
+      "jf-wait": {
+        "layout": "journey-detail",
+        "zone": "journey",
+        "x": 760,
+        "y": 420,
+        "w": 300,
+        "h": 100,
+        "ink": "purple",
+        "title": "Wait",
+        "sub": "time or another event",
+        "info": {
+          "what": "Pause for a set time or until an event arrives.",
+          "value": "Give the customer time to finish on their own.",
+          "tech": "Wait activities support fixed durations, dates and custom expressions."
+        }
+      },
+      "jf-check": {
+        "layout": "journey-detail",
+        "zone": "journey",
+        "x": 760,
+        "y": 550,
+        "w": 300,
+        "h": 100,
+        "ink": "purple",
+        "title": "Condition",
+        "sub": "booked? consented?",
+        "info": {
+          "what": "Branch on profile, event or external data.",
+          "value": "Only speak when it still helps.",
+          "tech": "Data source, time and percentage-split conditions are available."
+        }
+      },
+      "jf-exit": {
+        "layout": "journey-detail",
+        "zone": "journey",
+        "x": 1110,
+        "y": 550,
+        "w": 340,
+        "h": 100,
+        "ink": "red",
+        "title": "Exit or suppress",
+        "sub": "the moment has passed",
+        "info": {
+          "what": "The person leaves the journey without a message.",
+          "value": "Not sending is a designed outcome.",
+          "tech": "Exit criteria can also remove people when an event, such as a purchase, arrives."
+        }
+      },
+      "jf-send": {
+        "layout": "journey-detail",
+        "zone": "journey",
+        "x": 760,
+        "y": 680,
+        "w": 300,
+        "h": 100,
+        "ink": "purple",
+        "title": "Message action",
+        "sub": "offer decision inside",
+        "info": {
+          "what": "A native channel action with personalised content.",
+          "value": "Send one relevant message with the right offer.",
+          "tech": "Channel consent, suppression lists and business rules such as frequency capping are applied at send time; decision policies can choose offers in the content."
+        }
+      },
+      "jf-report": {
+        "layout": "journey-detail",
+        "zone": "journey",
+        "x": 760,
+        "y": 810,
+        "w": 300,
+        "h": 100,
+        "ink": "blue",
+        "title": "Journey reports",
+        "sub": "entries, exits, sends",
+        "info": {
+          "what": "Built-in journey and message reports.",
+          "value": "See each step’s outcome without a separate tool.",
+          "tech": "Reports show entries, exits, sends, opens, clicks and errors per step."
+        }
+      },
+      "jf-channels": {
+        "layout": "journey-detail",
+        "zone": "reach",
+        "x": 1510,
+        "y": 680,
+        "w": 380,
+        "h": 100,
+        "ink": "purple",
+        "title": "Message delivery",
+        "sub": "email · SMS · push · in-app · web",
+        "info": {
+          "what": "Journey Optimizer’s native channels.",
+          "value": "Reach the person where they are.",
+          "tech": "Each channel uses a configured channel surface, such as an email subdomain or mobile app."
+        }
+      },
+      "jf-cja": {
+        "layout": "journey-detail",
+        "zone": "reach",
+        "x": 1510,
+        "y": 810,
+        "w": 380,
+        "h": 100,
+        "ink": "blue",
+        "title": "Customer Journey Analytics",
+        "sub": "journey with every channel",
+        "info": {
+          "what": "Cross-channel analysis of journey data.",
+          "value": "Understand journeys next to web, app and store behaviour.",
+          "tech": "Journey step event and message feedback datasets can be added to a CJA connection, where configured."
+        }
+      }
+    },
+    "links": {
+      "jf-l-persona-event": {
+        "from": "jf-persona",
+        "to": "jf-event",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.17
+      },
+      "jf-l-event-entry": {
+        "from": "jf-event",
+        "to": "jf-entry",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "jf-l-audience-entry": {
+        "from": "jf-audience",
+        "to": "jf-entry",
+        "ink": "yellow",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.8,
+        "dash": true
+      },
+      "jf-l-entry-wait": {
+        "from": "jf-entry",
+        "to": "jf-wait",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "jf-l-wait-check": {
+        "from": "jf-wait",
+        "to": "jf-check",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "jf-l-profile-check": {
+        "from": "jf-profile",
+        "to": "jf-check",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "jf-l-api-check": {
+        "from": "jf-api",
+        "to": "jf-check",
+        "ink": "teal",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.8,
+        "both": true
+      },
+      "jf-l-check-exit": {
+        "from": "jf-check",
+        "to": "jf-exit",
+        "ink": "red",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      },
+      "jf-l-check-send": {
+        "from": "jf-check",
+        "to": "jf-send",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "jf-l-send-channels": {
+        "from": "jf-send",
+        "to": "jf-channels",
+        "ink": "purple",
+        "flow": "activation",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "jf-l-send-report": {
+        "from": "jf-send",
+        "to": "jf-report",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "jf-l-report-cja": {
+        "from": "jf-report",
+        "to": "jf-cja",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      }
+    }
+  },
+  "chapters": {
+    "jfl-entry": {
+      "title": "What starts the journey",
+      "panel": "Start",
+      "thought": "I’ll come back to it later.",
+      "moment": "{customer} leaves before finishing, and that event can start a journey.",
+      "scene": "journey-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "A journey starts from one of two kinds of entry. A unitary event, such as {customer} leaving before finishing, starts the journey for that one person in real time. An audience entry reads an audience on a schedule, or reacts as people qualify for or exit a streaming audience. Entry rules decide whether someone can re-enter, and how soon.",
+      "ask": "Which customer moments should start a conversation?",
+      "steps": [
+        {
+          "show": [
+            "jf-persona",
+            "jf-event",
+            "jf-l-persona-event"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "jf-entry",
+            "jf-l-event-entry"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "jf-l-event-entry",
+              "ink": "orange",
+              "label": "unitary event"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "jf-audience",
+            "jf-l-audience-entry"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "jf-l-audience-entry",
+              "ink": "yellow",
+              "label": "audience entry"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "jfl-check": {
+      "title": "Wait, then check before speaking",
+      "panel": "Wait and check",
+      "thought": "I might still book on my own.",
+      "moment": "The journey gives {customer} time, then checks what has changed.",
+      "scene": "journey-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Wait activities pause the journey for a set time or until another event arrives. A condition then decides the path using profile attributes and audience membership from Real-Time Customer Profile, plus live values from a customer API configured as an external data source. Has {customer} already finished? Have they agreed to hear from us on this channel?",
+      "ask": "Which facts must be true before you send anything?",
+      "steps": [
+        {
+          "show": [
+            "jf-persona",
+            "jf-event",
+            "jf-entry",
+            "jf-l-persona-event",
+            "jf-l-event-entry"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "jf-wait",
+            "jf-l-entry-wait"
+          ],
+          "wait": 900
+        },
+        {
+          "flash": [
+            "jf-wait"
+          ],
+          "wait": 800
+        },
+        {
+          "show": [
+            "jf-check",
+            "jf-l-wait-check"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "jf-profile",
+            "jf-api",
+            "jf-l-profile-check",
+            "jf-l-api-check"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "jf-l-profile-check",
+              "ink": "green",
+              "label": "profile"
+            },
+            {
+              "l": "jf-l-api-check",
+              "ink": "teal",
+              "label": "live lookup"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "jfl-exit": {
+      "title": "Stop when the moment has passed",
+      "panel": "Exit",
+      "thought": "I already bought it — please stop.",
+      "moment": "{customer} finished on their own, so the journey should stay quiet.",
+      "scene": "journey-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "If the condition fails, the person exits and no message is sent. Exit criteria can also remove someone the moment an event, such as a completed purchase, arrives. Not sending is a designed outcome that protects the relationship, not a failure.",
+      "ask": "When should this journey stay silent?",
+      "steps": [
+        {
+          "show": [
+            "jf-persona",
+            "jf-event",
+            "jf-entry",
+            "jf-wait",
+            "jf-check",
+            "jf-l-persona-event",
+            "jf-l-event-entry",
+            "jf-l-entry-wait",
+            "jf-l-wait-check"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "jf-exit",
+            "jf-l-check-exit"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "jf-l-check-exit",
+              "ink": "red",
+              "label": "no"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "flash": [
+            "jf-exit"
+          ],
+          "wait": 900
+        }
+      ]
+    },
+    "jfl-send": {
+      "title": "Send one relevant message",
+      "panel": "Send",
+      "thought": "That reminder is actually useful.",
+      "moment": "{customer} gets one message with a relevant next step.",
+      "scene": "journey-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "When the check passes, a message action sends through a native channel: email, SMS, push, in-app or web. Channel consent, suppression lists and business rules such as frequency capping are applied at send time, and a decision policy can choose the offer inside the message. A journey can also call a customer system with a custom action, such as a loyalty platform.",
+      "ask": "Which channel should carry this message, and which offer belongs in it?",
+      "steps": [
+        {
+          "show": [
+            "jf-persona",
+            "jf-event",
+            "jf-entry",
+            "jf-wait",
+            "jf-check",
+            "jf-l-persona-event",
+            "jf-l-event-entry",
+            "jf-l-entry-wait",
+            "jf-l-wait-check"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "jf-send",
+            "jf-l-check-send"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "jf-l-check-send",
+              "ink": "purple",
+              "label": "yes"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "jf-channels",
+            "jf-l-send-channels"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "jf-l-send-channels",
+              "ink": "purple",
+              "label": "one message"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "jfl-learn": {
+      "title": "See what happened, step by step",
+      "panel": "Learn",
+      "thought": "Did that message make a difference?",
+      "moment": "The team learns how people like {customer} moved through the journey.",
+      "scene": "journey-detail",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Built-in journey reports show entries, exits, sends and errors for every step. Journey step events and message feedback land in Experience Platform datasets, so Customer Journey Analytics can add them to a connection and analyse journeys alongside web, app and store data, where configured.",
+      "ask": "Which journey outcome matters most to the business?",
+      "steps": [
+        {
+          "show": [
+            "jf-persona",
+            "jf-event",
+            "jf-entry",
+            "jf-wait",
+            "jf-check",
+            "jf-send",
+            "jf-l-persona-event",
+            "jf-l-event-entry",
+            "jf-l-entry-wait",
+            "jf-l-wait-check",
+            "jf-l-check-send"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "jf-report",
+            "jf-l-send-report"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "jf-l-send-report",
+              "ink": "blue",
+              "label": "step events"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "jf-cja",
+            "jf-l-report-cja"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "jf-l-report-cja",
+              "ink": "blue",
+              "label": "where configured"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "journey-flow": {
+      "label": "Journeys · how a journey decides and sends",
+      "value": [
+        "Start from a real customer moment",
+        "Check live context before speaking",
+        "Stay silent when the moment has passed",
+        "Measure every step"
+      ],
+      "valueSay": "Journeys react to what {customer} does, check the profile and live systems before acting, and stay silent when a message would not help. Every step is measured, so the team improves the journey rather than adding more messages.",
+      "selectable": false,
+      "chapters": [
+        "jfl-entry",
+        "jfl-check",
+        "jfl-exit",
+        "jfl-send",
+        "jfl-learn"
+      ],
+      "audience": "customer"
+    }
+  }
+}

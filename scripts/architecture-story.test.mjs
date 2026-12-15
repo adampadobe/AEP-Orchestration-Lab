@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { architectureElementEnabled, mergeArchitectureTracks } from '../web/profile-viewer/architecture-data.mjs';
+import { architectureChapterIncluded, architectureElementEnabled, mergeArchitectureTracks } from '../web/profile-viewer/architecture-data.mjs';
 import { ARCHITECTURE_LAYOUTS, architectureZoneGeometry, prepareArchitectureLayout } from '../web/profile-viewer/architecture-layout.mjs';
 
 const viewer = new URL('../web/profile-viewer/', import.meta.url);
@@ -9,7 +9,7 @@ const read = (name) => JSON.parse(readFileSync(new URL(name, viewer), 'utf8'));
 const core = read('data/architecture/core.json');
 const tracks = core.manifest.tracks.map((entry) => read(`data/architecture/${entry.file}`));
 const story = prepareArchitectureLayout(mergeArchitectureTracks(core, tracks));
-const { version, inks, board, stacks, techCategories, chapters, lenses, employees, industries } = story;
+const { version, inks, board, stacks, techCategories, products, chapters, lenses, employees, industries } = story;
 const has = (object, key) => Object.hasOwn(object, key);
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
 const engine = readFileSync(new URL('architecture.js', viewer), 'utf8');
@@ -20,7 +20,7 @@ const inkOk = (ink) => ink === undefined || ink === 'ink' || ink === 'ink-muted'
 
 test('every architecture node is assigned to an in-bounds zone and ownership', () => {
   for (const [id, node] of Object.entries(board.nodes)) {
-    const zone = architectureZoneGeometry(node.layoutId, node.zone);
+    const zone = architectureZoneGeometry(node.layoutId, node.zone, story.layouts);
     assert.ok(zone, `${id}: unknown layout zone`);
     assert.ok(['customer', 'adobe'].includes(node.owner), `${id}: missing ownership`);
     assert.ok(['customer', 'data', 'content', 'insight', 'agentic', 'governance', 'platform'].includes(node.layer), `${id}: unknown layer`);
@@ -392,7 +392,7 @@ test('Target experiments draw a separate web delivery and measurement path', () 
   const drawn = (ids) => new Set(ids.flatMap((id) => chapters[id].steps.flatMap(({ show }) => show || [])));
   const target = drawn(lenses.target.chapters);
   const decisioning = drawn(lenses.decide.chapters);
-  assert.ok(decisioning.has('a-decide') && !target.has('a-decide'), 'offer selection belongs to Decisioning');
+  assert.ok(decisioning.has('dc-policy') && !target.has('dc-policy'), 'offer selection belongs to Decisioning');
   for (const [from, to] of [
     ['t-web', 't-edge'],
     ['t-edge', 't-target'],
@@ -646,4 +646,63 @@ test('boxes visible together in a talk-track scene never overlap', () => {
       }
     }
   }
+});
+
+test('Adobe products checklist removes product boxes, their flows and dependent Full story chapters', () => {
+  const ids = products.map(({ id }) => id);
+  for (const [id, node] of Object.entries(board.nodes)) {
+    for (const product of [].concat(node.product ?? [])) assert.ok(ids.includes(product), `${id}: unknown product ${product}`);
+  }
+  for (const [id, chapter] of Object.entries(chapters)) {
+    for (const product of [].concat(chapter.requires ?? [])) assert.ok(ids.includes(product), `${id}: unknown product ${product}`);
+  }
+  const off = (id) => ({ products: Object.fromEntries(ids.map((key) => [key, key !== id])) });
+  assert.equal(architectureElementEnabled(board, 'xp-ajo', off('ajo')), false);
+  assert.equal(architectureElementEnabled(board, 'xp-channels', off('ajo')), false, 'message delivery leaves with Journey Optimizer');
+  assert.equal(architectureElementEnabled(board, 'xp-ajo-channels', off('ajo')), false);
+  assert.equal(architectureElementEnabled(board, 'xp-creative', off('aem')), false, 'Creative Cloud feeds AEM on this board');
+  assert.equal(architectureElementEnabled(board, 'xp-profile', off('rtcdp')), true, 'AEP stays on the board');
+  const full = (products) => lenses.full.chapters.filter((id) => architectureChapterIncluded(chapters[id], products));
+  assert.deepEqual(full(), lenses.full.chapters);
+  assert.ok(!full(off('cja').products).includes('experience-measure'));
+  assert.ok(!full(off('decisioning').products).includes('experience-personalize'));
+  assert.ok(full(off('rtcdp').products).includes('experience-enterprise'), 'federated audiences keep the enterprise chapter');
+  const none = Object.fromEntries(ids.map((key) => [key, false]));
+  assert.deepEqual(full(none), ['experience-arrive', 'experience-search', 'experience-platform', 'experience-identity']);
+  for (const id of ['wb-products', 'wb-products-list', 'wb-detail', 'wb-share']) assert.ok(page.includes(`id="${id}"`), `${id}: control missing`);
+});
+
+test('drill-down tracks declare their own layouts and open from the matching Full story box', () => {
+  const drills = { 'xp-decision': 'decision-flow', 'xp-rtcdp': 'activation-flow', 'xp-ajo': 'journey-flow', 'xp-cja': 'insight-flow', 'xp-lake': 'governance-flow' };
+  for (const [parent, lensId] of Object.entries(drills)) {
+    assert.equal(board.nodes[parent].drillDown, lensId);
+    const lens = lenses[lensId];
+    assert.equal(lens.selectable, false, `${lensId}: opened from the board, not the talk-track list`);
+    const layoutIds = new Set(lens.chapters.map((id) => chapters[id].scene));
+    assert.equal(layoutIds.size, 1);
+    const [layoutId] = layoutIds;
+    assert.equal(story.layouts[layoutId].sourceTrack, lensId, `${lensId}: layout must be declared by the track`);
+    assert.ok(!ARCHITECTURE_LAYOUTS[layoutId], `${layoutId}: must not replace a built-in layout`);
+    const first = lens.chapters[0];
+    assert.ok(chapters[first].steps[0].show[0].endsWith('-persona'), `${lensId}: start from the persona`);
+  }
+  assert.throws(() => prepareArchitectureLayout({ layouts: { experience: { zones: [{ id: 'x' }] } }, board: { nodes: {}, links: {} } }), /built-in layout/);
+});
+
+test('drill-down talk tracks stay accurate to the Experience League blueprints', () => {
+  const say = (id) => chapters[id].say;
+  const linked = (from, to) => Object.values(board.links).some((link) => link.from === from && link.to === to);
+  assert.ok(linked('act-mapping', 'act-policy') && linked('act-policy', 'act-flow'), 'policy is checked before any dataflow');
+  assert.ok(!linked('act-mapping', 'act-flow'), 'nothing reaches a destination without the policy check');
+  assert.ok(!linked('act-warehouse', 'act-profile'), 'federated audiences do not copy the warehouse');
+  assert.match(say('act-federated'), /not copied/);
+  assert.match(say('act-govern'), /Consent policies, where licensed/);
+  assert.match(say('act-destinations'), /where licensed/);
+  assert.ok(linked('jf-check', 'jf-exit') && linked('jf-check', 'jf-send'), 'a condition can exit or send');
+  assert.ok(linked('jf-send', 'jf-channels') && !linked('jf-exit', 'jf-channels'), 'only the send action delivers a message');
+  assert.match(say('jfl-learn'), /where configured/);
+  assert.match(say('inl-act'), /CJA itself does not send messages/);
+  assert.ok(!Object.values(board.links).some((link) => link.from.startsWith('in-') && board.nodes[link.to]?.title === 'Message delivery'));
+  assert.match(say('gvl-policies'), /Privacy and Security Shield or Healthcare Shield/);
+  assert.ok(linked('gv-policy', 'gv-enforce') && linked('gv-labels', 'gv-policy'));
 });

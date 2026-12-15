@@ -81,7 +81,7 @@
         { "pulse": [{ "l": "xp-identity-profile", "ink": "green", "label": "merge policy applies" }], "wait": 1100 }
       ]
     },
-    "experience-enterprise": {
+    "experience-enterprise": { "requires": ["rtcdp","fac"],
       "title": "Bring in the systems the customer already owns",
       "scene": "experience",
       "focus": "platform",
@@ -100,7 +100,7 @@
         { "pulse": [{ "l": "xp-rtcdp-paid-media", "ink": "yellow", "label": "configured media destination" }], "wait": 1000 }
       ]
     },
-    "experience-personalize": {
+    "experience-personalize": { "requires": "decisioning",
       "title": "Use context to choose a relevant next experience",
       "scene": "experience",
       "focus": "platform",
@@ -120,7 +120,7 @@
         { "pulse": [{ "l": "xp-edge-inbound", "ink": "pink", "label": "web or app renders the experience" }], "wait": 1100 }
       ]
     },
-    "experience-follow-up": {
+    "experience-follow-up": { "requires": "ajo",
       "title": "Continue the conversation only when it helps",
       "scene": "experience",
       "focus": "platform",
@@ -138,7 +138,7 @@
         { "pulse": [{ "l": "xp-profile-ajo", "ink": "green", "label": "exit criteria stop follow-up" }], "wait": 1050 }
       ]
     },
-    "experience-measure": {
+    "experience-measure": { "requires": "cja",
       "title": "Measure the outcome, then improve the experience",
       "scene": "experience",
       "focus": "platform",
@@ -247,94 +247,6 @@
             }
           ],
           "wait": 1500
-        }
-      ]
-    },
-    "recognize": {
-      "title": "Recognise a person only within agreed identity rules",
-      "panel": "Identity and permission",
-      "thought": "Which signals can this experience use?",
-      "moment": "Anonymous activity and a known account are different until an allowed identity rule connects them.",
-      "cam": [
-        0,
-        115,
-        1740
-      ],
-      "say": "A permitted web or app interaction is an event; an anonymous ECID is not a known account. An authenticated identifier can be linked only under the customer’s identity rules, consent and merge policy. Whether Profile context can inform Brand Concierge is a separate design question, not an assumed integration.",
-      "ask": "How does {customer} recognise a returning person across web, app and sign-in? Which identifiers, consent signals, retention limits or identity-stitching rules are constraints?",
-      "steps": [
-        {
-          "show": [
-            "c3-brand-concierge",
-            "c3-approved-context",
-            "c3-context-brand-concierge"
-          ],
-          "wait": 700
-        },
-        {
-          "pulse": [
-            {
-              "l": "c3-context-brand-concierge",
-              "ink": "teal",
-              "label": "only with approved data & connection"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "a-device",
-            "a-edge",
-            "l-device-edge"
-          ],
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-device-edge",
-              "ink": "orange",
-              "label": "permitted event"
-            }
-          ],
-          "wait": 1100
-        },
-        {
-          "show": [
-            "a-profile",
-            "l-edge-profile"
-          ],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-edge-profile",
-              "ink": "green",
-              "label": "identity rules apply"
-            }
-          ],
-          "flash": [
-            "a-profile"
-          ],
-          "wait": 1400
-        },
-        {
-          "show": [
-            "a-lake",
-            "l-edge-lake"
-          ],
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-edge-lake",
-              "ink": "blue",
-              "label": "XDM event"
-            }
-          ],
-          "wait": 1300
         }
       ]
     },
@@ -461,178 +373,6 @@
       "thought": "Where does the information live, and what may move?",
       "moment": "Separate the customer’s source systems from Adobe services before drawing a data path."
     },
-    "personalize": {
-      "title": "Choose a relevant next moment",
-      "panel": "Decision and experience",
-      "thought": "What should the person see or ask next?",
-      "moment": "Personalisation is an option only when the surface, context and policy allow it; keep a clear standard fallback.",
-      "cam": [
-        0,
-        115,
-        1920
-      ],
-      "say": "For a configured placement, Adobe Decisioning is an optional path to select an eligible offer or content through the Edge Network; the site or app renders the result. Brand Concierge is a separate customer-facing conversation story. Its approved knowledge, policy boundaries, integrations and data access require customer discovery and validation—no product scope or availability is implied here.",
-      "ask": "What should the person see or ask at this moment? Which data may inform the response, what must never be used, and what helpful fallback should appear when context or policy is missing?",
-      "steps": [
-        {
-          "show": [
-            "a-device",
-            "c3-brand-concierge",
-            "c3-approved-context",
-            "c3-device-brand-concierge",
-            "c3-context-brand-concierge"
-          ],
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "c3-device-brand-concierge",
-              "ink": "pink",
-              "label": "customer-facing conversation"
-            },
-            {
-              "l": "c3-context-brand-concierge",
-              "ink": "teal",
-              "label": "validate before connecting",
-              "delay": 650
-            }
-          ],
-          "wait": 1600
-        },
-        {
-          "show": [
-            "a-edge",
-            "l-device-edge"
-          ],
-          "wait": 800
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-device-edge",
-              "ink": "orange",
-              "label": "experience request"
-            }
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "a-decide",
-            "l-edge-decide",
-            "a-profile",
-            "l-profile-decide"
-          ],
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-edge-decide",
-              "ink": "pink",
-              "label": "optional decision"
-            },
-            {
-              "l": "l-profile-decide",
-              "ink": "green",
-              "label": "permitted context",
-              "delay": 450
-            }
-          ],
-          "flash": [
-            "a-profile"
-          ],
-          "wait": 1500
-        },
-        {
-          "show": [
-            "n-fallback"
-          ],
-          "wait": 900
-        }
-      ]
-    },
-    "follow-up": {
-      "title": "Continue only when it helps the customer",
-      "cam": [
-        450,
-        300,
-        1250
-      ],
-      "say": "A follow-up is optional. If the customer wants it, Journey Optimizer can illustrate a configured journey that checks whether the person still needs a reminder and exits after conversion. A message is sent only when channel configuration, consent and business rules allow it; the customer’s existing journey tools can remain in place.",
-      "ask": "Which channels are in scope, what consent and suppression rules apply, and which customer event should stop a follow-up? What would count as a useful outcome rather than more messages?",
-      "steps": [
-        {
-          "show": [
-            "a-profile",
-            "a-ajo",
-            "l-profile-ajo"
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "l-ajo-j",
-            "j-trigger",
-            "l-j1",
-            "j-wait",
-            "l-j2",
-            "j-check",
-            "l-j3",
-            "j-send",
-            "l-j4",
-            "j-exit"
-          ],
-          "gap": 120,
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-profile-ajo",
-              "ink": "purple",
-              "label": "still needs a reminder?"
-            }
-          ],
-          "flash": [
-            "j-wait",
-            "j-check"
-          ],
-          "wait": 1400
-        },
-        {
-          "show": [
-            "r-msg",
-            "l-ajo-msg"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-ajo-msg",
-              "ink": "purple",
-              "label": "reminder · if opted in"
-            }
-          ],
-          "flash": [
-            "j-send",
-            "r-msg"
-          ],
-          "wait": 1800
-        },
-        {
-          "show": [
-            "n-exit"
-          ],
-          "flash": [
-            "j-exit"
-          ],
-          "wait": 1500
-        }
-      ]
-    },
     "measure": {
       "title": "Agree how success will be measured",
       "cam": [
@@ -753,7 +493,7 @@
           "tech": "A datastream configured for Experience Platform can route event data using the destination schema and dataset settings. Actual collection depends on the SDK implementation and consent."
         }
       },
-      "xp-lake": {
+      "xp-lake": { "drillDown": "governance-flow",
         "x": 390, "y": 770, "w": 330, "h": 90,
         "ink": "blue", "title": "Data lake", "sub": "XDM schemas · datasets",
         "expand": {
@@ -819,7 +559,7 @@
           "tech": "The website or app is the experience surface. Collection SDKs are revealed separately when the person interacts."
         }
       },
-      "xp-aem": {
+      "xp-aem": { "product": "aem",
         "x": 330, "y": 720, "w": 300, "h": 145,
         "ink": "red", "title": "AEM Sites & Assets", "sub": "web delivery · approved media",
         "info": {
@@ -828,7 +568,7 @@
           "tech": "Sites and its delivery/CDN support the website. Assets can supply media for web and native apps; AEM does not host the native app runtime. A website CDN is distinct from the AEP Edge Network."
         }
       },
-      "xp-creative": {
+      "xp-creative": { "product": ["creative-cloud","aem"],
         "x": 330, "y": 927, "w": 300, "h": 113,
         "ink": "red", "title": "Creative Cloud", "sub": "Double-click for creative flow",
         "logo": "images/creative-cloud-app-icon.png", "drillDown": "creative-flow",
@@ -906,7 +646,7 @@
           "tech": "Federated Audience Composition supports querying in place only for supported warehouse configurations and an appropriate use case."
         }
       },
-      "xp-fac": {
+      "xp-fac": { "product": "fac",
         "x": 990, "y": 630, "w": 270, "h": 85,
         "ink": "teal", "title": "Federated Audiences", "sub": "optional · query in place",
         "expand": {
@@ -923,7 +663,7 @@
           "tech": "Warehouse support, data access, query capability and governance must be validated. This is an optional path, not a default."
         }
       },
-      "xp-rtcdp": {
+      "xp-rtcdp": { "drillDown": "activation-flow", "product": "rtcdp",
         "x": 1340, "y": 840, "w": 290, "h": 85,
         "ink": "yellow", "title": "Real-Time CDP", "sub": "optional · governed audiences",
         "expand": {
@@ -942,7 +682,7 @@
           "tech": "Data-use labels and policies, destination configuration and identity rules govern activation. Activation is not sending a customer message."
         }
       },
-      "xp-decision": {
+      "xp-decision": { "drillDown": "decision-flow", "product": "decisioning",
         "x": 1340, "y": 620, "w": 290, "h": 85,
         "ink": "pink", "title": "Journey Optimizer Decisioning", "sub": "eligible offer · ranked proposition",
         "info": {
@@ -951,7 +691,7 @@
           "tech": "Eligibility, ranking, policy, datastream and placement configuration determine the result. The site or app renders the returned proposition."
         }
       },
-      "xp-ajo": {
+      "xp-ajo": { "drillDown": "journey-flow", "product": "ajo",
         "x": 1340, "y": 730, "w": 290, "h": 85,
         "ink": "purple", "title": "Journey Optimizer", "sub": "trigger · wait · check · exit",
         "info": {
@@ -960,7 +700,7 @@
           "tech": "Entry, conditions, timing, channel configuration, consent and exit criteria govern each journey."
         }
       },
-      "xp-inbound": {
+      "xp-inbound": { "product": "decisioning",
         "x": 1660, "y": 627, "w": 250, "h": 70,
         "ink": "pink", "title": "Inbound experiences", "sub": "Web · mobile · code-based", "customer": true,
         "info": {
@@ -969,7 +709,7 @@
           "tech": "Decisioning returns the eligible proposition through the configured Edge path. The delivery surface controls rendering and fallback."
         }
       },
-      "xp-channels": {
+      "xp-channels": { "product": "ajo",
         "x": 1660, "y": 737, "w": 250, "h": 70,
         "ink": "purple", "title": "Message delivery", "sub": "Email · SMS · mobile push", "customer": true,
         "info": {
@@ -978,7 +718,7 @@
           "tech": "Journey Optimizer channel configuration, consent and business rules determine whether a message can be sent."
         }
       },
-      "xp-paid-media": {
+      "xp-paid-media": { "product": "rtcdp",
         "x": 1660, "y": 847, "w": 250, "h": 70,
         "ink": "yellow", "title": "Paid media", "sub": "Display · social", "customer": true, "slot": "ads",
         "info": {
@@ -987,7 +727,7 @@
           "tech": "Destination support, consent, data-use policy and identity matching determine which audiences can be activated. The destination runs the media campaign."
         }
       },
-      "xp-cja": {
+      "xp-cja": { "drillDown": "insight-flow", "product": "cja",
         "x": 1340, "y": 950, "w": 290, "h": 85,
         "ink": "blue", "title": "Customer Journey Analytics", "sub": "selected datasets · cross-channel view",
         "info": {
@@ -996,7 +736,7 @@
           "tech": "Connections, data views and analysis scope determine what can be measured. Reporting is not activation and correlation is not causal lift."
         }
       },
-      "xp-bi": {
+      "xp-bi": { "product": "cja",
         "x": 20, "y": 890, "w": 250, "h": 70,
         "ink": "teal", "title": "Customer BI", "customer": true, "slot": "bi",
         "info": {
@@ -1005,7 +745,7 @@
           "tech": "A supported Customer Journey Analytics BI extension can expose data for analysis. This is a reporting path, not a customer activation path."
         }
       },
-      "xp-reporting": {
+      "xp-reporting": { "product": "cja",
         "x": 1660, "y": 957, "w": 250, "h": 70,
         "ink": "blue", "title": "Journey reporting", "sub": "Dashboards · analysis", "customer": true,
         "info": {
