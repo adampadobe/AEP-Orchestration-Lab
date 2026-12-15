@@ -9,6 +9,7 @@
   const BOARD_TOP = 300;
   const BOARD_RATIO = 780 / W;
   const FULL = [0, BOARD_TOP, W];
+  const ZOOM_STEPS = 3;
   const presenterMode = new URLSearchParams(window.location.search).get('presenter') === '1';
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const bus = 'BroadcastChannel' in window ? new BroadcastChannel('aep-architecture-whiteboard') : null;
@@ -163,6 +164,8 @@
   const pulses = [];
   let cam = { x: FULL[0], y: FULL[1], w: FULL[2] };
   let camAnim = null;
+  let zoom = 0;
+  let sceneBounds;
 
   /* ---------- board ---------- */
 
@@ -434,9 +437,49 @@
 
   /* ---------- clock, camera and pulses (pattern from AEP + Apps v2) ---------- */
 
+  function getSceneBounds(chapter) {
+    const ids = new Set(chapter.steps.flatMap((step) => step.show ?? []));
+    const bounds = [...ids].flatMap((id) => (els[id] ?? []).map((element) => element.getBBox()))
+      .filter(({ width, height }) => width || height);
+    if (!bounds.length) return null;
+    return {
+      left: Math.min(...bounds.map((b) => b.x)),
+      right: Math.max(...bounds.map((b) => b.x + b.width)),
+      top: Math.min(...bounds.map((b) => b.y)),
+      bottom: Math.max(...bounds.map((b) => b.y + b.height)),
+    };
+  }
+
   function applyCam() {
     const svg = $('board');
-    if (svg) svg.setAttribute('viewBox', `${fx(cam.x)} ${fx(cam.y)} ${fx(cam.w)} ${fx(cam.w * BOARD_RATIO)}`);
+    const height = cam.w * BOARD_RATIO;
+    let cx = cam.x + cam.w / 2;
+    let cy = cam.y + height / 2;
+    let width = cam.w;
+    if (zoom < 0) {
+      const pad = 32;
+      const left = Math.min(cam.x - pad, (sceneBounds?.left ?? cam.x) - pad);
+      const right = Math.max(cam.x + cam.w + pad, (sceneBounds?.right ?? cam.x + cam.w) + pad);
+      const top = Math.min(cam.y - pad, (sceneBounds?.top ?? cam.y) - pad);
+      const bottom = Math.max(cam.y + height + pad, (sceneBounds?.bottom ?? cam.y + height) + pad);
+      const fraction = -zoom / ZOOM_STEPS;
+      cx += ((left + right) / 2 - cx) * fraction;
+      cy += ((top + bottom) / 2 - cy) * fraction;
+      width += (Math.max(right - left, (bottom - top) / BOARD_RATIO, cam.w * 1.35) - width) * fraction;
+    } else {
+      width /= 1.15 ** zoom;
+    }
+    const viewHeight = width * BOARD_RATIO;
+    svg.setAttribute('viewBox', `${fx(cx - width / 2)} ${fx(cy - viewHeight / 2)} ${fx(width)} ${fx(viewHeight)}`);
+  }
+
+  function setZoom(level) {
+    zoom = Math.max(-ZOOM_STEPS, Math.min(ZOOM_STEPS, level));
+    $('zoom-out').disabled = zoom === -ZOOM_STEPS;
+    $('zoom-in').disabled = zoom === ZOOM_STEPS;
+    $('zoom-fit').setAttribute('aria-pressed', String(zoom === -ZOOM_STEPS));
+    closeCard();
+    applyCam();
   }
 
   function setCam(target, instant) {
@@ -703,6 +746,7 @@
     revealBefore(i);
     cur = i;
     const chapter = chapters[i];
+    sceneBounds = getSceneBounds(chapter);
     updateStrip(chapter, options.instant);
     updateCaption(chapter);
     broadcast();
@@ -1011,6 +1055,11 @@
     $('next').addEventListener('click', () => command('next'));
     $('play').addEventListener('click', () => command('toggle'));
     $('replay').addEventListener('click', () => command('replay'));
+    if ($('zoom-fit')) {
+      $('zoom-out').addEventListener('click', () => setZoom(zoom - 1));
+      $('zoom-in').addEventListener('click', () => setZoom(zoom + 1));
+      $('zoom-fit').addEventListener('click', () => setZoom(-ZOOM_STEPS));
+    }
     $('speed').addEventListener('change', (event) => {
       speed = Number(event.target.value);
       $('stage').style.setProperty('--k', String(1 / speed));

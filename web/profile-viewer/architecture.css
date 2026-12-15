@@ -155,6 +155,7 @@
   background: var(--dash-surface);
 }
 .wb-transport-group { display: flex; gap: 0.4rem; align-items: center; }
+.wb-tools { flex-wrap: wrap; column-gap: 0.5rem; }
 .wb-icon, .wb-swatch-btn {
   display: inline-flex;
   align-items: center;

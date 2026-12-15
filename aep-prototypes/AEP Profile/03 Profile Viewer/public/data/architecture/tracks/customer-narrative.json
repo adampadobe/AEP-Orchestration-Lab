@@ -10,8 +10,8 @@
       "moment": "Begin with {customer}’s goal: {goal}. Trace backward from the outcome to the experience and channel.",
       "cam": [
         0,
-        170,
-        1400
+        115,
+        1200
       ],
       "say": "Begin with {customer}’s goal: {goal}. Start at the change this person needs, then trace back to the channel and experience that could deliver it. Brand Concierge is shown as one optional, customer-facing AI story. AEM Sites and Assets are optional examples; the customer’s existing site, CDN and content stack may fill those roles.",
       "ask": "Which channels does {customer} use today, and where should this person be able to reach {goal}? What experience would make that outcome useful?",
@@ -26,8 +26,7 @@
           "show": [
             "a-device",
             "c3-brand-concierge",
-            "c3-approved-context",
-            "c3-brand-concierge-logo-note"
+            "c3-approved-context"
           ],
           "wait": 900
         },
@@ -104,8 +103,8 @@
       "moment": "Anonymous activity and a known account are different until an allowed identity rule connects them.",
       "cam": [
         0,
-        220,
-        1400
+        115,
+        1740
       ],
       "say": "A permitted web or app interaction is an event; an anonymous ECID is not a known account. An authenticated identifier can be linked only under the customer’s identity rules, consent and merge policy. Whether Profile context can inform Brand Concierge is a separate design question, not an assumed integration.",
       "ask": "How does {customer} recognise a returning person across web, app and sign-in? Which identifiers, consent signals, retention limits or identity-stitching rules are constraints?",
@@ -315,8 +314,8 @@
       "moment": "Personalisation is an option only when the surface, context and policy allow it; keep a clear standard fallback.",
       "cam": [
         0,
-        210,
-        1400
+        115,
+        1920
       ],
       "say": "For a configured placement, Adobe Decisioning is an optional path to select an eligible offer or content through the Edge Network; the site or app renders the result. Brand Concierge is a separate customer-facing conversation story. Its approved knowledge, policy boundaries, integrations and data access require customer discovery and validation—no product scope or availability is implied here.",
       "ask": "What should the person see or ask at this moment? Which data may inform the response, what must never be used, and what helpful fallback should appear when context or policy is missing?",
@@ -647,29 +646,28 @@
       "c3-device-outcome": {
         "from": "a-device",
         "to": "c3-outcome",
-        "ink": "green"
+        "ink": "green",
+        "fromSide": "t",
+        "fromAt": 0.3,
+        "toSide": "b",
+        "toAt": 0.3
       },
       "c3-device-brand-concierge": {
         "from": "a-device",
         "to": "c3-brand-concierge",
-        "ink": "pink"
+        "ink": "pink",
+        "fromSide": "t",
+        "fromAt": 0.75,
+        "toSide": "b",
+        "toAt": 0.37,
+        "k": 46
       },
       "c3-context-brand-concierge": {
         "from": "c3-approved-context",
         "to": "c3-brand-concierge",
-        "ink": "teal"
-      }
-    },
-    "notes": {
-      "c3-brand-concierge-logo-note": {
-        "x": 340,
-        "y": 275,
-        "ink": "ink-muted",
-        "size": 14,
-        "lines": [
-          "Artwork placeholder: generic Adobe corporate logo,",
-          "not a Brand Concierge product-logo claim. Replace the node logo with approved Brand Concierge artwork later."
-        ]
+        "ink": "teal",
+        "fromSide": "l",
+        "toSide": "r"
       }
     }
   }

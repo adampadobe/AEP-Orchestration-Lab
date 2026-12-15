@@ -983,11 +983,11 @@
         "from": "a-assets",
         "to": "a-device",
         "ink": "red",
-        "fromSide": "t",
+        "fromSide": "b",
         "fromAt": 0.3,
-        "toSide": "t",
+        "toSide": "b",
         "toAt": 0.85,
-        "k": 26
+        "k": 48
       },
       "l-gen-assets": {
         "from": "a-gen",
