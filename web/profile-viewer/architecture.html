@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="architecture.css?v=20261215">
+  <link rel="stylesheet" href="architecture.css?v=20261215b">
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="aep-theme.css">
 </head>
@@ -38,6 +38,7 @@
             <li><kbd>L</kbd> laser</li>
             <li><kbd>B</kbd> blank</li>
             <li><kbd>N</kbd> notes</li>
+            <li><kbd>H</kbd> caption</li>
           </ul>
         </section>
 
@@ -73,10 +74,12 @@
               <canvas id="wb-ink" class="wb-ink" aria-hidden="true"></canvas>
               <div id="wb-laser-dot" class="wb-laser-dot" hidden></div>
               <div id="wb-blank-board" class="wb-blank" hidden></div>
-              <div class="wb-overlay" aria-hidden="true">
-                <strong id="wb-overlay-title"></strong>
-                <span id="wb-overlay-moment"></span>
+              <div class="wb-overlay" id="wb-overlay">
+                <button type="button" class="wb-overlay-hide" id="wb-overlay-hide" aria-label="Hide chapter caption" title="Hide caption (H)">&times;</button>
+                <strong id="wb-overlay-title" aria-hidden="true"></strong>
+                <span id="wb-overlay-moment" aria-hidden="true"></span>
               </div>
+              <button type="button" class="wb-overlay-show" id="wb-overlay-show" aria-label="Show chapter caption" title="Show caption (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3.5A2.5 2.5 0 0 0 7 6v.1A3 3 0 0 0 4.6 10a3 3 0 0 0 .4 4.6A3 3 0 0 0 7.5 19a2.5 2.5 0 0 0 4.5 1.5V5a2.5 2.5 0 0 0-2.5-1.5zM14.5 3.5A2.5 2.5 0 0 1 17 6v.1a3 3 0 0 1 2.4 3.9 3 3 0 0 1-.4 4.6 3 3 0 0 1-2.5 4.4 2.5 2.5 0 0 1-4.5 1.5M7 6.1a3 3 0 0 0 2 2.4M17 6.1a3 3 0 0 1-2 2.4M5 14.6a3 3 0 0 1 2.5-1.1M19 14.6a3 3 0 0 0-2.5-1.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               <div id="wb-card" class="wb-card" role="dialog" aria-labelledby="wb-card-title" hidden>
                 <button type="button" class="wb-card-close" id="wb-card-close" aria-label="Close details">&times;</button>
                 <h3 id="wb-card-title"></h3>
@@ -156,6 +159,6 @@
   </div>
   <script defer src="aep-lab-nav.js"></script>
   <script defer src="aep-theme.js"></script>
-  <script defer src="architecture.js?v=20261215"></script>
+  <script defer src="architecture.js?v=20261215b"></script>
 </body>
 </html>

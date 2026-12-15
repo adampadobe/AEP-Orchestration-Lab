@@ -349,8 +349,8 @@
     },
     {
       "file": "images/corporate-express-product-logos/image44.png",
-      "label": "Adobe Experience Manager",
-      "description": "Experience Cloud — web content and digital asset management. Sourced from the Corporate Express product logo chart.",
+      "label": "Adobe Workfront",
+      "description": "Experience Cloud — work management and marketing operations. Lion mark matches the Workfront tile in the Adobe Experience Platform Apps Tour.",
       "tags": [
         "adobe-catalog",
         "experience-cloud"
@@ -367,11 +367,11 @@
     },
     {
       "file": "images/corporate-express-product-logos/image46.png",
-      "label": "Adobe Workfront",
-      "description": "Experience Cloud — work management and marketing operations. Sourced from the Corporate Express product logo chart.",
+      "label": "Adobe corporate mark (white tile)",
+      "description": "Adobe corporate mark on a white tile, not a product-specific icon. Sourced from the Corporate Express product logo chart.",
       "tags": [
         "adobe-catalog",
-        "experience-cloud"
+        "adobe-core"
       ]
     },
     {
