@@ -472,6 +472,246 @@
           "value": "Changes happen in the systems the team already uses.",
           "tech": "Permitted actions in Journey Optimizer, AEM, GenStudio and partner tools, within the user’s own permissions."
         }
+      },
+      "k-conn": {
+        "x": 330,
+        "y": 840,
+        "w": 145,
+        "h": 80,
+        "ink": "blue",
+        "title": "Connect",
+        "chip": true,
+        "deep": "cja",
+        "info": {
+          "what": "Brings selected AEP datasets into one connection.",
+          "value": "Event, profile and lookup data analysed together, without rebuilding pipelines.",
+          "tech": "A connection selects datasets and the person ID that stitches events into one cross-channel timeline."
+        }
+      },
+      "k-view": {
+        "x": 489,
+        "y": 840,
+        "w": 145,
+        "h": 80,
+        "ink": "blue",
+        "title": "Data view",
+        "chip": true,
+        "deep": "cja",
+        "info": {
+          "what": "Defines the metrics and dimensions people analyse.",
+          "value": "Everyone works from the same definitions of a visit, a booking or a conversion.",
+          "tech": "Data views set components, attribution and session settings on top of a connection, without changing the data."
+        }
+      },
+      "k-ws": {
+        "x": 648,
+        "y": 840,
+        "w": 145,
+        "h": 80,
+        "ink": "blue",
+        "title": "Workspace",
+        "chip": true,
+        "deep": "cja",
+        "info": {
+          "what": "Where analysts explore funnels, flows and attribution.",
+          "value": "Answers in minutes instead of waiting for a custom report.",
+          "tech": "Analysis Workspace projects use the data view; the BI extension exposes the same data views to SQL-based BI tools."
+        }
+      },
+      "k-aud": {
+        "x": 807,
+        "y": 840,
+        "w": 145,
+        "h": 80,
+        "ink": "blue",
+        "title": "Audiences",
+        "chip": true,
+        "deep": "cja",
+        "info": {
+          "what": "Turns a CJA segment into an audience.",
+          "value": "Insights become something marketing can act on.",
+          "tech": "CJA can publish audiences to Real-Time Customer Profile, where Real-Time CDP and Journey Optimizer can use them."
+        }
+      },
+      "p-elig": {
+        "x": 500,
+        "y": 690,
+        "w": 130,
+        "h": 80,
+        "ink": "pink",
+        "title": "Eligible",
+        "chip": true,
+        "deep": "decide",
+        "info": {
+          "what": "Filters items the visitor may see.",
+          "value": "Only valid, permitted offers are considered.",
+          "tech": "Eligibility rules use profile attributes, audiences and request context; items outside their dates or rules drop out."
+        }
+      },
+      "p-rank": {
+        "x": 646,
+        "y": 690,
+        "w": 130,
+        "h": 80,
+        "ink": "pink",
+        "title": "Rank",
+        "chip": true,
+        "deep": "decide",
+        "info": {
+          "what": "Orders the eligible items.",
+          "value": "The best option for this visitor wins, not just the newest.",
+          "tech": "Ranking by priority, a formula or an AI model, depending on how the decision is configured."
+        }
+      },
+      "p-cap": {
+        "x": 792,
+        "y": 690,
+        "w": 130,
+        "h": 80,
+        "ink": "pink",
+        "title": "Cap",
+        "chip": true,
+        "deep": "decide",
+        "info": {
+          "what": "Limits how often an item is shown.",
+          "value": "Customers are not shown the same offer over and over.",
+          "tech": "Capping rules count impressions or other events per profile or overall."
+        }
+      },
+      "p-ret": {
+        "x": 938,
+        "y": 690,
+        "w": 130,
+        "h": 80,
+        "ink": "pink",
+        "title": "Return",
+        "chip": true,
+        "deep": "decide",
+        "info": {
+          "what": "Sends the chosen content back to the page.",
+          "value": "A personalised experience without slowing the page.",
+          "tech": "Propositions return in the Edge response; if nothing qualifies, the configured fallback is returned."
+        }
+      },
+      "m-author": {
+        "x": 340,
+        "y": 505,
+        "w": 170,
+        "h": 80,
+        "ink": "red",
+        "title": "Author",
+        "chip": true,
+        "deep": "aem",
+        "info": {
+          "what": "Teams build and edit pages.",
+          "value": "Marketers update pages without a developer queue.",
+          "tech": "Universal Editor for visual editing, or document-based authoring; components come from the site project."
+        }
+      },
+      "m-preview": {
+        "x": 530,
+        "y": 505,
+        "w": 170,
+        "h": 80,
+        "ink": "red",
+        "title": "Preview",
+        "chip": true,
+        "deep": "aem",
+        "info": {
+          "what": "Shows the change before it goes live.",
+          "value": "Review the real page, not a mock-up.",
+          "tech": "Each change can be previewed on a preview URL before publishing."
+        }
+      },
+      "m-publish": {
+        "x": 720,
+        "y": 505,
+        "w": 170,
+        "h": 80,
+        "ink": "red",
+        "title": "Publish",
+        "chip": true,
+        "deep": "aem",
+        "info": {
+          "what": "Makes the approved page live.",
+          "value": "Changes go live in minutes.",
+          "tech": "Publishing pushes content to Edge Delivery Services."
+        }
+      },
+      "m-cdn": {
+        "x": 910,
+        "y": 505,
+        "w": 170,
+        "h": 80,
+        "ink": "red",
+        "title": "CDN",
+        "chip": true,
+        "deep": "aem",
+        "info": {
+          "what": "Serves pages from locations near the visitor.",
+          "value": "Fast pages help conversion and search ranking.",
+          "tech": "Edge Delivery Services serves pages through a CDN; customers can bring their own CDN in front."
+        }
+      },
+      "v-brief": {
+        "x": 820,
+        "y": 505,
+        "w": 170,
+        "h": 80,
+        "ink": "red",
+        "title": "Brief",
+        "chip": true,
+        "deep": "genstudio",
+        "info": {
+          "what": "Captures what the campaign needs.",
+          "value": "Everyone starts from the same goal and audience.",
+          "tech": "A brief or request can start in GenStudio or come from Workfront planning."
+        }
+      },
+      "v-gen": {
+        "x": 1010,
+        "y": 505,
+        "w": 170,
+        "h": 80,
+        "ink": "red",
+        "title": "Generate",
+        "chip": true,
+        "deep": "genstudio",
+        "info": {
+          "what": "Creates on-brand copy and image variants.",
+          "value": "More variants for more audiences, in less time.",
+          "tech": "Generation uses approved templates and brand guidelines; Firefly models create the images."
+        }
+      },
+      "v-check": {
+        "x": 1200,
+        "y": 505,
+        "w": 170,
+        "h": 80,
+        "ink": "red",
+        "title": "Check",
+        "chip": true,
+        "deep": "genstudio",
+        "info": {
+          "what": "Validates variants against brand rules.",
+          "value": "Fewer off-brand ads reach review.",
+          "tech": "Brand guideline checks score content before human review and approval."
+        }
+      },
+      "v-activate": {
+        "x": 1390,
+        "y": 505,
+        "w": 170,
+        "h": 80,
+        "ink": "red",
+        "title": "Activate",
+        "chip": true,
+        "deep": "genstudio",
+        "info": {
+          "what": "Publishes approved ads to channels.",
+          "value": "Approved content reaches media without manual exports.",
+          "tech": "Activation to connected ad platforms; available channels depend on the configured connections."
+        }
       }
     },
     "links": {
@@ -776,6 +1016,150 @@
         ],
         "fromSide": "r",
         "toSide": "r"
+      },
+      "l-k1": {
+        "from": "k-conn",
+        "to": "k-view",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-k2": {
+        "from": "k-view",
+        "to": "k-ws",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-k3": {
+        "from": "k-ws",
+        "to": "k-aud",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-cja-k": {
+        "from": "a-cja",
+        "to": "k-conn",
+        "ink": "blue",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-k-cdp": {
+        "from": "k-aud",
+        "to": "a-cdp",
+        "ink": "blue",
+        "fromSide": "t",
+        "toSide": "b",
+        "toAt": 0.229
+      },
+      "l-p1": {
+        "from": "p-elig",
+        "to": "p-rank",
+        "ink": "pink",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-p2": {
+        "from": "p-rank",
+        "to": "p-cap",
+        "ink": "pink",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-p3": {
+        "from": "p-cap",
+        "to": "p-ret",
+        "ink": "pink",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-decide-p": {
+        "from": "a-decide",
+        "to": "p-elig",
+        "ink": "pink",
+        "fromSide": "b",
+        "fromAt": 0.81,
+        "toSide": "t",
+        "toAt": 0.5
+      },
+      "l-m1": {
+        "from": "m-author",
+        "to": "m-preview",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-m2": {
+        "from": "m-preview",
+        "to": "m-publish",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-m3": {
+        "from": "m-publish",
+        "to": "m-cdn",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-sites-m": {
+        "from": "a-sites",
+        "to": "m-author",
+        "ink": "red",
+        "fromSide": "b",
+        "fromAt": 0.3,
+        "toSide": "t",
+        "toAt": 0.5
+      },
+      "l-assets-m": {
+        "from": "a-assets",
+        "to": "m-author",
+        "ink": "red",
+        "fromSide": "b",
+        "fromAt": 0.1,
+        "toSide": "t",
+        "toAt": 0.9
+      },
+      "l-v1": {
+        "from": "v-brief",
+        "to": "v-gen",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-v2": {
+        "from": "v-gen",
+        "to": "v-check",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-v3": {
+        "from": "v-check",
+        "to": "v-activate",
+        "ink": "red",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "l-gen-v": {
+        "from": "a-gen",
+        "to": "v-brief",
+        "ink": "red",
+        "fromSide": "b",
+        "fromAt": 0.1,
+        "toSide": "t",
+        "toAt": 0.5
+      },
+      "l-v-ads": {
+        "from": "v-activate",
+        "to": "c-ads",
+        "ink": "red",
+        "both": true,
+        "fromSide": "b",
+        "toSide": "t",
+        "toAt": 0.8
       }
     },
     "notes": {
@@ -1863,6 +2247,528 @@
           "wait": 2200
         }
       ]
+    },
+    "cja-analyze": {
+      "title": "Analyse the whole journey",
+      "cam": [
+        0,
+        610,
+        1150
+      ],
+      "say": "Customer Journey Analytics connects to selected AEP datasets and stitches events into one timeline per person. Data views define the metrics everyone shares. Analysts explore funnels, flows and attribution in Analysis Workspace, and the BI extension serves the same data views to SQL-based BI tools.",
+      "ask": "Which customer question can't you answer today because the data sits in different tools?",
+      "steps": [
+        {
+          "show": [
+            "a-lake",
+            "a-cja",
+            "l-lake-cja"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-lake-cja",
+              "ink": "blue",
+              "label": "datasets"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "l-cja-k",
+            "k-conn",
+            "l-k1",
+            "k-view",
+            "l-k2",
+            "k-ws",
+            "l-k3",
+            "k-aud"
+          ],
+          "gap": 180,
+          "wait": 1600
+        },
+        {
+          "flash": [
+            "k-conn"
+          ],
+          "pulse": [
+            {
+              "l": "l-k1",
+              "ink": "blue"
+            }
+          ],
+          "wait": 700
+        },
+        {
+          "flash": [
+            "k-view"
+          ],
+          "pulse": [
+            {
+              "l": "l-k2",
+              "ink": "blue"
+            }
+          ],
+          "wait": 700
+        },
+        {
+          "flash": [
+            "k-ws"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "n-yourtech",
+            "c-bi",
+            "l-cja-bi"
+          ],
+          "wait": 1000
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-cja-bi",
+              "ink": "blue",
+              "label": "BI extension"
+            }
+          ],
+          "wait": 1500
+        }
+      ]
+    },
+    "cja-act": {
+      "title": "Turn insight into an audience",
+      "cam": [
+        0,
+        465,
+        1500
+      ],
+      "say": "An analyst can publish a CJA audience to Real-Time Customer Profile. Real-Time CDP can then send it to destinations, and Journey Optimizer can use it in journeys. CJA reports and builds the audience; activation happens in the applications that use the profile.",
+      "ask": "Which insight would you act on first if analysts could publish it as an audience?",
+      "steps": [
+        {
+          "show": [
+            "a-cja",
+            "k-aud",
+            "a-cdp",
+            "l-k-cdp"
+          ],
+          "wait": 1100
+        },
+        {
+          "flash": [
+            "k-aud"
+          ],
+          "pulse": [
+            {
+              "l": "l-k-cdp",
+              "ink": "blue",
+              "label": "published audience"
+            }
+          ],
+          "wait": 1500
+        },
+        {
+          "show": [
+            "a-ajo",
+            "l-cdp-ajo"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-cdp-ajo",
+              "ink": "purple",
+              "label": "journey entry"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "n-yourtech",
+            "c-ads",
+            "l-cdp-ads"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-cdp-ads",
+              "ink": "yellow",
+              "label": "destination"
+            }
+          ],
+          "wait": 1500
+        }
+      ]
+    },
+    "decide-deep": {
+      "title": "Choose the next best offer at the edge",
+      "cam": [
+        0,
+        300,
+        1250
+      ],
+      "say": "One Web SDK request carries the event and asks for decisions. At the edge, decisioning filters eligible items using profile and context, ranks them by priority, formula or AI model, applies caps, and returns propositions to render. If nothing qualifies, the fallback shows. Adobe Target and Journey Optimizer decisioning follow this request-and-respond pattern.",
+      "ask": "Which page slot would you personalise first, and what should the fallback be?",
+      "steps": [
+        {
+          "show": [
+            "a-device",
+            "a-edge",
+            "l-device-edge",
+            "a-decide",
+            "l-edge-decide",
+            "a-profile",
+            "l-profile-decide"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-device-edge",
+              "ink": "orange",
+              "label": "request"
+            },
+            {
+              "l": "l-edge-decide",
+              "ink": "pink",
+              "label": "event + context",
+              "delay": 0.5
+            }
+          ],
+          "wait": 1500
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-profile-decide",
+              "ink": "pink",
+              "label": "profile"
+            }
+          ],
+          "wait": 1200
+        },
+        {
+          "show": [
+            "l-decide-p",
+            "p-elig",
+            "l-p1",
+            "p-rank",
+            "l-p2",
+            "p-cap",
+            "l-p3",
+            "p-ret"
+          ],
+          "gap": 180,
+          "wait": 1600
+        },
+        {
+          "flash": [
+            "p-elig"
+          ],
+          "pulse": [
+            {
+              "l": "l-p1",
+              "ink": "pink"
+            }
+          ],
+          "wait": 700
+        },
+        {
+          "flash": [
+            "p-rank"
+          ],
+          "pulse": [
+            {
+              "l": "l-p2",
+              "ink": "pink"
+            }
+          ],
+          "wait": 700
+        },
+        {
+          "flash": [
+            "p-cap"
+          ],
+          "pulse": [
+            {
+              "l": "l-p3",
+              "ink": "pink"
+            }
+          ],
+          "wait": 700
+        },
+        {
+          "flash": [
+            "p-ret"
+          ],
+          "wait": 800
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-edge-decide",
+              "ink": "pink",
+              "label": "propositions",
+              "rev": true
+            },
+            {
+              "l": "l-device-edge",
+              "ink": "orange",
+              "label": "render",
+              "rev": true,
+              "delay": 0.6
+            }
+          ],
+          "wait": 1800
+        }
+      ]
+    },
+    "aem-build": {
+      "title": "Build and publish the page",
+      "cam": [
+        0,
+        300,
+        1150
+      ],
+      "say": "Authors build pages in AEM Sites with visual or document-based authoring, using approved images from AEM Assets. They preview, then publish. Edge Delivery Services serves the pages from a CDN so they load fast. In a customer architecture, an existing CMS or CDN can play this role.",
+      "ask": "How long does it take your team to get a page change live today?",
+      "steps": [
+        {
+          "show": [
+            "a-device",
+            "a-sites",
+            "l-sites-device",
+            "a-assets"
+          ],
+          "wait": 1000
+        },
+        {
+          "show": [
+            "l-sites-m",
+            "m-author",
+            "l-assets-m",
+            "l-m1",
+            "m-preview",
+            "l-m2",
+            "m-publish",
+            "l-m3",
+            "m-cdn"
+          ],
+          "gap": 180,
+          "wait": 1600
+        },
+        {
+          "flash": [
+            "m-author"
+          ],
+          "pulse": [
+            {
+              "l": "l-assets-m",
+              "ink": "red",
+              "label": "approved assets"
+            }
+          ],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-m1",
+              "ink": "red"
+            }
+          ],
+          "flash": [
+            "m-preview"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-m2",
+              "ink": "red"
+            }
+          ],
+          "flash": [
+            "m-publish"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-m3",
+              "ink": "red"
+            }
+          ],
+          "flash": [
+            "m-cdn"
+          ],
+          "wait": 800
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-sites-device",
+              "ink": "red",
+              "label": "fast page"
+            }
+          ],
+          "wait": 1500
+        }
+      ]
+    },
+    "gs-create": {
+      "title": "Generate on-brand variants",
+      "cam": [
+        600,
+        300,
+        1100
+      ],
+      "say": "In GenStudio for Performance Marketing, marketers start from a brief and approved templates, generate copy and image variants with Firefly, and check them against brand guidelines before review. Workfront can carry the request and approvals where teams already plan work there.",
+      "ask": "How many ad variants does your team ship per campaign, and what slows them down?",
+      "steps": [
+        {
+          "show": [
+            "a-gen",
+            "a-assets",
+            "l-gen-assets"
+          ],
+          "wait": 1000
+        },
+        {
+          "show": [
+            "l-gen-v",
+            "v-brief",
+            "l-v1",
+            "v-gen",
+            "l-v2",
+            "v-check",
+            "l-v3",
+            "v-activate"
+          ],
+          "gap": 180,
+          "wait": 1600
+        },
+        {
+          "flash": [
+            "v-brief"
+          ],
+          "pulse": [
+            {
+              "l": "l-v1",
+              "ink": "red",
+              "label": "brief"
+            }
+          ],
+          "wait": 900
+        },
+        {
+          "flash": [
+            "v-gen"
+          ],
+          "pulse": [
+            {
+              "l": "l-v2",
+              "ink": "red",
+              "label": "variants"
+            }
+          ],
+          "wait": 900
+        },
+        {
+          "flash": [
+            "v-check"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-gen-assets",
+              "ink": "red",
+              "label": "approved"
+            }
+          ],
+          "wait": 1400
+        }
+      ]
+    },
+    "gs-activate": {
+      "title": "Activate and learn",
+      "cam": [
+        0,
+        300,
+        1920
+      ],
+      "say": "Approved ads publish to connected ad platforms. Performance comes back into GenStudio insights, so the team can see which variants and creative attributes worked, and brief the next round. What can be measured depends on the channels the customer connects.",
+      "ask": "Which channels would you connect first, and how do you judge creative performance today?",
+      "steps": [
+        {
+          "show": [
+            "v-gen",
+            "l-v2",
+            "v-check",
+            "l-v3",
+            "v-activate"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-v3",
+              "ink": "red"
+            }
+          ],
+          "flash": [
+            "v-activate"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "n-yourtech",
+            "c-ads",
+            "l-v-ads"
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-v-ads",
+              "ink": "red",
+              "label": "approved ads"
+            }
+          ],
+          "wait": 1600
+        },
+        {
+          "pulse": [
+            {
+              "l": "l-v-ads",
+              "ink": "teal",
+              "label": "performance",
+              "rev": true
+            }
+          ],
+          "flash": [
+            "v-gen"
+          ],
+          "wait": 1800
+        }
+      ]
     }
   },
   "lenses": {
@@ -1964,6 +2870,68 @@
         "Activate to the platforms you use"
       ],
       "valueSay": "Real-Time CDP unifies first-party data into governed audiences and shares them with the platforms you already pay for."
+    },
+    "cja": {
+      "label": "Customer Journey Analytics",
+      "solution": true,
+      "chapters": [
+        "recognize",
+        "cja-analyze",
+        "cja-act"
+      ],
+      "value": [
+        "One journey across every channel",
+        "Shared metrics, faster answers",
+        "Insights become audiences"
+      ],
+      "valueSay": "Customer Journey Analytics shows what really happened across channels, and lets the team act on what it learns."
+    },
+    "decide": {
+      "label": "Target & decisioning",
+      "solution": true,
+      "chapters": [
+        "recognize",
+        "personalize",
+        "decide-deep",
+        "measure"
+      ],
+      "value": [
+        "The right offer in the same page load",
+        "Rules, ranking and caps in one place",
+        "Every impression teaches the next decision"
+      ],
+      "valueSay": "Edge decisioning picks the best permitted experience for each visitor in real time, and learns from every result."
+    },
+    "aem": {
+      "label": "AEM Sites & Assets",
+      "solution": true,
+      "chapters": [
+        "discover",
+        "create",
+        "aem-build",
+        "measure"
+      ],
+      "value": [
+        "Fast pages that convert",
+        "Publish without a developer queue",
+        "Approved assets, reused everywhere"
+      ],
+      "valueSay": "AEM gets approved content onto fast pages quickly, so the experience is ready when the customer arrives."
+    },
+    "genstudio": {
+      "label": "GenStudio for Performance Marketing",
+      "solution": true,
+      "chapters": [
+        "create",
+        "gs-create",
+        "gs-activate"
+      ],
+      "value": [
+        "More on-brand variants, faster",
+        "Brand checks before review",
+        "Performance feeds the next brief"
+      ],
+      "valueSay": "GenStudio for Performance Marketing scales on-brand ad creation and closes the loop with performance insights."
     }
   },
   "team": {
@@ -2045,6 +3013,36 @@
               "panel": "Verifies",
               "thought": "Did it actually work?",
               "moment": "After an approved change, the marketer verifies what was applied and monitors bookings and unsubscribes against the original goal."
+            },
+            "cja-analyze": {
+              "panel": "Compares fares",
+              "thought": "Lisbon again… still deciding.",
+              "moment": "Maya's searches, app visits and email clicks from the last two weeks become one journey the airline can analyse, not three separate reports."
+            },
+            "cja-act": {
+              "panel": "Joins audience",
+              "thought": "Huh, that offer is spot on.",
+              "moment": "Maya falls into an analyst-built 'Lisbon intenders' audience. It is published to her profile so journeys and paid media can use it."
+            },
+            "decide-deep": {
+              "panel": "Sees offer",
+              "thought": "Extra legroom on Friday? Nice.",
+              "moment": "As Maya's page loads, the edge picks the best offer she is eligible for, or the standard fallback, before the page renders."
+            },
+            "aem-build": {
+              "panel": "Fast page",
+              "thought": "Wow, that loaded instantly.",
+              "moment": "The Lisbon route page Maya lands on was authored, previewed and published by the web team, then served from a CDN near her."
+            },
+            "gs-create": {
+              "panel": "Sees ad",
+              "thought": "Ooh, Lisbon in spring.",
+              "moment": "The ad in Maya’s social feed is one of several on-brand variants the team generated from an approved template."
+            },
+            "gs-activate": {
+              "panel": "Taps ad",
+              "thought": "Let me look at those dates.",
+              "moment": "Maya taps the ad. Its results flow back so the team can see which variant worked and brief the next round."
             }
           }
         }
@@ -2124,6 +3122,36 @@
               "panel": "Verifies",
               "thought": "Did the new fit guide help?",
               "moment": "The marketer verifies that the approved placement changed and monitors product-page conversion before deciding what to do next."
+            },
+            "cja-analyze": {
+              "panel": "Browses",
+              "thought": "Still deciding on that jacket.",
+              "moment": "Sam's browsing, app sessions and store visit become one journey the retailer can analyse across channels."
+            },
+            "cja-act": {
+              "panel": "Joins audience",
+              "thought": "They know I like outerwear.",
+              "moment": "Sam lands in an analyst-built 'high-intent outerwear' audience, published to the profile for journeys and paid media."
+            },
+            "decide-deep": {
+              "panel": "Sees offer",
+              "thought": "Free returns on this one? Sold.",
+              "moment": "As the product page loads, the edge chooses the best offer Sam is eligible for, or a standard message if none apply."
+            },
+            "aem-build": {
+              "panel": "Fast page",
+              "thought": "That page snapped open.",
+              "moment": "The jacket page Sam opens was authored, previewed and published by the merchandising team, then served from a CDN."
+            },
+            "gs-create": {
+              "panel": "Sees ad",
+              "thought": "That colour would suit me.",
+              "moment": "The ad Sam sees is one of several on-brand variants generated from an approved template and checked before launch."
+            },
+            "gs-activate": {
+              "panel": "Taps ad",
+              "thought": "Let me check sizes.",
+              "moment": "Sam taps through. Performance data returns so the team can see which variant worked and refine the next brief."
             }
           }
         }
