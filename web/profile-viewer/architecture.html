@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="architecture.css?v=20261215h">
+  <link rel="stylesheet" href="architecture.css?v=20261216a">
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="aep-theme.css">
 </head>
@@ -58,7 +58,17 @@
             <label class="wb-field"><span>Industry</span><select id="wb-industry"></select></label>
             <label class="wb-field"><span>Persona</span><select id="wb-persona"></select></label>
             <label class="wb-field"><span>Talk track</span><select id="wb-lens"></select></label>
-            <label class="wb-field"><span>Customer technology</span><select id="wb-stack"></select></label>
+            <div class="wb-field wb-tech-field">
+              <span id="wb-tech-label">Customer technology</span>
+              <details class="wb-tech" id="wb-tech">
+                <summary class="wb-tech-summary" aria-describedby="wb-tech-label"><span id="wb-tech-summary-text">Loading…</span></summary>
+                <div class="wb-tech-panel" role="group" aria-labelledby="wb-tech-label">
+                  <label class="wb-tech-preset"><span>Start from</span><select id="wb-stack"></select></label>
+                  <div class="wb-tech-list" id="wb-tech-list"></div>
+                  <p class="wb-tech-hint">Unchecked systems leave every talk track. Expand the CRM box to show only the systems checked here.</p>
+                </div>
+              </details>
+            </div>
             <div class="wb-toolbar-actions">
               <button type="button" class="wb-btn" id="wb-concierge" aria-pressed="true" aria-controls="wb-board">Concierge on</button>
               <button type="button" class="wb-btn" id="wb-coworker" aria-pressed="true" aria-controls="wb-board" hidden>Coworker on</button>
@@ -90,7 +100,10 @@
                   <dt>Why it matters</dt><dd id="wb-card-value"></dd>
                   <dt>Under the hood</dt><dd id="wb-card-tech"></dd>
                 </dl>
-                <button type="button" class="wb-chip-btn" id="wb-card-drill" hidden>Open creative flow</button>
+                <div class="wb-card-actions">
+                  <button type="button" class="wb-chip-btn" id="wb-card-expand" hidden>Show detail</button>
+                  <button type="button" class="wb-chip-btn" id="wb-card-drill" hidden>Open detail path</button>
+                </div>
               </div>
               <details class="wb-flow-legend" id="wb-flow-legend">
                 <summary aria-label="Data-flow key" title="Data-flow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
@@ -153,7 +166,7 @@
             <div><h4>Say</h4><p id="wb-say"></p></div>
             <div><h4>Ask them</h4><p id="wb-ask"></p></div>
           </aside>
-          <p class="wb-footnote">Illustrative reference architecture · Fictional personas · No live data or actions · Select any box for details</p>
+          <p class="wb-footnote">Illustrative reference architecture · Fictional personas · No live data or actions · Select any box for details · + opens its parts · double-click a box with an arrow for a deeper path</p>
         </div>
 
         <section id="wb-presenter-view" class="wb-presenter" hidden aria-label="Presenter view">
@@ -175,6 +188,6 @@
   </div>
   <script defer src="aep-lab-nav.js"></script>
   <script defer src="aep-theme.js"></script>
-  <script defer src="architecture.js?v=20261215n"></script>
+  <script defer src="architecture.js?v=20261216a"></script>
 </body>
 </html>

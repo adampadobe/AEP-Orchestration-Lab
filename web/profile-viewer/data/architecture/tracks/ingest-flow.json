@@ -1,0 +1,712 @@
+{
+  "schemaVersion": 3,
+  "id": "ingest-flow",
+  "audience": "customer",
+  "lenses": {
+    "ingest-flow": {
+      "label": "Data ingestion · how data reaches AEP",
+      "selectable": false,
+      "chapters": [
+        "ifl-click",
+        "ifl-stream",
+        "ifl-batch",
+        "ifl-federated",
+        "ifl-land"
+      ],
+      "value": [
+        "Collect once at the edge, route to every service",
+        "Reuse the streaming platforms already running",
+        "Load trusted records on a predictable schedule",
+        "Query warehouse data in place when it should stay put"
+      ],
+      "valueSay": "Streaming from the edge and from systems, batches for records, and federated queries for warehouse data all land in one XDM model. The customer chooses what feeds Profile in real time and what stays for analysis, so {customer} is recognised consistently without copying more data than the use case needs.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "if-persona": {
+        "x": 20,
+        "y": 290,
+        "w": 176,
+        "h": 300,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "persona": true,
+        "info": {
+          "what": "The person whose action starts the data flow.",
+          "value": "Keep every ingestion choice tied to a real customer moment.",
+          "tech": "A fictional industry persona. No live customer information is used."
+        }
+      },
+      "if-apps": {
+        "x": 230,
+        "y": 290,
+        "w": 280,
+        "h": 100,
+        "ink": "ink",
+        "title": "Website & mobile app",
+        "sub": "where {customer} acts",
+        "info": {
+          "what": "The customer-owned website or native app.",
+          "value": "Anchor collection to the experience the customer recognises.",
+          "tech": "Web SDK runs in the website; Mobile SDK runs in the iOS or Android app."
+        }
+      },
+      "if-server": {
+        "x": 230,
+        "y": 420,
+        "w": 280,
+        "h": 100,
+        "ink": "ink",
+        "title": "Customer servers",
+        "sub": "back-end and point-of-sale events",
+        "info": {
+          "what": "Customer-owned back-end services that know about purchases, bookings or account changes.",
+          "value": "Capture signals that never pass through a browser.",
+          "tech": "Servers can call the Edge Network Server API with the same datastream used for web and app events."
+        }
+      },
+      "if-stream": {
+        "x": 230,
+        "y": 550,
+        "w": 280,
+        "h": 100,
+        "ink": "teal",
+        "title": "Event streaming",
+        "sub": "event streaming platform",
+        "slot": "streaming",
+        "info": {
+          "what": "An event streaming platform the customer already runs.",
+          "value": "Reuse existing real-time pipelines instead of rebuilding them.",
+          "tech": "Apache Kafka uses a sink connector into Experience Platform; Amazon Kinesis, Azure Event Hubs and Google Pub/Sub use streaming source connectors."
+        }
+      },
+      "if-crm": {
+        "x": 230,
+        "y": 680,
+        "w": 280,
+        "h": 100,
+        "ink": "teal",
+        "title": "CRM",
+        "sub": "customer and loyalty records",
+        "slot": "crm",
+        "info": {
+          "what": "The CRM or loyalty system that holds customer attributes.",
+          "value": "Bring trusted attributes into the agreed data model.",
+          "tech": "Connect with a source connector on a schedule, or stream record changes where the source supports it."
+        }
+      },
+      "if-warehouse": {
+        "x": 230,
+        "y": 810,
+        "w": 280,
+        "h": 100,
+        "ink": "teal",
+        "title": "Data warehouse",
+        "sub": "customer-owned tables",
+        "slot": "warehouse",
+        "info": {
+          "what": "The customer’s warehouse remains the system of record for its data.",
+          "value": "Use warehouse data without copying it when that is the better choice.",
+          "tech": "Federated Audience Composition queries supported warehouses in place; batch source connectors remain available when data should be copied."
+        }
+      },
+      "if-sdk": {
+        "x": 550,
+        "y": 290,
+        "w": 290,
+        "h": 100,
+        "ink": "orange",
+        "title": "Web SDK · Mobile SDK",
+        "sub": "XDM events · consent",
+        "info": {
+          "what": "Adobe libraries in the website and app that send interaction events.",
+          "value": "One implementation feeds every configured Adobe service.",
+          "tech": "Consent and configured identifiers govern the payload sent to the Edge Network."
+        }
+      },
+      "if-edge": {
+        "x": 870,
+        "y": 290,
+        "w": 290,
+        "h": 230,
+        "ink": "orange",
+        "title": "Edge Network",
+        "sub": "datastream routes each event",
+        "logo": "images/adobe-experience-platform-logo-tags.png",
+        "info": {
+          "what": "Adobe Experience Platform Edge Network receives events from SDKs and servers.",
+          "value": "Collect once and route the same event to every configured service.",
+          "tech": "The datastream maps the event to Experience Platform datasets and can forward it to services such as Journey Optimizer or Target in the same call."
+        }
+      },
+      "if-stream-connect": {
+        "x": 550,
+        "y": 550,
+        "w": 610,
+        "h": 100,
+        "ink": "orange",
+        "title": "Streaming ingestion",
+        "sub": "streaming source connectors · HTTP API",
+        "info": {
+          "what": "Streaming routes that accept events and record changes in near real time.",
+          "value": "Keep Profile current within seconds when the use case needs it.",
+          "tech": "Kafka sink connector, Kinesis, Event Hubs and Pub/Sub source connectors, or the HTTP API from any system that can call it."
+        }
+      },
+      "if-batch": {
+        "x": 550,
+        "y": 680,
+        "w": 610,
+        "h": 100,
+        "ink": "teal",
+        "title": "Batch ingestion",
+        "sub": "Batch API · 50+ source connectors · Data Prep",
+        "info": {
+          "what": "Scheduled routes for records and files.",
+          "value": "Load large volumes predictably on a schedule the customer controls.",
+          "tech": "Source connectors cover CRM, databases, cloud storage and SaaS apps; the Batch ingestion API accepts Parquet, JSON or CSV. Data Prep maps fields to XDM."
+        }
+      },
+      "if-fac": {
+        "x": 550,
+        "y": 810,
+        "w": 610,
+        "h": 100,
+        "ink": "teal",
+        "title": "Federated Audience Composition",
+        "sub": "query in place · audience membership only",
+        "info": {
+          "what": "Audience composition that runs inside a supported customer warehouse.",
+          "value": "Use warehouse data without moving it into Experience Platform.",
+          "tech": "Only the resulting audience membership is returned. Warehouse support, access and governance must be validated."
+        }
+      },
+      "if-datasets": {
+        "x": 1210,
+        "y": 290,
+        "w": 240,
+        "h": 490,
+        "ink": "blue",
+        "title": "XDM datasets",
+        "sub": "schemas · data-use labels",
+        "info": {
+          "what": "Every route lands data in datasets that follow an XDM schema.",
+          "value": "One data model across web, app, server, CRM and files.",
+          "tech": "Data-use labels on schemas and fields carry governance downstream."
+        }
+      },
+      "if-profile": {
+        "x": 1480,
+        "y": 290,
+        "w": 410,
+        "h": 120,
+        "ink": "green",
+        "title": "Real-Time Customer Profile",
+        "sub": "profile-enabled datasets only",
+        "logo": "images/smock-realtime-customer-profile-18.svg",
+        "info": {
+          "what": "The unified customer view used for real-time experiences.",
+          "value": "Make permitted context available in milliseconds.",
+          "tech": "Only profile-enabled datasets contribute. Merge policies decide which source wins."
+        }
+      },
+      "if-identity": {
+        "x": 1480,
+        "y": 450,
+        "w": 410,
+        "h": 100,
+        "ink": "teal",
+        "title": "Identity Service",
+        "sub": "identity graph",
+        "info": {
+          "what": "Identity Service links permitted identifiers into one person.",
+          "value": "Connect interactions across devices and systems.",
+          "tech": "Identity namespaces and graph settings determine what is linked. An anonymous event is not automatically known."
+        }
+      },
+      "if-lake": {
+        "x": 1480,
+        "y": 680,
+        "w": 410,
+        "h": 100,
+        "ink": "blue",
+        "title": "Data lake",
+        "sub": "every dataset · Query Service · CJA",
+        "info": {
+          "what": "Every dataset is kept in the data lake.",
+          "value": "Keep full history for analysis and data science.",
+          "tech": "Query Service and Customer Journey Analytics read datasets from the lake. The lake does not feed Profile."
+        }
+      },
+      "if-audiences": {
+        "x": 1210,
+        "y": 810,
+        "w": 680,
+        "h": 100,
+        "ink": "yellow",
+        "title": "Audiences",
+        "sub": "Audience Portal · ready for Real-Time CDP and Journey Optimizer",
+        "info": {
+          "what": "Audiences built in Experience Platform or returned from the warehouse.",
+          "value": "Activate the right people without moving raw data.",
+          "tech": "Federated audiences arrive as membership only and follow the same activation governance."
+        }
+      }
+    },
+    "links": {
+      "if-l-persona-apps": {
+        "from": "if-persona",
+        "to": "if-apps",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.17
+      },
+      "if-l-apps-sdk": {
+        "from": "if-apps",
+        "to": "if-sdk",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "if-l-sdk-edge": {
+        "from": "if-sdk",
+        "to": "if-edge",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.217
+      },
+      "if-l-server-edge": {
+        "from": "if-server",
+        "to": "if-edge",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.783,
+        "dash": true
+      },
+      "if-l-edge-datasets": {
+        "from": "if-edge",
+        "to": "if-datasets",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.217,
+        "toAt": 0.102
+      },
+      "if-l-stream-connect": {
+        "from": "if-stream",
+        "to": "if-stream-connect",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "if-l-connect-datasets": {
+        "from": "if-stream-connect",
+        "to": "if-datasets",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.633
+      },
+      "if-l-crm-batch": {
+        "from": "if-crm",
+        "to": "if-batch",
+        "ink": "teal",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "if-l-batch-datasets": {
+        "from": "if-batch",
+        "to": "if-datasets",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "toAt": 0.898
+      },
+      "if-l-warehouse-fac": {
+        "from": "if-warehouse",
+        "to": "if-fac",
+        "ink": "teal",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l",
+        "both": true
+      },
+      "if-l-fac-audiences": {
+        "from": "if-fac",
+        "to": "if-audiences",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "if-l-datasets-profile": {
+        "from": "if-datasets",
+        "to": "if-profile",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.122
+      },
+      "if-l-datasets-identity": {
+        "from": "if-datasets",
+        "to": "if-identity",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.429
+      },
+      "if-l-identity-profile": {
+        "from": "if-identity",
+        "to": "if-profile",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "t",
+        "toSide": "b"
+      },
+      "if-l-datasets-lake": {
+        "from": "if-datasets",
+        "to": "if-lake",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "fromAt": 0.898
+      }
+    },
+    "notes": {
+      "if-note-split": {
+        "x": 1490,
+        "y": 598,
+        "lines": [
+          "profile-enabled → Profile + identity",
+          "every dataset → data lake"
+        ],
+        "ink": "ink-muted",
+        "size": 20
+      }
+    }
+  },
+  "chapters": {
+    "ifl-click": {
+      "title": "Start with what {customer} just did",
+      "panel": "Collect at the edge",
+      "thought": "I just tapped that.",
+      "moment": "{customer} acts on the website or app. That action becomes an event before any system can use it.",
+      "scene": "ingest",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Work backwards from what {customer} just did. The Web SDK on the website, or the Mobile SDK in the app, sends the interaction as an XDM experience event to the Edge Network, with consent applied at collection. The datastream decides where that event goes: into Experience Platform datasets, and to other configured Adobe services such as Journey Optimizer or Target in the same call. This is streaming collection, so events land in seconds rather than overnight.",
+      "ask": "Which customer actions matter most to capture today, and how are they collected?",
+      "steps": [
+        {
+          "show": [
+            "if-persona"
+          ],
+          "wait": 1100
+        },
+        {
+          "show": [
+            "if-apps",
+            "if-l-persona-apps"
+          ],
+          "wait": 850
+        },
+        {
+          "show": [
+            "if-sdk",
+            "if-l-apps-sdk"
+          ],
+          "wait": 850
+        },
+        {
+          "show": [
+            "if-edge",
+            "if-l-sdk-edge"
+          ],
+          "wait": 850
+        },
+        {
+          "show": [
+            "if-datasets",
+            "if-l-edge-datasets"
+          ],
+          "wait": 850
+        },
+        {
+          "pulse": [
+            {
+              "l": "if-l-apps-sdk",
+              "ink": "orange",
+              "label": "experience event"
+            },
+            {
+              "l": "if-l-edge-datasets",
+              "ink": "orange",
+              "label": "datastream"
+            }
+          ],
+          "wait": 1400
+        }
+      ]
+    },
+    "ifl-stream": {
+      "title": "Server-side and streaming sources",
+      "panel": "Stream from systems",
+      "thought": "I bought it in store, too.",
+      "moment": "Some of what {customer} does happens away from the website: in store, on the phone or in a back-end system.",
+      "scene": "ingest",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Not every signal starts in a browser. Back-end systems can send events through the Edge Network Server API, so they use the same datastream as web and app events. Event platforms the business already runs connect through streaming ingestion: Apache Kafka uses a sink connector into Experience Platform, Amazon Kinesis and Azure Event Hubs use source connectors, and the HTTP API accepts streaming data from any system that can call it.",
+      "ask": "Which events already flow through a streaming platform or a back-end service?",
+      "steps": [
+        {
+          "show": [
+            "if-persona",
+            "if-apps",
+            "if-sdk",
+            "if-edge",
+            "if-datasets",
+            "if-l-persona-apps",
+            "if-l-apps-sdk",
+            "if-l-sdk-edge",
+            "if-l-edge-datasets"
+          ],
+          "wait": 600
+        },
+        {
+          "show": [
+            "if-server",
+            "if-l-server-edge"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "if-l-server-edge",
+              "ink": "orange",
+              "label": "Edge Network Server API"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "if-stream",
+            "if-stream-connect",
+            "if-l-stream-connect",
+            "if-l-connect-datasets"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "if-l-stream-connect",
+              "ink": "orange",
+              "label": "streaming connector"
+            },
+            {
+              "l": "if-l-connect-datasets",
+              "ink": "orange",
+              "label": "seconds"
+            }
+          ],
+          "wait": 1400
+        }
+      ]
+    },
+    "ifl-batch": {
+      "title": "Customer records arrive in batches",
+      "panel": "Load records",
+      "thought": "Do they know I’m a member?",
+      "moment": "What the brand already knows about {customer}, such as account, loyalty tier and service history, lives in customer systems.",
+      "scene": "ingest",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Customer records such as CRM accounts, loyalty tiers and contact-centre cases usually arrive in batches. Experience Platform has 50+ source connectors for CRM, databases, cloud storage and SaaS applications, plus a Batch ingestion API for Parquet, JSON or CSV files. Data Prep maps source fields to the agreed XDM schema on the way in, and dataflows run on a schedule the customer controls.",
+      "ask": "Which systems hold the customer attributes you trust, and how often do they change?",
+      "steps": [
+        {
+          "show": [
+            "if-datasets"
+          ],
+          "wait": 500
+        },
+        {
+          "show": [
+            "if-crm",
+            "if-batch",
+            "if-l-crm-batch"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "if-l-batch-datasets"
+          ],
+          "wait": 700
+        },
+        {
+          "pulse": [
+            {
+              "l": "if-l-crm-batch",
+              "ink": "teal",
+              "label": "scheduled dataflow"
+            },
+            {
+              "l": "if-l-batch-datasets",
+              "ink": "teal",
+              "label": "mapped to XDM"
+            }
+          ],
+          "wait": 1400
+        }
+      ]
+    },
+    "ifl-federated": {
+      "title": "Leave warehouse data where it lives",
+      "panel": "Query in place",
+      "thought": "Use what you know, carefully.",
+      "moment": "Some of the most useful data about {customer} sits in the warehouse and should stay there.",
+      "scene": "ingest",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Some data should stay where it is. Federated Audience Composition runs audience logic directly in a supported warehouse such as Snowflake, Google BigQuery or Databricks. Only the resulting audience membership comes back into Experience Platform, ready for Real-Time CDP or Journey Optimizer. The raw warehouse tables are not copied.",
+      "ask": "Which data must stay in the warehouse for cost, residency or governance reasons?",
+      "steps": [
+        {
+          "show": [
+            "if-warehouse",
+            "if-fac",
+            "if-l-warehouse-fac"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "if-l-warehouse-fac",
+              "ink": "teal",
+              "label": "query in place"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "if-audiences",
+            "if-l-fac-audiences"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "if-l-fac-audiences",
+              "ink": "teal",
+              "label": "membership only"
+            }
+          ],
+          "wait": 1200
+        }
+      ]
+    },
+    "ifl-land": {
+      "title": "Where the data lands, and what it feeds",
+      "panel": "Profile or lake",
+      "thought": "Do you see the whole me?",
+      "moment": "Every route ends in the same model, so {customer} can be recognised consistently and permitted data can be used.",
+      "scene": "ingest",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Everything lands in XDM datasets, labelled for data use. Every dataset is kept in the data lake for Query Service, Customer Journey Analytics and data science. Only datasets that are enabled for Profile feed Real-Time Customer Profile, where Identity Service links permitted identifiers into one customer view. Choosing which datasets are profile-enabled is a deliberate design decision, not a default.",
+      "ask": "Which data needs to be available in real time for personalisation, and which is only needed for analysis?",
+      "steps": [
+        {
+          "show": [
+            "if-datasets",
+            "if-edge",
+            "if-stream-connect",
+            "if-batch",
+            "if-l-edge-datasets",
+            "if-l-connect-datasets",
+            "if-l-batch-datasets"
+          ],
+          "wait": 600
+        },
+        {
+          "show": [
+            "if-profile",
+            "if-l-datasets-profile"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "if-identity",
+            "if-l-datasets-identity",
+            "if-l-identity-profile"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "if-lake",
+            "if-l-datasets-lake",
+            "if-note-split"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "if-l-datasets-profile",
+              "ink": "green",
+              "label": "profile-enabled"
+            },
+            {
+              "l": "if-l-datasets-lake",
+              "ink": "blue",
+              "label": "every dataset"
+            }
+          ],
+          "wait": 1500
+        }
+      ]
+    }
+  }
+}

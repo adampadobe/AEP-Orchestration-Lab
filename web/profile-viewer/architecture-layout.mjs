@@ -1,7 +1,7 @@
 const BOARD_WIDTH = 1920;
 const BOARD_GAP = 22;
 const MAX_NODE_WIDTH = 250;
-const LAYOUT_OFFSETS = { experience: 0, 'platform-intro': 0, 'marketer-story': 0, core: 0, content: 2000, agentic: 4500, solution: 7000, concierge: 0, creative: 0 };
+const LAYOUT_OFFSETS = { experience: 0, 'platform-intro': 0, 'marketer-story': 0, core: 0, content: 2000, agentic: 4500, solution: 7000, concierge: 0, creative: 0, ingest: 0 };
 
 export const ARCHITECTURE_LAYOUTS = {
   experience: {
@@ -56,6 +56,16 @@ export const ARCHITECTURE_LAYOUTS = {
       { id: 'request', label: 'Brand team request', x: 0, width: 360 },
       { id: 'work', label: 'Creative work in progress', x: 360, width: 1040 },
       { id: 'deliver', label: 'Approved content & experience', x: 1400, width: 520 },
+    ],
+  },
+  ingest: {
+    label: 'How data reaches Experience Platform',
+    fixed: true,
+    authoredRoutes: true,
+    zones: [
+      { id: 'sources', label: 'Customer & customer systems', x: 0, width: 520 },
+      { id: 'collect', label: 'Collection & ingestion methods', x: 520, width: 660 },
+      { id: 'platform', label: 'Adobe Experience Platform', x: 1180, width: 740 },
     ],
   },
   core: {
@@ -137,6 +147,11 @@ const NODE_ZONES = {
     work: ['cf-workfront', 'cf-creative', 'cf-frame', 'cf-firefly', 'cf-storage'],
     deliver: ['cf-assets', 'cf-sites', 'cf-persona'],
   },
+  ingest: {
+    sources: ['if-persona', 'if-apps', 'if-server', 'if-stream', 'if-crm', 'if-warehouse'],
+    collect: ['if-sdk', 'if-edge', 'if-stream-connect', 'if-batch', 'if-fac'],
+    platform: ['if-datasets', 'if-profile', 'if-identity', 'if-lake', 'if-audiences'],
+  },
   concierge: {
     entry: ['bc-visitor', 'bc-channel', 'bc-live-api'],
     runtime: ['bc-concierge', 'bc-skill', 'bc-integration', 'bc-guardrails', 'bc-answer', 'bc-analytics', 'bc-profile'],
@@ -214,12 +229,14 @@ const LAYOUT_BY_TRACK = {
   'solution-content-analytics': 'solution',
   'solution-brand-concierge': 'concierge',
   'creative-flow': 'creative',
+  'ingest-flow': 'ingest',
 };
 
 const LAYER_BY_NODE = new Map([
   ...['a-lake', 'a-fac', 'a-cdp', 'a-profile-ingest', 'pf-tags', 'pf-mobile', 'pf-edge', 'pf-xdm',
     'pf-profile-dataset', 'pf-identity', 'pf-segments', 'pf-query', 'pf-ingestion-choice',
-    'pf-governance', 'pf-consent', 'pf-destinations'].map((id) => [id, 'data']),
+    'pf-governance', 'pf-consent', 'pf-destinations', 'if-sdk', 'if-edge', 'if-stream-connect', 'if-batch',
+    'if-fac', 'if-datasets', 'if-profile', 'if-identity', 'if-lake', 'if-audiences'].map((id) => [id, 'data']),
   ...['a-sites', 'a-assets', 'a-gen', 'a-ajo', 'r-msg', 'cs-brief', 'cs-workfront', 'cs-creative',
     'xp-creative', 'cs-frame', 'cs-firefly', 'cs-production', 'cs-assets', 'cs-genstudio', 'cs-ads',
     'cs-insights', 'cs-commerce', 'cs-product-api', 'cs-customer-dam', 'cs-cms-cdn',
@@ -251,6 +268,7 @@ const CUSTOMER_OWNED = new Set([
   'frame-source', 'frame-approved', 'frame-customer-dam', 'cja-egress-bi', 'cja-egress-warehouse',
   'cja-egress-lake', 'ca-question', 'ca-sources', 'ca-existing-workflow',
   'bc-visitor', 'bc-channel', 'bc-live-api', 'bc-knowledge', 'bc-response', 'cf-brief', 'cf-persona',
+  'if-persona', 'if-apps', 'if-server', 'if-stream', 'if-crm', 'if-warehouse',
 ]);
 
 const FLOW_TYPES = new Set(['ingress', 'intra', 'egress', 'activation', 'approval']);
