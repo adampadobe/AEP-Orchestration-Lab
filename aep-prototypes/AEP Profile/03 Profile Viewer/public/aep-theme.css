@@ -42,6 +42,25 @@ html[data-aep-theme='dark'] body.home-dashboard-concierge {
   );
   --dash-shadow: 0 2px 14px rgba(0, 0, 0, 0.35);
   --dash-shadow-hover: 0 8px 28px rgba(0, 0, 0, 0.45);
+  /* Architecture whiteboard: neon blackboard */
+  --wb-board: #10151c;
+  --wb-board-grid: rgba(255, 255, 255, 0.05);
+  --wb-board-edge: #2a3038;
+  --wb-ink: #f4f1e6;
+  --wb-ink-muted: #a7adb8;
+  --wb-ink-red: #ff5c6c;
+  --wb-ink-orange: #ff9f43;
+  --wb-ink-yellow: #ffe45c;
+  --wb-ink-green: #5dfc9a;
+  --wb-ink-blue: #5cc8ff;
+  --wb-ink-purple: #b794ff;
+  --wb-ink-pink: #ff6ec7;
+  --wb-ink-teal: #3de0d0;
+  --wb-sticky: #ffe45c;
+  --wb-sticky-ink: #1b1a12;
+  --wb-pulse-core: #ffffff;
+  --wb-stage-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
+  --wb-logo-plate: #f4f1e6;
   --dash-on-accent: #ffffff;
   --dash-purple: #a78bfa;
   --dash-purple-muted: color-mix(in srgb, var(--dash-purple) 18%, var(--dash-surface));

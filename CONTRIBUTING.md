@@ -200,6 +200,20 @@ These hosted paths are part of the lab surface and must stay in **`web/profile-v
 
 **Guardrail:** run **`npm run verify:profile-viewer-routes`** after substantive **`web/profile-viewer/`** edits and before **`firebase deploy --only hosting`** (or combined functions+hosting). The same check runs in **GitHub Actions** (`validate.yml`) on push/PR to `main`, so a bad merge that deletes these files should fail CI before merge.
 
+### Architecture whiteboard
+
+The **Architecture → Architecture** whiteboard (`/profile-viewer/architecture.html`) is separate from the **AEP & Apps** diagram editor. It draws a persona at the top, then animates the supporting reference architecture underneath, stroke by stroke, with talk tracks, speaker notes, a presenter window (`?presenter=1`) and pen/laser tools. It uses fictional personas and illustrative flows; it does not call Adobe APIs or activate anything. The animation pattern follows Alan's animated AEP + Apps architecture (SVG draw-on, flashes and labelled pulses).
+
+Everything is configured in `web/profile-viewer/data/architecture-story.json` (version 2):
+
+- **`board`**: `nodes` (boxes on a 1920 × 1080 canvas; the board area starts at `y` 300), `links` (arrows between node IDs, routed from `fromSide`/`toSide` with optional `via` waypoints; `dash` for optional paths) and `notes` (handwritten labels). Every node needs `info.what`, `info.value` and `info.tech` for its detail card. Customer-technology boxes use a `slot` filled from `stacks`.
+- **`stacks`**: customer technology presets; each fills the `bi`, `streaming`, `crm`, `warehouse` and `ads` slots.
+- **`chapters`**: `title`, `say`, `ask`, `cam` (`[x, y, width]` on the canvas) and `steps`. Each step can `show` element IDs (drawn in list order), `pulse` packets along shown links, `flash` shown nodes, and `wait`. A chapter must draw any box or arrow it uses, so every talk-track order renders correctly; already drawn items are skipped at runtime. Set `actor: "team"` for marketer-led (agentic) chapters.
+- **`lenses`**: talk tracks (Full, Content, Data, Agentic and the AJO / Real-Time CDP deep dives) with their chapter order and closing `value` stickies.
+- **`industries`**: personas with a drawable `character` (`traveller`, `shopper` or `marketer` in `architecture.js`), `kpis`, and a `moments` entry (`panel`, `thought`, `moment`) for every non-team chapter used by a talk track.
+
+Use colours only through the `--wb-*` tokens in `home.css` and `aep-theme.css`. Use existing approved catalog paths for logos. Do not add internal reference files, customer data or unsupported product claims. Run `node --test scripts/architecture-story.test.mjs` before syncing the Profile Viewer mirror.
+
 ### Architecture diagram (`aep-architecture-apps`) — logos & martech taxonomy
 
 The interactive SVG diagram uses **`data/architecture-logos.json`** for the icon/logo picker. Optional **`tags`** on each entry are validated against **`data/martech-taxonomy-reference.json`** (`npm run validate:architecture-logos-tags`, also in CI). Ecosystem vendor SVGs live under **`web/profile-viewer/images/ecosystem-vendor-logos/`**; **`vendorIndex`** in the taxonomy file must match those files (`npm run validate:ecosystem-vendor-index`). Regenerate tags after bulk catalog edits with **`python3 scripts/tag-architecture-logos.py`**.

@@ -480,6 +480,12 @@
       group: 'Architecture', id: 'architecture',
       items: [
         {
+          label: 'Architecture',
+          href: 'architecture.html',
+          allowWorkspace: true,
+          ico: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.5" y="6" width="5" height="8" rx="1"/><rect x="13.5" y="6" width="5" height="8" rx="1"/><path d="M6.5 10h7m-3-3 3 3-3 3"/></svg>',
+        },
+        {
           label: 'My data flows',
           href: 'my-data-flows.html',
           allowWorkspace: true,
