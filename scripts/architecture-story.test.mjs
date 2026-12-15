@@ -17,6 +17,28 @@ const characters = new Set([...engine.match(/const CHARACTERS = \{([\s\S]*?)\n {
 const slots = ['bi', 'streaming', 'crm', 'warehouse', 'ads'];
 const inkOk = (ink) => ink === undefined || ink === 'ink' || ink === 'ink-muted' || inks.includes(ink);
 
+test('customer chapters introducing Brand Concierge frame their newly drawn boxes', () => {
+  for (const id of ['discover', 'recognize', 'personalize']) {
+    const chapter = chapters[id];
+    let camera = chapter.cam;
+    for (const step of chapter.steps) {
+      camera = step.cam ?? camera;
+      const [x, y, width] = camera;
+      const height = width * 780 / 1920;
+      for (const key of step.show ?? []) {
+        const node = board.nodes[key];
+        if (!node) continue;
+        const inset = 24;
+        assert.ok(
+          node.x >= x + inset && node.x + node.w <= x + width - inset
+          && node.y >= y + inset && node.y + node.h <= y + height - inset,
+          `${id}: ${key} needs breathing room inside the board viewport`,
+        );
+      }
+    }
+  }
+});
+
 test('track board contributions merge without mutating core and reject duplicate IDs', () => {
   const fixtureCore = {
     version: 3,

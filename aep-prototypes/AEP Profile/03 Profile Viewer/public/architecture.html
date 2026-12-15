@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="architecture.css">
+  <link rel="stylesheet" href="architecture.css?v=20261215">
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="aep-theme.css">
 </head>
@@ -106,7 +106,12 @@
                 <button type="button" class="wb-chip-btn" id="wb-auto" aria-pressed="false" title="Advance to the next chapter automatically">Auto-advance</button>
               </div>
               <div class="wb-scrubber" id="wb-scrubber" role="group" aria-label="Chapters"></div>
-              <div class="wb-transport-group" role="group" aria-label="Whiteboard tools">
+              <div class="wb-transport-group wb-tools" role="group" aria-label="Whiteboard tools">
+                <div class="wb-transport-group" role="group" aria-label="Diagram zoom">
+                  <button type="button" class="wb-icon" id="wb-zoom-out" aria-label="Zoom out diagram" title="Zoom out diagram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v2H5z"/></svg></button>
+                  <button type="button" class="wb-icon" id="wb-zoom-in" aria-label="Zoom in diagram" title="Zoom in diagram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
+                  <button type="button" class="wb-chip-btn" id="wb-zoom-fit" aria-label="Fit diagram to board" aria-pressed="false" title="Fit diagram to board">Fit</button>
+                </div>
                 <button type="button" class="wb-icon" id="wb-pen" aria-pressed="false" aria-label="Marker pen" title="Marker pen (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"/></svg></button>
                 <div class="wb-color-picker">
                   <button type="button" class="wb-swatch-btn" id="wb-pen-color" aria-haspopup="true" aria-expanded="false" aria-controls="wb-pen-menu" aria-label="Marker colour: red" title="Marker colour (K cycles)"><span id="wb-pen-swatch" class="wb-swatch"></span><svg class="wb-swatch-caret" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -151,6 +156,6 @@
   </div>
   <script defer src="aep-lab-nav.js"></script>
   <script defer src="aep-theme.js"></script>
-  <script defer src="architecture.js"></script>
+  <script defer src="architecture.js?v=20261215"></script>
 </body>
 </html>
