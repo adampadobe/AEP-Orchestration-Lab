@@ -748,7 +748,7 @@
 
   let tool = null;
   let penInk = 0;
-  const penInks = ['yellow', 'pink', 'green', 'blue'];
+  const penInks = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'teal'];
   let drawing = null;
 
   function canvasEl() { return $('ink'); }
@@ -776,9 +776,52 @@
     $('laser-dot').hidden = true;
   }
 
+  function setPenInk(index) {
+    penInk = (index + penInks.length) % penInks.length;
+    const name = penInks[penInk];
+    $('pen-swatch').style.background = inkVar(name);
+    $('pen-color').setAttribute('aria-label', `Marker colour: ${name}`);
+    $('pen-menu').querySelectorAll('.wb-color-option').forEach((option, i) => option.setAttribute('aria-pressed', String(i === penInk)));
+  }
+
   function cyclePenInk() {
-    penInk = (penInk + 1) % penInks.length;
-    $('pen-swatch').style.background = inkVar(penInks[penInk]);
+    setPenInk(penInk + 1);
+    if (tool !== 'pen') setTool('pen');
+  }
+
+  function togglePenMenu(open) {
+    const menu = $('pen-menu');
+    const show = open === undefined ? menu.hidden : open;
+    menu.hidden = !show;
+    $('pen-color').setAttribute('aria-expanded', String(show));
+    if (show) menu.querySelector('[aria-pressed="true"]')?.focus();
+  }
+
+  function buildPenMenu() {
+    const menu = $('pen-menu');
+    penInks.forEach((name, i) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'wb-color-option';
+      option.setAttribute('aria-pressed', 'false');
+      option.setAttribute('aria-label', name);
+      option.title = name[0].toUpperCase() + name.slice(1);
+      const dot = document.createElement('span');
+      dot.style.background = inkVar(name);
+      option.append(dot);
+      menu.append(option);
+      option.addEventListener('click', () => {
+        setPenInk(i);
+        togglePenMenu(false);
+        if (tool !== 'pen') setTool('pen');
+        $('pen-color').focus();
+      });
+    });
+    $('pen-color').addEventListener('click', () => togglePenMenu());
+    document.addEventListener('pointerdown', (event) => {
+      if (!menu.hidden && !event.target.closest('.wb-color-picker')) togglePenMenu(false);
+    });
+    setPenInk(0);
   }
 
   function bindPen() {
@@ -879,7 +922,7 @@
       if (!popup) console.error('Presenter view was blocked by the browser. Allow pop-ups for this page.');
     });
     $('pen').addEventListener('click', () => setTool('pen'));
-    $('pen-color').addEventListener('click', cyclePenInk);
+    buildPenMenu();
     $('laser').addEventListener('click', () => setTool('laser'));
     $('clear').addEventListener('click', clearInk);
     $('blank').addEventListener('click', () => { $('blank-board').hidden = !$('blank-board').hidden; });
@@ -909,10 +952,11 @@
       else if (key === 'p' || key === 'P') setTool('pen');
       else if (key === 'l' || key === 'L') setTool('laser');
       else if (key === 'c' || key === 'C') clearInk();
+      else if (key === 'k' || key === 'K') cyclePenInk();
       else if (key === 'b' || key === 'B') $('blank-board').hidden = !$('blank-board').hidden;
       else if (key === 'n' || key === 'N') $('notes-toggle').click();
       else if (key === 'r' || key === 'R') command('replay');
-      else if (key === 'Escape') { closeCard(); if (tool) setTool(tool); }
+      else if (key === 'Escape') { closeCard(); togglePenMenu(false); if (tool) setTool(tool); }
       else if (/^[1-9]$/.test(key)) goTo(Number(key) - 1);
     });
 

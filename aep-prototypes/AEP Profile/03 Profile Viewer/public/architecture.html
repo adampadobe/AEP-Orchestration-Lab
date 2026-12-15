@@ -33,6 +33,8 @@
             <li><kbd>Space</kbd> pause</li>
             <li><kbd>F</kbd> present</li>
             <li><kbd>P</kbd> pen</li>
+            <li><kbd>K</kbd> colour</li>
+            <li><kbd>C</kbd> clear</li>
             <li><kbd>L</kbd> laser</li>
             <li><kbd>B</kbd> blank</li>
             <li><kbd>N</kbd> notes</li>
@@ -97,7 +99,10 @@
               <div class="wb-scrubber" id="wb-scrubber" role="group" aria-label="Chapters"></div>
               <div class="wb-transport-group" role="group" aria-label="Whiteboard tools">
                 <button type="button" class="wb-icon" id="wb-pen" aria-pressed="false" aria-label="Marker pen" title="Marker pen (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z"/></svg></button>
-                <button type="button" class="wb-swatch-btn" id="wb-pen-color" aria-label="Change marker colour" title="Marker colour"><span id="wb-pen-swatch" class="wb-swatch"></span></button>
+                <div class="wb-color-picker">
+                  <button type="button" class="wb-swatch-btn" id="wb-pen-color" aria-haspopup="true" aria-expanded="false" aria-controls="wb-pen-menu" aria-label="Marker colour: red" title="Marker colour (K cycles)"><span id="wb-pen-swatch" class="wb-swatch"></span><svg class="wb-swatch-caret" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  <div class="wb-color-menu" id="wb-pen-menu" role="group" aria-label="Marker colours" hidden></div>
+                </div>
                 <button type="button" class="wb-icon" id="wb-laser" aria-pressed="false" aria-label="Laser pointer" title="Laser pointer (L)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
                 <button type="button" class="wb-icon" id="wb-clear" aria-label="Clear marker ink" title="Clear ink (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.24 3.56 21.19 8.5a2 2 0 0 1 0 2.83L12 20.5H7l-4.2-4.2a2 2 0 0 1 0-2.83l10.6-10.6a2 2 0 0 1 2.84 0zM5.5 15.5 8.5 18.5h2.67l2-2L9.5 12.8z"/></svg></button>
                 <button type="button" class="wb-icon" id="wb-blank" aria-label="Blank the board" title="Blank board (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
