@@ -145,6 +145,42 @@ test('every chapter draws its own prerequisites, so any talk-track order renders
   }
 });
 
+test('marketer story builds progressively and Coworker is optional without dangling flows', () => {
+  const stages = ['marketer-arrive', 'marketer-goal', 'marketer-audience', 'marketer-prepare', 'marketer-review', 'marketer-measure'];
+  assert.deepEqual(lenses.agentic.chapters, stages);
+  assert.deepEqual(lenses['analyst-agentic'].chapters, ['agent-goal', 'agent-review', 'agent-check']);
+  assert.deepEqual(lenses['producer-agentic'].chapters, ['agent-goal', 'agent-review', 'agent-check']);
+  assert.equal(board.nodes['mk-person'].actor, 'employee');
+  assert.equal(chapters['marketer-arrive'].steps[0].walk, true);
+  assert.equal(board.nodes['mk-source'].owner, 'customer');
+  assert.equal(board.nodes['mk-channel'].owner, 'customer');
+  for (const setting of [true, false]) {
+    const visible = new Set();
+    for (const stage of stages) {
+      assert.equal(chapters[stage].scene, 'marketer');
+      for (const step of chapters[stage].steps) {
+        for (const id of step.show || []) {
+          if (architectureElementEnabled(board, id, { coworker: setting })) visible.add(id);
+        }
+      }
+      for (const id of visible) {
+        const link = board.links[id];
+        if (link) assert.ok(visible.has(link.from) && visible.has(link.to), `${stage}: ${id} is dangling`);
+      }
+    }
+    assert.equal(visible.has('mk-coworker'), setting);
+    assert.equal(visible.has('mk-workspace-coworker'), setting);
+    for (const id of ['mk-lake', 'mk-cdp', 'mk-ajo', 'mk-cja', 'mk-channel']) assert.ok(visible.has(id), id);
+  }
+});
+
+test('the legacy Concierge overview is not offered as a top-level talk track', () => {
+  assert.equal(lenses['brand-concierge'].selectable, false);
+  assert.ok(engine.includes('lens.selectable !== false'));
+  assert.ok(lenses.full.chapters.includes('experience-arrive'));
+  assert.equal(board.nodes['xp-concierge'].feature, 'concierge');
+});
+
 test('talk tracks and personas cover every chapter with a drawable character', () => {
   for (const id of ['full', 'content', 'data', 'agentic']) assert.ok(has(lenses, id), `${id}: missing talk track`);
   for (const id of [

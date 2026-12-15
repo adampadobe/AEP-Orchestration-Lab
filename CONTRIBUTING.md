@@ -212,6 +212,10 @@ These hosted paths are part of the lab surface and must stay in **`web/profile-v
 
 ### Architecture whiteboard
 
+The employee **Marketer experience** builds from the marketer's goal through audiences, preparation, activation and measurement. **Coworker on/off** shows or hides the optional assistant without changing the manual story. Reviews and approvals depend on the customer's configured policies. The legacy Brand Concierge overview is not offered as a top-level talk track; Concierge remains optional in the customer Full story.
+
+The floating **Data-flow key** at the bottom right opens and closes independently of the caption. Scroll over the board to pan vertically in fullscreen or when zoomed in; in fullscreen the Up and Down arrow keys also pan. **Fit** recenters the board.
+
 The Full story places Real-Time CDP, Journey Optimizer (with a separate inbound Decisioning card), and Customer Journey Analytics in an applications column **inside** the right edge of the Adobe Experience Platform outline. The customer engagement column sits **outside** that edge: inbound experiences render the proposition returned by Edge, Journey Optimizer handles message delivery, Real-Time CDP activates eligible paid-media audiences, and Customer Journey Analytics supports journey reporting. Customer-owned data systems stay on the left.
 
 The **Architecture → Architecture** whiteboard (`/profile-viewer/architecture.html`) is separate from the **AEP & Apps** diagram editor. The Full story starts with a persona walking into the experience diagram; other chapters use the persona strip above their supporting reference architecture. The whiteboard includes talk tracks, speaker notes, a presenter window (`?presenter=1`) and pen/laser tools. It uses fictional personas and illustrative flows; it does not call Adobe APIs or activate anything. The animation pattern follows Alan's animated AEP + Apps architecture (SVG draw-on, flashes and labelled pulses).

@@ -4,6 +4,51 @@
   "audience": "employee",
   "board": {
     "nodes": {
+      "mk-person": {
+        "x": 40, "y": 350, "w": 220, "h": 340, "ink": "ink", "title": "Marketer",
+        "persona": true, "actor": "employee",
+        "info": { "what": "The marketer framing the work around a customer outcome.", "value": "Start with the person's goal rather than a list of products.", "tech": "The selected employee and customer are illustrative; no live data is accessed." }
+      },
+      "mk-workspace": {
+        "x": 400, "y": 410, "w": 320, "h": 100, "ink": "purple", "title": "Marketing workspace", "sub": "goal · audience · plan",
+        "info": { "what": "The marketer defines the goal and works in their chosen applications.", "value": "Keep the human decision and business outcome at the centre.", "tech": "This is a conceptual workspace, not a claim about a single product interface." }
+      },
+      "mk-coworker": {
+        "x": 755, "y": 410, "w": 330, "h": 100, "ink": "pink", "title": "CX Enterprise Coworker", "sub": "optional · assist the marketer", "feature": "coworker", "optional": true,
+        "info": { "what": "An optional assistant for supported tasks in configured products.", "value": "Help the marketer gather context or prepare work without replacing their judgment.", "tech": "Available skills, connections and employee permissions bound what Coworker can do. A write requires confirmation where applicable." }
+      },
+      "mk-source": {
+        "x": 40, "y": 765, "w": 265, "h": 80, "ink": "teal", "title": "Customer data systems", "customer": true,
+        "info": { "what": "Customer-owned systems that may supply records or event data.", "value": "Keep existing authoritative systems visible outside Adobe's boundary.", "tech": "Data ingestion requires an appropriately configured source, dataset, identities and governance." }
+      },
+      "mk-lake": {
+        "x": 430, "y": 760, "w": 300, "h": 90, "ink": "blue", "title": "Data & profiles", "sub": "permitted data · governance",
+        "info": { "what": "The AEP data and profile foundation available to configured applications.", "value": "Provide governed context for audience work and analysis.", "tech": "Dataset, identity, consent and policy configuration determine what is available; data is not automatically profile-enabled." }
+      },
+      "mk-genstudio": {
+        "x": 1150, "y": 410, "w": 330, "h": 100, "ink": "red", "title": "GenStudio", "sub": "create campaign content",
+        "info": { "what": "An illustrative content creation workspace outside the AEP boundary.", "value": "Prepare relevant, on-brand content for a campaign.", "tech": "Content availability, permissions, supported connections and approval policies depend on the customer's setup." }
+      },
+      "mk-cdp": {
+        "x": 1110, "y": 660, "w": 330, "h": 90, "ink": "yellow", "title": "Real-Time CDP", "sub": "audiences · destinations",
+        "info": { "what": "A configured application for audience composition and activation.", "value": "Identify a suitable audience for the customer outcome.", "tech": "Eligibility, data-use policy, consent and destination support govern audience use." }
+      },
+      "mk-ajo": {
+        "x": 1110, "y": 790, "w": 330, "h": 90, "ink": "purple", "title": "Journey Optimizer", "sub": "journeys · messages",
+        "info": { "what": "An application for configured journeys and message delivery.", "value": "Reach a customer at an appropriate point in their journey.", "tech": "The journey requires configured entry, content, channel, consent and business rules." }
+      },
+      "mk-cja": {
+        "x": 1110, "y": 920, "w": 330, "h": 90, "ink": "blue", "title": "Customer Journey Analytics", "sub": "journey insight · outcomes",
+        "info": { "what": "An application for analysis using selected Experience Platform datasets.", "value": "Understand journeys and assess whether the experience improved.", "tech": "Connections, data views and agreed measures define analysis; correlation alone is not proof of incrementality." }
+      },
+      "mk-channel": {
+        "x": 1590, "y": 795, "w": 280, "h": 80, "ink": "purple", "title": "Customer channels", "customer": true,
+        "info": { "what": "The customer's configured delivery channels.", "value": "Deliver only when the channel and communication are appropriate.", "tech": "Channel setup, consent and policies determine whether delivery is permitted." }
+      },
+      "mk-report": {
+        "x": 1590, "y": 925, "w": 280, "h": 80, "ink": "teal", "title": "Journey reporting", "customer": true,
+        "info": { "what": "Dashboards and analysis for the customer's teams.", "value": "Compare the outcome with the original goal.", "tech": "Reporting is an analysis outcome, not a customer activation." }
+      },
       "e-outcome": {
         "x": 80,
         "y": 480,
@@ -104,6 +149,16 @@
       }
     },
     "links": {
+      "mk-person-workspace": { "from": "mk-person", "to": "mk-workspace", "ink": "purple", "fromSide": "r", "toSide": "l" },
+      "mk-workspace-coworker": { "from": "mk-workspace", "to": "mk-coworker", "ink": "pink", "fromSide": "r", "toSide": "l", "dash": true },
+      "mk-source-lake": { "from": "mk-source", "to": "mk-lake", "ink": "teal", "fromSide": "r", "toSide": "l", "flow": "ingress" },
+      "mk-lake-cdp": { "from": "mk-lake", "to": "mk-cdp", "ink": "yellow", "fromSide": "r", "toSide": "l" },
+      "mk-workspace-genstudio": { "from": "mk-workspace", "to": "mk-genstudio", "ink": "red", "fromSide": "t", "toSide": "t" },
+      "mk-genstudio-ajo": { "from": "mk-genstudio", "to": "mk-ajo", "ink": "red", "fromSide": "r", "toSide": "r", "via": [[1495, 460], [1495, 835]] },
+      "mk-cdp-ajo": { "from": "mk-cdp", "to": "mk-ajo", "ink": "purple", "fromSide": "b", "toSide": "t" },
+      "mk-ajo-channel": { "from": "mk-ajo", "to": "mk-channel", "ink": "purple", "fromSide": "r", "toSide": "l", "flow": "activation" },
+      "mk-lake-cja": { "from": "mk-lake", "to": "mk-cja", "ink": "blue", "fromSide": "b", "toSide": "l" },
+      "mk-cja-report": { "from": "mk-cja", "to": "mk-report", "ink": "teal", "fromSide": "r", "toSide": "l", "flow": "egress" },
       "e-frame": {
         "from": "e-task",
         "to": "e-outcome",
@@ -183,6 +238,78 @@
     }
   },
   "chapters": {
+    "marketer-arrive": {
+      "title": "Meet the marketer", "panel": "Arrives", "actor": "employee", "scene": "marketer",
+      "thought": "How can we improve this experience?", "moment": "The marketing team starts with a real customer need.",
+      "cam": [0, 300, 1200],
+      "say": "Meet the marketer and the customer they want to help. Begin with the customer outcome, not an Adobe product list. The story is illustrative and does not access live customer data.",
+      "ask": "Who owns the experience and whose outcome are we trying to improve?",
+      "steps": [
+        { "show": ["mk-person"], "walk": true, "wait": 1300 },
+        { "show": ["mk-workspace", "mk-person-workspace"], "wait": 1000 }
+      ]
+    },
+    "marketer-goal": {
+      "title": "Set a meaningful customer goal", "panel": "Goal", "actor": "employee", "scene": "marketer",
+      "thought": "What would help {customer}?", "moment": "The marketer works backwards from {customer}'s outcome: {goal}.",
+      "cam": [0, 300, 1200],
+      "say": "Agree the outcome for {customer}: {goal}. Define who the work should help, what success looks like and what the team should avoid.",
+      "sayCoworker": "Coworker is optional: where configured, it may assist a permitted task while the marketer remains responsible for decisions.",
+      "ask": "What customer and business measures would make this worthwhile?",
+      "steps": [
+        { "show": ["mk-person", "mk-workspace", "mk-person-workspace"], "wait": 700 },
+        { "show": ["mk-coworker", "mk-workspace-coworker"], "wait": 1000 }
+      ]
+    },
+    "marketer-audience": {
+      "title": "Explore data and audiences", "panel": "Audience", "actor": "employee", "scene": "marketer",
+      "thought": "Who needs help, and what do we know?", "moment": "Use permitted customer data to understand who might benefit.",
+      "cam": [0, 300, 1920],
+      "say": "Customer systems remain outside Adobe. Configured data can flow into Experience Platform, where governance, identity and consent determine what may be used. Real-Time CDP can help the marketer define a relevant audience; it is not an automatic permission to contact them.",
+      "ask": "Which audience is useful, and do we have permission and sufficient data to reach it?",
+      "steps": [
+        { "show": ["mk-source", "mk-lake", "mk-source-lake"], "wait": 900 },
+        { "pulse": [{ "l": "mk-source-lake", "ink": "teal", "label": "configured source" }], "wait": 1000 },
+        { "show": ["mk-cdp", "mk-lake-cdp"], "wait": 900 },
+        { "pulse": [{ "l": "mk-lake-cdp", "ink": "yellow", "label": "governed audience" }], "wait": 1000 }
+      ]
+    },
+    "marketer-prepare": {
+      "title": "Prepare a relevant experience", "panel": "Prepare", "actor": "employee", "scene": "marketer",
+      "thought": "What would be genuinely useful?", "moment": "The marketer prepares an experience for {customer}, informed by the chosen goal.",
+      "cam": [0, 300, 1920],
+      "say": "Create or select suitable campaign content in GenStudio when it is part of the customer's setup. Journey Optimizer can use supported content and audience connections to configure a journey. Connections and product capabilities must be validated rather than assumed.",
+      "ask": "What experience, content and timing would actually help the customer?",
+      "steps": [
+        { "show": ["mk-workspace", "mk-genstudio", "mk-workspace-genstudio"], "wait": 900 },
+        { "show": ["mk-cdp", "mk-ajo", "mk-genstudio-ajo", "mk-cdp-ajo"], "wait": 950 },
+        { "pulse": [{ "l": "mk-genstudio-ajo", "ink": "red", "label": "supported content connection" }], "wait": 1000 }
+      ]
+    },
+    "marketer-review": {
+      "title": "Review and activate responsibly", "panel": "Activate", "actor": "employee", "scene": "marketer",
+      "thought": "Is it ready and permitted?", "moment": "The marketer checks the experience before an appropriate activation.",
+      "cam": [0, 300, 1920],
+      "say": "Review the audience, content and journey. Apply a human approval gate when the customer's workflow or policy requires one; do not imply that every action has the same approval. Journey Optimizer can deliver to configured channels when consent and business rules allow.",
+      "ask": "What must be reviewed, who can approve it, and when should delivery stop?",
+      "steps": [
+        { "show": ["mk-ajo", "mk-channel", "mk-ajo-channel"], "wait": 900 },
+        { "pulse": [{ "l": "mk-ajo-channel", "ink": "purple", "label": "permitted delivery" }], "wait": 1100 }
+      ]
+    },
+    "marketer-measure": {
+      "title": "Measure and improve", "panel": "Measure", "actor": "employee", "scene": "marketer",
+      "thought": "Did this improve the experience?", "moment": "Compare the customer outcome with the original goal, then decide what to improve.",
+      "cam": [0, 300, 1920],
+      "say": "Customer Journey Analytics can analyse selected AEP datasets and help teams understand the journey. Compare the agreed measures with the baseline, verify what happened and adjust the plan. A reporting connection is not activation, and observed outcomes alone do not prove incremental impact.",
+      "ask": "What evidence would demonstrate an improvement rather than just activity?",
+      "steps": [
+        { "show": ["mk-lake", "mk-cja", "mk-lake-cja"], "wait": 900 },
+        { "pulse": [{ "l": "mk-lake-cja", "ink": "blue", "label": "selected datasets" }], "wait": 1000 },
+        { "show": ["mk-report", "mk-cja-report"], "wait": 900 },
+        { "pulse": [{ "l": "mk-cja-report", "ink": "teal", "label": "analyse and improve" }], "wait": 1000 }
+      ]
+    },
     "agent-goal": {
       "title": "Work backward from the customer outcome",
       "cam": [
@@ -334,12 +461,15 @@
   },
   "lenses": {
     "agentic": {
-      "label": "Marketer agentic workstream",
+      "label": "Marketer experience",
       "employeeRole": "marketer",
       "chapters": [
-        "agent-goal",
-        "agent-review",
-        "agent-check"
+        "marketer-arrive",
+        "marketer-goal",
+        "marketer-audience",
+        "marketer-prepare",
+        "marketer-review",
+        "marketer-measure"
       ],
       "value": [
         "RT-CDP audience context",

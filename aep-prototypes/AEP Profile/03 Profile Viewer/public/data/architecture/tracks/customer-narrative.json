@@ -730,6 +730,7 @@
     },
     "brand-concierge": {
       "label": "Brand Concierge",
+      "selectable": false,
       "chapters": [
         "discover",
         "recognize",

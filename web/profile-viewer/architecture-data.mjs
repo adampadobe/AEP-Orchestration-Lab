@@ -4,8 +4,10 @@ const boardNamespaces = [
   ['notes', 'note'],
 ];
 
-export function architectureElementEnabled(board, id, { concierge = true } = {}) {
-  const enabled = (node) => Boolean(node) && (concierge || node.feature !== 'concierge');
+export function architectureElementEnabled(board, id, { concierge = true, coworker = true } = {}) {
+  const enabled = (node) => Boolean(node)
+    && (concierge || node.feature !== 'concierge')
+    && (coworker || node.feature !== 'coworker');
   if (board.nodes[id]) return enabled(board.nodes[id]);
   const link = board.links[id];
   if (link) return enabled(board.nodes[link.from]) && enabled(board.nodes[link.to]);

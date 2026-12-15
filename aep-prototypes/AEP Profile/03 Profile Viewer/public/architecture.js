@@ -146,6 +146,7 @@
   let architectureLayouts;
   let architectureElementEnabled;
   let concierge = true;
+  let coworker = true;
   let zoneGuides = [];
   let personaWalk = null;
   let boardPersona = null;
@@ -182,9 +183,13 @@
   let cam = { x: FULL[0], y: FULL[1], w: FULL[2] };
   let camAnim = null;
   let zoom = 0;
+  let panY = 0;
   let sceneBounds;
 
-  const enabled = (id) => architectureElementEnabled(data.board, id, { concierge: lensId !== 'full' || concierge });
+  const enabled = (id) => architectureElementEnabled(data.board, id, {
+    concierge: lensId !== 'full' || concierge,
+    coworker: lensId !== 'agentic' || coworker,
+  });
   const sceneFor = (chapter) => chapter?.scene || 'architecture';
 
   /* ---------- board ---------- */
@@ -210,7 +215,7 @@
   function nodeView(id) {
     const node = data.board.nodes[id];
     if (node.persona) {
-      const actor = actorFor({});
+      const actor = actorFor(node);
       return { ...node, title: actor.name, sub: actor.role };
     }
     if (id === 'a-profile-ingest') {
@@ -255,7 +260,9 @@
       const travel = el('g', {}, arrival);
       const gait = el('g', {}, travel);
       const figure = el('g', { transform: 'translate(15,0) scale(.9)' }, gait);
-      const character = CHARACTERS[personaRecord.character];
+      const character = n.actor === 'employee'
+        ? [...EMPLOYEE_BASE.slice(0, 3), ['ink', 'M95,90 L95,172'], ['ink', 'M95,112 L62,150 M95,112 L128,150']]
+        : CHARACTERS[personaRecord.character];
       for (const [ink, d] of character) {
         el('path', { d: d.startsWith('M95,90') ? 'M95,90 L95,172' : d, class: 'wb-persona-ink', style: `stroke:${inkVar(ink)}` }, figure);
       }
@@ -399,6 +406,14 @@
     for (const [layoutId, nodes] of byLayout) {
       const layout = architectureLayouts[layoutId];
       if (!layout) continue;
+      if (layoutId === 'marketer-story') {
+        const foundation = el('g', { visibility: 'hidden', 'data-guide': 'marketer-foundation' }, layers.zones);
+        el('rect', { ...layout.boundary, rx: 22, class: 'wb-platform-boundary' }, foundation);
+        addText(foundation, 'Adobe Experience Platform', 710, 680, 30, 'blue', 700, 'middle');
+        addText(foundation, 'Adobe applications', 1260, 630, 22, 'ink-muted', 700, 'middle');
+        zoneGuides.push({ group: foundation, ids: ['mk-lake', 'mk-cdp', 'mk-ajo', 'mk-cja'] });
+        continue;
+      }
       if (layoutId === 'platform-intro') {
         const platform = architectureLayouts.experience.expandedFoundation;
         for (const zone of layout.zones.filter(({ id }) => id === 'applications' || id === 'customer-right')) {
@@ -661,7 +676,7 @@
     return [centerX - width / 2, centerY - height / 2, width];
   }
 
-  function applyCam() {
+  function applyCam(scrollPixels = 0) {
     const svg = $('board');
     const height = cam.w * BOARD_RATIO;
     let cx = cam.x + cam.w / 2;
@@ -681,11 +696,20 @@
       width /= 1.15 ** zoom;
     }
     const viewHeight = width * BOARD_RATIO;
-    svg.setAttribute('viewBox', `${fx(cx - width / 2)} ${fx(cy - viewHeight / 2)} ${fx(width)} ${fx(viewHeight)}`);
+    const viewTop = cy - viewHeight / 2;
+    const experience = chapters[cur]?.scene === 'experience';
+    const top = experience ? BOARD_TOP : (sceneBounds?.top ?? cam.y) - 32;
+    const bottom = experience ? BOARD_TOP + W * BOARD_RATIO : (sceneBounds?.bottom ?? cam.y + height) + 32;
+    const previousPan = panY;
+    const delta = scrollPixels * viewHeight / Math.max(1, svg.clientHeight);
+    panY = Math.max(Math.min(0, top - viewTop), Math.min(Math.max(0, bottom - viewTop - viewHeight), panY + delta));
+    svg.setAttribute('viewBox', `${fx(cx - width / 2)} ${fx(viewTop + panY)} ${fx(width)} ${fx(viewHeight)}`);
+    return previousPan !== panY;
   }
 
   function setZoom(level) {
     zoom = Math.max(-ZOOM_STEPS, Math.min(ZOOM_STEPS, level));
+    if (zoom === -ZOOM_STEPS) panY = 0;
     $('zoom-out').disabled = zoom === -ZOOM_STEPS;
     $('zoom-in').disabled = zoom === ZOOM_STEPS;
     $('zoom-fit').setAttribute('aria-pressed', String(zoom === -ZOOM_STEPS));
@@ -898,6 +922,7 @@
       const chapter = data.chapters[id];
       const moment = personaRecord.moments?.[id] || {};
       const resolved = { ...chapter, ...moment };
+      if (id === 'marketer-goal' && coworker) resolved.say += ` ${chapter.sayCoworker}`;
       if (id === 'experience-search') {
         resolved.thought = personaRecord.moments?.discover?.thought || resolved.thought;
       }
@@ -953,7 +978,7 @@
 
   function updateStrip(chapter, instant) {
     const actor = actorFor(chapter);
-    const experience = chapter.scene === 'experience';
+    const experience = chapter.scene === 'experience' || chapter.scene === 'marketer';
     strip.character.style.display = experience ? 'none' : '';
     strip.tail.setAttribute('visibility', experience ? 'hidden' : 'visible');
     strip.bubble.setAttribute('transform', experience ? 'translate(-210,0)' : 'translate(0,0)');
@@ -972,7 +997,7 @@
       if (token !== runId) return false;
       for (const id of step.show || []) inScene.add(id);
       const stepBounds = getSceneBoundsFromIds(inScene);
-      if (stepBounds && chapters[index].scene !== 'experience') {
+      if (stepBounds && !['experience', 'marketer'].includes(chapters[index].scene)) {
         sceneBounds = stepBounds;
         setCam(cameraForBounds(stepBounds, step.cam || chapters[index].cam || FULL));
       }
@@ -1040,13 +1065,14 @@
     revealBefore(i);
     cur = i;
     const chapter = chapters[i];
+    panY = 0;
     setExperienceFocus(chapter.focus === 'platform', sequential && chapter.focus === 'platform');
     $('stage').classList.toggle('wb-experience-scene', chapter.scene === 'experience');
     sceneBounds = getSceneBounds(chapter);
     updateStrip(chapter, options.instant);
     updateCaption(chapter);
     broadcast();
-    setCam(chapter.scene === 'experience' ? chapter.cam : cameraForBounds(sceneBounds, chapter.cam || FULL), options.instant);
+    setCam(['experience', 'marketer'].includes(chapter.scene) ? chapter.cam : cameraForBounds(sceneBounds, chapter.cam || FULL), options.instant);
     if (chapter.value) {
       shown.forEach(lit);
       runValue(token);
@@ -1066,6 +1092,7 @@
 
   function restart(chapterId) {
     $('concierge').hidden = lensId !== 'full';
+    $('coworker').hidden = lensId !== 'agentic';
     buildChapters();
     renderScrubber();
     renderTimeline();
@@ -1091,7 +1118,7 @@
 
   function renderLensOptions(preferred = lensId) {
     const entries = Object.entries(data.lenses).filter(([, lens]) => (
-      lens.audience === viewId && (!lens.employeeRole || lens.employeeRole === employeeId)
+      lens.selectable !== false && lens.audience === viewId && (!lens.employeeRole || lens.employeeRole === employeeId)
     ));
     const group = (label, items) => {
       if (!items.length) return null;
@@ -1357,6 +1384,14 @@
       buildBoard();
       restart(chapterId);
     });
+    $('coworker').addEventListener('click', () => {
+      coworker = !coworker;
+      $('coworker').setAttribute('aria-pressed', String(coworker));
+      $('coworker').textContent = coworker ? 'Coworker on' : 'Coworker off';
+      const chapterId = chapters[cur]?.id;
+      buildBoard();
+      restart(chapterId);
+    });
     $('prompt-flow').addEventListener('click', () => {
       const roleLens = Object.keys(data.lenses).find((id) => data.lenses[id].employeeRole === employeeId);
       chooseLens(lensId === promptFlowId ? roleLens : promptFlowId);
@@ -1387,6 +1422,14 @@
     });
     $('present').addEventListener('click', toggleFullscreen);
     $('fullscreen').addEventListener('click', toggleFullscreen);
+    $('canvas').addEventListener('wheel', (event) => {
+      if (event.ctrlKey || event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)
+        || event.target.closest('.wb-flow-legend, .wb-card, .wb-overlay')) return;
+      if (document.fullscreenElement !== $('stage') && zoom <= 0) return;
+      const pixels = event.deltaMode === 1 ? event.deltaY * 16
+        : event.deltaMode === 2 ? event.deltaY * $('board').clientHeight : event.deltaY;
+      if (applyCam(pixels)) event.preventDefault();
+    }, { passive: false });
     document.addEventListener('fullscreenchange', () => {
       const on = document.fullscreenElement === $('stage');
       $('fullscreen').setAttribute('aria-pressed', String(on));
@@ -1431,6 +1474,11 @@
       if (event.target && /^(SELECT|INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key;
+      if (['ArrowDown', 'ArrowUp'].includes(key) && document.fullscreenElement === $('stage')
+        && !event.target.closest('.wb-flow-legend, .wb-card') && applyCam(key === 'ArrowDown' ? 64 : -64)) {
+        event.preventDefault();
+        return;
+      }
       if (key === 'ArrowRight' || key === 'PageDown') { event.preventDefault(); command('next'); }
       else if (key === 'ArrowLeft' || key === 'PageUp') { event.preventDefault(); command('prev'); }
       else if (key === ' ' && !(event.target && event.target.closest('button, [role="button"]'))) { event.preventDefault(); command('toggle'); }
@@ -1443,7 +1491,15 @@
       else if (key === 'n' || key === 'N') $('notes-toggle').click();
       else if (key === 'h' || key === 'H') setCaptionCollapsed(!$('stage').classList.contains('wb-caption-collapsed'));
       else if (key === 'r' || key === 'R') command('replay');
-      else if (key === 'Escape') { closeCard(); togglePenMenu(false); if (tool) setTool(tool); }
+      else if (key === 'Escape') {
+        const legend = $('flow-legend');
+        if (legend.open) {
+          legend.open = false;
+          legend.querySelector('summary').focus();
+        } else {
+          closeCard(); togglePenMenu(false); if (tool) setTool(tool);
+        }
+      }
       else if (/^[1-9]$/.test(key)) goTo(Number(key) - 1);
     });
 
@@ -1528,8 +1584,8 @@
 
   async function loadStoryData() {
     const [storyData, layout] = await Promise.all([
-      import(new URL('architecture-data.mjs?v=20261215f', window.location.href)),
-      import(new URL('architecture-layout.mjs?v=20261215f', window.location.href)),
+      import(new URL('architecture-data.mjs?v=20261215h', window.location.href)),
+      import(new URL('architecture-layout.mjs?v=20261215h', window.location.href)),
     ]);
     const { mergeArchitectureTracks } = storyData;
     architectureElementEnabled = storyData.architectureElementEnabled;
