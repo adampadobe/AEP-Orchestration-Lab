@@ -6,8 +6,8 @@
     "nodes": {
       "cw-client": {
         "x": 55, "y": 525, "w": 345, "h": 115, "ink": "blue",
-        "title": "Coworker chat / AI client",
-        "sub": "prompt, attachments, decisions",
+        "title": "Adobe CX Enterprise Coworker",
+        "sub": "chat or compatible AI client",
         "info": {
           "what": "The employee submits a prompt in Coworker or a compatible AI client.",
           "value": "Start with a clear task and use fictional or non-sensitive inputs in the demo.",
