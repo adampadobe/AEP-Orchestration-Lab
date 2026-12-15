@@ -1,0 +1,438 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-brand-concierge",
+  "audience": "customer",
+  "chapters": {
+    "bc-arrival": {
+      "title": "Start with Maya’s question",
+      "panel": "The conversation begins",
+      "thought": "Is there a Friday flight to Lisbon?",
+      "moment": "{customer} opens the travel brand’s website and asks a natural-language question in the Brand Concierge experience.",
+      "scene": "concierge",
+      "cam": [0, 260, 1920],
+      "say": "Begin with the person and the actual question. Brand Concierge is an optional, customer-facing experience on the brand’s digital property. The website and its content remain customer-owned; the diagram does not imply a particular SDK, AEP Edge route or identity lookup for the conversation.",
+      "ask": "Where would your customers start this conversation, and what should the experience know?",
+      "steps": [
+        {
+          "show": ["bc-visitor"],
+          "walk": true,
+          "wait": 1500
+        },
+        {
+          "show": ["bc-channel", "bc-l-visitor-channel", "bc-concierge", "bc-l-channel-concierge"],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            { "l": "bc-l-channel-concierge", "ink": "orange", "label": "visitor message" }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "bc-routing": {
+      "title": "Route intent to an active skill",
+      "panel": "Skill routing",
+      "thought": "What kind of help is Maya asking for?",
+      "moment": "The configured trigger for an active skill matches the request. The skill—not a free-form connection to every enterprise system—determines which attached integration it may use.",
+      "scene": "concierge",
+      "cam": [0, 260, 1920],
+      "say": "The Brand Concierge Skills and Integrations Framework describes routing a visitor message to an active skill whose configured “Use when” trigger matches the intent. Use a travel-advisor skill here as the illustrative customer configuration. A skill’s scope, instructions and attached integrations must be set up and tested; the product does not infer a live flight search from the words in the prompt.",
+      "ask": "Which requests should this skill handle, and what must it decline or hand off?",
+      "steps": [
+        {
+          "show": ["bc-concierge", "bc-skill", "bc-l-concierge-skill"],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            { "l": "bc-l-concierge-skill", "ink": "purple", "label": "configured trigger matches" }
+          ],
+          "wait": 1400
+        }
+      ]
+    },
+    "bc-knowledge": {
+      "title": "Ground the answer in approved information",
+      "panel": "Connected knowledge",
+      "thought": "What information is this skill allowed to use?",
+      "moment": "The skill calls its attached Knowledge Base Search integration, which retrieves approved, crawled brand content and returns relevant context.",
+      "scene": "concierge",
+      "cam": [0, 260, 1920],
+      "say": "Show the documented baseline: a configured knowledge base, Knowledge Base Search integration and a Site Advisory skill. The integration accesses the approved source and returns results to the skill; the skill composes a response using those results plus its instructions and guardrails. Crawled pages can ground brand, destination or policy information, but they are not a source of current flight inventory.",
+      "ask": "Which pages are approved, how fresh must they be, and who owns the knowledge source?",
+      "steps": [
+        {
+          "show": ["bc-skill", "bc-integration", "bc-l-skill-integration", "bc-knowledge", "bc-l-integration-knowledge"],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            { "l": "bc-l-skill-integration", "ink": "teal", "label": "attached integration" },
+            { "l": "bc-l-integration-knowledge", "ink": "blue", "label": "retrieve approved content", "delay": 400 }
+          ],
+          "wait": 1700
+        }
+      ]
+    },
+    "bc-live-data": {
+      "title": "Add live availability only when connected",
+      "panel": "Optional customer integration",
+      "thought": "Can the answer confirm a real Friday flight?",
+      "moment": "A live schedule or booking answer needs a supported customer-owned API or service, explicitly connected to the appropriate skill.",
+      "scene": "concierge",
+      "cam": [0, 260, 1920],
+      "say": "This is the boundary between a grounded answer and a live operational answer. If the customer connects an approved flight-search API to the travel skill, that integration can retrieve current availability under the customer's security, latency and business rules. It is not part of the baseline knowledge-search setup, and this diagram does not claim that a flight exists, a seat is available or a booking can be made.",
+      "ask": "Which system owns live availability, and what response or handoff is appropriate when it is unavailable?",
+      "steps": [
+        {
+          "show": ["bc-skill", "bc-flight-api", "bc-l-skill-flight"],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            { "l": "bc-l-skill-flight", "ink": "ink-muted", "label": "only if connected" }
+          ],
+          "flash": ["bc-flight-api"],
+          "wait": 1500
+        }
+      ]
+    },
+    "bc-response": {
+      "title": "Shape a safe, on-brand response",
+      "panel": "Response and guardrails",
+      "thought": "I can help you plan Lisbon. Use Flight Search to check Friday availability.",
+      "moment": "Brand profile, skill instructions and retrieved context shape the reply. It appears in the same website chat where Maya started.",
+      "scene": "concierge",
+      "cam": [0, 260, 1920],
+      "say": "Bring the response back through the same conversational experience. The brand profile and guardrails shape tone and behavior; they do not manufacture facts missing from the source. Without a configured live flight service, an appropriate answer can share approved Lisbon travel information and say that availability must be checked with the booking service.",
+      "ask": "What must every answer cite, qualify, refuse or hand off?",
+      "steps": [
+        {
+          "show": ["bc-skill", "bc-guardrails", "bc-answer", "bc-l-guardrails-answer", "bc-l-skill-answer", "bc-response", "bc-l-answer-response"],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            { "l": "bc-l-guardrails-answer", "ink": "pink", "label": "apply instructions" },
+            { "l": "bc-l-skill-answer", "ink": "purple", "delay": 400 },
+            { "l": "bc-l-answer-response", "ink": "orange", "label": "back to Maya", "delay": 800 }
+          ],
+          "wait": 1900
+        }
+      ]
+    },
+    "bc-measure": {
+      "title": "Learn from conversations—with the right boundaries",
+      "panel": "Analytics and profile signals",
+      "thought": "What can the team learn from this interaction?",
+      "moment": "Conversation analytics can inform experience improvement. A profile-signal route is a separate, configured choice—not an automatic side effect of asking a question.",
+      "scene": "concierge",
+      "cam": [0, 260, 1920],
+      "say": "Brand Concierge provides conversation analytics, with deeper analysis through its CJA-powered analytics experience where configured. Adobe's blueprint also describes using conversation signals to enrich customer profiles and inform personalization. Treat that as a separately designed route: confirm the signal fields, identity and consent basis, data mapping, Profile eligibility, retention and intended downstream use before showing an AEP connection.",
+      "ask": "Which conversation outcomes should be measured, and which signals—if any—are appropriate to retain or connect to a profile?",
+      "steps": [
+        {
+          "show": ["bc-concierge", "bc-analytics", "bc-l-concierge-analytics", "bc-profile", "bc-l-concierge-profile"],
+          "wait": 1200
+        },
+        {
+          "pulse": [
+            { "l": "bc-l-concierge-analytics", "ink": "blue", "label": "conversation analytics" },
+            { "l": "bc-l-concierge-profile", "ink": "ink-muted", "label": "if permitted and configured", "delay": 500 }
+          ],
+          "wait": 1700
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "brand-concierge": {
+      "label": "Brand Concierge · Travel example",
+      "persona": "maya",
+      "solution": true,
+      "chapters": ["bc-arrival", "bc-routing", "bc-knowledge", "bc-live-data", "bc-response", "bc-measure"],
+      "value": [
+        "Follow one visitor prompt through the real runtime components",
+        "Ground answers in approved brand knowledge",
+        "Separate documented baseline from optional customer integrations",
+        "Treat identity, consent and profile signals as explicit design choices"
+      ],
+      "valueSay": "Use this prompt-led view to explain what Brand Concierge does, what the customer must configure, and where the architecture boundary lies. Knowledge retrieval is distinct from live operational data; profile enrichment and personalization are not automatic.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "bc-visitor": {
+        "x": 26,
+        "y": 473,
+        "w": 176,
+        "h": 300,
+        "ink": "orange",
+        "title": "Maya",
+        "sub": "traveller · planning a trip",
+        "persona": true,
+        "info": {
+          "what": "A traveler asks the brand for help planning a trip.",
+          "value": "Begin a technical story with a person's goal, not a platform diagram.",
+          "tech": "Maya is an illustrative persona. The story does not assert that a real travel service or flight inventory is connected."
+        }
+      },
+      "bc-channel": {
+        "x": 236,
+        "y": 570,
+        "w": 194,
+        "h": 106,
+        "ink": "orange",
+        "title": "Website chat",
+        "sub": "Maya sends a question",
+        "info": {
+          "what": "Maya asks the customer's website chat, “Is there a Friday flight to Lisbon?”",
+          "value": "Make the question concrete so each architecture step answers what happens next.",
+          "tech": "The channel and hosting are customer-specific. This example does not require AEM or imply an Edge Network route."
+        }
+      },
+      "bc-flight-api": {
+        "x": 92,
+        "y": 827,
+        "w": 282,
+        "h": 106,
+        "ink": "ink-muted",
+        "title": "Flight search service",
+        "sub": "Separate configured integration",
+        "optional": true,
+        "info": {
+          "what": "An illustrative customer system that could provide live schedules or availability.",
+          "value": "Add an operational integration only when it serves a defined customer outcome.",
+          "tech": "This is not a built-in Brand Concierge service. A supported integration, permissions, API behavior, data freshness and error handling must be validated."
+        }
+      },
+      "bc-concierge": {
+        "x": 490,
+        "y": 570,
+        "w": 240,
+        "h": 106,
+        "ink": "red",
+        "title": "Brand Concierge",
+        "sub": "Routes the request",
+        "info": {
+          "what": "Adobe's customer-facing conversational experience, presented on the brand's digital property.",
+          "value": "Help visitors explore brand and product information through natural-language conversations.",
+          "tech": "The exact channel setup, product scope, data sources and connected services depend on the solution configuration."
+        }
+      },
+      "bc-skill": {
+        "x": 790,
+        "y": 570,
+        "w": 245,
+        "h": 106,
+        "ink": "purple",
+        "title": "Travel advisor skill",
+        "sub": "Matched by its trigger",
+        "info": {
+          "what": "A configured skill whose trigger matches a visitor's travel-information request.",
+          "value": "Give a well-scoped capability its own instructions, allowed tools and response behavior.",
+          "tech": "The skill and trigger are illustrative. Configure the actual active skill and its “Use when” behavior in the customer's Brand Concierge setup."
+        }
+      },
+      "bc-knowledge": {
+        "x": 1512,
+        "y": 827,
+        "w": 362,
+        "h": 106,
+        "ink": "blue",
+        "title": "Approved travel content",
+        "sub": "Crawled pages, not live inventory",
+        "info": {
+          "what": "Customer-approved website pages and other configured content for the knowledge base.",
+          "value": "Ground answers in the information the brand has chosen to make available.",
+          "tech": "The source, crawl scope, refresh cadence and publication permissions are customer-specific. Crawled content does not establish live flight availability."
+        }
+      },
+      "bc-integration": {
+        "x": 790,
+        "y": 827,
+        "w": 245,
+        "h": 106,
+        "ink": "teal",
+        "title": "Knowledge Base Search",
+        "sub": "Attached knowledge lookup",
+        "info": {
+          "what": "An integration attached to a skill that lets it retrieve information from an approved source or connected service.",
+          "value": "Keep tool access scoped to the skill that needs it.",
+          "tech": "A skill can call only the integrations attached to it. Knowledge Base Search is the documented baseline example; live flight search is an optional customer integration."
+        }
+      },
+      "bc-guardrails": {
+        "x": 1138,
+        "y": 319,
+        "w": 264,
+        "h": 106,
+        "ink": "pink",
+        "title": "Brand profile & instructions",
+        "sub": "Tone, scope and guardrails",
+        "info": {
+          "what": "Brand profile and instructions guide how the skill composes and presents its response.",
+          "value": "Keep the experience on-brand without obscuring what the connected sources can actually answer.",
+          "tech": "Configure claims, tone, escalation and response constraints. Guardrails do not replace source validation or system authorization."
+        }
+      },
+      "bc-profile": {
+        "x": 790,
+        "y": 319,
+        "w": 245,
+        "h": 106,
+        "ink": "ink-muted",
+        "title": "AEP Profile",
+        "sub": "Permitted, matched signals",
+        "optional": true,
+        "info": {
+          "what": "A possible destination for selected conversation signals when an approved architecture connects them to AEP.",
+          "value": "Use only signals with a defined purpose and appropriate data, identity and consent controls.",
+          "tech": "This is not an automatic prompt-to-profile write. Validate integration, schema mapping, identity, consent, Profile eligibility, retention and downstream use."
+        }
+      },
+      "bc-answer": {
+        "x": 1138,
+        "y": 570,
+        "w": 264,
+        "h": 106,
+        "ink": "orange",
+        "title": "Guarded reply",
+        "sub": "Answer, clarify or hand off",
+        "info": {
+          "what": "The response the skill composes using approved results and its configured instructions.",
+          "value": "A useful answer can also be transparent about unavailable facts or the need for a live service.",
+          "tech": "Without a configured flight integration, the response must not claim current availability or booking success."
+        }
+      },
+      "bc-response": {
+        "x": 1512,
+        "y": 570,
+        "w": 362,
+        "h": 106,
+        "ink": "orange",
+        "title": "Same website chat",
+        "sub": "Maya sees the reply",
+        "info": {
+          "what": "The response is returned to the visitor in the conversational experience.",
+          "value": "Close the loop in the channel where the visitor asked for help.",
+          "tech": "Rendering, channel behavior and any handoff are determined by the customer's configured experience."
+        }
+      },
+      "bc-analytics": {
+        "x": 490,
+        "y": 319,
+        "w": 240,
+        "h": 106,
+        "ink": "blue",
+        "title": "Conversation analytics",
+        "sub": "CJA-powered insights",
+        "info": {
+          "what": "Conversation analytics help teams understand and improve the conversational experience.",
+          "value": "Connect experience outcomes to customer-defined measures.",
+          "tech": "Brand Concierge documentation describes a CJA-powered analytics experience. Availability, setup, metrics and data scope depend on the product configuration."
+        }
+      }
+    },
+    "links": {
+      "bc-l-visitor-channel": {
+        "from": "bc-visitor",
+        "to": "bc-channel",
+        "ink": "ink-muted",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "bc-l-channel-concierge": {
+        "from": "bc-channel",
+        "to": "bc-concierge",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "bc-l-concierge-skill": {
+        "from": "bc-concierge",
+        "to": "bc-skill",
+        "ink": "purple",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "bc-l-skill-integration": {
+        "from": "bc-skill",
+        "to": "bc-integration",
+        "ink": "teal",
+        "fromSide": "b",
+        "toSide": "t",
+        "both": true
+      },
+      "bc-l-integration-knowledge": {
+        "from": "bc-integration",
+        "to": "bc-knowledge",
+        "ink": "blue",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l",
+        "both": true
+      },
+      "bc-l-skill-flight": {
+        "from": "bc-skill",
+        "to": "bc-flight-api",
+        "ink": "ink-muted",
+        "flow": "egress",
+        "dash": true,
+        "optional": true,
+        "fromSide": "b",
+        "fromAt": 0.2,
+        "toSide": "t",
+        "via": [[839, 746], [233, 746]],
+        "both": true
+      },
+      "bc-l-guardrails-answer": {
+        "from": "bc-guardrails",
+        "to": "bc-answer",
+        "ink": "pink",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "bc-l-skill-answer": {
+        "from": "bc-skill",
+        "to": "bc-answer",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "bc-l-answer-response": {
+        "from": "bc-answer",
+        "to": "bc-response",
+        "ink": "orange",
+        "flow": "activation",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "bc-l-concierge-analytics": {
+        "from": "bc-concierge",
+        "to": "bc-analytics",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "t",
+        "toSide": "b"
+      },
+      "bc-l-concierge-profile": {
+        "from": "bc-concierge",
+        "to": "bc-profile",
+        "ink": "ink-muted",
+        "flow": "intra",
+        "dash": true,
+        "optional": true,
+        "fromSide": "t",
+        "fromAt": 0.75,
+        "toSide": "b",
+        "via": [[670, 489], [912.5, 489]]
+      }
+    }
+  }
+}

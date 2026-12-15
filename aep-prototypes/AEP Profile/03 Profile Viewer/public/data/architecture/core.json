@@ -151,6 +151,12 @@
         "file": "tracks/solutions/content-analytics.json",
         "category": "solutions",
         "audience": "customer"
+      },
+      {
+        "id": "solution-brand-concierge",
+        "file": "tracks/solutions/brand-concierge.json",
+        "category": "solutions",
+        "audience": "customer"
       }
     ]
   },

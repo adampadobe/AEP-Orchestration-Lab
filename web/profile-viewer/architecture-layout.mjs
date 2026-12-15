@@ -1,7 +1,7 @@
 const BOARD_WIDTH = 1920;
 const BOARD_GAP = 22;
 const MAX_NODE_WIDTH = 250;
-const LAYOUT_OFFSETS = { experience: 0, 'platform-intro': 0, core: 0, content: 2000, agentic: 4500, solution: 7000 };
+const LAYOUT_OFFSETS = { experience: 0, 'platform-intro': 0, 'marketer-story': 0, core: 0, content: 2000, agentic: 4500, solution: 7000, concierge: 0 };
 
 export const ARCHITECTURE_LAYOUTS = {
   experience: {
@@ -25,6 +25,27 @@ export const ARCHITECTURE_LAYOUTS = {
       { id: 'foundation', label: 'Adobe Experience Platform', x: 300, width: 980 },
       { id: 'applications', label: 'Adobe applications', x: 1280, width: 340 },
       { id: 'customer-right', label: 'Customer engagement', x: 1620, width: 300 },
+    ],
+  },
+  'marketer-story': {
+    label: 'Marketer experience',
+    fixed: true,
+    zones: [
+      { id: 'marketer', label: 'Marketer and customer systems', x: 0, width: 350 },
+      { id: 'foundation', label: 'Adobe Experience Platform', x: 350, width: 750 },
+      { id: 'applications', label: 'Adobe applications', x: 1100, width: 440 },
+      { id: 'engagement', label: 'Customer engagement', x: 1540, width: 380 },
+    ],
+    boundary: { x: 350, y: 635, width: 1190, height: 405 },
+  },
+  concierge: {
+    label: 'Behind a visitor prompt',
+    fixed: true,
+    authoredRoutes: true,
+    zones: [
+      { id: 'entry', label: 'Customer website & systems', x: 0, width: 456 },
+      { id: 'runtime', label: 'Adobe services', x: 456, width: 1024 },
+      { id: 'reply', label: 'Customer experience & content', x: 1480, width: 440 },
     ],
   },
   core: {
@@ -94,6 +115,17 @@ const NODE_ZONES = {
       'xp-fac',
     ],
     applications: ['xp-decision', 'xp-ajo', 'xp-rtcdp', 'xp-cja'],
+  },
+  'marketer-story': {
+    marketer: ['mk-person', 'mk-source'],
+    foundation: ['mk-workspace', 'mk-coworker', 'mk-lake'],
+    applications: ['mk-genstudio', 'mk-cdp', 'mk-ajo', 'mk-cja'],
+    engagement: ['mk-channel', 'mk-report'],
+  },
+  concierge: {
+    entry: ['bc-visitor', 'bc-channel', 'bc-flight-api'],
+    runtime: ['bc-concierge', 'bc-skill', 'bc-integration', 'bc-guardrails', 'bc-answer', 'bc-analytics', 'bc-profile'],
+    reply: ['bc-response', 'bc-knowledge'],
   },
   core: {
     experience: ['a-device', 't-web', 'r-msg', 'c3-outcome'],
@@ -165,6 +197,7 @@ const LAYOUT_BY_TRACK = {
   'solution-frame-io': 'solution',
   'solution-cja-egress': 'solution',
   'solution-content-analytics': 'solution',
+  'solution-brand-concierge': 'concierge',
 };
 
 const LAYER_BY_NODE = new Map([
@@ -188,6 +221,7 @@ const LAYER_BY_NODE = new Map([
     'e-review', 'e-verify', 'e-experience', 'cw-client', 'cw-ims', 'cw-access', 'cw-harness',
     'cw-model', 'cw-files', 'cw-gateway', 'cw-sandbox', 'cw-confirm', 'cw-tools', 'cw-audit'].map((id) => [id, 'agentic']),
   ...['pf-governance', 'pf-consent', 'q-govern', 'cw-access', 'cw-audit'].map((id) => [id, 'governance']),
+  ...['bc-guardrails'].map((id) => [id, 'governance']),
 ]);
 
 const CUSTOMER_OWNED = new Set([
@@ -199,11 +233,13 @@ const CUSTOMER_OWNED = new Set([
   'mk-existing-tool', 'cmp-customer-context', 'cmp-verified-path', 'wf-request', 'wf-existing-pm',
   'frame-source', 'frame-approved', 'frame-customer-dam', 'cja-egress-bi', 'cja-egress-warehouse',
   'cja-egress-lake', 'ca-question', 'ca-sources', 'ca-existing-workflow',
+  'bc-visitor', 'bc-channel', 'bc-flight-api', 'bc-knowledge', 'bc-response',
 ]);
 
 const FLOW_TYPES = new Set(['ingress', 'intra', 'egress', 'activation', 'approval']);
 
 function layoutForNode(node) {
+  if (Object.values(NODE_ZONES['marketer-story']).some((ids) => ids.includes(node.id))) return 'marketer-story';
   if (Object.values(NODE_ZONES['platform-intro']).some((ids) => ids.includes(node.id))) return 'platform-intro';
   if (Object.values(NODE_ZONES.experience).some((ids) => ids.includes(node.id))) return 'experience';
   if (['g-marketer', 'g-agent', 'g-approve', 'g-tools'].includes(node.id)) return 'agentic';
@@ -321,6 +357,11 @@ export function prepareArchitectureLayout(story) {
     const link = { ...source, flow: flowForLink(id, source, nodes) };
     const from = nodes[link.from];
     const to = nodes[link.to];
+    if (from.layoutId === to.layoutId && ARCHITECTURE_LAYOUTS[from.layoutId].authoredRoutes) {
+      if (link.via) link.via = link.via.map(([x, y]) => [x, y + LAYOUT_OFFSETS[from.layoutId]]);
+      links[id] = link;
+      continue;
+    }
     const dx = (to.x + to.w / 2) - (from.x + from.w / 2);
     const dy = (to.y + to.h / 2) - (from.y + from.h / 2);
     if (Math.abs(dx) >= Math.abs(dy)) {

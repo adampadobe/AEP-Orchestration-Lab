@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="architecture.css?v=20261215f">
+  <link rel="stylesheet" href="architecture.css?v=20261215h">
   <link rel="stylesheet" href="home.css">
   <link rel="stylesheet" href="aep-theme.css">
 </head>
@@ -55,12 +55,13 @@
               </div>
             </div>
             <label class="wb-field" id="wb-role-field" hidden><span>Employee role</span><select id="wb-role"></select></label>
-            <label class="wb-field"><span>Industry</span><select id="wb-industry"></select></label>
-            <label class="wb-field"><span>Persona</span><select id="wb-persona"></select></label>
+            <label class="wb-field" id="wb-industry-field"><span>Industry</span><select id="wb-industry"></select></label>
+            <label class="wb-field" id="wb-persona-field"><span>Persona</span><select id="wb-persona"></select></label>
             <label class="wb-field"><span>Talk track</span><select id="wb-lens"></select></label>
             <label class="wb-field"><span>Customer technology</span><select id="wb-stack"></select></label>
             <div class="wb-toolbar-actions">
               <button type="button" class="wb-btn" id="wb-concierge" aria-pressed="true" aria-controls="wb-board">Concierge on</button>
+              <button type="button" class="wb-btn" id="wb-coworker" aria-pressed="true" aria-controls="wb-board" hidden>Coworker on</button>
               <button type="button" class="wb-btn" id="wb-prompt-flow" hidden>Behind the prompt</button>
               <button type="button" class="wb-btn" id="wb-notes-toggle" aria-pressed="false">Speaker notes</button>
               <button type="button" class="wb-btn" id="wb-presenter">Presenter view</button>
@@ -90,16 +91,18 @@
                   <dt>Under the hood</dt><dd id="wb-card-tech"></dd>
                 </dl>
               </div>
-            </div>
-
-            <div class="wb-flow-key" role="list" aria-label="Architecture connection and ownership legend">
-              <span role="listitem"><i class="wb-owner-sample" aria-hidden="true"></i>Adobe technology</span>
-              <span role="listitem"><i class="wb-owner-sample wb-owner-sample--customer" aria-hidden="true"></i>Customer technology</span>
-              <span role="listitem"><i class="wb-flow-sample wb-flow-sample--ingress" aria-hidden="true"></i>Data in</span>
-              <span role="listitem"><i class="wb-flow-sample wb-flow-sample--intra" aria-hidden="true"></i>Within platform</span>
-              <span role="listitem"><i class="wb-flow-sample wb-flow-sample--activation" aria-hidden="true"></i>Activation</span>
-              <span role="listitem"><i class="wb-flow-sample wb-flow-sample--egress" aria-hidden="true"></i>Data out</span>
-              <span role="listitem"><i class="wb-flow-sample wb-flow-sample--approval" aria-hidden="true"></i>Approval gate</span>
+              <details class="wb-flow-legend" id="wb-flow-legend">
+                <summary aria-label="Data-flow key" title="Data-flow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
+                <div class="wb-flow-key" role="list" aria-label="Architecture connection and ownership legend">
+                  <span role="listitem"><i class="wb-owner-sample" aria-hidden="true"></i>Adobe technology</span>
+                  <span role="listitem"><i class="wb-owner-sample wb-owner-sample--customer" aria-hidden="true"></i>Customer technology</span>
+                  <span role="listitem"><i class="wb-flow-sample wb-flow-sample--ingress" aria-hidden="true"></i>Data in</span>
+                  <span role="listitem"><i class="wb-flow-sample wb-flow-sample--intra" aria-hidden="true"></i>Within platform</span>
+                  <span role="listitem"><i class="wb-flow-sample wb-flow-sample--activation" aria-hidden="true"></i>Activation</span>
+                  <span role="listitem"><i class="wb-flow-sample wb-flow-sample--egress" aria-hidden="true"></i>Data out</span>
+                  <span role="listitem"><i class="wb-flow-sample wb-flow-sample--approval" aria-hidden="true"></i>Approval gate</span>
+                </div>
+              </details>
             </div>
 
             <div class="wb-transport">
@@ -170,6 +173,6 @@
   </div>
   <script defer src="aep-lab-nav.js"></script>
   <script defer src="aep-theme.js"></script>
-  <script defer src="architecture.js?v=20261215f"></script>
+  <script defer src="architecture.js?v=20261215j"></script>
 </body>
 </html>

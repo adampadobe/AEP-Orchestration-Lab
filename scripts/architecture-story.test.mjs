@@ -145,11 +145,87 @@ test('every chapter draws its own prerequisites, so any talk-track order renders
   }
 });
 
+test('marketer story builds progressively and Coworker is optional without dangling flows', () => {
+  const stages = ['marketer-arrive', 'marketer-goal', 'marketer-audience', 'marketer-prepare', 'marketer-review', 'marketer-measure'];
+  assert.deepEqual(lenses.agentic.chapters, stages);
+  assert.deepEqual(lenses['analyst-agentic'].chapters, ['agent-goal', 'agent-review', 'agent-check']);
+  assert.deepEqual(lenses['producer-agentic'].chapters, ['agent-goal', 'agent-review', 'agent-check']);
+  assert.equal(board.nodes['mk-person'].actor, 'employee');
+  assert.equal(chapters['marketer-arrive'].steps[0].walk, true);
+  assert.equal(board.nodes['mk-source'].owner, 'customer');
+  assert.equal(board.nodes['mk-channel'].owner, 'customer');
+  for (const setting of [true, false]) {
+    const visible = new Set();
+    for (const stage of stages) {
+      assert.equal(chapters[stage].scene, 'marketer');
+      for (const step of chapters[stage].steps) {
+        for (const id of step.show || []) {
+          if (architectureElementEnabled(board, id, { coworker: setting })) visible.add(id);
+        }
+      }
+      for (const id of visible) {
+        const link = board.links[id];
+        if (link) assert.ok(visible.has(link.from) && visible.has(link.to), `${stage}: ${id} is dangling`);
+      }
+    }
+    assert.equal(visible.has('mk-coworker'), setting);
+    assert.equal(visible.has('mk-workspace-coworker'), setting);
+    for (const id of ['mk-lake', 'mk-cdp', 'mk-ajo', 'mk-cja', 'mk-channel']) assert.ok(visible.has(id), id);
+  }
+});
+
+test('Brand Concierge is offered as a prompt-led solution deep dive, not a generic overview', () => {
+  const stages = ['bc-arrival', 'bc-routing', 'bc-knowledge', 'bc-live-data', 'bc-response', 'bc-measure'];
+  const lens = lenses['brand-concierge'];
+  assert.equal(lens.solution, true);
+  assert.deepEqual(lens.chapters, stages);
+  assert.ok(lenses.full.chapters.includes('experience-arrive'));
+  assert.ok(engine.includes('lens.selectable !== false'));
+  assert.equal(board.nodes['xp-concierge'].feature, 'concierge');
+  assert.equal(lens.persona, industries.find(({ id }) => id === 'travel').personas[0].id);
+  assert.equal(board.nodes['bc-visitor'].persona, true);
+  assert.deepEqual(chapters['bc-arrival'].steps[0].show, ['bc-visitor']);
+  assert.equal(chapters['bc-arrival'].steps[0].walk, true);
+  assert.ok(stages.every((id) => chapters[id].scene === 'concierge'));
+  assert.ok(stages.slice(1).every((id) => chapters[id].steps.every((step) => !step.walk)));
+  assert.equal(board.nodes['bc-channel'].owner, 'customer');
+  assert.equal(board.nodes['bc-response'].owner, 'customer');
+  assert.equal(board.nodes['bc-flight-api'].owner, 'customer');
+  assert.equal(board.nodes['bc-knowledge'].owner, 'customer');
+  assert.equal(board.nodes['bc-answer'].owner, 'adobe');
+  assert.equal(board.nodes['bc-profile'].optional, true);
+  const flow = ['bc-channel', 'bc-concierge', 'bc-skill', 'bc-answer', 'bc-response'];
+  for (let i = 1; i < flow.length; i += 1) {
+    const [from, to] = [flow[i - 1], flow[i]];
+    const link = Object.values(board.links).find((link) => link.from === from && link.to === to);
+    assert.ok(link && link.fromSide === 'r' && link.toSide === 'l', `${from} must flow right to ${to}`);
+    assert.ok(board.nodes[from].x + board.nodes[from].w < board.nodes[to].x);
+    assert.equal(board.nodes[from].y, board.nodes[to].y, `${from} must share the reply lane`);
+  }
+  const flight = board.links['bc-l-skill-flight'];
+  assert.equal(flight.from, 'bc-skill');
+  assert.equal(flight.to, 'bc-flight-api');
+  assert.ok(flight.optional && flight.dash && flight.both && flight.via.length === 2);
+  assert.equal(flight.fromSide, 'b');
+  assert.equal(flight.toSide, 't');
+  assert.equal(board.links['bc-l-integration-knowledge'].to, 'bc-knowledge');
+  assert.equal(board.links['bc-l-guardrails-answer'].to, 'bc-answer');
+  const profiles = Object.values(board.links).filter(({ to }) => to === 'bc-profile');
+  assert.equal(profiles.length, 1);
+  assert.equal(profiles[0].from, 'bc-concierge');
+  assert.ok(profiles[0].dash && profiles[0].optional);
+  assert.equal(board.links['bc-l-concierge-analytics'].to, 'bc-analytics');
+  assert.ok(chapters['bc-knowledge'].say.includes('not a source of current flight inventory'));
+  assert.ok(chapters['bc-live-data'].say.includes('not part of the baseline'));
+  assert.ok(chapters['bc-measure'].moment.includes('not an automatic side effect'));
+});
+
 test('talk tracks and personas cover every chapter with a drawable character', () => {
   for (const id of ['full', 'content', 'data', 'agentic']) assert.ok(has(lenses, id), `${id}: missing talk track`);
   for (const id of [
     'ajo', 'cdp', 'cja', 'decide', 'target', 'aem', 'genstudio', 'mix-modeler', 'commerce',
     'marketo-engage', 'adobe-campaign', 'workfront', 'frame-io', 'cja-egress', 'content-analytics',
+    'brand-concierge',
   ]) assert.ok(lenses[id]?.solution && lenses[id].audience === 'customer', `${id}: missing customer solution lens`);
   const used = new Set();
   for (const [id, lens] of Object.entries(lenses)) {

@@ -727,24 +727,6 @@
       ],
       "valueSay": "For {customer}, start at the experience and follow the permitted signal through configured data, identity, decisions, optional engagement and measurement. Keep customer systems and consent boundaries explicit; choose only the paths that serve the agreed outcome. Content production has its own separate diagram.",
       "audience": "customer"
-    },
-    "brand-concierge": {
-      "label": "Brand Concierge",
-      "chapters": [
-        "discover",
-        "recognize",
-        "enterprise",
-        "personalize",
-        "measure"
-      ],
-      "value": [
-        "A customer-facing experience, not an employee agent",
-        "Ground responses only in customer-approved information",
-        "Validate channel, context and guardrails before implementation",
-        "Evaluate against customer-defined outcomes"
-      ],
-      "valueSay": "Brand Concierge is shown as a distinct, optional customer-facing AI story, separate from Adobe CX Enterprise Coworker. The generic Adobe corporate mark is a temporary visual stand-in, not a Brand Concierge product-logo claim. Validate product scope, connections, data permissions and success criteria before making an implementation proposal.",
-      "audience": "customer"
     }
   },
   "board": {
