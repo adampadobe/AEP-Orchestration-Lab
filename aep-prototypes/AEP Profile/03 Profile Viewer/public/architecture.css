@@ -143,6 +143,25 @@
   background-size: 2.1% 3.7%;
 }
 .wb-overlay, .wb-overlay-show { display: none; }
+.wb-flow-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+  align-items: center;
+  padding: 0.65rem 1rem;
+  border-top: 1px solid var(--dash-border);
+  color: var(--dash-text-secondary);
+  font-size: var(--dash-font-detail);
+}
+.wb-flow-key span { display: inline-flex; gap: 0.45rem; align-items: center; white-space: nowrap; }
+.wb-flow-sample { display: inline-block; width: 1.8rem; height: 0; border-top: 2px solid var(--wb-ink-muted); }
+.wb-owner-sample { display: inline-block; width: 1.4rem; height: 0.75rem; border: 1px solid var(--wb-ink-blue); border-radius: 0.2rem; }
+.wb-owner-sample--customer { border-style: dashed; border-color: var(--wb-ink-muted); }
+.wb-flow-sample--ingress { border-top-style: dashed; }
+.wb-flow-sample--intra { border-top-style: solid; }
+.wb-flow-sample--activation { height: 2px; border: 0; background: repeating-linear-gradient(90deg, var(--wb-ink-muted) 0 7px, transparent 7px 12px, var(--wb-ink-muted) 12px 14px, transparent 14px 19px); }
+.wb-flow-sample--egress { border-top: 3px dashed var(--wb-ink-muted); }
+.wb-flow-sample--approval { border-top: 2px dotted var(--wb-ink-muted); }
 
 /* ---------- transport ---------- */
 .wb-transport {
@@ -283,6 +302,11 @@
 .wb-link .wb-stroke { stroke-width: 3.2; }
 .wb-link.wb-dash .wb-stroke { stroke-dasharray: 10 9; }
 .wb-shape .wb-stroke, .wb-link:not(.wb-dash) .wb-stroke, .wb-sketch { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.wb-link.wb-flow-ingress .wb-stroke { stroke-dasharray: 7 5; }
+.wb-link.wb-flow-egress .wb-stroke { stroke-dasharray: 14 8; }
+.wb-link.wb-flow-activation .wb-stroke { stroke-dasharray: 9 5 2 5; }
+.wb-link.wb-flow-approval .wb-stroke { stroke-dasharray: 2 7; stroke-linecap: round; }
+.wb-shape.wb-owner-customer .wb-stroke { stroke-dasharray: 0.025 0.012; }
 .wb-optional .wb-stroke { stroke-dasharray: 0.012 0.01; stroke-dashoffset: 0; }
 .wb-optional .wb-stroke-2 { display: none; }
 .wb-fill { fill: var(--c); opacity: 0; }
@@ -311,6 +335,14 @@
 .wb-pulse-core { fill: var(--wb-pulse-core); }
 .wb-pulse-text { fill: var(--wb-board); }
 .wb-logo-plate { fill: var(--wb-logo-plate); stroke: var(--wb-board-grid); }
+.wb-zone-bg { fill: var(--wb-board-grid); opacity: 0.11; }
+.wb-zone-bg-alt { opacity: 0.035; }
+.wb-zone-divider { fill: none; stroke: var(--wb-board-grid); stroke-width: 2; stroke-dasharray: 5 8; }
+.wb-zone-label, .wb-layout-label { fill: var(--wb-ink-muted); }
+.wb-zone-label { opacity: 0.9; }
+.wb-platform-boundary { fill: none; stroke: var(--wb-ink-blue); stroke-width: 3; stroke-dasharray: 12 8; opacity: 0.68; }
+.wb-boundary-label { fill: var(--wb-ink-blue); }
+.wb-process-callout { fill: var(--wb-board); fill-opacity: 0.84; stroke: var(--wb-ink-muted); stroke-width: 2; stroke-dasharray: 7 6; opacity: 0.8; }
 
 .wb-bubble-shape { fill: var(--wb-board); stroke: var(--wb-ink); stroke-width: 3; stroke-linejoin: round; }
 .wb-pop { transform-box: fill-box; transform-origin: center; animation: wb-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1); }

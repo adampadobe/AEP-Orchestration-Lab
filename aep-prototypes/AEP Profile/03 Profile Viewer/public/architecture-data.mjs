@@ -28,7 +28,10 @@ export function mergeArchitectureTracks(core, modules) {
     ...core,
     board: {
       ...core.board,
-      nodes: { ...core.board.nodes },
+      nodes: Object.fromEntries(Object.entries(core.board.nodes).map(([id, node]) => [
+        id,
+        { ...node, sourceTrack: 'core' },
+      ])),
       links: { ...core.board.links },
       notes: { ...core.board.notes },
     },
@@ -46,7 +49,7 @@ export function mergeArchitectureTracks(core, modules) {
     }
     elementOwners.set(id, { namespace, owner });
   };
-  const mergeBoard = (contribution, owner) => {
+  const mergeBoard = (contribution, owner, trackId) => {
     if (contribution === undefined) return;
     for (const key of Object.keys(contribution)) {
       if (!boardNamespaces.some(([namespace]) => namespace === key)) {
@@ -56,7 +59,9 @@ export function mergeArchitectureTracks(core, modules) {
     for (const [key, label] of boardNamespaces) {
       for (const [id, element] of entriesOf(contribution[key], `${owner} board.${key}`)) {
         registerElement(id, label, owner);
-        merged.board[key][id] = element;
+        merged.board[key][id] = key === 'nodes'
+          ? { ...element, sourceTrack: trackId }
+          : element;
       }
     }
   };
@@ -75,7 +80,7 @@ export function mergeArchitectureTracks(core, modules) {
     if (track.board !== undefined && (!track.board || typeof track.board !== 'object' || Array.isArray(track.board))) {
       throw new Error(`Invalid board contribution from ${owner}: expected an object`);
     }
-    mergeBoard(track.board, owner);
+    mergeBoard(track.board, owner, track.id);
     for (const [id, chapter] of entriesOf(track.chapters, `${owner} chapters`)) {
       if (Object.hasOwn(merged.chapters, id)) throw new Error(`Duplicate story chapter ID: ${id}`);
       merged.chapters[id] = chapter;

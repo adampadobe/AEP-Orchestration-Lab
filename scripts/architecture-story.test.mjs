@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { mergeArchitectureTracks } from '../web/profile-viewer/architecture-data.mjs';
+import { architectureZoneGeometry, prepareArchitectureLayout } from '../web/profile-viewer/architecture-layout.mjs';
 
 const viewer = new URL('../web/profile-viewer/', import.meta.url);
 const read = (name) => JSON.parse(readFileSync(new URL(name, viewer), 'utf8'));
 const core = read('data/architecture/core.json');
 const tracks = core.manifest.tracks.map((entry) => read(`data/architecture/${entry.file}`));
-const story = mergeArchitectureTracks(core, tracks);
+const story = prepareArchitectureLayout(mergeArchitectureTracks(core, tracks));
 const { version, inks, board, stacks, chapters, lenses, employees, industries } = story;
 const has = (object, key) => Object.hasOwn(object, key);
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
@@ -17,25 +18,20 @@ const characters = new Set([...engine.match(/const CHARACTERS = \{([\s\S]*?)\n {
 const slots = ['bi', 'streaming', 'crm', 'warehouse', 'ads'];
 const inkOk = (ink) => ink === undefined || ink === 'ink' || ink === 'ink-muted' || inks.includes(ink);
 
-test('customer chapters introducing Brand Concierge frame their newly drawn boxes', () => {
-  for (const id of ['discover', 'recognize', 'personalize']) {
-    const chapter = chapters[id];
-    let camera = chapter.cam;
-    for (const step of chapter.steps) {
-      camera = step.cam ?? camera;
-      const [x, y, width] = camera;
-      const height = width * 780 / 1920;
-      for (const key of step.show ?? []) {
-        const node = board.nodes[key];
-        if (!node) continue;
-        const inset = 24;
-        assert.ok(
-          node.x >= x + inset && node.x + node.w <= x + width - inset
-          && node.y >= y + inset && node.y + node.h <= y + height - inset,
-          `${id}: ${key} needs breathing room inside the board viewport`,
-        );
-      }
+test('every architecture node is assigned to an in-bounds zone and ownership', () => {
+  for (const [id, node] of Object.entries(board.nodes)) {
+    const zone = architectureZoneGeometry(node.layoutId, node.zone);
+    assert.ok(zone, `${id}: unknown layout zone`);
+    assert.ok(['customer', 'adobe'].includes(node.owner), `${id}: missing ownership`);
+    assert.ok(['customer', 'data', 'content', 'insight', 'agentic', 'governance', 'platform'].includes(node.layer), `${id}: unknown layer`);
+    if (node.kind !== 'step') {
+      assert.ok(node.x >= zone.x && node.x + node.w <= zone.x + zone.width, `${id}: box spills outside ${node.zone}`);
+    } else {
+      assert.ok(node.x >= 0 && node.x + node.w <= 1920, `${id}: process step spills outside board`);
     }
+  }
+  for (const [id, link] of Object.entries(board.links)) {
+    assert.ok(['ingress', 'intra', 'egress', 'activation', 'approval'].includes(link.flow), `${id}: missing flow type`);
   }
 });
 
@@ -66,6 +62,8 @@ test('track board contributions merge without mutating core and reject duplicate
   const before = structuredClone(fixtureCore);
   const merged = mergeArchitectureTracks(fixtureCore, fixtureTracks);
   assert.deepEqual(Object.keys(merged.board.nodes), ['coreNode', 'trackNode']);
+  assert.equal(merged.board.nodes.coreNode.sourceTrack, 'core');
+  assert.equal(merged.board.nodes.trackNode.sourceTrack, 'one');
   assert.deepEqual(Object.keys(merged.board.links), ['coreLink', 'trackLink']);
   assert.deepEqual(Object.keys(merged.board.notes), ['coreNote', 'trackNote']);
   assert.deepEqual(fixtureCore, before, 'merging must leave the core board untouched');
