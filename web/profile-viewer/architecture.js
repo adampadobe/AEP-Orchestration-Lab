@@ -1018,6 +1018,17 @@
     else if (stage.requestFullscreen) stage.requestFullscreen().catch((error) => console.error('Present mode could not start:', error));
   }
 
+  const CAPTION_KEY = 'aepWbCaptionCollapsed';
+  function readCaptionCollapsed() {
+    try { return localStorage.getItem(CAPTION_KEY) === '1'; } catch (error) { return false; }
+  }
+  function setCaptionCollapsed(collapsed) {
+    const hadFocus = document.activeElement === $('overlay-hide') || document.activeElement === $('overlay-show');
+    $('stage').classList.toggle('wb-caption-collapsed', collapsed);
+    try { localStorage.setItem(CAPTION_KEY, collapsed ? '1' : '0'); } catch (error) { /* storage unavailable: keep the in-page state */ }
+    if (hadFocus) $(collapsed ? 'overlay-show' : 'overlay-hide').focus();
+  }
+
   function bindControls() {
     for (const { id } of data.views) $(`view-${id}`).addEventListener('click', () => {
       if (viewId === id) return;
@@ -1076,6 +1087,9 @@
       $('fullscreen').setAttribute('aria-label', on ? 'Exit full screen' : 'Enter full screen');
       $('fullscreen').title = on ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
     });
+    setCaptionCollapsed(readCaptionCollapsed());
+    $('overlay-hide').addEventListener('click', () => setCaptionCollapsed(true));
+    $('overlay-show').addEventListener('click', () => setCaptionCollapsed(false));
     $('notes-toggle').addEventListener('click', () => {
       const notes = $('notes');
       notes.hidden = !notes.hidden;
@@ -1121,6 +1135,7 @@
       else if (key === 'k' || key === 'K') cyclePenInk();
       else if (key === 'b' || key === 'B') $('blank-board').hidden = !$('blank-board').hidden;
       else if (key === 'n' || key === 'N') $('notes-toggle').click();
+      else if (key === 'h' || key === 'H') setCaptionCollapsed(!$('stage').classList.contains('wb-caption-collapsed'));
       else if (key === 'r' || key === 'R') command('replay');
       else if (key === 'Escape') { closeCard(); togglePenMenu(false); if (tool) setTool(tool); }
       else if (/^[1-9]$/.test(key)) goTo(Number(key) - 1);
