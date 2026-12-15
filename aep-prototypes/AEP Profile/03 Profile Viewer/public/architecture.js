@@ -141,6 +141,8 @@
   let viewId = 'customer';
   let employeeId;
   let lensId;
+  const promptFlowId = 'coworker-prompt-flow';
+  let promptReturnChapter;
   let stack;
   let chapters = [];
   let cur = -1;
@@ -631,7 +633,8 @@
     const actor = actorFor(chapter);
     drawCharacter(actor.character, instant);
     strip.name.textContent = actor.role ? `${actor.name} \u00b7 ${actor.role}`.toUpperCase() : actor.name.toUpperCase();
-    strip.timelineTitle.textContent = `${personaRecord.name}\u2019s story \u00b7 ${data.lenses[lensId].label}`.toUpperCase();
+    const storyName = lensId === promptFlowId ? employeeRecord.label : `${personaRecord.name}\u2019s story`;
+    strip.timelineTitle.textContent = `${storyName} \u00b7 ${data.lenses[lensId].label}`.toUpperCase();
     setThought(chapter.thought);
     updateTimeline();
   }
@@ -721,12 +724,12 @@
     });
   }
 
-  function restart() {
+  function restart(chapterId) {
     buildChapters();
     renderScrubber();
     renderTimeline();
     cur = -1;
-    goTo(0, { rebuild: true });
+    goTo(chapters.findIndex(({ id }) => id === chapterId), { rebuild: true });
   }
 
   /* ---------- controls ---------- */
@@ -747,7 +750,7 @@
 
   function renderLensOptions(preferred = lensId) {
     const entries = Object.entries(data.lenses).filter(([, lens]) => (
-      lens.audience === viewId && (viewId !== 'employee' || lens.employeeRole === employeeId)
+      lens.audience === viewId && (!lens.employeeRole || lens.employeeRole === employeeId)
     ));
     const group = (label, items) => {
       if (!items.length) return null;
@@ -767,6 +770,23 @@
       : entries.find(([id]) => id === defaultLens)?.[0] || entries[0]?.[0];
     if (!lensId) throw new Error(`No talk tracks are available for the ${viewId} view`);
     $('lens').value = lensId;
+    updatePromptFlowButton();
+  }
+
+  function updatePromptFlowButton() {
+    const button = $('prompt-flow');
+    button.hidden = viewId !== 'employee' || !data.lenses[promptFlowId];
+    button.textContent = lensId === promptFlowId ? 'Back to employee story' : 'Behind the prompt';
+  }
+
+  function chooseLens(next) {
+    const previous = chapters[cur]?.id;
+    if (next === promptFlowId && lensId !== promptFlowId) promptReturnChapter = previous;
+    const resume = lensId === promptFlowId ? promptReturnChapter : previous;
+    lensId = next;
+    $('lens').value = lensId;
+    updatePromptFlowButton();
+    restart(next === promptFlowId ? undefined : resume);
   }
 
   function chooseIndustry() {
@@ -958,6 +978,7 @@
     for (const { id } of data.views) $(`view-${id}`).addEventListener('click', () => {
       if (viewId === id) return;
       viewId = id;
+      promptReturnChapter = undefined;
       for (const view of data.views) $(`view-${view.id}`).setAttribute('aria-pressed', String(view.id === viewId));
       $('role-field').hidden = viewId !== 'employee';
       renderLensOptions();
@@ -966,6 +987,7 @@
     });
     $('role').addEventListener('change', () => {
       employeeId = $('role').value;
+      promptReturnChapter = undefined;
       employeeRecord = data.employees.find(({ id }) => id === employeeId);
       renderLensOptions();
       buildBoard();
@@ -973,15 +995,10 @@
     });
     $('industry').addEventListener('change', () => { chooseIndustry(); buildBoard(); restart(); });
     $('persona').addEventListener('change', () => { choosePersona(); buildBoard(); restart(); });
-    $('lens').addEventListener('change', () => {
-      const previous = chapters[cur]?.id;
-      lensId = $('lens').value;
-      buildChapters();
-      renderScrubber();
-      renderTimeline();
-      const keep = chapters.findIndex(({ id }) => id === previous);
-      cur = -1;
-      goTo(keep >= 0 ? keep : 0, { rebuild: true });
+    $('lens').addEventListener('change', () => chooseLens($('lens').value));
+    $('prompt-flow').addEventListener('click', () => {
+      const roleLens = Object.keys(data.lenses).find((id) => data.lenses[id].employeeRole === employeeId);
+      chooseLens(lensId === promptFlowId ? roleLens : promptFlowId);
     });
     $('stack').addEventListener('change', () => {
       stack = data.stacks.find(({ id }) => id === $('stack').value);

@@ -227,6 +227,27 @@ test('Target experiments draw a separate web delivery and measurement path', () 
   }
 });
 
+test('Coworker prompt processing stays in Employee and makes approval precede a write', () => {
+  const prompt = lenses['coworker-prompt-flow'];
+  assert.equal(prompt.audience, 'employee');
+  assert.equal(prompt.employeeRole, undefined, 'the detour is shared by all employee roles');
+  assert.ok(prompt.chapters.every((id) => chapters[id].actor === 'employee'));
+  const drawn = prompt.chapters.flatMap((id) => chapters[id].steps.flatMap(({ show }) => show || []));
+  assert.ok(drawn.includes('cw-read') && drawn.indexOf('cw-read') < drawn.indexOf('cw-confirm'));
+  assert.ok(drawn.includes('cw-confirm-result') && drawn.indexOf('cw-confirm-result') < drawn.indexOf('cw-write'));
+  for (const [id, from, to] of [
+    ['cw-model-loop', 'cw-harness', 'cw-model'],
+    ['cw-confirm-result', 'cw-confirm', 'cw-harness'],
+    ['cw-write', 'cw-gateway', 'cw-tools'],
+    ['cw-response', 'cw-harness', 'cw-client'],
+  ]) {
+    assert.ok(drawn.includes(id), `${id}: flow must be visible`);
+    assert.equal(board.links[id].from, from);
+    assert.equal(board.links[id].to, to);
+  }
+  assert.equal(board.links['cw-write'].dash, true);
+});
+
 test('boxes drawn in the same talk track never overlap', () => {
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   for (const [id, lens] of Object.entries(lenses)) {

@@ -63,6 +63,12 @@
         "audience": "employee"
       },
       {
+        "id": "coworker-security",
+        "file": "tracks/coworker-security.json",
+        "category": "employee",
+        "audience": "employee"
+      },
+      {
         "id": "solution-ajo",
         "file": "tracks/solutions/ajo.json",
         "category": "solutions",

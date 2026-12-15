@@ -227,6 +227,8 @@ Everything is configured by the **schema v3** data modules under `web/profile-vi
 
 The Adobe Target track is an illustrative [Web SDK A/B test](https://experienceleague.adobe.com/en/docs/platform-learn/implement-web-sdk/applications-setup/setup-target), not Journey Optimizer offer ranking. Each persona's `targetExample` supplies the control, challenger, and success metric labels. Keep activity QA, web delivery, and Target or [Analytics for Target](https://experienceleague.adobe.com/en/docs/target/using/integrate/a4t/a4t) reporting distinct from AJO Decisioning.
 
+The **Behind the prompt** walkthrough (`tracks/coworker-security.json`) is a shared Employee lens, not part of the role stories or Customer view. Keep the model planning loop separate from tool execution, and keep the conditional write edge behind employee confirmation. Use fictional prompts only. The original drawing and speaker notes are grounded in the November 2026 Adobe CX Enterprise Coworker Security Overview (pp. 4–7); do not add the source PDF to the hosting tree.
+
 Use colours only through the `--wb-*` tokens in `home.css` and `aep-theme.css`. Use existing approved catalog paths for logos. Do not add internal reference files, customer data or unsupported product claims. Run `node --test scripts/architecture-story.test.mjs` before syncing the Profile Viewer mirror.
 
 ### Architecture diagram (`aep-architecture-apps`) — logos & martech taxonomy
