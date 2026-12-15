@@ -10,12 +10,13 @@
       "thought": "Let’s see what’s possible.",
       "moment": "{customer} lands on the brand’s website or opens its mobile app. First, show only the technology supporting that experience.",
       "cam": [0, 300, 1920],
-      "say": "Start with {customer}, not a platform box. The customer owns the website or mobile app. AEM Sites can deliver the web experience, while AEM Assets supplies approved images and media for web and app. These are grouped here as experience support, not a content-production workflow. When enabled, Brand Concierge is an optional natural-language experience; validate its approved sources and integration separately.",
+      "say": "Start with {customer}, not a platform box. The customer owns the website or mobile app. AEM Sites can deliver the web experience, while AEM Assets supplies approved images and media. Creative Cloud is where the team makes that content. Double-click it to show how creative moves through review into AEM. When enabled, Brand Concierge is an optional natural-language experience with its own sources and integration.",
       "ask": "Where does {customer} start today: your website or your app? Would a natural-language conversation help?",
       "steps": [
         { "show": ["xp-persona"], "walk": "xp-persona", "wait": 1400 },
         { "show": ["xp-channel", "xp-person-channel"], "wait": 1000 },
         { "show": ["xp-aem", "xp-aem-channel"], "wait": 1000 },
+        { "show": ["xp-creative", "xp-creative-aem"], "wait": 800 },
         { "show": ["xp-concierge", "xp-channel-concierge"], "wait": 1000 }
       ]
     },
@@ -29,7 +30,7 @@
       "say": "Keep the experience in place. Now reveal Web SDK or Mobile SDK and then the Edge Network. A configured datastream routes permitted events and requests to enabled services. The AEP outline is only an orientation point for the next discussion; no Data Lake, Profile or identity story has been drawn yet. The website CDN used by AEM is not the AEP Edge Network, and no direct Concierge-to-Edge integration is implied.",
       "ask": "Which search signals may be collected, and what consent is required before the SDK sends them?",
       "steps": [
-        { "show": ["xp-persona", "xp-channel", "xp-person-channel", "xp-aem", "xp-aem-channel", "xp-concierge", "xp-channel-concierge"], "wait": 600 },
+        { "show": ["xp-persona", "xp-channel", "xp-person-channel", "xp-aem", "xp-aem-channel", "xp-creative", "xp-creative-aem", "xp-concierge", "xp-channel-concierge"], "wait": 600 },
         { "show": ["xp-sdk", "xp-channel-sdk"], "wait": 1000 },
         { "pulse": [{ "l": "xp-channel-sdk", "ink": "orange", "label": "permitted search event" }], "wait": 1100 },
         { "show": ["xp-edge", "xp-sdk-edge"], "wait": 1000 },
@@ -47,7 +48,7 @@
       "say": "Keep the website, app and Edge in view as context while opening the AEP foundation. A configured datastream can route a permitted event into an XDM-based dataset in the data lake. Separately, eligible Profile-enabled data can contribute to Real-Time Customer Profile. Identity Service can relate identifiers when eligible identity signals and configuration support it; an anonymous interaction is not automatically a known person. Merge policies, consent and dataset configuration govern what can be used. This is a conceptual view, not a claim that the data lake sends data to Profile.",
       "ask": "Which interaction is useful to collect, which identities are permitted, and when should the dataset contribute to Profile?",
       "steps": [
-        { "show": ["xp-persona", "xp-channel", "xp-person-channel", "xp-aem", "xp-aem-channel", "xp-concierge", "xp-channel-concierge", "xp-sdk", "xp-channel-sdk", "xp-edge", "xp-sdk-edge"], "wait": 1300 },
+        { "show": ["xp-persona", "xp-channel", "xp-person-channel", "xp-aem", "xp-aem-channel", "xp-creative", "xp-creative-aem", "xp-concierge", "xp-channel-concierge", "xp-sdk", "xp-channel-sdk", "xp-edge", "xp-sdk-edge"], "wait": 1300 },
         { "show": ["xp-ingest", "xp-edge-ingest"], "wait": 950 },
         { "pulse": [{ "l": "xp-edge-ingest", "ink": "orange", "label": "configured event route" }], "wait": 1200 },
         { "show": ["xp-lake", "xp-ingest-lake"], "wait": 950 },
@@ -732,7 +733,7 @@
   "board": {
     "nodes": {
       "xp-ingest": {
-        "x": 350, "y": 630, "w": 260, "h": 85,
+        "x": 390, "y": 630, "w": 260, "h": 85,
         "ink": "orange", "title": "Experience events", "sub": "configured datastream · XDM",
         "info": {
           "what": "A permitted experience event from the Edge Network, routed to configured Platform services.",
@@ -741,7 +742,7 @@
         }
       },
       "xp-lake": {
-        "x": 350, "y": 770, "w": 330, "h": 90,
+        "x": 390, "y": 770, "w": 330, "h": 90,
         "ink": "blue", "title": "Data lake", "sub": "XDM schemas · datasets",
         "info": {
           "what": "Experience Platform datasets store events and records structured with XDM schemas.",
@@ -750,7 +751,7 @@
         }
       },
       "xp-identity": {
-        "x": 720, "y": 770, "w": 210, "h": 90,
+        "x": 760, "y": 770, "w": 210, "h": 90,
         "ink": "teal", "title": "Identity Service", "sub": "eligible identity signals",
         "info": {
           "what": "Identity Service relates identifiers when appropriately configured identity signals are provided.",
@@ -759,7 +760,7 @@
         }
       },
       "xp-profile": {
-        "x": 960, "y": 770, "w": 290, "h": 90,
+        "x": 1000, "y": 770, "w": 290, "h": 90,
         "ink": "green", "title": "Real-Time Customer Profile", "sub": "Profile-enabled data · merge policy",
         "logo": "images/smock-realtime-customer-profile-18.svg",
         "info": {
@@ -793,6 +794,16 @@
           "what": "AEM Sites delivers web experiences; AEM Assets manages and delivers approved media.",
           "value": "Support the customer experience without opening a separate content-production story.",
           "tech": "Sites and its delivery/CDN support the website. Assets can supply media for web and native apps; AEM does not host the native app runtime. A website CDN is distinct from the AEP Edge Network."
+        }
+      },
+      "xp-creative": {
+        "x": 330, "y": 927, "w": 300, "h": 113,
+        "ink": "red", "title": "Creative Cloud", "sub": "Double-click for creative flow",
+        "logo": "images/creative-cloud-app-icon.png", "drillDown": "creative-flow",
+        "info": {
+          "what": "The tools creative teams use to make the images, graphics and video behind the experience.",
+          "value": "Follow a creative asset from authoring and review to approved reuse in AEM.",
+          "tech": "Creative tools, Frame.io review and asset delivery have distinct roles. Use the team's agreed export or configured integration to place approved files in AEM Assets."
         }
       },
       "xp-concierge": {
@@ -834,7 +845,7 @@
         }
       },
       "xp-record-ingest": {
-        "x": 650, "y": 630, "w": 250, "h": 85,
+        "x": 690, "y": 630, "w": 250, "h": 85,
         "ink": "teal", "title": "Record ingestion", "sub": "source connector · XDM mapping",
         "info": {
           "what": "A configured source route maps customer records into an Experience Platform dataset.",
@@ -852,7 +863,7 @@
         }
       },
       "xp-fac": {
-        "x": 950, "y": 630, "w": 270, "h": 85,
+        "x": 990, "y": 630, "w": 270, "h": 85,
         "ink": "teal", "title": "Federated Audiences", "sub": "optional · query in place",
         "info": {
           "what": "Federated Audience Composition can query data in supported customer warehouses.",
@@ -861,7 +872,7 @@
         }
       },
       "xp-rtcdp": {
-        "x": 1300, "y": 840, "w": 290, "h": 85,
+        "x": 1340, "y": 840, "w": 290, "h": 85,
         "ink": "yellow", "title": "Real-Time CDP", "sub": "optional · governed audiences",
         "info": {
           "what": "Real-Time CDP can assemble and activate governed audiences to configured destinations.",
@@ -870,7 +881,7 @@
         }
       },
       "xp-decision": {
-        "x": 1300, "y": 620, "w": 290, "h": 85,
+        "x": 1340, "y": 620, "w": 290, "h": 85,
         "ink": "pink", "title": "Journey Optimizer Decisioning", "sub": "eligible offer · ranked proposition",
         "info": {
           "what": "Decisioning selects an eligible proposition for a configured inbound placement.",
@@ -879,7 +890,7 @@
         }
       },
       "xp-ajo": {
-        "x": 1300, "y": 730, "w": 290, "h": 85,
+        "x": 1340, "y": 730, "w": 290, "h": 85,
         "ink": "purple", "title": "Journey Optimizer", "sub": "trigger · wait · check · exit",
         "info": {
           "what": "An optional outbound journey responds to configured events or audience entry.",
@@ -915,7 +926,7 @@
         }
       },
       "xp-cja": {
-        "x": 1300, "y": 950, "w": 290, "h": 85,
+        "x": 1340, "y": 950, "w": 290, "h": 85,
         "ink": "blue", "title": "Customer Journey Analytics", "sub": "selected datasets · cross-channel view",
         "info": {
           "what": "Customer Journey Analytics can analyse selected Experience Platform datasets.",
@@ -1014,6 +1025,7 @@
       "xp-cja-bi": { "from": "xp-cja", "to": "xp-bi", "ink": "teal", "flow": "egress", "path": "M1445,1035 Q1445,1048 1420,1048 H340 Q285,1048 285,955 Q285,925 270,925" },
       "xp-person-channel": { "from": "xp-persona", "to": "xp-channel", "ink": "ink", "flow": "intra" },
       "xp-aem-channel": { "from": "xp-aem", "to": "xp-channel", "ink": "red", "flow": "activation" },
+      "xp-creative-aem": { "from": "xp-creative", "to": "xp-aem", "ink": "red", "flow": "intra", "dash": true },
       "xp-channel-concierge": { "from": "xp-channel", "to": "xp-concierge", "ink": "pink", "flow": "intra", "both": true, "dash": true },
       "xp-channel-sdk": { "from": "xp-channel", "to": "xp-sdk", "ink": "orange", "flow": "ingress" },
       "xp-sdk-edge": { "from": "xp-sdk", "to": "xp-edge", "ink": "orange", "flow": "ingress" },

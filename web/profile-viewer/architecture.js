@@ -162,6 +162,7 @@
   let lensId;
   const promptFlowId = 'coworker-prompt-flow';
   let promptReturnChapter;
+  let drillReturn;
   let stack;
   let chapters = [];
   let cur = -1;
@@ -213,7 +214,15 @@
   }
 
   function nodeView(id) {
-    const node = data.board.nodes[id];
+    const source = data.board.nodes[id];
+    const node = ['concierge', 'creative'].includes(source.layoutId)
+      ? {
+        ...source,
+        title: interpolate(source.title),
+        sub: interpolate(source.sub),
+        info: Object.fromEntries(Object.entries(source.info).map(([key, value]) => [key, interpolate(value)])),
+      }
+      : source;
     if (node.persona) {
       const actor = actorFor(node);
       return { ...node, title: actor.name, sub: actor.role };
@@ -289,7 +298,7 @@
     el('path', { d: roughRect(n.x, n.y, n.w, n.h, rand, 2.5), class: 'wb-stroke', pathLength: 1 }, g);
     el('path', { d: roughRect(n.x, n.y, n.w, n.h, rand, 3.5), class: 'wb-stroke wb-stroke-2', pathLength: 1 }, g);
 
-    const t = el('g', { class: 'wb-el wb-txt' }, layers.text);
+    const t = el('g', { class: 'wb-el wb-txt', 'pointer-events': n.drillDown ? 'none' : null }, layers.text);
     if (n.chip) {
       addText(t, n.title, n.x + n.w / 2, n.y + n.h / 2 + 8, 22, n.ink, 700, 'middle', n.w - 22);
     } else if (n.customer) {
@@ -355,7 +364,7 @@
       class: `wb-el wb-link wb-flow-${flow}${link.dash ? ' wb-dash' : ''}`,
       style: `--c:${inkVar(link.ink)}`,
       role: 'img',
-      'aria-label': `${data.board.nodes[link.from].title} to ${data.board.nodes[link.to].title}: ${FLOW_LABELS[flow] || FLOW_LABELS.intra}`,
+      'aria-label': `${nodeView(link.from).title} to ${nodeView(link.to).title}: ${FLOW_LABELS[flow] || FLOW_LABELS.intra}`,
     }, layers.links);
     const attrs = { d, class: 'wb-stroke', 'marker-end': `url(#wb-mk-${link.ink})` };
     if (link.both) attrs['marker-start'] = `url(#wb-mk-${link.ink})`;
@@ -662,7 +671,7 @@
 
   function getSceneBounds(chapter) {
     const ids = chapter.steps.flatMap((step) => step.show ?? []);
-    return getSceneBoundsFromIds(new Set(chapter.scene === 'concierge' ? [...shown, ...ids] : ids));
+    return getSceneBoundsFromIds(new Set(['concierge', 'creative'].includes(chapter.scene) ? [...shown, ...ids] : ids));
   }
 
   function cameraForBounds(bounds, fallback = FULL) {
@@ -739,7 +748,7 @@
     const scale = 1 + (target.scale - 1) * progress;
     const transform = `translate(${fx(target.x * progress)},${fx(target.y * progress)}) scale(${scale})`;
     const contextIds = [
-      'xp-persona', 'xp-channel', 'xp-person-channel', 'xp-aem', 'xp-aem-channel',
+      'xp-persona', 'xp-channel', 'xp-person-channel', 'xp-aem', 'xp-aem-channel', 'xp-creative', 'xp-creative-aem',
       'xp-concierge', 'xp-channel-concierge', 'xp-sdk', 'xp-channel-sdk', 'xp-edge', 'xp-sdk-edge',
     ];
     for (const id of contextIds) for (const element of els[id] || []) element.setAttribute('transform', transform);
@@ -751,7 +760,7 @@
     for (const key of ['x', 'y', 'width', 'height']) {
       platformGuide.outline.setAttribute(key, fx(value(from[key], to[key])));
     }
-    platformGuide.title.setAttribute('x', fx(value(1440, 520)));
+    platformGuide.title.setAttribute('x', fx(value(1440, 560)));
     platformGuide.title.setAttribute('y', fx(value(755, 594)));
     platformGuide.subtitle.setAttribute('visibility', progress < 0.5 ? 'visible' : 'hidden');
   }
@@ -914,21 +923,37 @@
 
   /* ---------- chapters ---------- */
 
-  function storyPersona() {
-    const id = data.lenses[lensId].persona;
-    if (!id) return personaRecord;
-    const persona = data.industries.flatMap((industry) => industry.personas).find((item) => item.id === id);
-    if (!persona) throw new Error(`Unknown story persona: ${id}`);
-    return persona;
+  function storyValues() {
+    const example = personaRecord.concierge;
+    return {
+      customer: personaRecord.name,
+      goal: (personaRecord.kpis || []).find((kpi) => /^goal:/i.test(kpi))?.replace(/^goal:\s*/i, '') || '',
+      ...(example && {
+        question: example.question,
+        reply: example.reply,
+        skill: example.skill.title,
+        skillWhat: example.skill.what,
+        content: example.content.title,
+        contentSub: example.content.sub,
+        live: example.live.title,
+        liveSub: example.live.sub,
+        liveNeed: example.live.need,
+      }),
+    };
+  }
+
+  function interpolate(value) {
+    if (typeof value !== 'string') return value;
+    const values = storyValues();
+    return value.replace(/\{(\w+)\}/g, (match, key) => {
+      if (!Object.hasOwn(values, key)) throw new Error(`${personaRecord.id}: no story value for ${match}`);
+      return values[key];
+    });
   }
 
   function buildChapters() {
     const lens = data.lenses[lensId];
-    const persona = storyPersona();
-    const goal = (persona.kpis || []).find((kpi) => /^goal:/i.test(kpi))?.replace(/^goal:\s*/i, '') || '';
-    const interpolate = (value) => typeof value === 'string'
-      ? value.replaceAll('{customer}', persona.name).replaceAll('{goal}', goal)
-      : value;
+    const persona = personaRecord;
     chapters = lens.chapters.map((id) => {
       const chapter = data.chapters[id];
       const moment = persona.moments?.[id] || {};
@@ -937,7 +962,7 @@
       if (id === 'experience-search') {
         resolved.thought = persona.moments?.discover?.thought || resolved.thought;
       }
-      for (const key of ['panel', 'thought', 'moment', 'say', 'ask']) resolved[key] = interpolate(resolved[key]);
+      for (const key of ['title', 'panel', 'thought', 'moment', 'say', 'ask']) resolved[key] = interpolate(resolved[key]);
       return { id, ...resolved };
     });
     const finalChapter = chapters.at(-1);
@@ -954,8 +979,7 @@
     if (chapter.actor === 'employee') {
       return { name: employeeRecord.name, character: employeeRecord.character, role: employeeRecord.label };
     }
-    const persona = storyPersona();
-    return { name: persona.name, character: persona.character, role: persona.label.split('\u00b7')[1]?.trim() };
+    return { name: personaRecord.name, character: personaRecord.character, role: personaRecord.label.split('\u00b7')[1]?.trim() };
   }
 
   function updateCaption(chapter) {
@@ -990,14 +1014,14 @@
 
   function updateStrip(chapter, instant) {
     const actor = actorFor(chapter);
-    const personaOnBoard = ['experience', 'marketer', 'concierge'].includes(chapter.scene);
+    const personaOnBoard = ['experience', 'marketer', 'concierge', 'creative'].includes(chapter.scene);
     strip.character.style.display = personaOnBoard ? 'none' : '';
     strip.tail.setAttribute('visibility', personaOnBoard ? 'hidden' : 'visible');
     strip.bubble.setAttribute('transform', personaOnBoard ? 'translate(-210,0)' : 'translate(0,0)');
     strip.name.setAttribute('x', personaOnBoard ? 120 : 300);
     drawCharacter(actor.character, instant);
     strip.name.textContent = actor.role ? `${actor.name} \u00b7 ${actor.role}`.toUpperCase() : actor.name.toUpperCase();
-    const storyName = lensId === promptFlowId ? employeeRecord.label : `${storyPersona().name}\u2019s story`;
+    const storyName = lensId === promptFlowId ? employeeRecord.label : `${personaRecord.name}\u2019s story`;
     strip.timelineTitle.textContent = `${storyName} \u00b7 ${data.lenses[lensId].label}`.toUpperCase();
     setThought(chapter.thought);
     updateTimeline();
@@ -1009,7 +1033,7 @@
       if (token !== runId) return false;
       for (const id of step.show || []) inScene.add(id);
       const stepBounds = getSceneBoundsFromIds(inScene);
-      if (stepBounds && !['experience', 'marketer', 'concierge'].includes(chapters[index].scene)) {
+      if (stepBounds && !['experience', 'marketer', 'concierge', 'creative'].includes(chapters[index].scene)) {
         sceneBounds = stepBounds;
         setCam(cameraForBounds(stepBounds, step.cam || chapters[index].cam || FULL));
       }
@@ -1024,7 +1048,7 @@
 
   function stickyNotes() {
     const lens = data.lenses[lensId];
-    return lens.persona ? lens.value : [...lens.value, ...(personaRecord.kpis || [])].slice(0, 6);
+    return [...lens.value, ...(personaRecord.kpis || [])].slice(0, 6);
   }
 
   async function runValue(token) {
@@ -1090,7 +1114,7 @@
       runValue(token);
       return;
     }
-    if (reduce) {
+    if (reduce || options.complete) {
       chapter.steps.forEach((step) => step.show && reveal(step.show, true));
       return;
     }
@@ -1102,17 +1126,14 @@
     });
   }
 
-  function restart(chapterId) {
+  function restart(chapterId, options) {
     $('concierge').hidden = lensId !== 'full';
     $('coworker').hidden = lensId !== 'agentic';
-    const fixedPersona = Boolean(data.lenses[lensId].persona);
-    $('industry-field').hidden = fixedPersona;
-    $('persona-field').hidden = fixedPersona;
     buildChapters();
     renderScrubber();
     renderTimeline();
     cur = -1;
-    goTo(chapters.findIndex(({ id }) => id === chapterId), { rebuild: true });
+    goTo(chapters.findIndex(({ id }) => id === chapterId), { rebuild: true, ...options });
   }
 
   /* ---------- controls ---------- */
@@ -1162,7 +1183,12 @@
     button.textContent = lensId === promptFlowId ? 'Back to employee story' : 'Behind the prompt';
   }
 
-  function chooseLens(next) {
+  function chooseLens(next, returnChapter) {
+    if (drillReturn) {
+      drillReturn = undefined;
+      $('drill-back').hidden = true;
+      renderLensOptions(next);
+    }
     const previous = chapters[cur]?.id;
     if (next === promptFlowId && lensId !== promptFlowId) promptReturnChapter = previous;
     const resume = lensId === promptFlowId ? promptReturnChapter : previous;
@@ -1170,7 +1196,31 @@
     $('lens').value = lensId;
     updatePromptFlowButton();
     buildBoard();
-    restart(next === promptFlowId ? undefined : resume);
+    restart(returnChapter ?? (next === promptFlowId ? undefined : resume),
+      returnChapter ? { instant: true, complete: true } : undefined);
+  }
+
+  function enterDrillDown(id) {
+    const next = data.board.nodes[id].drillDown;
+    const lens = data.lenses[next];
+    if (!lens) throw new Error(`${id}: unknown drill-down track ${next}`);
+    drillReturn = { lens: lensId, chapter: chapters[cur].id, node: id };
+    lensId = next;
+    const option = new Option(lens.label, next, false, true);
+    option.disabled = true;
+    $('lens').append(option);
+    const back = $('drill-back');
+    back.textContent = `Back to ${data.lenses[drillReturn.lens].label}`;
+    back.hidden = false;
+    buildBoard();
+    restart();
+    back.focus({ preventScroll: true });
+  }
+
+  function leaveDrillDown() {
+    const { lens, chapter, node } = drillReturn;
+    chooseLens(lens, chapter);
+    els[node][0].focus({ preventScroll: true });
   }
 
   function chooseIndustry() {
@@ -1213,6 +1263,9 @@
     $('card-what').textContent = node.info.what;
     $('card-value').textContent = node.info.value;
     $('card-tech').textContent = node.info.tech;
+    const drill = $('card-drill');
+    drill.hidden = !node.drillDown;
+    drill.onclick = node.drillDown ? () => enterDrillDown(id) : null;
     card.hidden = false;
     const stage = $('canvas').getBoundingClientRect();
     const box = anchorEl.getBoundingClientRect();
@@ -1224,7 +1277,7 @@
     const top = Math.max(8, Math.min(box.top - stage.top, stage.height - height - 8));
     card.style.left = `${left}px`;
     card.style.top = `${top}px`;
-    $('card-close').focus();
+    $('card-close').focus({ preventScroll: true });
   }
 
   function closeCard() {
@@ -1373,6 +1426,8 @@
     for (const { id } of data.views) $(`view-${id}`).addEventListener('click', () => {
       if (viewId === id) return;
       viewId = id;
+      drillReturn = undefined;
+      $('drill-back').hidden = true;
       promptReturnChapter = undefined;
       for (const view of data.views) $(`view-${view.id}`).setAttribute('aria-pressed', String(view.id === viewId));
       $('role-field').hidden = viewId !== 'employee';
@@ -1471,11 +1526,16 @@
     $('clear').addEventListener('click', clearInk);
     $('blank').addEventListener('click', () => { $('blank-board').hidden = !$('blank-board').hidden; });
     $('card-close').addEventListener('click', closeCard);
+    $('drill-back').addEventListener('click', leaveDrillDown);
 
     const board = $('board');
     board.addEventListener('click', (event) => {
       const target = event.target.closest('[data-node]');
       if (target && !tool) openCard(target.dataset.node, target);
+    });
+    board.addEventListener('dblclick', (event) => {
+      const id = event.target.closest('[data-node]')?.dataset.node;
+      if (id && !tool && data.board.nodes[id].drillDown) enterDrillDown(id);
     });
     board.addEventListener('keydown', (event) => {
       const target = event.target.closest('[data-node]');
@@ -1600,7 +1660,7 @@
   async function loadStoryData() {
     const [storyData, layout] = await Promise.all([
       import(new URL('architecture-data.mjs?v=20261215h', window.location.href)),
-      import(new URL('architecture-layout.mjs?v=20261215j', window.location.href)),
+      import(new URL('architecture-layout.mjs?v=20261215n', window.location.href)),
     ]);
     const { mergeArchitectureTracks } = storyData;
     architectureElementEnabled = storyData.architectureElementEnabled;

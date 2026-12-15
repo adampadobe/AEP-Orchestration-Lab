@@ -55,8 +55,8 @@
               </div>
             </div>
             <label class="wb-field" id="wb-role-field" hidden><span>Employee role</span><select id="wb-role"></select></label>
-            <label class="wb-field" id="wb-industry-field"><span>Industry</span><select id="wb-industry"></select></label>
-            <label class="wb-field" id="wb-persona-field"><span>Persona</span><select id="wb-persona"></select></label>
+            <label class="wb-field"><span>Industry</span><select id="wb-industry"></select></label>
+            <label class="wb-field"><span>Persona</span><select id="wb-persona"></select></label>
             <label class="wb-field"><span>Talk track</span><select id="wb-lens"></select></label>
             <label class="wb-field"><span>Customer technology</span><select id="wb-stack"></select></label>
             <div class="wb-toolbar-actions">
@@ -90,6 +90,7 @@
                   <dt>Why it matters</dt><dd id="wb-card-value"></dd>
                   <dt>Under the hood</dt><dd id="wb-card-tech"></dd>
                 </dl>
+                <button type="button" class="wb-chip-btn" id="wb-card-drill" hidden>Open creative flow</button>
               </div>
               <details class="wb-flow-legend" id="wb-flow-legend">
                 <summary aria-label="Data-flow key" title="Data-flow key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></summary>
@@ -107,6 +108,7 @@
 
             <div class="wb-transport">
               <div class="wb-transport-group" role="group" aria-label="Playback">
+                <button type="button" class="wb-chip-btn" id="wb-drill-back" hidden>Back to Full story</button>
                 <button type="button" class="wb-icon" id="wb-prev" aria-label="Previous chapter" title="Previous (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
                 <button type="button" class="wb-icon wb-icon--play" id="wb-play" aria-label="Pause" aria-pressed="true" title="Play / pause (Space)">
                   <svg id="wb-pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
@@ -173,6 +175,6 @@
   </div>
   <script defer src="aep-lab-nav.js"></script>
   <script defer src="aep-theme.js"></script>
-  <script defer src="architecture.js?v=20261215j"></script>
+  <script defer src="architecture.js?v=20261215n"></script>
 </body>
 </html>

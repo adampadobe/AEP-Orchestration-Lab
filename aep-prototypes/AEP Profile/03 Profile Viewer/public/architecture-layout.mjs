@@ -1,7 +1,7 @@
 const BOARD_WIDTH = 1920;
 const BOARD_GAP = 22;
 const MAX_NODE_WIDTH = 250;
-const LAYOUT_OFFSETS = { experience: 0, 'platform-intro': 0, 'marketer-story': 0, core: 0, content: 2000, agentic: 4500, solution: 7000, concierge: 0 };
+const LAYOUT_OFFSETS = { experience: 0, 'platform-intro': 0, 'marketer-story': 0, core: 0, content: 2000, agentic: 4500, solution: 7000, concierge: 0, creative: 0 };
 
 export const ARCHITECTURE_LAYOUTS = {
   experience: {
@@ -14,17 +14,17 @@ export const ARCHITECTURE_LAYOUTS = {
       { id: 'edge', label: 'At the edge', x: 1440, width: 400 },
     ],
     foundation: { x: 1040, y: 680, width: 800, height: 230 },
-    expandedFoundation: { x: 300, y: 560, width: 1320, height: 500 },
+    expandedFoundation: { x: 340, y: 560, width: 1300, height: 500 },
     contextTransform: { x: 20, y: 145, scale: 0.45 },
   },
   'platform-intro': {
     label: 'Platform introduction',
     fixed: true,
     zones: [
-      { id: 'customer', label: 'Customer systems', x: 0, width: 300 },
-      { id: 'foundation', label: 'Adobe Experience Platform', x: 300, width: 980 },
-      { id: 'applications', label: 'Adobe applications', x: 1280, width: 340 },
-      { id: 'customer-right', label: 'Customer engagement', x: 1620, width: 300 },
+      { id: 'customer', label: 'Customer systems', x: 0, width: 340 },
+      { id: 'foundation', label: 'Adobe Experience Platform', x: 340, width: 980 },
+      { id: 'applications', label: 'Adobe applications', x: 1320, width: 340 },
+      { id: 'customer-right', label: 'Customer engagement', x: 1660, width: 260 },
     ],
   },
   'marketer-story': {
@@ -46,6 +46,16 @@ export const ARCHITECTURE_LAYOUTS = {
       { id: 'entry', label: 'Customer website & systems', x: 0, width: 456 },
       { id: 'runtime', label: 'Adobe services', x: 456, width: 1024 },
       { id: 'reply', label: 'Customer experience & content', x: 1480, width: 440 },
+    ],
+  },
+  creative: {
+    label: 'The creative process behind the asset',
+    fixed: true,
+    authoredRoutes: true,
+    zones: [
+      { id: 'request', label: 'Brand team request', x: 0, width: 360 },
+      { id: 'work', label: 'Creative work in progress', x: 360, width: 1040 },
+      { id: 'deliver', label: 'Approved content & experience', x: 1400, width: 520 },
     ],
   },
   core: {
@@ -103,7 +113,7 @@ export const ARCHITECTURE_LAYOUTS = {
 const NODE_ZONES = {
   experience: {
     persona: ['xp-persona'],
-    engagement: ['xp-channel', 'xp-aem', 'xp-concierge'],
+    engagement: ['xp-channel', 'xp-aem', 'xp-creative', 'xp-concierge'],
     sdk: ['xp-sdk'],
     edge: ['xp-edge'],
   },
@@ -122,8 +132,13 @@ const NODE_ZONES = {
     applications: ['mk-genstudio', 'mk-cdp', 'mk-ajo', 'mk-cja'],
     engagement: ['mk-channel', 'mk-report'],
   },
+  creative: {
+    request: ['cf-brief'],
+    work: ['cf-workfront', 'cf-creative', 'cf-frame', 'cf-firefly', 'cf-storage'],
+    deliver: ['cf-assets', 'cf-sites', 'cf-persona'],
+  },
   concierge: {
-    entry: ['bc-visitor', 'bc-channel', 'bc-flight-api'],
+    entry: ['bc-visitor', 'bc-channel', 'bc-live-api'],
     runtime: ['bc-concierge', 'bc-skill', 'bc-integration', 'bc-guardrails', 'bc-answer', 'bc-analytics', 'bc-profile'],
     reply: ['bc-response', 'bc-knowledge'],
   },
@@ -198,6 +213,7 @@ const LAYOUT_BY_TRACK = {
   'solution-cja-egress': 'solution',
   'solution-content-analytics': 'solution',
   'solution-brand-concierge': 'concierge',
+  'creative-flow': 'creative',
 };
 
 const LAYER_BY_NODE = new Map([
@@ -205,13 +221,14 @@ const LAYER_BY_NODE = new Map([
     'pf-profile-dataset', 'pf-identity', 'pf-segments', 'pf-query', 'pf-ingestion-choice',
     'pf-governance', 'pf-consent', 'pf-destinations'].map((id) => [id, 'data']),
   ...['a-sites', 'a-assets', 'a-gen', 'a-ajo', 'r-msg', 'cs-brief', 'cs-workfront', 'cs-creative',
-    'cs-frame', 'cs-firefly', 'cs-production', 'cs-assets', 'cs-genstudio', 'cs-ads',
+    'xp-creative', 'cs-frame', 'cs-firefly', 'cs-production', 'cs-assets', 'cs-genstudio', 'cs-ads',
     'cs-insights', 'cs-commerce', 'cs-product-api', 'cs-customer-dam', 'cs-cms-cdn',
     'wf-request', 'wf-workfront', 'wf-plan', 'wf-tasks', 'wf-deliverable', 'wf-existing-pm',
     'frame-source', 'frame-io', 'frame-feedback', 'frame-approved', 'frame-customer-dam',
     'commerce-platform', 'commerce-catalog', 'commerce-storefront', 'commerce-customer-source',
     'mk-engage', 'mk-program', 'mk-engagement', 'mk-crm', 'mk-customer-platform', 'mk-existing-tool',
-    'cmp-customer-context', 'cmp-adobe-campaign', 'cmp-deployment-check', 'cmp-verified-path'].map((id) => [id, 'content']),
+    'cmp-customer-context', 'cmp-adobe-campaign', 'cmp-deployment-check', 'cmp-verified-path',
+    'cf-workfront', 'cf-creative', 'cf-frame', 'cf-firefly', 'cf-storage', 'cf-assets', 'cf-sites'].map((id) => [id, 'content']),
   ...['a-cja', 't-report', 'k-conn', 'k-view', 'k-ws', 'k-aud', 'cja-egress-view',
     'cja-egress-extension', 'cja-egress-bi', 'cja-egress-lake', 'cja-egress-query',
     'cja-egress-warehouse', 'ca-question', 'ca-scope', 'ca-candidates', 'ca-sources',
@@ -233,7 +250,7 @@ const CUSTOMER_OWNED = new Set([
   'mk-existing-tool', 'cmp-customer-context', 'cmp-verified-path', 'wf-request', 'wf-existing-pm',
   'frame-source', 'frame-approved', 'frame-customer-dam', 'cja-egress-bi', 'cja-egress-warehouse',
   'cja-egress-lake', 'ca-question', 'ca-sources', 'ca-existing-workflow',
-  'bc-visitor', 'bc-channel', 'bc-flight-api', 'bc-knowledge', 'bc-response',
+  'bc-visitor', 'bc-channel', 'bc-live-api', 'bc-knowledge', 'bc-response', 'cf-brief', 'cf-persona',
 ]);
 
 const FLOW_TYPES = new Set(['ingress', 'intra', 'egress', 'activation', 'approval']);

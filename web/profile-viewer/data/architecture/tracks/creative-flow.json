@@ -1,0 +1,582 @@
+{
+  "schemaVersion": 3,
+  "id": "creative-flow",
+  "audience": "customer",
+  "chapters": {
+    "cf-see": {
+      "title": "Start with the image {customer} sees",
+      "panel": "Work backwards",
+      "thought": "That looks right for me.",
+      "moment": "{customer} lands on the brand’s web page. The hero image, video and banner were all a creative project before they reached the page.",
+      "scene": "creative",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Work backwards from the experience. AEM Sites with Edge Delivery Services puts the page in front of {customer}, and the media on that page comes from AEM Assets, the governed library of approved content. The question for the rest of this walkthrough is how that asset was briefed, made, reviewed and approved before it was ready to use.",
+      "ask": "When a page needs new imagery today, how long does it take from request to live?",
+      "steps": [
+        {
+          "show": [
+            "cf-persona"
+          ],
+          "wait": 1100
+        },
+        {
+          "show": [
+            "cf-sites",
+            "cf-l-sites-persona"
+          ],
+          "wait": 950
+        },
+        {
+          "show": [
+            "cf-assets",
+            "cf-l-assets-sites"
+          ],
+          "wait": 950
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-assets-sites",
+              "ink": "red",
+              "label": "approved media"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "cf-brief": {
+      "title": "It started as a brief in Workfront",
+      "panel": "Plan the work",
+      "thought": "Who asked for this, and when is it due?",
+      "moment": "The brand team needs new content for the campaign {customer} will see. The request becomes planned, assigned work.",
+      "scene": "creative",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "The brand team’s brief lands in Workfront. Workfront Planning holds the campaign as a system of record, and Workfront Workflow turns it into a project with tasks, owners, deadlines and an approval path. Everyone involved can see what is being worked on and where it is stuck. Workfront is the spine of the creative process; the creative work itself happens in the applications designers already use.",
+      "ask": "Where do creative requests arrive today, and who decides what gets worked on first?",
+      "steps": [
+        {
+          "show": [
+            "cf-brief"
+          ],
+          "wait": 900
+        },
+        {
+          "show": [
+            "cf-workfront",
+            "cf-l-brief-workfront"
+          ],
+          "wait": 950
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-brief-workfront",
+              "ink": "orange",
+              "label": "brief → project"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "cf-create": {
+      "title": "Designers create in Creative Cloud",
+      "panel": "Create",
+      "thought": "Where are the latest files?",
+      "moment": "A designer picks up the Workfront task and builds the asset in Photoshop, Illustrator, InDesign, Premiere Pro or Express.",
+      "scene": "creative",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "The designer picks up the assigned task and works in Creative Cloud. Adobe cloud storage is the connective tissue: the Workfront project has a project folder there, so briefing material uploaded by the project team is available to the creative team, and the files designers produce land back in the same place. Nobody emails attachments or hunts for the latest version.",
+      "ask": "How do creative files move between your project team, agencies and designers today?",
+      "steps": [
+        {
+          "show": [
+            "cf-workfront"
+          ],
+          "wait": 600
+        },
+        {
+          "show": [
+            "cf-creative",
+            "cf-l-workfront-creative"
+          ],
+          "wait": 950
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-workfront-creative",
+              "ink": "purple",
+              "label": "assigned task"
+            }
+          ],
+          "wait": 1200
+        },
+        {
+          "show": [
+            "cf-storage",
+            "cf-l-creative-storage"
+          ],
+          "wait": 950
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-creative-storage",
+              "ink": "blue",
+              "label": "shared project folder"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "cf-review": {
+      "title": "Review in Frame.io, decide in Workfront",
+      "panel": "Review & approve",
+      "thought": "Is this the version we sign off?",
+      "moment": "Stakeholders review the work in context, the designer iterates, and the approver records a decision.",
+      "scene": "creative",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Frame.io is the review surface. New versions stack, reviewers leave frame-accurate comments on video and images, and editors see that feedback inside Premiere Pro. The approval itself is started and recorded in Workfront, using the Frame.io viewer: the decision—approved, approved with changes or needs work—returns to Workfront. Review comments stay in Frame.io and do not sync to Workfront.",
+      "ask": "How many review rounds does a typical asset go through, and where does feedback get lost?",
+      "steps": [
+        {
+          "show": [
+            "cf-workfront",
+            "cf-creative",
+            "cf-storage"
+          ],
+          "wait": 600
+        },
+        {
+          "show": [
+            "cf-frame",
+            "cf-l-creative-frame",
+            "cf-l-frame-storage"
+          ],
+          "wait": 950
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-creative-frame",
+              "ink": "red",
+              "label": "new version · feedback"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "show": [
+            "cf-l-frame-workfront"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-frame-workfront",
+              "ink": "green",
+              "label": "approval decision"
+            }
+          ],
+          "wait": 1400
+        }
+      ]
+    },
+    "cf-scale": {
+      "title": "Scale the variants with Firefly Services",
+      "panel": "Scale production",
+      "thought": "We need this in twelve sizes and four markets.",
+      "moment": "One approved master needs resizing, localisation and background variants for every page and channel {customer} might see.",
+      "scene": "creative",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Where the volume is high, Firefly Services adds generative AI and creative APIs—text to image, generative fill, background removal, resizing—behind Adobe I/O. Teams can automate repeatable steps with Workfront Fusion scenarios or the Firefly Creative Production Workflow Builder, and the outputs return to the project for review. This is optional: start with the manual flow and automate what repeats.",
+      "ask": "Which production tasks are repeated most often by hand today?",
+      "steps": [
+        {
+          "show": [
+            "cf-workfront",
+            "cf-storage"
+          ],
+          "wait": 600
+        },
+        {
+          "show": [
+            "cf-firefly",
+            "cf-l-workfront-firefly",
+            "cf-l-firefly-storage"
+          ],
+          "wait": 1000
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-workfront-firefly",
+              "ink": "purple",
+              "label": "automated variants"
+            }
+          ],
+          "wait": 1300
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-firefly-storage",
+              "ink": "blue",
+              "label": "outputs back for review"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    },
+    "cf-handoff": {
+      "title": "Send the approved asset to AEM",
+      "panel": "Publish",
+      "thought": "It’s approved—now it can go live.",
+      "moment": "Only the approved version leaves the creative workspace. It becomes a governed asset the web team can use on the page {customer} sees.",
+      "scene": "creative",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "From the approved Workfront document, the team sends the file to a linked AEM Assets folder, and Workfront metadata travels with it. In AEM Assets the asset is governed, renditioned through Dynamic Media and made available to business teams in Content Hub. AEM Sites authors place it on the page and Edge Delivery Services delivers it fast to {customer}. That is the whole chain: brief, create, review, approve, publish.",
+      "ask": "Who owns the handoff to your asset library today, and which metadata or usage rights must travel with the file?",
+      "steps": [
+        {
+          "show": [
+            "cf-workfront",
+            "cf-assets",
+            "cf-sites",
+            "cf-persona",
+            "cf-l-assets-sites",
+            "cf-l-sites-persona"
+          ],
+          "wait": 600
+        },
+        {
+          "show": [
+            "cf-l-workfront-assets"
+          ],
+          "wait": 900
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-workfront-assets",
+              "ink": "red",
+              "label": "send to AEM folder"
+            }
+          ],
+          "wait": 1400
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-assets-sites",
+              "ink": "red",
+              "label": "place on page"
+            }
+          ],
+          "wait": 1100
+        },
+        {
+          "pulse": [
+            {
+              "l": "cf-l-sites-persona",
+              "ink": "red",
+              "label": "delivered at the edge"
+            }
+          ],
+          "wait": 1300
+        }
+      ]
+    }
+  },
+  "lenses": {
+    "creative-flow": {
+      "label": "Creative Cloud · creative process",
+      "selectable": false,
+      "chapters": [
+        "cf-see",
+        "cf-brief",
+        "cf-create",
+        "cf-review",
+        "cf-scale",
+        "cf-handoff"
+      ],
+      "value": [
+        "One system of record for every creative request",
+        "Designers stay in the tools they know",
+        "Review and approval without hunting for versions",
+        "Only approved, governed assets reach the page"
+      ],
+      "valueSay": "Workfront is the spine, Creative Cloud and Frame.io are where the work is made and reviewed, Adobe cloud storage keeps everyone on the same files, and AEM governs and delivers only what was approved—so {customer} sees the right content, sooner.",
+      "audience": "customer"
+    }
+  },
+  "board": {
+    "nodes": {
+      "cf-brief": {
+        "x": 30,
+        "y": 420,
+        "w": 300,
+        "h": 140,
+        "ink": "orange",
+        "title": "Campaign brief",
+        "sub": "brand team · goals · deliverables",
+        "info": {
+          "what": "The brand or marketing team describes what is needed for the campaign {customer} will see.",
+          "value": "Start every asset from an agreed request rather than an untracked email.",
+          "tech": "Briefs can be submitted through Workfront request forms or planned as Workfront Planning records; the intake design is customer-specific."
+        }
+      },
+      "cf-workfront": {
+        "x": 400,
+        "y": 290,
+        "w": 960,
+        "h": 130,
+        "ink": "purple",
+        "title": "Workfront",
+        "sub": "Planning · Workflow · approvals — the system of record",
+        "logo": "images/corporate-express-product-logos/image44.png",
+        "info": {
+          "what": "Workfront Planning holds the campaign; Workfront Workflow manages the project, tasks, owners and approvals.",
+          "value": "Give every stakeholder one view of what is being made, by whom and by when.",
+          "tech": "In the Frame.io integration, Workfront is the system of record and approvals start in Workfront. The integration requires Frame.io V4 in the same IMS org."
+        }
+      },
+      "cf-creative": {
+        "x": 400,
+        "y": 520,
+        "w": 300,
+        "h": 150,
+        "ink": "red",
+        "title": "Creative Cloud",
+        "sub": "Photoshop · Illustrator · InDesign · Premiere Pro · Express",
+        "logo": "images/creative-cloud-app-icon.png",
+        "info": {
+          "what": "Designers and editors create the master assets in the Creative Cloud applications suited to the work.",
+          "value": "Keep craft and brand judgment with creative practitioners in the tools they already know.",
+          "tech": "Premiere Pro includes a Frame.io panel for uploading versions and viewing timecoded comments. Application availability depends on entitlements."
+        }
+      },
+      "cf-frame": {
+        "x": 730,
+        "y": 520,
+        "w": 300,
+        "h": 150,
+        "ink": "red",
+        "title": "Frame.io",
+        "sub": "versions · frame-accurate review",
+        "info": {
+          "what": "Reviewers compare versions and leave precise feedback on video, images and documents.",
+          "value": "Cut review rounds by keeping feedback attached to the exact frame and version.",
+          "tech": "Assets and version stacks sync with linked Workfront projects, and approval decisions return to Workfront. Comments do not sync between Frame.io and Workfront."
+        }
+      },
+      "cf-firefly": {
+        "x": 1060,
+        "y": 520,
+        "w": 300,
+        "h": 150,
+        "ink": "red",
+        "title": "Firefly Services",
+        "sub": "generate · resize · remove background",
+        "optional": true,
+        "info": {
+          "what": "Generative AI and creative APIs produce on-brand variants of an approved master at volume.",
+          "value": "Scale production for every size, market and channel without repeating manual work.",
+          "tech": "Available through Adobe I/O and automatable with Workfront Fusion or the Firefly Creative Production Workflow Builder. Confirm entitlements and any custom models."
+        }
+      },
+      "cf-storage": {
+        "x": 400,
+        "y": 770,
+        "w": 960,
+        "h": 100,
+        "ink": "blue",
+        "title": "Adobe cloud storage",
+        "sub": "one project folder shared by Workfront, Creative Cloud and Frame.io",
+        "info": {
+          "what": "Project documents and creative files live in a shared folder that each application can reach.",
+          "value": "Everyone works from the same files instead of emailing copies.",
+          "tech": "A Workfront project’s documents are available to the linked Frame.io project, and new creative versions return to the same folder for review and approval."
+        }
+      },
+      "cf-assets": {
+        "x": 1430,
+        "y": 290,
+        "w": 290,
+        "h": 150,
+        "ink": "red",
+        "title": "AEM Assets",
+        "sub": "governed library · Dynamic Media · Content Hub",
+        "info": {
+          "what": "Approved assets are stored, governed, renditioned and made available for reuse.",
+          "value": "Make the approved version the only one teams can find and use.",
+          "tech": "Workfront can send approved documents to a linked AEM Assets folder with one-way metadata mapping. Content Hub exposes approved assets to business teams."
+        }
+      },
+      "cf-sites": {
+        "x": 1430,
+        "y": 520,
+        "w": 290,
+        "h": 150,
+        "ink": "red",
+        "title": "AEM Sites",
+        "sub": "Edge Delivery Services · web pages",
+        "info": {
+          "what": "Authors place approved media on the page and publish it through Edge Delivery Services.",
+          "value": "Get approved content in front of customers quickly, with fast page performance.",
+          "tech": "Page publication is separate from creative approval. Confirm the configured asset access and delivery setup for the customer's site."
+        }
+      },
+      "cf-persona": {
+        "x": 1730,
+        "y": 445,
+        "w": 176,
+        "h": 300,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "persona": true,
+        "info": {
+          "what": "{customer} sees the finished, approved content on the brand’s page.",
+          "value": "Connect the creative process to the experience the customer actually receives.",
+          "tech": "{customer} is an illustrative persona."
+        }
+      }
+    },
+    "links": {
+      "cf-l-sites-persona": {
+        "from": "cf-sites",
+        "to": "cf-persona",
+        "ink": "red",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cf-l-assets-sites": {
+        "from": "cf-assets",
+        "to": "cf-sites",
+        "ink": "red",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "cf-l-brief-workfront": {
+        "from": "cf-brief",
+        "to": "cf-workfront",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cf-l-workfront-creative": {
+        "from": "cf-workfront",
+        "to": "cf-creative",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "fromAt": 0.15625,
+        "toSide": "t"
+      },
+      "cf-l-creative-storage": {
+        "from": "cf-creative",
+        "to": "cf-storage",
+        "ink": "blue",
+        "flow": "intra",
+        "both": true,
+        "fromSide": "b",
+        "toSide": "t",
+        "toAt": 0.15625
+      },
+      "cf-l-creative-frame": {
+        "from": "cf-creative",
+        "to": "cf-frame",
+        "ink": "red",
+        "flow": "intra",
+        "both": true,
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "cf-l-frame-storage": {
+        "from": "cf-frame",
+        "to": "cf-storage",
+        "ink": "blue",
+        "flow": "intra",
+        "both": true,
+        "dash": true,
+        "fromSide": "b",
+        "toSide": "t",
+        "toAt": 0.5
+      },
+      "cf-l-frame-workfront": {
+        "from": "cf-frame",
+        "to": "cf-workfront",
+        "ink": "green",
+        "flow": "approval",
+        "fromSide": "t",
+        "toSide": "b",
+        "toAt": 0.5
+      },
+      "cf-l-workfront-firefly": {
+        "from": "cf-workfront",
+        "to": "cf-firefly",
+        "ink": "purple",
+        "flow": "intra",
+        "dash": true,
+        "optional": true,
+        "fromSide": "b",
+        "fromAt": 0.84375,
+        "toSide": "t"
+      },
+      "cf-l-firefly-storage": {
+        "from": "cf-firefly",
+        "to": "cf-storage",
+        "ink": "blue",
+        "flow": "intra",
+        "dash": true,
+        "optional": true,
+        "fromSide": "b",
+        "toSide": "t",
+        "toAt": 0.84375
+      },
+      "cf-l-workfront-assets": {
+        "from": "cf-workfront",
+        "to": "cf-assets",
+        "ink": "red",
+        "flow": "approval",
+        "fromSide": "r",
+        "fromAt": 0.55,
+        "toSide": "l",
+        "toAt": 0.45
+      }
+    }
+  }
+}
