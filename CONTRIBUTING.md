@@ -90,6 +90,16 @@ This is the most often forgotten phase and the most dangerous. Even if your `git
 
 Phase C is a last-line safety gate, not a substitute for review. Production changes must already be merged through a pull request. If a build, mirror, dependency install, or verifier changes a tracked file after you switch to `main`, **stop**: commit that generated change on a feature branch and merge it through a new pull request before deploying.
 
+### Targeted Firebase production deploys
+
+Prefer deploying the smallest production scope that contains the merged change:
+
+- Hosting-only UI or static asset changes: `npm run deploy:hosting`.
+- Cloud Function changes: `npm run deploy:functions:batched -- --account <firebase-account> [--batch-size 3] [--pause-seconds 70] <function-name>...`. Pass only the changed function names, without the `functions:` prefix. The helper deploys at most five functions per batch, waits at least 60 seconds between batches, and retries quota-limited batches twice. It stops on other errors. Every Firebase CLI invocation still runs the production predeploy gate.
+- A release that changes both may deploy the named functions first, then `npm run deploy:hosting`; do not overlap production releases.
+
+The batch helper spreads writes over time to reduce 2nd-gen Functions mutation-quota pressure; it cannot raise or guarantee availability of Google's fixed per-region quota, especially if another deployment is active. Verify Firebase and gcloud identities separately before release, and use the exact clean `origin/main` SHA as required above. The existing `npm run deploy:production` remains the full `functions,hosting` deployment and should be reserved for releases that actually require both complete targets.
+
 ### Production release ownership and serialization
 
 Only one person or automation run owns a production release at a time. Announce the release in the team's normal coordination channel, include the merged Git SHA and intended scope (`hosting`, named functions, or both), and do not start another production deploy until the owner reports verification complete or failed.
