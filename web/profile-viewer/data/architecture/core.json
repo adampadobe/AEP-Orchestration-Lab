@@ -163,6 +163,12 @@
         "file": "tracks/creative-flow.json",
         "category": "content-supply-chain",
         "audience": "customer"
+      },
+      {
+        "id": "ingest-flow",
+        "file": "tracks/ingest-flow.json",
+        "category": "platform",
+        "audience": "customer"
       }
     ]
   },
@@ -1527,102 +1533,215 @@
     },
     "top": 300
   },
+  "techCategories": [
+    {
+      "id": "crm",
+      "label": "CRM",
+      "generic": "CRM",
+      "ingest": "Source connector · batch or streaming records",
+      "vendors": [
+        {
+          "id": "salesforce",
+          "label": "Salesforce",
+          "logo": "images/ecosystem-vendor-logos/salesforce.svg"
+        },
+        {
+          "id": "dynamics",
+          "label": "Dynamics 365"
+        },
+        {
+          "id": "hubspot",
+          "label": "HubSpot",
+          "logo": "images/ecosystem-vendor-logos/hubspot.svg"
+        },
+        {
+          "id": "generic",
+          "label": "CRM"
+        }
+      ]
+    },
+    {
+      "id": "warehouse",
+      "label": "Data warehouse",
+      "generic": "Data warehouse",
+      "ingest": "Federated Audience Composition queries in place, or a batch source",
+      "vendors": [
+        {
+          "id": "snowflake",
+          "label": "Snowflake",
+          "logo": "images/ecosystem-vendor-logos/snowflake.svg"
+        },
+        {
+          "id": "bigquery",
+          "label": "BigQuery",
+          "logo": "images/ecosystem-vendor-logos/googlebigquery.svg"
+        },
+        {
+          "id": "databricks",
+          "label": "Databricks",
+          "logo": "images/ecosystem-vendor-logos/databricks.svg"
+        },
+        {
+          "id": "generic",
+          "label": "Data warehouse"
+        }
+      ]
+    },
+    {
+      "id": "streaming",
+      "label": "Event streaming",
+      "generic": "Event streaming",
+      "ingest": "Streaming source connector or HTTP API",
+      "vendors": [
+        {
+          "id": "kafka",
+          "label": "Apache Kafka",
+          "logo": "images/ecosystem-vendor-logos/apachekafka.svg"
+        },
+        {
+          "id": "kinesis",
+          "label": "Amazon Kinesis",
+          "logo": "images/ecosystem-vendor-logos/amazonaws.svg"
+        },
+        {
+          "id": "event-hubs",
+          "label": "Azure Event Hubs",
+          "logo": "images/ecosystem-vendor-logos/microsoftazure.svg"
+        },
+        {
+          "id": "pubsub",
+          "label": "Google Pub/Sub",
+          "logo": "images/ecosystem-vendor-logos/googlecloud.svg"
+        },
+        {
+          "id": "generic",
+          "label": "Event streaming"
+        }
+      ]
+    },
+    {
+      "id": "callcenter",
+      "label": "Contact centre",
+      "generic": "Contact centre",
+      "ingest": "Batch source connector for cases and interactions",
+      "vendors": [
+        {
+          "id": "service-cloud",
+          "label": "Salesforce Service Cloud",
+          "logo": "images/ecosystem-vendor-logos/salesforce.svg"
+        },
+        {
+          "id": "zendesk",
+          "label": "Zendesk",
+          "logo": "images/ecosystem-vendor-logos/zendesk.svg"
+        },
+        {
+          "id": "generic",
+          "label": "Contact centre"
+        }
+      ]
+    },
+    {
+      "id": "bi",
+      "label": "BI tools",
+      "generic": "BI tools",
+      "ingest": "Reads analysis-ready data from Customer Journey Analytics or Query Service",
+      "vendors": [
+        {
+          "id": "tableau",
+          "label": "Tableau",
+          "logo": "images/ecosystem-vendor-logos/tableau.svg"
+        },
+        {
+          "id": "looker",
+          "label": "Looker",
+          "logo": "images/ecosystem-vendor-logos/looker.svg"
+        },
+        {
+          "id": "power-bi",
+          "label": "Power BI"
+        },
+        {
+          "id": "generic",
+          "label": "BI tools"
+        }
+      ]
+    },
+    {
+      "id": "ads",
+      "label": "Paid media",
+      "generic": "Ad platforms",
+      "ingest": "Receives eligible audiences from Real-Time CDP destinations",
+      "vendors": [
+        {
+          "id": "meta",
+          "label": "Meta",
+          "logo": "images/ecosystem-vendor-logos/meta.svg"
+        },
+        {
+          "id": "tiktok",
+          "label": "TikTok",
+          "logo": "images/ecosystem-vendor-logos/tiktok.svg"
+        },
+        {
+          "id": "linkedin",
+          "label": "LinkedIn",
+          "logo": "images/ecosystem-vendor-logos/linkedin.svg"
+        },
+        {
+          "id": "generic",
+          "label": "Ad platforms"
+        }
+      ]
+    }
+  ],
   "stacks": [
     {
       "id": "snowflake",
       "label": "Snowflake · Salesforce · Meta",
-      "slots": {
-        "bi": {
-          "label": "Tableau",
-          "logo": "images/ecosystem-vendor-logos/tableau.svg"
-        },
-        "streaming": {
-          "label": "Apache Kafka",
-          "logo": "images/ecosystem-vendor-logos/apachekafka.svg"
-        },
-        "crm": {
-          "label": "Salesforce",
-          "logo": "images/ecosystem-vendor-logos/salesforce.svg"
-        },
-        "warehouse": {
-          "label": "Snowflake",
-          "logo": "images/ecosystem-vendor-logos/snowflake.svg"
-        },
-        "ads": {
-          "label": "Meta",
-          "logo": "images/ecosystem-vendor-logos/meta.svg"
-        }
+      "vendors": {
+        "crm": "salesforce",
+        "warehouse": "snowflake",
+        "streaming": "kafka",
+        "callcenter": "service-cloud",
+        "bi": "tableau",
+        "ads": "meta"
       }
     },
     {
       "id": "bigquery",
       "label": "BigQuery · HubSpot · TikTok",
-      "slots": {
-        "bi": {
-          "label": "Looker",
-          "logo": "images/ecosystem-vendor-logos/looker.svg"
-        },
-        "streaming": {
-          "label": "Google Cloud",
-          "logo": "images/ecosystem-vendor-logos/googlecloud.svg"
-        },
-        "crm": {
-          "label": "HubSpot",
-          "logo": "images/ecosystem-vendor-logos/hubspot.svg"
-        },
-        "warehouse": {
-          "label": "BigQuery",
-          "logo": "images/ecosystem-vendor-logos/googlebigquery.svg"
-        },
-        "ads": {
-          "label": "TikTok",
-          "logo": "images/ecosystem-vendor-logos/tiktok.svg"
-        }
+      "vendors": {
+        "crm": "hubspot",
+        "warehouse": "bigquery",
+        "streaming": "pubsub",
+        "callcenter": "zendesk",
+        "bi": "looker",
+        "ads": "tiktok"
       }
     },
     {
       "id": "databricks",
       "label": "Databricks · Azure · LinkedIn",
-      "slots": {
-        "bi": {
-          "label": "Power BI"
-        },
-        "streaming": {
-          "label": "Azure Event Hubs",
-          "logo": "images/ecosystem-vendor-logos/microsoftazure.svg"
-        },
-        "crm": {
-          "label": "Dynamics 365"
-        },
-        "warehouse": {
-          "label": "Databricks",
-          "logo": "images/ecosystem-vendor-logos/databricks.svg"
-        },
-        "ads": {
-          "label": "LinkedIn",
-          "logo": "images/ecosystem-vendor-logos/linkedin.svg"
-        }
+      "vendors": {
+        "crm": "dynamics",
+        "warehouse": "databricks",
+        "streaming": "event-hubs",
+        "callcenter": "generic",
+        "bi": "power-bi",
+        "ads": "linkedin"
       }
     },
     {
       "id": "generic",
       "label": "Generic (no vendors)",
-      "slots": {
-        "bi": {
-          "label": "BI tools"
-        },
-        "streaming": {
-          "label": "Streaming"
-        },
-        "crm": {
-          "label": "CRM"
-        },
-        "warehouse": {
-          "label": "Data warehouse"
-        },
-        "ads": {
-          "label": "Ad platforms"
-        }
+      "vendors": {
+        "crm": "generic",
+        "warehouse": "generic",
+        "streaming": "generic",
+        "callcenter": "generic",
+        "bi": "generic",
+        "ads": "generic"
       }
     }
   ],

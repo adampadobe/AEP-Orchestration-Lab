@@ -9,13 +9,13 @@ const read = (name) => JSON.parse(readFileSync(new URL(name, viewer), 'utf8'));
 const core = read('data/architecture/core.json');
 const tracks = core.manifest.tracks.map((entry) => read(`data/architecture/${entry.file}`));
 const story = prepareArchitectureLayout(mergeArchitectureTracks(core, tracks));
-const { version, inks, board, stacks, chapters, lenses, employees, industries } = story;
+const { version, inks, board, stacks, techCategories, chapters, lenses, employees, industries } = story;
 const has = (object, key) => Object.hasOwn(object, key);
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
 const engine = readFileSync(new URL('architecture.js', viewer), 'utf8');
 const page = readFileSync(new URL('architecture.html', viewer), 'utf8');
 const characters = new Set([...engine.match(/const CHARACTERS = \{([\s\S]*?)\n {2}\};/)[1].matchAll(/^ {4}(\w+): /gm)].map((m) => m[1]));
-const slots = ['bi', 'streaming', 'crm', 'warehouse', 'ads'];
+const slots = techCategories.map(({ id }) => id);
 const inkOk = (ink) => ink === undefined || ink === 'ink' || ink === 'ink-muted' || inks.includes(ink);
 
 test('every architecture node is assigned to an in-bounds zone and ownership', () => {
@@ -109,14 +109,81 @@ test('board nodes, links and notes are well formed and logos come from the appro
   for (const [id, note] of Object.entries(board.notes)) {
     assert.ok(Array.isArray(note.lines) && note.lines.every(text), `${id}: empty note`);
   }
+  for (const slot of ['bi', 'streaming', 'crm', 'warehouse', 'ads', 'callcenter']) assert.ok(slots.includes(slot), `${slot}: missing technology category`);
+  for (const category of techCategories) {
+    assert.ok(text(category.label) && text(category.ingest), `${category.id}: missing label or ingestion method`);
+    assert.equal(category.vendors.at(-1).id, 'generic', `${category.id}: needs a vendor-neutral choice`);
+    for (const vendor of category.vendors) {
+      assert.ok(text(vendor.id) && text(vendor.label), `${category.id}: invalid vendor`);
+      if (vendor.logo) checkLogo(`${category.id}.${vendor.id}`, vendor.logo);
+    }
+  }
   assert.ok(stacks.length > 0);
   for (const stack of stacks) {
     assert.ok(text(stack.id) && text(stack.label), 'invalid stack');
-    for (const slot of slots) {
-      assert.ok(text(stack.slots[slot]?.label), `${stack.id}: missing ${slot}`);
-      if (stack.slots[slot].logo) checkLogo(`${stack.id}.${slot}`, stack.slots[slot].logo);
+    for (const category of techCategories) {
+      assert.ok(category.vendors.some(({ id }) => id === stack.vendors[category.id]), `${stack.id}: unknown ${category.id} vendor`);
     }
   }
+});
+
+test('customer technology checklist hides unchecked systems and their flows everywhere', () => {
+  for (const id of ['xp-crm', 'xp-warehouse', 'xp-bi', 'xp-paid-media', 'c-crm', 'if-crm', 'if-warehouse', 'if-stream']) {
+    assert.ok(slots.includes(board.nodes[id].slot), `${id}: customer system must follow the checklist`);
+  }
+  const off = { tech: { crm: false } };
+  assert.equal(architectureElementEnabled(board, 'xp-crm', off), false);
+  assert.equal(architectureElementEnabled(board, 'xp-crm-ingest', off), false, 'a flow from a hidden system must disappear too');
+  assert.equal(architectureElementEnabled(board, 'xp-record-ingest', off), true, 'Adobe ingestion stays on the board');
+  assert.equal(architectureElementEnabled(board, 'xp-warehouse', off), true);
+  assert.equal(architectureElementEnabled(board, 'xp-crm', { tech: { crm: true } }), true);
+  assert.equal(architectureElementEnabled(board, 'xp-crm'), true, 'without a checklist every system is shown');
+  assert.ok(page.includes('id="wb-tech"') && page.includes('id="wb-tech-list"'), 'customer technology checklist is missing');
+});
+
+test('expandable boxes open into accurate parts, and CRM lists only checked systems', () => {
+  const expandable = Object.entries(board.nodes).filter(([, node]) => node.expand);
+  for (const id of ['xp-ingest', 'xp-record-ingest', 'xp-lake', 'xp-profile', 'xp-fac', 'xp-rtcdp', 'xp-crm']) {
+    assert.ok(board.nodes[id].expand, `${id}: missing level-two detail`);
+  }
+  for (const [id, node] of expandable) {
+    assert.ok(text(node.expand.title), `${id}: missing detail title`);
+    if (node.expand.source === 'tech') {
+      assert.ok(node.expand.categories.length > 0 && node.expand.categories.every((slot) => slots.includes(slot)), `${id}: unknown category`);
+      continue;
+    }
+    assert.ok(node.expand.items.length >= 2 && node.expand.items.length <= 6, `${id}: detail needs 2-6 parts`);
+    for (const item of node.expand.items) assert.ok(text(item.title) && text(item.sub), `${id}: incomplete part`);
+  }
+  assert.deepEqual(board.nodes['xp-crm'].expand.categories, ['crm', 'warehouse', 'streaming', 'callcenter']);
+  const parts = (id) => JSON.stringify(board.nodes[id].expand.items);
+  assert.match(parts('xp-ingest'), /Kafka sink/);
+  assert.match(parts('xp-ingest'), /Edge Network Server API/);
+  assert.match(parts('xp-record-ingest'), /Batch ingestion API/);
+  assert.match(parts('xp-profile'), /only these datasets feed Profile/);
+  assert.match(parts('xp-profile'), /edge for eligible audiences/);
+  assert.match(parts('xp-fac'), /not copied/);
+});
+
+test('ingest drill-down explains every collection method without implying lake-to-Profile ingestion', () => {
+  for (const id of ['xp-ingest', 'xp-record-ingest']) assert.equal(board.nodes[id].drillDown, 'ingest-flow');
+  const lens = lenses['ingest-flow'];
+  assert.equal(lens.selectable, false, 'ingestion detail is a sublevel of the Full story');
+  assert.ok(lens.chapters.every((id) => chapters[id].scene === 'ingest'));
+  const revealed = lens.chapters.flatMap((id) => chapters[id].steps.flatMap((step) => step.show ?? []));
+  assert.equal(revealed[0], 'if-persona', 'start from what the persona did');
+  for (const id of ['if-l-sdk-edge', 'if-l-server-edge', 'if-l-stream-connect', 'if-l-crm-batch', 'if-l-warehouse-fac',
+    'if-l-fac-audiences', 'if-l-datasets-profile', 'if-l-datasets-lake']) assert.ok(revealed.includes(id), `${id}: not drawn`);
+  assert.ok(!Object.values(board.links).some((link) => link.from === 'if-lake' && link.to === 'if-profile'), 'the lake does not feed Profile');
+  assert.ok(!Object.values(board.links).some((link) => link.from === 'if-fac' && link.to === 'if-datasets'), 'federated audiences do not copy warehouse data');
+  const say = (id) => chapters[id].say;
+  assert.match(say('ifl-stream'), /Kafka uses a sink connector/);
+  assert.match(say('ifl-stream'), /Kinesis and Azure Event Hubs use source connectors/);
+  assert.match(say('ifl-stream'), /Edge Network Server API/);
+  assert.match(say('ifl-batch'), /50\+ source connectors/);
+  assert.match(say('ifl-federated'), /not copied/);
+  assert.match(say('ifl-land'), /Only datasets that are enabled for Profile/);
+  assert.match(engine, /`Open \$\{data\.lenses\[node\.drillDown\]\.label\}`/, 'card drill label must follow the target track');
 });
 
 test('every chapter draws its own prerequisites, so any talk-track order renders correctly', () => {

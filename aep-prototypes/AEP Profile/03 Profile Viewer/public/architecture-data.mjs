@@ -4,10 +4,12 @@ const boardNamespaces = [
   ['notes', 'note'],
 ];
 
-export function architectureElementEnabled(board, id, { concierge = true, coworker = true } = {}) {
+export function architectureElementEnabled(board, id, { concierge = true, coworker = true, tech } = {}) {
   const enabled = (node) => Boolean(node)
     && (concierge || node.feature !== 'concierge')
-    && (coworker || node.feature !== 'coworker');
+    && (coworker || node.feature !== 'coworker')
+    // Customer-technology boxes follow the presenter's checklist; `tech` maps a category to on/off.
+    && !(tech && node.slot && tech[node.slot] === false);
   if (board.nodes[id]) return enabled(board.nodes[id]);
   const link = board.links[id];
   if (link) return enabled(board.nodes[link.from]) && enabled(board.nodes[link.to]);

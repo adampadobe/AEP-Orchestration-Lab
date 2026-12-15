@@ -735,6 +735,18 @@
       "xp-ingest": {
         "x": 390, "y": 630, "w": 260, "h": 85,
         "ink": "orange", "title": "Experience events", "sub": "configured datastream · XDM",
+        "drillDown": "ingest-flow",
+        "expand": {
+          "title": "How events reach Experience Platform",
+          "items": [
+            { "title": "Web SDK", "sub": "browser events · consent applied at collection" },
+            { "title": "Mobile SDK", "sub": "iOS and Android apps · same datastream" },
+            { "title": "Edge Network Server API", "sub": "server-side events through a datastream" },
+            { "title": "Streaming connectors", "sub": "Kafka sink · Kinesis and Event Hubs sources" },
+            { "title": "HTTP API", "sub": "streaming ingestion from any system" },
+            { "title": "Experience event datasets", "sub": "time-stamped XDM events · seconds to Profile" }
+          ]
+        },
         "info": {
           "what": "A permitted experience event from the Edge Network, routed to configured Platform services.",
           "value": "Make the route from an experience to a usable customer signal explicit.",
@@ -744,6 +756,16 @@
       "xp-lake": {
         "x": 390, "y": 770, "w": 330, "h": 90,
         "ink": "blue", "title": "Data lake", "sub": "XDM schemas · datasets",
+        "expand": {
+          "title": "What lives in the data lake",
+          "items": [
+            { "title": "Every dataset", "sub": "profile-enabled or not, kept as history" },
+            { "title": "Query Service", "sub": "SQL across datasets for exploration" },
+            { "title": "Data Distiller", "sub": "derived datasets and models · where licensed" },
+            { "title": "Data governance", "sub": "data-use labels and policies on fields" },
+            { "title": "Customer Journey Analytics", "sub": "connections read selected datasets" }
+          ]
+        },
         "info": {
           "what": "Experience Platform datasets store events and records structured with XDM schemas.",
           "value": "Bring data together in a consistent foundation for analysis and other Platform uses.",
@@ -762,6 +784,16 @@
       "xp-profile": {
         "x": 1000, "y": 770, "w": 290, "h": 90,
         "ink": "green", "title": "Real-Time Customer Profile", "sub": "Profile-enabled data · merge policy",
+        "expand": {
+          "title": "Inside Real-Time Customer Profile",
+          "items": [
+            { "title": "Profile-enabled datasets", "sub": "only these datasets feed Profile" },
+            { "title": "Identity graph", "sub": "Identity Service links permitted identifiers" },
+            { "title": "Merge policies", "sub": "which source wins and how identities stitch" },
+            { "title": "Segmentation", "sub": "batch, streaming and edge for eligible audiences" },
+            { "title": "Computed attributes", "sub": "event aggregates kept on the profile" }
+          ]
+        },
         "logo": "images/smock-realtime-customer-profile-18.svg",
         "info": {
           "what": "Real-Time Customer Profile combines eligible data into a customer view.",
@@ -837,7 +869,8 @@
       },
       "xp-crm": {
         "x": 20, "y": 620, "w": 250, "h": 70,
-        "ink": "teal", "title": "CRM · loyalty records", "customer": true,
+        "ink": "teal", "title": "CRM · loyalty records", "customer": true, "slot": "crm",
+        "expand": { "source": "tech", "title": "Customer systems and how each reaches AEP", "categories": ["crm", "warehouse", "streaming", "callcenter"] },
         "info": {
           "what": "Customer-owned account or loyalty records, shown outside the Adobe boundary.",
           "value": "Reuse relevant customer data only when its source, purpose and identifiers are agreed.",
@@ -847,6 +880,17 @@
       "xp-record-ingest": {
         "x": 690, "y": 630, "w": 250, "h": 85,
         "ink": "teal", "title": "Record ingestion", "sub": "source connector · XDM mapping",
+        "drillDown": "ingest-flow",
+        "expand": {
+          "title": "How records reach Experience Platform",
+          "items": [
+            { "title": "Source connectors", "sub": "50+ CRM, database, cloud storage and SaaS sources" },
+            { "title": "Batch ingestion API", "sub": "Parquet, JSON or CSV files" },
+            { "title": "Cloud storage", "sub": "Amazon S3 · Azure Blob · Google Cloud Storage · SFTP" },
+            { "title": "Streaming record updates", "sub": "streaming sources or HTTP API" },
+            { "title": "Data Prep", "sub": "map and transform fields to XDM at ingestion" }
+          ]
+        },
         "info": {
           "what": "A configured source route maps customer records into an Experience Platform dataset.",
           "value": "Bring customer-owned attributes into the agreed data model without conflating them with web events.",
@@ -855,7 +899,7 @@
       },
       "xp-warehouse": {
         "x": 20, "y": 710, "w": 250, "h": 70,
-        "ink": "teal", "title": "Customer warehouse", "customer": true,
+        "ink": "teal", "title": "Customer warehouse", "customer": true, "slot": "warehouse",
         "info": {
           "what": "The customer’s existing warehouse remains customer-owned.",
           "value": "Keep an existing system of record where it best serves the business.",
@@ -865,6 +909,14 @@
       "xp-fac": {
         "x": 990, "y": 630, "w": 270, "h": 85,
         "ink": "teal", "title": "Federated Audiences", "sub": "optional · query in place",
+        "expand": {
+          "title": "How Federated Audience Composition works",
+          "items": [
+            { "title": "Query in place", "sub": "audience logic runs in the supported warehouse" },
+            { "title": "Audience membership only", "sub": "raw warehouse data is not copied into AEP" },
+            { "title": "Enrich and activate", "sub": "use the audience in Real-Time CDP or Journey Optimizer" }
+          ]
+        },
         "info": {
           "what": "Federated Audience Composition can query data in supported customer warehouses.",
           "value": "Explore audience composition without assuming every source needs to be copied into Experience Platform.",
@@ -874,6 +926,16 @@
       "xp-rtcdp": {
         "x": 1340, "y": 840, "w": 290, "h": 85,
         "ink": "yellow", "title": "Real-Time CDP", "sub": "optional · governed audiences",
+        "expand": {
+          "title": "How Real-Time CDP activates audiences",
+          "items": [
+            { "title": "Audiences", "sub": "build, compose or import in Audience Portal" },
+            { "title": "Destinations", "sub": "streaming and batch, configured per partner" },
+            { "title": "Paid media", "sub": "advertising platforms receive eligible audiences" },
+            { "title": "Edge personalisation", "sub": "audiences shared for same-page experiences" },
+            { "title": "Data-use enforcement", "sub": "policies checked before anything is activated" }
+          ]
+        },
         "info": {
           "what": "Real-Time CDP can assemble and activate governed audiences to configured destinations.",
           "value": "Use audience activation only when a downstream use case justifies it.",
@@ -918,7 +980,7 @@
       },
       "xp-paid-media": {
         "x": 1660, "y": 847, "w": 250, "h": 70,
-        "ink": "yellow", "title": "Paid media", "sub": "Display · social", "customer": true,
+        "ink": "yellow", "title": "Paid media", "sub": "Display · social", "customer": true, "slot": "ads",
         "info": {
           "what": "Configured advertising destinations can receive eligible audience membership from Real-Time CDP.",
           "value": "Reach the intended audience through the customer's paid media platforms.",
@@ -936,7 +998,7 @@
       },
       "xp-bi": {
         "x": 20, "y": 890, "w": 250, "h": 70,
-        "ink": "teal", "title": "Customer BI", "customer": true,
+        "ink": "teal", "title": "Customer BI", "customer": true, "slot": "bi",
         "info": {
           "what": "The customer’s existing business intelligence tools.",
           "value": "Keep the customer’s preferred analysis workflow where appropriate.",

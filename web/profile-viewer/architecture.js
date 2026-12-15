@@ -10,6 +10,10 @@
   const BOARD_RATIO = 780 / W;
   const FULL = [0, BOARD_TOP, W];
   const ZOOM_STEPS = 3;
+  // Fixed drill-down boards keep earlier boxes in view and interpolate the persona into node text.
+  const DETAIL_SCENES = ['concierge', 'creative', 'ingest'];
+  const PERSONA_SCENES = ['experience', 'marketer', ...DETAIL_SCENES];
+  const TECH_KEY = 'aepArchitectureTech';
   const FLOW_LABELS = {
     ingress: 'data entering Adobe',
     intra: 'data within the platform',
@@ -164,6 +168,9 @@
   let promptReturnChapter;
   let drillReturn;
   let stack;
+  let tech = {};
+  let techOn = {};
+  let expanded = null;
   let chapters = [];
   let cur = -1;
   let runId = 0;
@@ -190,6 +197,7 @@
   const enabled = (id) => architectureElementEnabled(data.board, id, {
     concierge: lensId !== 'full' || concierge,
     coworker: lensId !== 'agentic' || coworker,
+    tech: techOn,
   });
   const sceneFor = (chapter) => chapter?.scene || 'architecture';
 
@@ -215,7 +223,7 @@
 
   function nodeView(id) {
     const source = data.board.nodes[id];
-    const node = ['concierge', 'creative'].includes(source.layoutId)
+    const node = DETAIL_SCENES.includes(source.layoutId)
       ? {
         ...source,
         title: interpolate(source.title),
@@ -299,6 +307,13 @@
     el('path', { d: roughRect(n.x, n.y, n.w, n.h, rand, 3.5), class: 'wb-stroke wb-stroke-2', pathLength: 1 }, g);
 
     const t = el('g', { class: 'wb-el wb-txt', 'pointer-events': n.drillDown ? 'none' : null }, layers.text);
+    const actions = [
+      n.expand && { kind: 'expand', label: `Show detail for ${n.title}`, tip: 'Show detail' },
+      n.drillDown && {
+        kind: 'drill', label: `Open ${data.lenses[n.drillDown].label} from ${n.title}`, tip: 'Open detail path (or double-click the box)',
+      },
+    ].filter(Boolean);
+    const room = actions.length * 30;
     if (n.chip) {
       addText(t, n.title, n.x + n.w / 2, n.y + n.h / 2 + 8, 22, n.ink, 700, 'middle', n.w - 22);
     } else if (n.customer) {
@@ -308,7 +323,7 @@
         tx = n.x + 62;
       }
       const subtitle = n.zone === 'customer-right' && n.sub;
-      addText(t, n.title, tx, n.y + (subtitle ? 31 : n.h / 2 + 9), 25, 'ink', 700, 'start', n.x + n.w - tx - 12);
+      addText(t, n.title, tx, n.y + (subtitle ? 31 : n.h / 2 + 9), 25, 'ink', 700, 'start', n.x + n.w - tx - 12 - room);
       if (subtitle) addText(t, subtitle, tx, n.y + n.h - 16, 18, n.ink, 400, 'start', n.x + n.w - tx - 12);
     } else {
       let tx = n.x + 18;
@@ -316,11 +331,154 @@
         addLogo(t, n.logo, n.x + 18, n.y + 18, 36);
         tx = n.x + 66;
       }
-      addText(t, n.title, tx, n.y + 46, 27, 'ink', 700, 'start', n.x + n.w - tx - 14);
+      addText(t, n.title, tx, n.y + 46, 27, 'ink', 700, 'start', n.x + n.w - tx - 14 - room);
       if (n.sub) addText(t, n.sub, n.x + 18, n.y + n.h - 22, 19, n.ink, 400, 'start', n.w - 32);
-      if (n.optional) addText(t, 'optional', n.x + n.w - 12, n.y + 20, 14, 'ink-muted', 400, 'end');
+      if (n.optional) addText(t, 'optional', n.x + n.w - 12 - room, n.y + 20, 14, 'ink-muted', 400, 'end');
     }
     els[id] = [g, t];
+    if (!actions.length) return;
+    const badges = el('g', { class: 'wb-el wb-badges' }, layers.badges);
+    actions.forEach((action, i) => {
+      const cx = n.x + n.w - 18 - i * 30;
+      const cy = n.y + 18;
+      const button = el('g', {
+        class: `wb-badge wb-badge-${action.kind}`, style: `--c:${inkVar(n.ink)}`, tabindex: 0, role: 'button',
+        'aria-label': action.label, 'data-badge': action.kind, 'data-for': id,
+      }, badges);
+      el('title', {}, button).textContent = action.tip;
+      el('circle', { cx, cy, r: 12, class: 'wb-badge-dot' }, button);
+      el('path', {
+        d: action.kind === 'expand'
+          ? `M${cx - 5.5},${cy} H${cx + 5.5} M${cx},${cy - 5.5} V${cy + 5.5}`
+          : `M${cx - 4.5},${cy - 4.5} L${cx + 4},${cy + 4} M${cx + 4},${cy - 2} V${cy + 4} H${cx - 2}`,
+        class: 'wb-badge-glyph',
+      }, button);
+    });
+    els[id].push(badges);
+  }
+
+  function badgeAction(badge) {
+    const id = badge.dataset.for;
+    if (badge.dataset.badge === 'expand') toggleExpand(id);
+    else enterDrillDown(id);
+  }
+
+  /* ---------- expand a box into its parts (level-two detail) ---------- */
+
+  function expandItems(node) {
+    const spec = node.expand;
+    if (spec.source !== 'tech') return spec.items;
+    return spec.categories.filter((categoryId) => techOn[categoryId]).map((categoryId) => {
+      const category = data.techCategories.find(({ id }) => id === categoryId);
+      const vendor = stack.slots[categoryId];
+      return { title: vendor.label, sub: `${category.label} · ${category.ingest}`, logo: vendor.logo };
+    });
+  }
+
+  function closeExpand() {
+    if (!expanded) return;
+    expanded = null;
+    layers.expand.replaceChildren();
+    fits = fits.filter(({ text }) => text.isConnected);
+    $('board').classList.remove('wb-expanded');
+  }
+
+  function toggleExpand(id) {
+    const wasOpen = expanded === id;
+    closeExpand();
+    if (!wasOpen) openExpand(id);
+  }
+
+  function openExpand(id) {
+    const node = nodeView(id);
+    if (!node.expand || !shown.has(id) || !enabled(id)) return;
+    closeCard();
+    closeExpand();
+    expanded = id;
+    $('board').classList.add('wb-expanded');
+    const items = expandItems(node);
+    const view = $('board').viewBox.baseVal;
+    const itemW = 270;
+    const subLines = (item) => wrap(item.sub, 30).slice(0, 3);
+    const itemH = 50 + Math.max(2, ...items.map((item) => subLines(item).length)) * 21;
+    const gap = 16;
+    const pad = 22;
+    const head = 64;
+    const cols = items.length === 4 ? 2 : Math.max(1, Math.min(3, items.length));
+    const rows = Math.ceil(items.length / cols);
+    const width = Math.max(560, pad * 2 + cols * itemW + (cols - 1) * gap);
+    const height = items.length ? head + rows * itemH + (rows - 1) * gap + pad : head + 56;
+    const margin = 14;
+    const offset = 30;
+    const left = view.x + margin;
+    // Keep clear of the flow-legend button that floats over the board's right edge.
+    const right = view.x + view.width - margin - 90;
+    const top = view.y + margin;
+    const bottom = view.y + view.height - margin;
+    let side = 'b';
+    let y = node.y + node.h + offset;
+    let x = Math.max(left, Math.min(right - width, node.x + node.w / 2 - width / 2));
+    if (y + height > bottom) {
+      side = 't';
+      y = node.y - offset - height;
+    }
+    if (y < top) {
+      side = node.x + node.w + offset + width <= right ? 'r' : 'l';
+      y = Math.max(top, Math.min(bottom - height, node.y + node.h / 2 - height / 2));
+      x = side === 'r' ? node.x + node.w + offset : Math.max(left, node.x - offset - width);
+    }
+    const layer = layers.expand;
+    const scrim = el('rect', { x: -600, y: 0, width: 3120, height: 1500, class: 'wb-expand-scrim' }, layer);
+    scrim.addEventListener('click', closeExpand);
+    const ink = `--c:${inkVar(node.ink)}`;
+    el('path', { d: roundRect(node.x - 6, node.y - 6, node.w + 12, node.h + 12, 18), class: 'wb-expand-focus', style: ink }, layer);
+    const clampX = (value) => Math.max(x + 40, Math.min(x + width - 40, value));
+    const clampY = (value) => Math.max(y + 30, Math.min(y + height - 30, value));
+    const from = {
+      b: [node.x + node.w / 2, node.y + node.h + 6], t: [node.x + node.w / 2, node.y - 6],
+      r: [node.x + node.w + 6, node.y + node.h / 2], l: [node.x - 6, node.y + node.h / 2],
+    }[side];
+    const to = {
+      b: [clampX(from[0]), y], t: [clampX(from[0]), y + height],
+      r: [x, clampY(from[1])], l: [x + width, clampY(from[1])],
+    }[side];
+    el('path', { d: `M${fx(from[0])},${fx(from[1])} L${fx(to[0])},${fx(to[1])}`, class: 'wb-expand-connector', style: ink }, layer);
+    const panel = el('g', { class: 'wb-expand-panel', style: ink, role: 'group', 'aria-label': `${node.title}: ${node.expand.title}` }, layer);
+    el('path', { d: roundRect(x, y, width, height, 18), class: 'wb-expand-paper' }, panel);
+    el('path', { d: roughRect(x, y, width, height, seeded(`${id}-expand`), 2.5), class: 'wb-stroke' }, panel);
+    addText(panel, node.expand.title, x + pad, y + 42, 26, 'ink', 700, 'start', width - pad * 2 - 44);
+    const close = el('g', { class: 'wb-expand-close', tabindex: 0, role: 'button', 'aria-label': 'Close detail' }, panel);
+    el('title', {}, close).textContent = 'Close detail (Esc)';
+    el('circle', { cx: x + width - 30, cy: y + 32, r: 15, class: 'wb-badge-dot' }, close);
+    el('path', { d: `M${x + width - 36},${y + 26} L${x + width - 24},${y + 38} M${x + width - 24},${y + 26} L${x + width - 36},${y + 38}`, class: 'wb-badge-glyph' }, close);
+    close.addEventListener('click', closeExpand);
+    close.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      closeExpand();
+      els[id][0].focus({ preventScroll: true });
+    });
+    if (!items.length) {
+      addText(panel, 'No matching customer systems are selected. Add them under Customer technology.', x + pad, y + head + 24, 19, 'ink-muted', 400, 'start', width - pad * 2);
+    }
+    items.forEach((item, i) => {
+      const ix = x + pad + (i % cols) * (itemW + gap);
+      const iy = y + head + Math.floor(i / cols) * (itemH + gap);
+      const g = el('g', { class: 'wb-expand-item', style: `--d:${(i * 0.06).toFixed(2)}s` }, panel);
+      el('path', { d: roundRect(ix, iy, itemW, itemH, 12), class: 'wb-expand-item-fill' }, g);
+      el('path', { d: roughRect(ix, iy, itemW, itemH, seeded(`${id}-${i}`), 1.8), class: 'wb-stroke wb-stroke-2' }, g);
+      let tx = ix + 14;
+      if (item.logo) {
+        addLogo(g, item.logo, ix + 14, iy + 14, 28);
+        tx = ix + 52;
+      }
+      addText(g, item.title, tx, iy + 36, 21, 'ink', 700, 'start', ix + itemW - tx - 12);
+      subLines(item).forEach((line, row) => {
+        addText(g, line, ix + 14, iy + 62 + row * 21, 16, node.ink, 400, 'start', itemW - 28);
+      });
+    });
+    refit();
+    close.focus({ preventScroll: true });
   }
 
   function anchor(node, side, at = 0.5) {
@@ -523,6 +681,8 @@
   function buildBoard() {
     const svg = $('board');
     svg.replaceChildren();
+    svg.classList.remove('wb-expanded');
+    expanded = null;
     els = {};
     motion = {};
     fits = [];
@@ -547,8 +707,9 @@
     }
     el('rect', { x: -600, y: 0, width: 3120, height: 1500, class: 'wb-surface' }, svg);
     el('rect', { x: -600, y: 0, width: 3120, height: 1500, fill: 'url(#wb-b-grid)' }, svg);
-    for (const name of ['zones', 'links', 'nodes', 'text', 'sticky', 'pulses']) layers[name] = el('g', {}, svg);
+    for (const name of ['zones', 'links', 'nodes', 'text', 'badges', 'sticky', 'pulses']) layers[name] = el('g', {}, svg);
     layers.motion = el('g', { visibility: 'hidden' }, svg);
+    layers.expand = el('g', { class: 'wb-expand-layer' }, svg);
     buildArchitectureZones();
     Object.keys(data.board.links).forEach(buildLink);
     Object.keys(data.board.nodes).forEach(buildNode);
@@ -671,7 +832,7 @@
 
   function getSceneBounds(chapter) {
     const ids = chapter.steps.flatMap((step) => step.show ?? []);
-    return getSceneBoundsFromIds(new Set(['concierge', 'creative'].includes(chapter.scene) ? [...shown, ...ids] : ids));
+    return getSceneBoundsFromIds(new Set(DETAIL_SCENES.includes(chapter.scene) ? [...shown, ...ids] : ids));
   }
 
   function cameraForBounds(bounds, fallback = FULL) {
@@ -1014,7 +1175,7 @@
 
   function updateStrip(chapter, instant) {
     const actor = actorFor(chapter);
-    const personaOnBoard = ['experience', 'marketer', 'concierge', 'creative'].includes(chapter.scene);
+    const personaOnBoard = PERSONA_SCENES.includes(chapter.scene);
     strip.character.style.display = personaOnBoard ? 'none' : '';
     strip.tail.setAttribute('visibility', personaOnBoard ? 'hidden' : 'visible');
     strip.bubble.setAttribute('transform', personaOnBoard ? 'translate(-210,0)' : 'translate(0,0)');
@@ -1033,7 +1194,7 @@
       if (token !== runId) return false;
       for (const id of step.show || []) inScene.add(id);
       const stepBounds = getSceneBoundsFromIds(inScene);
-      if (stepBounds && !['experience', 'marketer', 'concierge', 'creative'].includes(chapters[index].scene)) {
+      if (stepBounds && !PERSONA_SCENES.includes(chapters[index].scene)) {
         sceneBounds = stepBounds;
         setCam(cameraForBounds(stepBounds, step.cam || chapters[index].cam || FULL));
       }
@@ -1094,6 +1255,7 @@
     clearPulses();
     finishPersonaWalk();
     closeCard();
+    closeExpand();
     clearInk();
     const sequential = i === cur + 1 && cur >= 0 && !options.rebuild
       && sceneFor(chapters[i]) === sceneFor(chapters[cur]);
@@ -1265,7 +1427,11 @@
     $('card-tech').textContent = node.info.tech;
     const drill = $('card-drill');
     drill.hidden = !node.drillDown;
+    drill.textContent = node.drillDown ? `Open ${data.lenses[node.drillDown].label}` : '';
     drill.onclick = node.drillDown ? () => enterDrillDown(id) : null;
+    const more = $('card-expand');
+    more.hidden = !node.expand;
+    more.onclick = node.expand ? () => openExpand(id) : null;
     card.hidden = false;
     const stage = $('canvas').getBoundingClientRect();
     const box = anchorEl.getBoundingClientRect();
@@ -1422,6 +1588,123 @@
     if (hadFocus) $(collapsed ? 'overlay-show' : 'overlay-hide').focus();
   }
 
+  /* ---------- customer technology checklist ---------- */
+
+  function techCategory(categoryId) {
+    return data.techCategories.find(({ id }) => id === categoryId);
+  }
+
+  function presetTech(preset) {
+    return Object.fromEntries(data.techCategories.map(({ id }) => [id, { on: true, vendor: preset.vendors[id] }]));
+  }
+
+  function applyTech() {
+    techOn = Object.fromEntries(data.techCategories.map(({ id }) => [id, tech[id].on]));
+    stack = {
+      slots: Object.fromEntries(data.techCategories.map(({ id, vendors }) => [
+        id, vendors.find((vendor) => vendor.id === tech[id].vendor),
+      ])),
+    };
+  }
+
+  function loadTech() {
+    tech = presetTech(data.stacks[0]);
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(TECH_KEY) || 'null');
+    } catch (error) {
+      console.error('Saved customer technology could not be read; using the default preset.', error);
+    }
+    if (saved && typeof saved === 'object') {
+      for (const category of data.techCategories) {
+        const entry = saved[category.id];
+        if (entry && typeof entry.on === 'boolean' && category.vendors.some(({ id }) => id === entry.vendor)) {
+          tech[category.id] = { on: entry.on, vendor: entry.vendor };
+        }
+      }
+    }
+    applyTech();
+  }
+
+  function buildTechPanel() {
+    setOptions($('stack'), [['', 'Custom selection'], ...data.stacks.map(({ id, label }) => [id, label])]);
+    $('stack').options[0].disabled = true;
+    $('tech-list').replaceChildren(...data.techCategories.map((category) => {
+      const row = document.createElement('div');
+      row.className = 'wb-tech-row';
+      const label = document.createElement('label');
+      label.className = 'wb-tech-check';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.dataset.tech = category.id;
+      label.append(box, document.createTextNode(category.label));
+      const vendor = document.createElement('select');
+      vendor.dataset.techVendor = category.id;
+      vendor.setAttribute('aria-label', `${category.label} vendor`);
+      setOptions(vendor, category.vendors.map(({ id, label: name }) => [id, id === 'generic' ? `${name} (generic)` : name]));
+      row.append(label, vendor);
+      return row;
+    }));
+    syncTechPanel();
+  }
+
+  function syncTechPanel() {
+    for (const category of data.techCategories) {
+      const box = $('tech-list').querySelector(`[data-tech="${category.id}"]`);
+      const vendor = $('tech-list').querySelector(`[data-tech-vendor="${category.id}"]`);
+      box.checked = tech[category.id].on;
+      vendor.value = tech[category.id].vendor;
+      vendor.disabled = !tech[category.id].on;
+    }
+    const preset = data.stacks.find((candidate) => data.techCategories.every(({ id }) => (
+      tech[id].on && tech[id].vendor === candidate.vendors[id]
+    )));
+    $('stack').value = preset?.id || '';
+    const on = data.techCategories.filter(({ id }) => tech[id].on);
+    const names = on.slice(0, 2).map(({ id }) => stack.slots[id].label).join(' · ');
+    $('tech-summary-text').textContent = on.length ? `${names}${on.length > 2 ? ` +${on.length - 2}` : ''}` : 'None selected';
+  }
+
+  function onTechChange() {
+    try {
+      localStorage.setItem(TECH_KEY, JSON.stringify(tech));
+    } catch (error) {
+      console.error('Customer technology could not be saved for next time.', error);
+    }
+    applyTech();
+    syncTechPanel();
+    const at = cur;
+    buildBoard();
+    cur = -1;
+    goTo(at, { rebuild: true, complete: true });
+  }
+
+  function bindTechControls() {
+    $('stack').addEventListener('change', () => {
+      const preset = data.stacks.find(({ id }) => id === $('stack').value);
+      if (!preset) return;
+      tech = presetTech(preset);
+      onTechChange();
+    });
+    $('tech-list').addEventListener('change', (event) => {
+      const { tech: onId, techVendor } = event.target.dataset;
+      if (onId) tech[onId] = { ...tech[onId], on: event.target.checked };
+      else if (techVendor) tech[techVendor] = { ...tech[techVendor], vendor: event.target.value };
+      else return;
+      onTechChange();
+    });
+    const details = $('tech');
+    details.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !details.open) return;
+      event.stopPropagation();
+      details.open = false;
+      details.querySelector('summary').focus();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (details.open && !details.contains(event.target)) details.open = false;
+    });
+  }
+
   function bindControls() {
     for (const { id } of data.views) $(`view-${id}`).addEventListener('click', () => {
       if (viewId === id) return;
@@ -1466,13 +1749,7 @@
       const roleLens = Object.keys(data.lenses).find((id) => data.lenses[id].employeeRole === employeeId);
       chooseLens(lensId === promptFlowId ? roleLens : promptFlowId);
     });
-    $('stack').addEventListener('change', () => {
-      stack = data.stacks.find(({ id }) => id === $('stack').value);
-      buildBoard();
-      const at = cur;
-      cur = -1;
-      goTo(at, { rebuild: true });
-    });
+    bindTechControls();
     $('prev').addEventListener('click', () => command('prev'));
     $('next').addEventListener('click', () => command('next'));
     $('play').addEventListener('click', () => command('toggle'));
@@ -1530,14 +1807,26 @@
 
     const board = $('board');
     board.addEventListener('click', (event) => {
+      const badge = event.target.closest('[data-badge]');
+      if (badge) {
+        if (!tool) badgeAction(badge);
+        return;
+      }
       const target = event.target.closest('[data-node]');
       if (target && !tool) openCard(target.dataset.node, target);
     });
     board.addEventListener('dblclick', (event) => {
+      if (event.target.closest('[data-badge], .wb-expand-layer')) return;
       const id = event.target.closest('[data-node]')?.dataset.node;
       if (id && !tool && data.board.nodes[id].drillDown) enterDrillDown(id);
     });
     board.addEventListener('keydown', (event) => {
+      const badge = event.target.closest('[data-badge]');
+      if (badge && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        badgeAction(badge);
+        return;
+      }
       const target = event.target.closest('[data-node]');
       if (target && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault();
@@ -1556,7 +1845,7 @@
       }
       if (key === 'ArrowRight' || key === 'PageDown') { event.preventDefault(); command('next'); }
       else if (key === 'ArrowLeft' || key === 'PageUp') { event.preventDefault(); command('prev'); }
-      else if (key === ' ' && !(event.target && event.target.closest('button, [role="button"]'))) { event.preventDefault(); command('toggle'); }
+      else if (key === ' ' && !(event.target && event.target.closest('button, summary, [role="button"]'))) { event.preventDefault(); command('toggle'); }
       else if (key === 'f' || key === 'F') toggleFullscreen();
       else if (key === 'p' || key === 'P') setTool('pen');
       else if (key === 'l' || key === 'L') setTool('laser');
@@ -1571,6 +1860,10 @@
         if (legend.open) {
           legend.open = false;
           legend.querySelector('summary').focus();
+        } else if (expanded) {
+          const id = expanded;
+          closeExpand();
+          els[id]?.[0].focus({ preventScroll: true });
         } else {
           closeCard(); togglePenMenu(false); if (tool) setTool(tool);
         }
@@ -1638,8 +1931,8 @@
 
     setOptions($('industry'), data.industries.map(({ id, label }) => [id, label]));
     renderLensOptions();
-    setOptions($('stack'), data.stacks.map(({ id, label }) => [id, label]));
-    stack = data.stacks[0];
+    loadTech();
+    buildTechPanel();
     chooseIndustry();
 
     $('status').hidden = true;
@@ -1659,8 +1952,8 @@
 
   async function loadStoryData() {
     const [storyData, layout] = await Promise.all([
-      import(new URL('architecture-data.mjs?v=20261215h', window.location.href)),
-      import(new URL('architecture-layout.mjs?v=20261215n', window.location.href)),
+      import(new URL('architecture-data.mjs?v=20261216a', window.location.href)),
+      import(new URL('architecture-layout.mjs?v=20261216a', window.location.href)),
     ]);
     const { mergeArchitectureTracks } = storyData;
     architectureElementEnabled = storyData.architectureElementEnabled;
