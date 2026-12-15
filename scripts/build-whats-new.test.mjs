@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GIT_FORMAT, parseGitLog, parseSubject, pagesForFile, buildItems } from './build-whats-new.mjs';
+import { GIT_FORMAT, parseGitLog, parseSubject, pagesForFile, buildItems, commitAuthor } from './build-whats-new.mjs';
 
 const catalogue = { pages: [
   { route: '/profile-viewer/lloyds-loyalty.html', label: 'Lloyds – Loyalty' },
@@ -14,8 +14,8 @@ const index = catalogue.pages.map((p) => {
 });
 
 function log(commits) {
-  return commits.map(({ sha = 'abc', at = '2026-10-05T10:00:00+00:00', subject, body = '', author = 'adampadobe', files = [] }) =>
-    GIT_FORMAT.replace('%H', sha).replace('%cI', at).replace('%s', subject).replace('%b', body).replace('%an', author)
+  return commits.map(({ sha = 'abc', at = '2026-10-05T10:00:00+00:00', subject, body = '', author = 'adampadobe', email = '', files = [] }) =>
+    GIT_FORMAT.replace('%H', sha).replace('%cI', at).replace('%s', subject).replace('%b', body).replace('%an', author).replace('%ae', email)
     + '\n' + files.map(([s, p]) => `${s}\t${p}`).join('\n') + '\n').join('');
 }
 
@@ -41,7 +41,7 @@ test('items are new only when a nav page html was added; skip marker and non-PR 
     { sha: 'c2', subject: '[kirkside-bit] Loyalty fix (#10)', files: [['A', 'web/profile-viewer/lloyds-loyalty-extra.js'], ['R100', 'web/old.js\tweb/profile-viewer/lloyds.css']] },
     { sha: 'c1', subject: '[adampadobe] Direct push', files: [['A', 'web/profile-viewer/lloyds.html']] },
     { sha: 'c0', subject: '[apalmer] Backend only (#9)', files: [['M', 'functions/index.js']] },
-    { sha: 'cb', subject: 'Unprefixed fix (#8)', author: 'kirkside-bit', files: [['M', 'web/profile-viewer/consent.js']] },
+    { sha: 'cb', subject: 'Unprefixed fix (#8)', author: 'Display Name', email: '123+kirkside-bit@users.noreply.github.com', files: [['M', 'web/profile-viewer/consent.js']] },
   ]));
   const items = buildItems(commits, catalogue);
   assert.deepEqual(items.map((i) => [i.prNumber, i.kind]), [[12, 'new'], [10, 'updated'], [9, 'updated'], [8, 'updated']]);
@@ -53,4 +53,11 @@ test('items are new only when a nav page html was added; skip marker and non-PR 
   assert.deepEqual(items[1].pages.map((p) => p.label).sort(), ['Lloyds', 'Lloyds – Loyalty']);
   assert.deepEqual(items[2].pages, []);
   assert.equal(buildItems(commits, catalogue, { limit: 1 }).length, 1);
+});
+
+test('unprefixed PR authors prefer the GitHub no-reply login over the Git author name', () => {
+  assert.equal(commitAuthor({ authorEmail: '110382610+adampadobe@users.noreply.github.com', authorName: 'Adam Palmer' }), 'adampadobe');
+  assert.equal(commitAuthor({ authorEmail: 'kirkside-bit@users.noreply.github.com', authorName: 'Alan' }), 'kirkside-bit');
+  assert.equal(commitAuthor({ authorEmail: 'someone@example.com', authorName: 'kirkside-bit' }), 'kirkside-bit');
+  assert.equal(commitAuthor({}), null);
 });

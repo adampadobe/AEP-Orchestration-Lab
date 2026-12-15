@@ -4,7 +4,8 @@
  * pull requests in git history.
  *
  * Squash-merge subjects look like `[handle] Subject (#123)`; without the
- * `[handle]` prefix the commit author (the GitHub login on squash merges) is used. Files changed
+ * `[handle]` prefix the GitHub login from the author's no-reply email is used,
+ * falling back to the Git author name (not guaranteed to be a login). Files changed
  * under web/profile-viewer/ are mapped to lab pages from the nav catalogue
  * (scripts/lab-nav-catalogue.mjs). A PR that adds a page's .html is `new`;
  * everything else is `updated`. Add `[skip-whats-new]` to a commit subject or
@@ -29,18 +30,25 @@ const MAX_PAGES = 8;
 const RECORD = '\x1e';
 const FIELD = '\x1f';
 
-export const GIT_FORMAT = `${RECORD}%H${FIELD}%cI${FIELD}%s${FIELD}%b${FIELD}%an${FIELD}`;
+export const GIT_FORMAT = `${RECORD}%H${FIELD}%cI${FIELD}%s${FIELD}%b${FIELD}%an${FIELD}%ae${FIELD}`;
 
 /** Parse `git log --name-status --pretty=format:GIT_FORMAT` output. */
 export function parseGitLog(raw) {
   return raw.split(RECORD).filter((chunk) => chunk.trim()).map((chunk) => {
-    const [sha, committedAt, subject, body, authorName = '', files = ''] = chunk.split(FIELD);
+    const [sha, committedAt, subject, body, authorName = '', authorEmail = '', files = ''] = chunk.split(FIELD);
     const changes = files.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
       const [status, ...paths] = line.split('\t');
       return { status: status[0], path: paths[paths.length - 1] };
     }).filter((change) => change.path);
-    return { sha, committedAt, subject: subject.trim(), body: body || '', authorName: authorName.trim(), changes };
+    return { sha, committedAt, subject: subject.trim(), body: body || '', authorName: authorName.trim(), authorEmail: authorEmail.trim(), changes };
   });
+}
+
+const NOREPLY = /^(?:\d+\+)?([A-Za-z0-9][A-Za-z0-9-]{0,38})@users\.noreply\.github\.com$/i;
+
+/** GitHub login from a commit's no-reply email, else the Git author name. */
+export function commitAuthor({ authorEmail = '', authorName = '' } = {}) {
+  return NOREPLY.exec(authorEmail)?.[1] || authorName || null;
 }
 
 export function parseSubject(subject) {
@@ -106,7 +114,7 @@ export function buildItems(commits, catalogue, { limit = 50 } = {}) {
       title: parsed.title,
       prNumber: parsed.prNumber,
       mergedAt: commit.committedAt,
-      author: parsed.author || commit.authorName || null,
+      author: parsed.author || commitAuthor(commit),
       pages: [...touched.values()].slice(0, MAX_PAGES),
       kind: isNew ? 'new' : 'updated',
     });
