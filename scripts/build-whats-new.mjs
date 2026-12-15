@@ -3,7 +3,8 @@
  * Build web/whats-new.json — the home page "What's new" feed — from merged
  * pull requests in git history.
  *
- * Squash-merge subjects look like `[handle] Subject (#123)`. Files changed
+ * Squash-merge subjects look like `[handle] Subject (#123)`; without the
+ * `[handle]` prefix the commit author (the GitHub login on squash merges) is used. Files changed
  * under web/profile-viewer/ are mapped to lab pages from the nav catalogue
  * (scripts/lab-nav-catalogue.mjs). A PR that adds a page's .html is `new`;
  * everything else is `updated`. Add `[skip-whats-new]` to a commit subject or
@@ -22,30 +23,31 @@ import { fileURLToPath } from 'node:url';
 import { buildCatalogue, ROUTE_PREFIX } from './lab-nav-catalogue.mjs';
 
 const WEB_PREFIX = 'web' + ROUTE_PREFIX;
-const SUBJECT = /^\[([A-Za-z0-9][A-Za-z0-9-]{0,38})\]\s+(.+?)\s+\(#(\d+)\)$/;
+const SUBJECT = /^(?:\[([A-Za-z0-9][A-Za-z0-9-]{0,38})\]\s+)?(.+?)\s+\(#(\d+)\)$/;
 const SKIP = '[skip-whats-new]';
 const MAX_PAGES = 8;
 const RECORD = '\x1e';
 const FIELD = '\x1f';
 
-export const GIT_FORMAT = `${RECORD}%H${FIELD}%cI${FIELD}%s${FIELD}%b${FIELD}`;
+export const GIT_FORMAT = `${RECORD}%H${FIELD}%cI${FIELD}%s${FIELD}%b${FIELD}%an${FIELD}`;
 
 /** Parse `git log --name-status --pretty=format:GIT_FORMAT` output. */
 export function parseGitLog(raw) {
   return raw.split(RECORD).filter((chunk) => chunk.trim()).map((chunk) => {
-    const [sha, committedAt, subject, body, files = ''] = chunk.split(FIELD);
+    const [sha, committedAt, subject, body, authorName = '', files = ''] = chunk.split(FIELD);
     const changes = files.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
       const [status, ...paths] = line.split('\t');
       return { status: status[0], path: paths[paths.length - 1] };
     }).filter((change) => change.path);
-    return { sha, committedAt, subject: subject.trim(), body: body || '', changes };
+    return { sha, committedAt, subject: subject.trim(), body: body || '', authorName: authorName.trim(), changes };
   });
 }
 
 export function parseSubject(subject) {
+  if (/^Merge\b/i.test(subject)) return null;
   const match = SUBJECT.exec(subject);
   if (!match) return null;
-  return { author: match[1], title: match[2], prNumber: Number(match[3]) };
+  return { author: match[1] || null, title: match[2], prNumber: Number(match[3]) };
 }
 
 function pageIndex(catalogue) {
@@ -104,7 +106,7 @@ export function buildItems(commits, catalogue, { limit = 50 } = {}) {
       title: parsed.title,
       prNumber: parsed.prNumber,
       mergedAt: commit.committedAt,
-      author: parsed.author,
+      author: parsed.author || commit.authorName || null,
       pages: [...touched.values()].slice(0, MAX_PAGES),
       kind: isNew ? 'new' : 'updated',
     });
