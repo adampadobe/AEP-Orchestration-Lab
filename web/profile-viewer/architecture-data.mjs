@@ -4,6 +4,14 @@ const boardNamespaces = [
   ['notes', 'note'],
 ];
 
+export function architectureElementEnabled(board, id, { concierge = true } = {}) {
+  const enabled = (node) => Boolean(node) && (concierge || node.feature !== 'concierge');
+  if (board.nodes[id]) return enabled(board.nodes[id]);
+  const link = board.links[id];
+  if (link) return enabled(board.nodes[link.from]) && enabled(board.nodes[link.to]);
+  return Boolean(board.notes[id]);
+}
+
 function entriesOf(value, label) {
   if (value === undefined || value === null) return [];
   if (typeof value !== 'object' || Array.isArray(value)) {

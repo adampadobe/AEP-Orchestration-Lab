@@ -144,6 +144,15 @@
 
   let data;
   let architectureLayouts;
+  let architectureElementEnabled;
+  let concierge = true;
+  let zoneGuides = [];
+  let personaWalk = null;
+  let boardPersona = null;
+  let experienceGuide = null;
+  let platformGuide = null;
+  let focusProgress = 0;
+  let focusAnimation = null;
   let industryRecord;
   let personaRecord;
   let employeeRecord;
@@ -175,6 +184,9 @@
   let zoom = 0;
   let sceneBounds;
 
+  const enabled = (id) => architectureElementEnabled(data.board, id, { concierge: lensId !== 'full' || concierge });
+  const sceneFor = (chapter) => chapter?.scene || 'architecture';
+
   /* ---------- board ---------- */
 
   function addText(parent, str, x, y, size, ink, weight, anchor, max) {
@@ -197,6 +209,10 @@
 
   function nodeView(id) {
     const node = data.board.nodes[id];
+    if (node.persona) {
+      const actor = actorFor({});
+      return { ...node, title: actor.name, sub: actor.role };
+    }
     if (id === 'a-profile-ingest') {
       const { name, fields } = industryRecord.profileFlow;
       return { ...node, sub: fields, info: { ...node.info, tech: `${node.info.tech} Lab example: ${name}.` } };
@@ -231,6 +247,35 @@
       tabindex: n.info ? 0 : null, role: n.info ? 'button' : null,
       'aria-label': n.info ? `${n.owner === 'customer' ? 'Customer technology' : 'Adobe technology'}: ${n.title}: show details` : null,
     }, layers.nodes);
+    if (n.persona) {
+      g.classList.add('wb-board-persona');
+      g.setAttribute('aria-label', `${n.title}, ${n.sub}: show persona details`);
+      el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, fill: 'transparent' }, g);
+      const arrival = el('g', { class: 'wb-persona-arrival', transform: `translate(${n.x},${n.y})` }, g);
+      const travel = el('g', {}, arrival);
+      const gait = el('g', {}, travel);
+      const figure = el('g', { transform: 'translate(15,0) scale(.9)' }, gait);
+      const character = CHARACTERS[personaRecord.character];
+      for (const [ink, d] of character) {
+        el('path', { d: d.startsWith('M95,90') ? 'M95,90 L95,172' : d, class: 'wb-persona-ink', style: `stroke:${inkVar(ink)}` }, figure);
+      }
+      const legs = [
+        el('path', { d: 'M95,172 L66,240', class: 'wb-persona-ink' }, figure),
+        el('path', { d: 'M95,172 L126,240', class: 'wb-persona-ink' }, figure),
+      ];
+      addText(arrival, n.title, n.w / 2, 260, 34, 'ink', 700, 'middle', n.w);
+      addText(arrival, n.sub || 'Customer', n.w / 2, 292, 23, 'ink-muted', 400, 'middle', n.w);
+      boardPersona = { travel, gait, legs };
+      els[id] = [g];
+      g.addEventListener('click', () => openCard(id, g));
+      g.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          openCard(id, g);
+        }
+      });
+      return;
+    }
     const box = roundRect(n.x, n.y, n.w, n.h, n.chip ? 10 : 14);
     el('path', { d: box, class: 'wb-fill' }, g);
     el('path', { d: box, class: 'wb-glow' }, g);
@@ -246,7 +291,9 @@
         addLogo(t, n.logo, n.x + 16, n.y + (n.h - 34) / 2, 34);
         tx = n.x + 62;
       }
-      addText(t, n.title, tx, n.y + n.h / 2 + 9, 25, 'ink', 700, 'start', n.x + n.w - tx - 12);
+      const subtitle = n.zone === 'customer-right' && n.sub;
+      addText(t, n.title, tx, n.y + (subtitle ? 31 : n.h / 2 + 9), 25, 'ink', 700, 'start', n.x + n.w - tx - 12);
+      if (subtitle) addText(t, subtitle, tx, n.y + n.h - 16, 18, n.ink, 400, 'start', n.x + n.w - tx - 12);
     } else {
       let tx = n.x + 18;
       if (n.logo) {
@@ -268,6 +315,7 @@
   }
 
   function linkPath(link) {
+    if (link.path) return link.path;
     const a = anchor(data.board.nodes[link.from], link.fromSide, link.fromAt ?? 0.5);
     const b = anchor(data.board.nodes[link.to], link.toSide, link.toAt ?? 0.5);
     const gap = 6;
@@ -325,11 +373,13 @@
   }
 
   function buildArchitectureZones() {
+    zoneGuides = [];
     const used = new Set();
     for (const chapterId of data.lenses[lensId].chapters) {
       const chapter = data.chapters[chapterId];
       for (const step of chapter.steps) {
         for (const id of step.show || []) {
+          if (!enabled(id)) continue;
           if (data.board.nodes[id]) used.add(id);
           const link = data.board.links[id];
           if (link) {
@@ -349,32 +399,67 @@
     for (const [layoutId, nodes] of byLayout) {
       const layout = architectureLayouts[layoutId];
       if (!layout) continue;
+      if (layoutId === 'platform-intro') {
+        const platform = architectureLayouts.experience.expandedFoundation;
+        for (const zone of layout.zones.filter(({ id }) => id === 'applications' || id === 'customer-right')) {
+          const group = el('g', { visibility: 'hidden', 'data-guide': `platform-${zone.id}` }, layers.zones);
+          addText(group, zone.label, zone.x + zone.width / 2, platform.y + 34, 22, 'ink-muted', 700, 'middle');
+          if (zone.id === 'applications') {
+            el('path', { d: `M${zone.x},${platform.y + 52} V${platform.y + platform.height - 18}`, class: 'wb-zone-divider' }, group);
+          }
+          zoneGuides.push({ group, ids: nodes.filter((node) => node.zone === zone.id).map((node) => node.id) });
+        }
+        continue;
+      }
+      if (layoutId === 'experience') {
+        const engagement = el('g', { visibility: 'hidden', 'data-guide': 'experience-engagement' }, layers.zones);
+        el('rect', { x: 305, y: 335, width: 695, height: 570, rx: 22, class: 'wb-experience-group' }, engagement);
+        addText(engagement, 'Customer engagement', 650, 380, 28, 'ink-muted', 700, 'middle');
+        zoneGuides.push({ group: engagement, ids: ['xp-channel'] });
+        experienceGuide = engagement;
+        const foundation = el('g', { visibility: 'hidden', 'data-guide': 'experience-foundation' }, layers.zones);
+        const outline = el('rect', { ...layout.foundation, rx: 22, class: 'wb-platform-boundary' }, foundation);
+        const title = addText(foundation, 'Adobe Experience Platform', 1440, 755, 32, 'blue', 700, 'middle');
+        const subtitle = addText(foundation, 'Data & profile foundation · next discussion', 1440, 800, 22, 'ink-muted', 400, 'middle');
+        platformGuide = { outline, title, subtitle };
+        zoneGuides.push({ group: foundation, ids: ['xp-edge'] });
+        continue;
+      }
       const top = Math.min(...nodes.map((node) => node.y)) - 72;
       const bottom = Math.max(...nodes.map((node) => node.y + node.h)) + 42;
       const height = bottom - top;
       const zoneWidth = W / layout.zones.length;
       layout.zones.forEach((zone, index) => {
         const x = index * zoneWidth;
+        const group = el('g', { visibility: 'hidden', 'data-guide': `${layoutId}-${zone.id}` }, layers.zones);
+        zoneGuides.push({ group, ids: nodes.filter((node) => node.zone === zone.id).map((node) => node.id) });
         el('rect', {
           x, y: top, width: zoneWidth, height,
           class: `wb-zone-bg${index % 2 ? ' wb-zone-bg-alt' : ''}`,
-        }, layers.zones);
-        addText(layers.zones, zone.label, x + zoneWidth / 2, top + 44, 18, 'ink-muted', 700, 'middle', zoneWidth - 14)
+        }, group);
+        addText(group, zone.label, x + zoneWidth / 2, top + 44, 18, 'ink-muted', 700, 'middle', zoneWidth - 14)
           .classList.add('wb-zone-label');
         if (index > 0) {
-          el('path', { d: `M${fx(x)},${fx(top)} V${fx(bottom)}`, class: 'wb-zone-divider' }, layers.zones);
+          el('path', { d: `M${fx(x)},${fx(top)} V${fx(bottom)}`, class: 'wb-zone-divider' }, group);
         }
       });
       if (layout.boundary) {
+        const group = el('g', { visibility: 'hidden', 'data-guide': `${layoutId}-platform` }, layers.zones);
         const first = layout.zones.findIndex(({ id }) => id === layout.boundary[0]);
         const last = layout.zones.findIndex(({ id }) => id === layout.boundary[1]);
         const x = first * zoneWidth + 8;
         const width = (last - first + 1) * zoneWidth - 16;
-        el('rect', { x, y: top + 12, width, height: height - 20, rx: 18, class: 'wb-platform-boundary' }, layers.zones);
-        addText(layers.zones, layout.boundaryLabel, x + width / 2, top + 20, 15, 'blue', 700, 'middle', width - 32)
+        zoneGuides.push({ group, ids: nodes.filter((node) => {
+          const index = layout.zones.findIndex((zone) => zone.id === node.zone);
+          return index >= first && index <= last;
+        }).map((node) => node.id) });
+        el('rect', { x, y: top + 12, width, height: height - 20, rx: 18, class: 'wb-platform-boundary' }, group);
+        addText(group, layout.boundaryLabel, x + width / 2, top + 20, 15, 'blue', 700, 'middle', width - 32)
           .classList.add('wb-boundary-label');
       } else {
-        addText(layers.zones, layout.label.toUpperCase(), 28, top + 20, 15, 'ink-muted', 700, 'start', W - 56)
+        const group = el('g', { visibility: 'hidden' }, layers.zones);
+        zoneGuides.push({ group, ids: nodes.map((node) => node.id) });
+        addText(group, layout.label.toUpperCase(), 28, top + 20, 15, 'ink-muted', 700, 'start', W - 56)
           .classList.add('wb-layout-label');
       }
     }
@@ -388,6 +473,8 @@
       callouts.get(key).push(node);
     }
     for (const nodes of callouts.values()) {
+      const group = el('g', { visibility: 'hidden' }, layers.zones);
+      zoneGuides.push({ group, ids: nodes.map((node) => node.id) });
       const left = Math.min(...nodes.map((node) => node.x)) - 18;
       const right = Math.max(...nodes.map((node) => node.x + node.w)) + 18;
       const top = Math.min(...nodes.map((node) => node.y)) - 22;
@@ -396,9 +483,15 @@
       el('rect', {
         x: left, y: top, width: right - left, height: bottom - top, rx: 16,
         class: 'wb-process-callout',
-      }, layers.zones);
-      addText(layers.zones, `PROCESS DETAIL · ${zones.join(' / ')}`, left + 14, top + 17, 13, 'ink-muted', 700, 'start')
+      }, group);
+      addText(group, `PROCESS DETAIL · ${zones.join(' / ')}`, left + 14, top + 17, 13, 'ink-muted', 700, 'start')
         .classList.add('wb-layout-label');
+    }
+  }
+
+  function updateZoneGuides() {
+    for (const { group, ids } of zoneGuides) {
+      group.setAttribute('visibility', ids.some((id) => shown.has(id) && enabled(id)) ? 'visible' : 'hidden');
     }
   }
 
@@ -409,6 +502,12 @@
     motion = {};
     fits = [];
     shown.clear();
+    personaWalk = null;
+    boardPersona = null;
+    experienceGuide = null;
+    platformGuide = null;
+    focusProgress = 0;
+    focusAnimation = null;
     const defs = defsFor(svg, 'wb-b');
     for (const ink of data.inks) {
       const marker = el('marker', {
@@ -466,8 +565,9 @@
     const rand = seeded('strip');
     strip.character = el('g', { transform: 'translate(40,24)' }, svg);
     const bubble = el('g', { class: 'wb-bubble' }, svg);
+    strip.bubble = bubble;
     el('path', { d: cloudPath(615, 118, 285, 70, 14, rand), class: 'wb-bubble-shape' }, bubble);
-    el('path', { d: 'M238,112 a10,10 0 1,0 0.1,0 M200,98 a6,6 0 1,0 0.1,0', class: 'wb-bubble-shape' }, bubble);
+    strip.tail = el('path', { d: 'M238,112 a10,10 0 1,0 0.1,0 M200,98 a6,6 0 1,0 0.1,0', class: 'wb-bubble-shape' }, bubble);
     strip.thought = el('g', {}, bubble);
     strip.name = addText(svg, '', 300, 262, 22, 'ink-muted', 700, 'start');
     strip.name.classList.add('wb-tag');
@@ -533,7 +633,7 @@
   /* ---------- clock, camera and pulses (pattern from AEP + Apps v2) ---------- */
 
   function getSceneBoundsFromIds(ids) {
-    const bounds = [...ids].flatMap((id) => (els[id] ?? []).map((element) => element.getBBox()))
+    const bounds = [...ids].filter(enabled).flatMap((id) => (els[id] ?? []).map((element) => element.getBBox()))
       .filter(({ width, height }) => width || height);
     if (!bounds.length) return null;
     return {
@@ -606,10 +706,57 @@
   const ease = (u) => (u < 0.5 ? 4 * u * u * u : 1 - ((-2 * u + 2) ** 3) / 2);
   const sleep = (ms) => new Promise((resolve) => { waiters.push({ at: clock + ms, resolve }); });
 
+  function applyExperienceFocus(progress) {
+    focusProgress = progress;
+    const layout = architectureLayouts.experience;
+    const target = layout.contextTransform;
+    const scale = 1 + (target.scale - 1) * progress;
+    const transform = `translate(${fx(target.x * progress)},${fx(target.y * progress)}) scale(${scale})`;
+    const contextIds = [
+      'xp-persona', 'xp-channel', 'xp-person-channel', 'xp-aem', 'xp-aem-channel',
+      'xp-concierge', 'xp-channel-concierge', 'xp-sdk', 'xp-channel-sdk', 'xp-edge', 'xp-sdk-edge',
+    ];
+    for (const id of contextIds) for (const element of els[id] || []) element.setAttribute('transform', transform);
+    if (experienceGuide) experienceGuide.setAttribute('transform', transform);
+    if (!platformGuide) return;
+    const from = layout.foundation;
+    const to = layout.expandedFoundation;
+    const value = (a, b) => a + (b - a) * progress;
+    for (const key of ['x', 'y', 'width', 'height']) {
+      platformGuide.outline.setAttribute(key, fx(value(from[key], to[key])));
+    }
+    platformGuide.title.setAttribute('x', fx(value(1440, 520)));
+    platformGuide.title.setAttribute('y', fx(value(755, 594)));
+    platformGuide.subtitle.setAttribute('visibility', progress < 0.5 ? 'visible' : 'hidden');
+  }
+
+  function setExperienceFocus(platform, animate) {
+    const target = platform ? 1 : 0;
+    focusAnimation = null;
+    if (!animate || reduce) {
+      applyExperienceFocus(target);
+    } else {
+      focusAnimation = { from: focusProgress, target, start: clock };
+    }
+  }
+
   function frame(now) {
     const dt = Math.min(64, now - last);
     last = now;
     if (!paused) clock += dt * speed;
+    if (focusAnimation) {
+      const progress = Math.min(1, (clock - focusAnimation.start) / 1100);
+      applyExperienceFocus(focusAnimation.from + (focusAnimation.target - focusAnimation.from) * ease(progress));
+      if (progress === 1) focusAnimation = null;
+    }
+    if (personaWalk) {
+      const progress = Math.min(1, (clock - personaWalk.start) / 1200);
+      const swing = Math.sin(progress * Math.PI * 8) * 22 * Math.min(1, (1 - progress) * 5);
+      boardPersona.travel.setAttribute('transform', `translate(${fx(-210 * (1 - progress))},0)`);
+      boardPersona.gait.setAttribute('transform', `translate(0,${fx(-Math.abs(Math.sin(progress * Math.PI * 8)) * 4)})`);
+      boardPersona.legs.forEach((leg, index) => leg.setAttribute('transform', `rotate(${fx(index ? -swing : swing)} 95 172)`));
+      if (progress === 1) finishPersonaWalk();
+    }
     for (let i = waiters.length - 1; i >= 0; i -= 1) {
       if (clock >= waiters[i].at) waiters.splice(i, 1)[0].resolve();
     }
@@ -644,7 +791,7 @@
 
   function spawnPulse(o) {
     const path = motion[o.l];
-    if (!path || !els[o.l]) return;
+    if (!path || !els[o.l] || !enabled(o.l) || !shown.has(o.l)) return;
     lit(o.l);
     const g = el('g', { style: 'display:none' }, layers.pulses);
     const dots = [[1, 1], [0.8, 0.55], [0.62, 0.35], [0.46, 0.2]].map(([r, op]) => el('circle', { r: 18 * r, fill: `url(#wb-pg-${o.ink})`, opacity: op }, g));
@@ -668,6 +815,18 @@
 
   /* ---------- reveal ---------- */
 
+  function finishPersonaWalk() {
+    personaWalk = null;
+    if (!boardPersona) return;
+    for (const part of [boardPersona.travel, boardPersona.gait, ...boardPersona.legs]) part.removeAttribute('transform');
+  }
+
+  function startPersonaWalk() {
+    if (reduce || !boardPersona) return;
+    personaWalk = { start: clock };
+    boardPersona.travel.setAttribute('transform', 'translate(-210,0)');
+  }
+
   function lit(id) {
     (els[id] || []).forEach((e) => e.classList.remove('dim'));
     const link = data.board.links[id];
@@ -679,7 +838,7 @@
   function reveal(ids, instant, gap) {
     let order = 0;
     for (const id of ids) {
-      if (!els[id]) continue;
+      if (!els[id] || !enabled(id)) continue;
       if (shown.has(id)) {
         lit(id);
         continue;
@@ -698,9 +857,11 @@
         if (e.classList.contains('wb-shape')) e.classList.add('flash');
       });
     }
+    updateZoneGuides();
   }
 
   function flash(id) {
+    if (!enabled(id)) return;
     lit(id);
     (els[id] || []).forEach((e) => {
       e.classList.remove('flash');
@@ -710,11 +871,13 @@
   }
 
   function resetBoard() {
+    finishPersonaWalk();
     Object.values(els).flat().forEach((e) => {
       e.classList.remove('show', 'instant', 'flash', 'dim');
       e.style.removeProperty('--d');
     });
     shown.clear();
+    updateZoneGuides();
     layers.sticky.replaceChildren();
     $('board').classList.remove('wb-value');
   }
@@ -735,11 +898,16 @@
       const chapter = data.chapters[id];
       const moment = personaRecord.moments?.[id] || {};
       const resolved = { ...chapter, ...moment };
+      if (id === 'experience-search') {
+        resolved.thought = personaRecord.moments?.discover?.thought || resolved.thought;
+      }
       for (const key of ['panel', 'thought', 'moment', 'say', 'ask']) resolved[key] = interpolate(resolved[key]);
       return { id, ...resolved };
     });
+    const finalChapter = chapters.at(-1);
     chapters.push({
       id: 'value', value: true, title: 'Why it matters', cam: FULL, steps: [],
+      ...(finalChapter?.scene ? { scene: finalChapter.scene, focus: finalChapter.focus } : {}),
       ...(viewId === 'employee' ? { actor: 'employee' } : {}),
       panel: 'Why it matters', thought: lens.valueThought || 'So what does this mean for us?',
       moment: interpolate(lens.valueSay), say: interpolate(lens.valueSay), ask: 'Which of these matters most to you right now?',
@@ -785,6 +953,11 @@
 
   function updateStrip(chapter, instant) {
     const actor = actorFor(chapter);
+    const experience = chapter.scene === 'experience';
+    strip.character.style.display = experience ? 'none' : '';
+    strip.tail.setAttribute('visibility', experience ? 'hidden' : 'visible');
+    strip.bubble.setAttribute('transform', experience ? 'translate(-210,0)' : 'translate(0,0)');
+    strip.name.setAttribute('x', experience ? 120 : 300);
     drawCharacter(actor.character, instant);
     strip.name.textContent = actor.role ? `${actor.name} \u00b7 ${actor.role}`.toUpperCase() : actor.name.toUpperCase();
     const storyName = lensId === promptFlowId ? employeeRecord.label : `${personaRecord.name}\u2019s story`;
@@ -799,11 +972,12 @@
       if (token !== runId) return false;
       for (const id of step.show || []) inScene.add(id);
       const stepBounds = getSceneBoundsFromIds(inScene);
-      if (stepBounds) {
+      if (stepBounds && chapters[index].scene !== 'experience') {
         sceneBounds = stepBounds;
         setCam(cameraForBounds(stepBounds, step.cam || chapters[index].cam || FULL));
       }
       if (step.show) reveal(step.show, false, step.gap);
+      if (step.walk) startPersonaWalk();
       if (step.flash) step.flash.forEach(flash);
       if (step.pulse) step.pulse.forEach(spawnPulse);
       await sleep(step.wait || 700);
@@ -844,6 +1018,7 @@
 
   function revealBefore(index) {
     for (let i = 0; i < index; i += 1) {
+      if (sceneFor(chapters[i]) !== sceneFor(chapters[index])) continue;
       for (const step of chapters[i].steps) if (step.show) reveal(step.show, true);
     }
     dimShown();
@@ -856,18 +1031,22 @@
     const token = runId;
     waiters.length = 0;
     clearPulses();
+    finishPersonaWalk();
     closeCard();
     clearInk();
-    const sequential = i === cur + 1 && cur >= 0 && !options.rebuild;
+    const sequential = i === cur + 1 && cur >= 0 && !options.rebuild
+      && sceneFor(chapters[i]) === sceneFor(chapters[cur]);
     if (!sequential) resetBoard();
     revealBefore(i);
     cur = i;
     const chapter = chapters[i];
+    setExperienceFocus(chapter.focus === 'platform', sequential && chapter.focus === 'platform');
+    $('stage').classList.toggle('wb-experience-scene', chapter.scene === 'experience');
     sceneBounds = getSceneBounds(chapter);
     updateStrip(chapter, options.instant);
     updateCaption(chapter);
     broadcast();
-    setCam(cameraForBounds(sceneBounds, chapter.cam || FULL), options.instant);
+    setCam(chapter.scene === 'experience' ? chapter.cam : cameraForBounds(sceneBounds, chapter.cam || FULL), options.instant);
     if (chapter.value) {
       shown.forEach(lit);
       runValue(token);
@@ -886,6 +1065,7 @@
   }
 
   function restart(chapterId) {
+    $('concierge').hidden = lensId !== 'full';
     buildChapters();
     renderScrubber();
     renderTimeline();
@@ -947,6 +1127,7 @@
     lensId = next;
     $('lens').value = lensId;
     updatePromptFlowButton();
+    buildBoard();
     restart(next === promptFlowId ? undefined : resume);
   }
 
@@ -1168,6 +1349,14 @@
     $('industry').addEventListener('change', () => { chooseIndustry(); buildBoard(); restart(); });
     $('persona').addEventListener('change', () => { choosePersona(); buildBoard(); restart(); });
     $('lens').addEventListener('change', () => chooseLens($('lens').value));
+    $('concierge').addEventListener('click', () => {
+      concierge = !concierge;
+      $('concierge').setAttribute('aria-pressed', String(concierge));
+      $('concierge').textContent = concierge ? 'Concierge on' : 'Concierge off';
+      const chapterId = chapters[cur]?.id;
+      buildBoard();
+      restart(chapterId);
+    });
     $('prompt-flow').addEventListener('click', () => {
       const roleLens = Object.keys(data.lenses).find((id) => data.lenses[id].employeeRole === employeeId);
       chooseLens(lensId === promptFlowId ? roleLens : promptFlowId);
@@ -1338,13 +1527,15 @@
   }
 
   async function loadStoryData() {
-    const [{ mergeArchitectureTracks }, layout] = await Promise.all([
-      import(new URL('architecture-data.mjs', window.location.href)),
-      import(new URL('architecture-layout.mjs', window.location.href)),
+    const [storyData, layout] = await Promise.all([
+      import(new URL('architecture-data.mjs?v=20261215f', window.location.href)),
+      import(new URL('architecture-layout.mjs?v=20261215f', window.location.href)),
     ]);
+    const { mergeArchitectureTracks } = storyData;
+    architectureElementEnabled = storyData.architectureElementEnabled;
     architectureLayouts = layout.ARCHITECTURE_LAYOUTS;
     const fetchJson = async (path) => {
-      const response = await fetch(path);
+      const response = await fetch(path, { cache: 'no-cache' });
       if (!response.ok) throw new Error(`Story data request failed (${response.status}): ${path}`);
       return response.json();
     };
