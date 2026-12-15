@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { mergeArchitectureTracks } from '../web/profile-viewer/architecture-data.mjs';
-import { architectureZoneGeometry, prepareArchitectureLayout } from '../web/profile-viewer/architecture-layout.mjs';
+import { architectureElementEnabled, mergeArchitectureTracks } from '../web/profile-viewer/architecture-data.mjs';
+import { ARCHITECTURE_LAYOUTS, architectureZoneGeometry, prepareArchitectureLayout } from '../web/profile-viewer/architecture-layout.mjs';
 
 const viewer = new URL('../web/profile-viewer/', import.meta.url);
 const read = (name) => JSON.parse(readFileSync(new URL(name, viewer), 'utf8'));
@@ -268,14 +268,181 @@ test('Coworker prompt processing stays in Employee and makes approval precede a 
   assert.equal(board.links['cw-write'].dash, true);
 });
 
-test('boxes drawn in the same talk track never overlap', () => {
+test('Full opens with only experience support, then SDK and Edge above the AEP foundation', () => {
+  const [arrivalId, searchId] = lenses.full.chapters;
+  assert.equal(arrivalId, 'experience-arrive');
+  assert.equal(searchId, 'experience-search');
+  const arrival = chapters[arrivalId];
+  const search = chapters[searchId];
+  assert.equal(arrival.scene, 'experience');
+  assert.equal(search.scene, arrival.scene);
+  assert.equal(arrival.steps[0].walk, 'xp-persona');
+  const arrivalNodes = arrival.steps.flatMap((step) => step.show || []).filter((id) => board.nodes[id]);
+  assert.deepEqual(arrivalNodes, ['xp-persona', 'xp-channel', 'xp-aem', 'xp-concierge']);
+  const searchNodes = search.steps.flatMap((step) => step.show || []).filter((id) => board.nodes[id]);
+  assert.deepEqual(searchNodes, [...arrivalNodes, 'xp-sdk', 'xp-edge']);
+  const { foundation } = ARCHITECTURE_LAYOUTS.experience;
+  const edge = board.nodes['xp-edge'];
+  assert.ok(edge.y + edge.h < foundation.y, 'Edge must sit above, not inside, AEP');
+  assert.ok(edge.x >= foundation.x && edge.x + edge.w <= foundation.x + foundation.width);
+  for (const id of ['xp-aem', 'xp-concierge']) {
+    assert.ok(board.nodes[id].y > board.nodes['xp-channel'].y + board.nodes['xp-channel'].h);
+  }
+  const fullNodes = lenses.full.chapters.flatMap((id) => chapters[id].steps.flatMap((step) => step.show || []));
+  assert.ok(!fullNodes.some((id) => id.startsWith('cs-') || id === 'a-gen'), 'content production belongs in its separate diagram');
+  assert.ok(lenses.content.chapters.length > 1, 'keep the separate Content diagram');
+});
+
+test('step three expands AEP and explains event, dataset, Profile and identity paths without implying lake-to-Profile ingestion', () => {
+  const chapterId = lenses.full.chapters[2];
+  assert.equal(chapterId, 'experience-platform');
+  const chapter = chapters[chapterId];
+  assert.equal(chapter.scene, 'experience');
+  assert.equal(chapter.focus, 'platform');
+  const { foundation, expandedFoundation, contextTransform } = ARCHITECTURE_LAYOUTS.experience;
+  assert.ok(expandedFoundation.width > foundation.width && expandedFoundation.height > foundation.height);
+  assert.ok(contextTransform.scale > 0 && contextTransform.scale < 1);
+  const drawn = chapter.steps.flatMap((step) => step.show || []);
+  for (const id of ['xp-edge', 'xp-edge-ingest', 'xp-ingest', 'xp-lake', 'xp-ingest-lake', 'xp-profile', 'xp-ingest-profile', 'xp-identity', 'xp-ingest-identity', 'xp-identity-profile']) {
+    assert.ok(drawn.includes(id), `${id}: missing from step three`);
+  }
+  assert.ok(drawn.indexOf('xp-ingest') < drawn.indexOf('xp-lake'));
+  assert.ok(drawn.indexOf('xp-lake') < drawn.indexOf('xp-profile'));
+  assert.ok(drawn.indexOf('xp-profile') < drawn.indexOf('xp-identity'));
+  for (const id of ['xp-ingest', 'xp-lake', 'xp-identity', 'xp-profile']) {
+    const node = board.nodes[id];
+    assert.ok(node.x >= expandedFoundation.x && node.x + node.w <= expandedFoundation.x + expandedFoundation.width);
+    assert.ok(node.y >= expandedFoundation.y && node.y + node.h <= expandedFoundation.y + expandedFoundation.height);
+  }
+  const edge = board.nodes['xp-edge'];
+  assert.ok(contextTransform.y + contextTransform.scale * (edge.y + edge.h) < expandedFoundation.y);
+  assert.ok(!drawn.some((id) => board.links[id]?.from === 'xp-lake' && board.links[id]?.to === 'xp-profile'));
+  assert.match(chapter.say, /Profile-enabled/);
+  assert.match(chapter.say, /not automatically a known person/);
+});
+
+test('the Full story progresses through customer records, optional systems, decisioning, journeys and measurement', () => {
+  const full = lenses.full.chapters;
+  assert.deepEqual(full.slice(3), [
+    'experience-identity', 'experience-enterprise', 'experience-personalize',
+    'experience-follow-up', 'experience-measure',
+  ]);
+  const { expandedFoundation } = ARCHITECTURE_LAYOUTS.experience;
+  for (const id of ['xp-record-ingest', 'xp-fac', 'xp-rtcdp', 'xp-decision', 'xp-ajo', 'xp-cja']) {
+    const node = board.nodes[id];
+    assert.ok(node.x >= expandedFoundation.x && node.x + node.w <= expandedFoundation.x + expandedFoundation.width);
+    assert.ok(node.y >= expandedFoundation.y && node.y + node.h <= expandedFoundation.y + expandedFoundation.height);
+  }
+  for (const id of ['xp-crm', 'xp-warehouse', 'xp-channels', 'xp-bi']) {
+    assert.equal(board.nodes[id].owner, 'customer', `${id}: must remain customer-owned`);
+  }
+  for (const id of ['xp-crm', 'xp-warehouse', 'xp-bi']) {
+    assert.equal(board.nodes[id].zone, 'customer', `${id}: customer data systems must remain left of AEP`);
+    assert.ok(board.nodes[id].x + board.nodes[id].w <= expandedFoundation.x);
+  }
+  assert.equal(board.nodes['xp-channels'].zone, 'customer-right');
+  assert.ok(board.nodes['xp-channels'].x >= expandedFoundation.x + expandedFoundation.width);
+  assert.ok(board.nodes['xp-channels'].x + board.nodes['xp-channels'].w <= 1920);
+  const drawn = (chapterId) => new Set(chapters[chapterId].steps.flatMap((step) => step.show || []));
+  assert.ok(drawn('experience-identity').has('xp-record-lake'));
+  assert.ok(drawn('experience-enterprise').has('xp-warehouse-fac'));
+  assert.ok(drawn('experience-enterprise').has('xp-fac-rtcdp'));
+  assert.ok(drawn('experience-personalize').has('xp-decision-edge'));
+  assert.ok(drawn('experience-follow-up').has('xp-ajo-channels'));
+  assert.ok(!has(board.links, 'xp-journey-exit'), 'exit criteria must not look like a second message path');
+  assert.ok(drawn('experience-measure').has('xp-cja-bi'));
+  assert.match(chapters['experience-enterprise'].say, /not mandatory additions/);
+  assert.match(chapters['experience-personalize'].say, /distinct inbound decision/);
+  assert.match(chapters['experience-follow-up'].say, /different from the inbound Edge decision/);
+  assert.match(chapters['experience-measure'].say, /does not by itself prove incremental lift/);
+  assert.ok(!full.some((id) => id.startsWith('content-')), 'content production stays in its own story');
+});
+
+test('the Full story stacks Adobe applications right of the foundation but inside AEP', () => {
+  const foundation = architectureZoneGeometry('platform-intro', 'foundation');
+  const { expandedFoundation } = ARCHITECTURE_LAYOUTS.experience;
+  const apps = ['xp-decision', 'xp-ajo', 'xp-rtcdp', 'xp-cja'].map((id) => board.nodes[id]);
+  for (const [index, node] of apps.entries()) {
+    assert.equal(node.zone, 'applications');
+    assert.equal(node.owner, 'adobe');
+    assert.equal(node.x, apps[0].x);
+    assert.equal(node.w, apps[0].w);
+    assert.ok(node.x > foundation.x + foundation.width);
+    assert.ok(node.x + node.w < expandedFoundation.x + expandedFoundation.width);
+    if (index > 0) assert.ok(apps[index - 1].y + apps[index - 1].h < node.y);
+  }
+});
+
+test('the Full story reveals the right-hand engagement outcomes from the correct application paths', () => {
+  const { expandedFoundation } = ARCHITECTURE_LAYOUTS.experience;
+  for (const [chapterId, appId, linkId, fromId, toId, flow] of [
+    ['experience-personalize', 'xp-decision', 'xp-edge-inbound', 'xp-edge', 'xp-inbound', 'egress'],
+    ['experience-follow-up', 'xp-ajo', 'xp-ajo-channels', 'xp-ajo', 'xp-channels', 'activation'],
+    ['experience-enterprise', 'xp-rtcdp', 'xp-rtcdp-paid-media', 'xp-rtcdp', 'xp-paid-media', 'activation'],
+    ['experience-measure', 'xp-cja', 'xp-cja-reporting', 'xp-cja', 'xp-reporting', 'egress'],
+  ]) {
+    const app = board.nodes[appId];
+    const target = board.nodes[toId];
+    const link = board.links[linkId];
+    const visible = chapters[chapterId].steps.flatMap((step) => step.show || []);
+    assert.ok(visible.includes(toId) && visible.includes(linkId), `${chapterId}: missing ${toId} output`);
+    assert.equal(target.zone, 'customer-right');
+    assert.equal(target.owner, 'customer');
+    assert.ok(target.x > expandedFoundation.x + expandedFoundation.width);
+    assert.ok(Math.abs((app.y + app.h / 2) - (target.y + target.h / 2)) <= 1, `${toId}: must align with ${appId}`);
+    assert.deepEqual([link.from, link.to, link.flow], [fromId, toId, flow]);
+  }
+});
+
+test('disabling Concierge removes its boxes, context, links and pulse paths without dangling endpoints', () => {
+  const before = structuredClone(board);
+  for (const concierge of [false, true]) {
+    const enabled = (id) => architectureElementEnabled(board, id, { concierge });
+    for (const id of ['xp-concierge', 'xp-channel-concierge', 'c3-brand-concierge', 'c3-approved-context', 'c3-context-brand-concierge', 'c3-device-brand-concierge']) {
+      assert.equal(enabled(id), concierge, `${id}: incorrect feature state`);
+    }
+    for (const id of ['xp-persona', 'xp-channel', 'xp-aem', 'xp-sdk', 'xp-edge']) assert.ok(enabled(id));
+    for (const chapterId of lenses.full.chapters) {
+      const drawn = new Set();
+      for (const step of chapters[chapterId].steps) {
+        const drawing = (step.show || []).filter(enabled);
+        drawing.forEach((id) => drawn.add(id));
+        for (const id of drawing) {
+          const link = board.links[id];
+          if (link) assert.ok(drawn.has(link.from) && drawn.has(link.to), `${chapterId}: ${id} has a hidden endpoint`);
+        }
+        for (const { l } of (step.pulse || []).filter(({ l }) => enabled(l))) {
+          assert.ok(drawn.has(l), `${chapterId}: pulse appears on a hidden path`);
+        }
+      }
+    }
+  }
+  assert.equal(architectureElementEnabled(board, 'missing-node'), false);
+  assert.deepEqual(board, before, 'toggling must not mutate the shared story data');
+});
+
+test('boxes visible together in a talk-track scene never overlap', () => {
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   for (const [id, lens] of Object.entries(lenses)) {
-    const drawn = new Set(lens.chapters.flatMap((chapter) => chapters[chapter].steps.flatMap((step) => step.show || [])));
-    const boxes = [...drawn].filter((item) => has(board.nodes, item));
-    for (let i = 0; i < boxes.length; i += 1) {
-      for (let j = i + 1; j < boxes.length; j += 1) {
-        assert.ok(!overlap(board.nodes[boxes[i]], board.nodes[boxes[j]]), `${id}: ${boxes[i]} overlaps ${boxes[j]}`);
+    let scene;
+    let drawn = new Set();
+    for (const chapterId of lens.chapters) {
+      const chapter = chapters[chapterId];
+      const currentScene = chapter.scene || 'architecture';
+      if (currentScene !== scene) drawn = new Set();
+      scene = currentScene;
+      for (const item of chapter.steps.flatMap((step) => step.show || [])) drawn.add(item);
+      const boxes = [...drawn].filter((item) => has(board.nodes, item));
+      const geometry = (item) => {
+        const node = board.nodes[item];
+        if (chapter.focus !== 'platform' || node.layoutId !== 'experience') return node;
+        const { x, y, scale } = ARCHITECTURE_LAYOUTS.experience.contextTransform;
+        return { x: x + node.x * scale, y: y + node.y * scale, w: node.w * scale, h: node.h * scale };
+      };
+      for (let i = 0; i < boxes.length; i += 1) {
+        for (let j = i + 1; j < boxes.length; j += 1) {
+          assert.ok(!overlap(geometry(boxes[i]), geometry(boxes[j])), `${id}/${chapterId}: ${boxes[i]} overlaps ${boxes[j]}`);
+        }
       }
     }
   }

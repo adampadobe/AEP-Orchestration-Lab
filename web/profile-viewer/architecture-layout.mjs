@@ -1,9 +1,32 @@
 const BOARD_WIDTH = 1920;
 const BOARD_GAP = 22;
 const MAX_NODE_WIDTH = 250;
-const LAYOUT_OFFSETS = { core: 0, content: 2000, agentic: 4500, solution: 7000 };
+const LAYOUT_OFFSETS = { experience: 0, 'platform-intro': 0, core: 0, content: 2000, agentic: 4500, solution: 7000 };
 
 export const ARCHITECTURE_LAYOUTS = {
+  experience: {
+    label: 'The technology powering the experience',
+    fixed: true,
+    zones: [
+      { id: 'persona', label: 'Customer', x: 0, width: 300 },
+      { id: 'engagement', label: 'Customer engagement', x: 300, width: 700 },
+      { id: 'sdk', label: 'Experience signals', x: 1020, width: 340 },
+      { id: 'edge', label: 'At the edge', x: 1440, width: 400 },
+    ],
+    foundation: { x: 1040, y: 680, width: 800, height: 230 },
+    expandedFoundation: { x: 300, y: 560, width: 1320, height: 500 },
+    contextTransform: { x: 20, y: 145, scale: 0.45 },
+  },
+  'platform-intro': {
+    label: 'Platform introduction',
+    fixed: true,
+    zones: [
+      { id: 'customer', label: 'Customer systems', x: 0, width: 300 },
+      { id: 'foundation', label: 'Adobe Experience Platform', x: 300, width: 980 },
+      { id: 'applications', label: 'Adobe applications', x: 1280, width: 340 },
+      { id: 'customer-right', label: 'Customer engagement', x: 1620, width: 300 },
+    ],
+  },
   core: {
     label: 'Customer architecture',
     zones: [
@@ -57,6 +80,21 @@ export const ARCHITECTURE_LAYOUTS = {
 };
 
 const NODE_ZONES = {
+  experience: {
+    persona: ['xp-persona'],
+    engagement: ['xp-channel', 'xp-aem', 'xp-concierge'],
+    sdk: ['xp-sdk'],
+    edge: ['xp-edge'],
+  },
+  'platform-intro': {
+    customer: ['xp-crm', 'xp-warehouse', 'xp-bi'],
+    'customer-right': ['xp-inbound', 'xp-channels', 'xp-paid-media', 'xp-reporting'],
+    foundation: [
+      'xp-ingest', 'xp-lake', 'xp-identity', 'xp-profile', 'xp-record-ingest',
+      'xp-fac',
+    ],
+    applications: ['xp-decision', 'xp-ajo', 'xp-rtcdp', 'xp-cja'],
+  },
   core: {
     experience: ['a-device', 't-web', 'r-msg', 'c3-outcome'],
     collection: ['a-edge', 't-edge', 'pf-tags', 'pf-mobile', 'pf-edge', 'a-profile-ingest', 'pf-ingestion-choice'],
@@ -154,6 +192,7 @@ const LAYER_BY_NODE = new Map([
 
 const CUSTOMER_OWNED = new Set([
   'a-device', 't-web', 'r-msg', 'r-apps', 'c-bi', 'c-stream', 'c-crm', 'c-wh', 'c-ads',
+  'xp-crm', 'xp-warehouse', 'xp-inbound', 'xp-channels', 'xp-paid-media', 'xp-reporting', 'xp-bi',
   'c3-outcome', 'c3-approved-context', 'cs-brief', 'cs-ads', 'cs-product-api', 'cs-customer-dam',
   'cs-cms-cdn', 'e-outcome', 'e-experience', 'mm-data-sources', 'mm-review-check',
   'commerce-storefront', 'commerce-customer-source', 'mk-crm', 'mk-customer-platform',
@@ -165,6 +204,8 @@ const CUSTOMER_OWNED = new Set([
 const FLOW_TYPES = new Set(['ingress', 'intra', 'egress', 'activation', 'approval']);
 
 function layoutForNode(node) {
+  if (Object.values(NODE_ZONES['platform-intro']).some((ids) => ids.includes(node.id))) return 'platform-intro';
+  if (Object.values(NODE_ZONES.experience).some((ids) => ids.includes(node.id))) return 'experience';
   if (['g-marketer', 'g-agent', 'g-approve', 'g-tools'].includes(node.id)) return 'agentic';
   return LAYOUT_BY_TRACK[node.sourceTrack];
 }
@@ -190,7 +231,7 @@ function zoneGeometry(layout, zoneId) {
   const index = layout.zones.findIndex(({ id }) => id === zoneId);
   if (index < 0) return null;
   const width = BOARD_WIDTH / layout.zones.length;
-  return { x: index * width, width };
+  return { x: layout.zones[index].x ?? index * width, width: layout.zones[index].width ?? width };
 }
 
 export function prepareArchitectureLayout(story) {
@@ -216,7 +257,7 @@ export function prepareArchitectureLayout(story) {
       owner,
       kind,
       w: width,
-      x: node.chip ? node.x : geometry.x + (geometry.width - width) / 2,
+      x: node.chip || layout.fixed ? node.x : geometry.x + (geometry.width - width) / 2,
     };
     nodes[id] = prepared;
     pending.push({ id, sourceY: node.y, sourceX: node.x, node: prepared });
@@ -239,7 +280,7 @@ export function prepareArchitectureLayout(story) {
   }
 
   const stacks = new Map();
-  for (const item of pending.filter(({ node }) => node.kind !== 'step')) {
+  for (const item of pending.filter(({ node }) => node.kind !== 'step' && !ARCHITECTURE_LAYOUTS[node.layoutId].fixed)) {
     const key = `${item.node.layoutId}:${item.node.zone}`;
     if (!stacks.has(key)) stacks.set(key, []);
     stacks.get(key).push(item);

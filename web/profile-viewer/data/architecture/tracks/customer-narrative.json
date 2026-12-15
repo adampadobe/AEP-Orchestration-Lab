@@ -3,6 +3,159 @@
   "id": "customer-narrative",
   "audience": "customer",
   "chapters": {
+    "experience-arrive": {
+      "title": "Meet the person, then the experience",
+      "scene": "experience",
+      "panel": "Arrives",
+      "thought": "Let’s see what’s possible.",
+      "moment": "{customer} lands on the brand’s website or opens its mobile app. First, show only the technology supporting that experience.",
+      "cam": [0, 300, 1920],
+      "say": "Start with {customer}, not a platform box. The customer owns the website or mobile app. AEM Sites can deliver the web experience, while AEM Assets supplies approved images and media for web and app. These are grouped here as experience support, not a content-production workflow. When enabled, Brand Concierge is an optional natural-language experience; validate its approved sources and integration separately.",
+      "ask": "Where does {customer} start today: your website or your app? Would a natural-language conversation help?",
+      "steps": [
+        { "show": ["xp-persona"], "walk": "xp-persona", "wait": 1400 },
+        { "show": ["xp-channel", "xp-person-channel"], "wait": 1000 },
+        { "show": ["xp-aem", "xp-aem-channel"], "wait": 1000 },
+        { "show": ["xp-concierge", "xp-channel-concierge"], "wait": 1000 }
+      ]
+    },
+    "experience-search": {
+      "title": "A search becomes a permitted experience signal",
+      "scene": "experience",
+      "panel": "Searches",
+      "thought": "Help me find what I need.",
+      "moment": "{customer} searches on the website or in the app. A permitted interaction travels through Web SDK or Mobile SDK to Adobe Experience Platform Edge Network.",
+      "cam": [0, 300, 1920],
+      "say": "Keep the experience in place. Now reveal Web SDK or Mobile SDK and then the Edge Network. A configured datastream routes permitted events and requests to enabled services. The AEP outline is only an orientation point for the next discussion; no Data Lake, Profile or identity story has been drawn yet. The website CDN used by AEM is not the AEP Edge Network, and no direct Concierge-to-Edge integration is implied.",
+      "ask": "Which search signals may be collected, and what consent is required before the SDK sends them?",
+      "steps": [
+        { "show": ["xp-persona", "xp-channel", "xp-person-channel", "xp-aem", "xp-aem-channel", "xp-concierge", "xp-channel-concierge"], "wait": 600 },
+        { "show": ["xp-sdk", "xp-channel-sdk"], "wait": 1000 },
+        { "pulse": [{ "l": "xp-channel-sdk", "ink": "orange", "label": "permitted search event" }], "wait": 1100 },
+        { "show": ["xp-edge", "xp-sdk-edge"], "wait": 1000 },
+        { "pulse": [{ "l": "xp-sdk-edge", "ink": "orange", "label": "configured datastream" }], "wait": 1300 }
+      ]
+    },
+    "experience-platform": {
+      "title": "Bring the experience into AEP",
+      "scene": "experience",
+      "focus": "platform",
+      "panel": "Connects",
+      "thought": "Can the brand remember what matters?",
+      "moment": "{customer}’s permitted interaction can be sent from the Edge Network to configured Experience Platform services. The experience remains visible while we open up the platform.",
+      "cam": [0, 300, 1920],
+      "say": "Keep the website, app and Edge in view as context while opening the AEP foundation. A configured datastream can route a permitted event into an XDM-based dataset in the data lake. Separately, eligible Profile-enabled data can contribute to Real-Time Customer Profile. Identity Service can relate identifiers when eligible identity signals and configuration support it; an anonymous interaction is not automatically a known person. Merge policies, consent and dataset configuration govern what can be used. This is a conceptual view, not a claim that the data lake sends data to Profile.",
+      "ask": "Which interaction is useful to collect, which identities are permitted, and when should the dataset contribute to Profile?",
+      "steps": [
+        { "show": ["xp-persona", "xp-channel", "xp-person-channel", "xp-aem", "xp-aem-channel", "xp-concierge", "xp-channel-concierge", "xp-sdk", "xp-channel-sdk", "xp-edge", "xp-sdk-edge"], "wait": 1300 },
+        { "show": ["xp-ingest", "xp-edge-ingest"], "wait": 950 },
+        { "pulse": [{ "l": "xp-edge-ingest", "ink": "orange", "label": "configured event route" }], "wait": 1200 },
+        { "show": ["xp-lake", "xp-ingest-lake"], "wait": 950 },
+        { "pulse": [{ "l": "xp-ingest-lake", "ink": "blue", "label": "XDM dataset" }], "wait": 1150 },
+        { "show": ["xp-profile", "xp-ingest-profile"], "wait": 950 },
+        { "pulse": [{ "l": "xp-ingest-profile", "ink": "green", "label": "if Profile-enabled" }], "wait": 1150 },
+        { "show": ["xp-identity", "xp-ingest-identity", "xp-identity-profile"], "wait": 900 },
+        { "pulse": [{ "l": "xp-ingest-identity", "ink": "teal", "label": "configured identity fields" }], "wait": 1100 },
+        { "pulse": [{ "l": "xp-identity-profile", "ink": "teal", "label": "eligible identities" }], "wait": 1300 }
+      ]
+    },
+    "experience-identity": {
+      "title": "Connect customer records with care",
+      "scene": "experience",
+      "focus": "platform",
+      "panel": "Customer data",
+      "thought": "Can the brand recognise me safely?",
+      "moment": "{customer} may also have an account or loyalty record. Show how that customer-owned data can enter the platform under agreed identity and consent rules.",
+      "cam": [0, 300, 1920],
+      "say": "Web and app events are not the only useful signals. Customer-owned CRM or loyalty records can be brought in through configured batch or streaming sources and mapped to XDM. A Profile-enabled dataset, eligible identity fields, namespaces and merge policy determine whether that data contributes to a profile. These are separate routes with separate controls; do not assume every browsing event is already linked to an account.",
+      "ask": "Which customer records are in scope, what identifiers can they carry, and which data sets should be Profile-enabled?",
+      "steps": [
+        { "show": ["xp-crm", "xp-lake", "xp-identity", "xp-profile", "xp-identity-profile"], "wait": 700 },
+        { "show": ["xp-record-ingest", "xp-crm-ingest"], "wait": 850 },
+        { "pulse": [{ "l": "xp-crm-ingest", "ink": "teal", "label": "configured source" }], "wait": 1000 },
+        { "show": ["xp-record-lake"], "wait": 800 },
+        { "pulse": [{ "l": "xp-record-lake", "ink": "blue", "label": "XDM dataset" }], "wait": 1000 },
+        { "show": ["xp-record-identity"], "wait": 800 },
+        { "pulse": [{ "l": "xp-record-identity", "ink": "teal", "label": "eligible identifier" }], "wait": 1000 },
+        { "pulse": [{ "l": "xp-identity-profile", "ink": "green", "label": "merge policy applies" }], "wait": 1100 }
+      ]
+    },
+    "experience-enterprise": {
+      "title": "Bring in the systems the customer already owns",
+      "scene": "experience",
+      "focus": "platform",
+      "panel": "Customer systems",
+      "thought": "What data do we already trust?",
+      "moment": "The data lake and Profile are only part of the picture. Customer-owned warehouses and other platforms remain important choices.",
+      "cam": [0, 300, 1920],
+      "say": "Keep customer systems visibly outside the Adobe boundary. Where supported and appropriate, Federated Audience Composition can query a supported warehouse in place; otherwise, selected data can be ingested through a separately designed route. Real-Time CDP can govern audience activation to configured destinations when there is a real use case. These are options to validate, not mandatory additions to every architecture.",
+      "ask": "Which source stays authoritative in your environment, and is there a real need to activate an audience into another system?",
+      "steps": [
+        { "show": ["xp-warehouse", "xp-fac", "xp-profile", "xp-warehouse-fac"], "wait": 900 },
+        { "pulse": [{ "l": "xp-warehouse-fac", "ink": "teal", "label": "supported query in place" }], "wait": 1100 },
+        { "show": ["xp-rtcdp", "xp-profile-rtcdp", "xp-fac-rtcdp"], "wait": 1000 },
+        { "pulse": [{ "l": "xp-profile-rtcdp", "ink": "yellow", "label": "governed audience path" }], "wait": 1200 },
+        { "show": ["xp-paid-media", "xp-rtcdp-paid-media"], "wait": 850 },
+        { "pulse": [{ "l": "xp-rtcdp-paid-media", "ink": "yellow", "label": "configured media destination" }], "wait": 1000 }
+      ]
+    },
+    "experience-personalize": {
+      "title": "Use context to choose a relevant next experience",
+      "scene": "experience",
+      "focus": "platform",
+      "panel": "Decisioning",
+      "thought": "What would be useful to me now?",
+      "moment": "When {customer} reaches a configured placement, permitted context can help select a relevant experience.",
+      "cam": [0, 300, 1920],
+      "say": "For a configured inbound placement, Adobe Journey Optimizer Decisioning can evaluate eligibility and ranking, then return a proposition over the configured Edge path for the website or app to render. Profile context is available only under the configured dataset, identity, consent and policy rules. This is a distinct inbound decision from an outbound journey, and neither is required for every customer architecture.",
+      "ask": "Which placement and decision would improve the customer outcome, and what is the safe fallback if no proposition qualifies?",
+      "steps": [
+        { "show": ["xp-decision", "xp-profile", "xp-edge", "xp-profile-decision", "xp-edge-decision"], "wait": 900 },
+        { "pulse": [{ "l": "xp-profile-decision", "ink": "green", "label": "eligible context" }], "wait": 1100 },
+        { "pulse": [{ "l": "xp-edge-decision", "ink": "orange", "label": "configured edge request" }], "wait": 1000 },
+        { "show": ["xp-decision-edge"], "wait": 800 },
+        { "pulse": [{ "l": "xp-decision-edge", "ink": "pink", "label": "proposition returned" }], "wait": 1100 },
+        { "show": ["xp-inbound", "xp-edge-inbound"], "wait": 850 },
+        { "pulse": [{ "l": "xp-edge-inbound", "ink": "pink", "label": "web or app renders the experience" }], "wait": 1100 }
+      ]
+    },
+    "experience-follow-up": {
+      "title": "Continue the conversation only when it helps",
+      "scene": "experience",
+      "focus": "platform",
+      "panel": "Journey",
+      "thought": "Only remind me if I still need help.",
+      "moment": "If {customer} chooses to continue, an optional, consent-aware journey can respond to what happens next.",
+      "cam": [0, 300, 1920],
+      "say": "An outbound Journey Optimizer journey is different from the inbound Edge decision. A configured event or audience entry can start the journey; conditions and waits can check whether the customer still needs a reminder, and exit criteria can stop it after conversion. Email, SMS and push depend on the customer’s channel configuration, consent and business rules. Keep the existing journey platform if that is the right fit.",
+      "ask": "Which follow-up is genuinely useful, what should suppress it, and which event confirms the customer has completed their task?",
+      "steps": [
+        { "show": ["xp-ajo", "xp-profile", "xp-profile-ajo"], "wait": 900 },
+        { "pulse": [{ "l": "xp-profile-ajo", "ink": "green", "label": "configured entry & conditions" }], "wait": 1100 },
+        { "show": ["xp-channels", "xp-ajo-channels"], "wait": 850 },
+        { "pulse": [{ "l": "xp-ajo-channels", "ink": "purple", "label": "permitted channel" }], "wait": 1000 },
+        { "pulse": [{ "l": "xp-profile-ajo", "ink": "green", "label": "exit criteria stop follow-up" }], "wait": 1050 }
+      ]
+    },
+    "experience-measure": {
+      "title": "Measure the outcome, then improve the experience",
+      "scene": "experience",
+      "focus": "platform",
+      "panel": "Measurement",
+      "thought": "Did that actually make my experience better?",
+      "moment": "Return to the outcome {customer} cared about. Measure the result with customer-agreed signals.",
+      "cam": [0, 300, 1920],
+      "say": "Measure the outcome the customer named, not just activity. Customer Journey Analytics can connect selected Experience Platform datasets for cross-channel analysis when that is in scope. Customer BI remains customer-owned; a reporting connection is not an activation path. An observed conversion does not by itself prove incremental lift.",
+      "ask": "Which success measure would demonstrate value, what is the baseline, and what evidence would distinguish impact from correlation?",
+      "steps": [
+        { "show": ["xp-cja", "xp-lake", "xp-lake-cja"], "wait": 900 },
+        { "pulse": [{ "l": "xp-lake-cja", "ink": "blue", "label": "selected datasets" }], "wait": 1100 },
+        { "show": ["xp-reporting", "xp-cja-reporting"], "wait": 850 },
+        { "pulse": [{ "l": "xp-cja-reporting", "ink": "blue", "label": "journey dashboards and analysis" }], "wait": 1000 },
+        { "show": ["xp-bi", "xp-cja-bi"], "wait": 850 },
+        { "pulse": [{ "l": "xp-cja-bi", "ink": "teal", "label": "customer BI · reporting only" }], "wait": 1100 }
+      ]
+    },
     "discover": {
       "title": "Start with the person’s outcome",
       "panel": "Customer outcome",
@@ -557,21 +710,22 @@
     "full": {
       "label": "Full story",
       "chapters": [
-        "discover",
-        "create",
-        "recognize",
-        "enterprise",
-        "personalize",
-        "follow-up",
-        "measure"
+        "experience-arrive",
+        "experience-search",
+        "experience-platform",
+        "experience-identity",
+        "experience-enterprise",
+        "experience-personalize",
+        "experience-follow-up",
+        "experience-measure"
       ],
       "value": [
         "Start with the person’s outcome",
-        "Use the channels and content the customer already owns",
+        "Show the technology powering the customer experience",
         "Use only permitted data and identity",
         "Measure against customer-defined success"
       ],
-      "valueSay": "For {customer}, work backward from {goal}: identify the customer moment, choose the channels and content, then validate identity, customer-owned systems and optional Adobe paths. Keep consent, fallback and data boundaries visible. Measure success using criteria the customer agrees to.",
+      "valueSay": "For {customer}, start at the experience and follow the permitted signal through configured data, identity, decisions, optional engagement and measurement. Keep customer systems and consent boundaries explicit; choose only the paths that serve the agreed outcome. Content production has its own separate diagram.",
       "audience": "customer"
     },
     "brand-concierge": {
@@ -595,6 +749,216 @@
   },
   "board": {
     "nodes": {
+      "xp-ingest": {
+        "x": 350, "y": 630, "w": 260, "h": 85,
+        "ink": "orange", "title": "Experience events", "sub": "configured datastream · XDM",
+        "info": {
+          "what": "A permitted experience event from the Edge Network, routed to configured Platform services.",
+          "value": "Make the route from an experience to a usable customer signal explicit.",
+          "tech": "A datastream configured for Experience Platform can route event data using the destination schema and dataset settings. Actual collection depends on the SDK implementation and consent."
+        }
+      },
+      "xp-lake": {
+        "x": 350, "y": 770, "w": 330, "h": 90,
+        "ink": "blue", "title": "Data lake", "sub": "XDM schemas · datasets",
+        "info": {
+          "what": "Experience Platform datasets store events and records structured with XDM schemas.",
+          "value": "Bring data together in a consistent foundation for analysis and other Platform uses.",
+          "tech": "Data is ingested into configured datasets. A dataset is not automatically enabled for Real-Time Customer Profile."
+        }
+      },
+      "xp-identity": {
+        "x": 720, "y": 770, "w": 210, "h": 90,
+        "ink": "teal", "title": "Identity Service", "sub": "eligible identity signals",
+        "info": {
+          "what": "Identity Service relates identifiers when appropriately configured identity signals are provided.",
+          "value": "Explain how permitted identities can connect interactions across channels.",
+          "tech": "Identity namespaces, identity fields and graph settings matter. An anonymous event is not automatically linked to a known individual."
+        }
+      },
+      "xp-profile": {
+        "x": 960, "y": 770, "w": 290, "h": 90,
+        "ink": "green", "title": "Real-Time Customer Profile", "sub": "Profile-enabled data · merge policy",
+        "logo": "images/smock-realtime-customer-profile-18.svg",
+        "info": {
+          "what": "Real-Time Customer Profile combines eligible data into a customer view.",
+          "value": "Make relevant context available for permitted customer experiences.",
+          "tech": "Profile-enabled schemas and datasets, identities and merge policies determine what contributes. Consent and data-use rules govern downstream use; a known identity is not assumed."
+        }
+      },
+      "xp-persona": {
+        "x": 60, "y": 455, "w": 220, "h": 340,
+        "ink": "ink", "title": "Customer", "persona": true, "customer": true,
+        "info": {
+          "what": "The person using the brand’s website or mobile app.",
+          "value": "Begin with a real customer need before explaining supporting technology.",
+          "tech": "A fictional industry persona. No live customer information is used."
+        }
+      },
+      "xp-channel": {
+        "x": 465, "y": 410, "w": 400, "h": 120,
+        "ink": "ink", "title": "Website & mobile app", "sub": "the customer’s experience", "customer": true,
+        "info": {
+          "what": "The customer-owned website or mobile app where the person arrives.",
+          "value": "Anchor the architecture to an experience the customer recognises.",
+          "tech": "The website or app is the experience surface. Collection SDKs are revealed separately when the person interacts."
+        }
+      },
+      "xp-aem": {
+        "x": 330, "y": 720, "w": 300, "h": 145,
+        "ink": "red", "title": "AEM Sites & Assets", "sub": "web delivery · approved media",
+        "info": {
+          "what": "AEM Sites delivers web experiences; AEM Assets manages and delivers approved media.",
+          "value": "Support the customer experience without opening a separate content-production story.",
+          "tech": "Sites and its delivery/CDN support the website. Assets can supply media for web and native apps; AEM does not host the native app runtime. A website CDN is distinct from the AEP Edge Network."
+        }
+      },
+      "xp-concierge": {
+        "x": 680, "y": 720, "w": 300, "h": 145,
+        "ink": "pink", "title": "Brand Concierge", "sub": "optional natural-language experience",
+        "logo": "images/adobe-logo-spectrum-site.svg", "optional": true, "feature": "concierge",
+        "info": {
+          "what": "An optional customer-facing conversational experience.",
+          "value": "Let people explore a need in natural language.",
+          "tech": "Validate product availability, channel support, approved sources, permissions and integration. This reference does not assume a direct connection to AEP Profile or the Edge Network."
+        }
+      },
+      "xp-sdk": {
+        "x": 1050, "y": 410, "w": 280, "h": 120,
+        "ink": "orange", "title": "Web SDK / Mobile SDK", "sub": "consent-aware collection",
+        "info": {
+          "what": "The SDK in the website or native app sends permitted interaction events and requests.",
+          "value": "Explain how a customer action becomes a technology signal.",
+          "tech": "Use Web SDK on the website or Mobile SDK with the appropriate Edge extensions in the app. Consent and configured identifiers govern the payload sent through a datastream."
+        }
+      },
+      "xp-edge": {
+        "x": 1480, "y": 410, "w": 320, "h": 120,
+        "ink": "orange", "title": "Edge Network", "sub": "datastream · configured services",
+        "logo": "images/adobe-experience-platform-logo-tags.png",
+        "info": {
+          "what": "Adobe Experience Platform Edge Network receives SDK events and requests.",
+          "value": "Route permitted signals close to the customer, before discussing downstream platform services.",
+          "tech": "A configured datastream routes to enabled Adobe services. Edge Network is shown above the AEP foundation, not as the website’s content-delivery CDN."
+        }
+      },
+      "xp-crm": {
+        "x": 20, "y": 620, "w": 250, "h": 70,
+        "ink": "teal", "title": "CRM · loyalty records", "customer": true,
+        "info": {
+          "what": "Customer-owned account or loyalty records, shown outside the Adobe boundary.",
+          "value": "Reuse relevant customer data only when its source, purpose and identifiers are agreed.",
+          "tech": "Connect through a configured batch or streaming source. This path is separate from Web SDK event collection."
+        }
+      },
+      "xp-record-ingest": {
+        "x": 650, "y": 630, "w": 250, "h": 85,
+        "ink": "teal", "title": "Record ingestion", "sub": "source connector · XDM mapping",
+        "info": {
+          "what": "A configured source route maps customer records into an Experience Platform dataset.",
+          "value": "Bring customer-owned attributes into the agreed data model without conflating them with web events.",
+          "tech": "Batch and streaming routes are chosen for the source, schema, volume and latency requirements. Profile enablement is a separate dataset decision."
+        }
+      },
+      "xp-warehouse": {
+        "x": 20, "y": 710, "w": 250, "h": 70,
+        "ink": "teal", "title": "Customer warehouse", "customer": true,
+        "info": {
+          "what": "The customer’s existing warehouse remains customer-owned.",
+          "value": "Keep an existing system of record where it best serves the business.",
+          "tech": "Federated Audience Composition supports querying in place only for supported warehouse configurations and an appropriate use case."
+        }
+      },
+      "xp-fac": {
+        "x": 950, "y": 630, "w": 270, "h": 85,
+        "ink": "teal", "title": "Federated Audiences", "sub": "optional · query in place",
+        "info": {
+          "what": "Federated Audience Composition can query data in supported customer warehouses.",
+          "value": "Explore audience composition without assuming every source needs to be copied into Experience Platform.",
+          "tech": "Warehouse support, data access, query capability and governance must be validated. This is an optional path, not a default."
+        }
+      },
+      "xp-rtcdp": {
+        "x": 1300, "y": 840, "w": 290, "h": 85,
+        "ink": "yellow", "title": "Real-Time CDP", "sub": "optional · governed audiences",
+        "info": {
+          "what": "Real-Time CDP can assemble and activate governed audiences to configured destinations.",
+          "value": "Use audience activation only when a downstream use case justifies it.",
+          "tech": "Data-use labels and policies, destination configuration and identity rules govern activation. Activation is not sending a customer message."
+        }
+      },
+      "xp-decision": {
+        "x": 1300, "y": 620, "w": 290, "h": 85,
+        "ink": "pink", "title": "Journey Optimizer Decisioning", "sub": "eligible offer · ranked proposition",
+        "info": {
+          "what": "Decisioning selects an eligible proposition for a configured inbound placement.",
+          "value": "Use permitted customer context to make an on-page or in-app experience more relevant.",
+          "tech": "Eligibility, ranking, policy, datastream and placement configuration determine the result. The site or app renders the returned proposition."
+        }
+      },
+      "xp-ajo": {
+        "x": 1300, "y": 730, "w": 290, "h": 85,
+        "ink": "purple", "title": "Journey Optimizer", "sub": "trigger · wait · check · exit",
+        "info": {
+          "what": "An optional outbound journey responds to configured events or audience entry.",
+          "value": "Continue a conversation only when it is useful and permitted.",
+          "tech": "Entry, conditions, timing, channel configuration, consent and exit criteria govern each journey."
+        }
+      },
+      "xp-inbound": {
+        "x": 1660, "y": 627, "w": 250, "h": 70,
+        "ink": "pink", "title": "Inbound experiences", "sub": "Web · mobile · code-based", "customer": true,
+        "info": {
+          "what": "The website or app renders the experience for a configured placement.",
+          "value": "Respond to the customer in the channel they are using.",
+          "tech": "Decisioning returns the eligible proposition through the configured Edge path. The delivery surface controls rendering and fallback."
+        }
+      },
+      "xp-channels": {
+        "x": 1660, "y": 737, "w": 250, "h": 70,
+        "ink": "purple", "title": "Message delivery", "sub": "Email · SMS · mobile push", "customer": true,
+        "info": {
+          "what": "Customer-approved outbound channels, shown outside the Adobe platform boundary.",
+          "value": "Use the channels that fit the customer relationship and communication preferences.",
+          "tech": "Journey Optimizer channel configuration, consent and business rules determine whether a message can be sent."
+        }
+      },
+      "xp-paid-media": {
+        "x": 1660, "y": 847, "w": 250, "h": 70,
+        "ink": "yellow", "title": "Paid media", "sub": "Display · social", "customer": true,
+        "info": {
+          "what": "Configured advertising destinations can receive eligible audience membership from Real-Time CDP.",
+          "value": "Reach the intended audience through the customer's paid media platforms.",
+          "tech": "Destination support, consent, data-use policy and identity matching determine which audiences can be activated. The destination runs the media campaign."
+        }
+      },
+      "xp-cja": {
+        "x": 1300, "y": 950, "w": 290, "h": 85,
+        "ink": "blue", "title": "Customer Journey Analytics", "sub": "selected datasets · cross-channel view",
+        "info": {
+          "what": "Customer Journey Analytics can analyse selected Experience Platform datasets.",
+          "value": "Measure a customer-agreed outcome across relevant touchpoints.",
+          "tech": "Connections, data views and analysis scope determine what can be measured. Reporting is not activation and correlation is not causal lift."
+        }
+      },
+      "xp-bi": {
+        "x": 20, "y": 890, "w": 250, "h": 70,
+        "ink": "teal", "title": "Customer BI", "customer": true,
+        "info": {
+          "what": "The customer’s existing business intelligence tools.",
+          "value": "Keep the customer’s preferred analysis workflow where appropriate.",
+          "tech": "A supported Customer Journey Analytics BI extension can expose data for analysis. This is a reporting path, not a customer activation path."
+        }
+      },
+      "xp-reporting": {
+        "x": 1660, "y": 957, "w": 250, "h": 70,
+        "ink": "blue", "title": "Journey reporting", "sub": "Dashboards · analysis", "customer": true,
+        "info": {
+          "what": "Customer teams use Customer Journey Analytics to explore journeys and measure outcomes.",
+          "value": "Understand performance across touchpoints and identify where the experience can improve.",
+          "tech": "Reporting is based on the configured datasets and data views. This is an analysis outcome, not audience or message activation."
+        }
+      },
       "c3-outcome": {
         "x": 40,
         "y": 150,
@@ -611,6 +975,7 @@
         }
       },
       "c3-brand-concierge": {
+        "feature": "concierge",
         "x": 340,
         "y": 150,
         "w": 260,
@@ -627,6 +992,7 @@
         }
       },
       "c3-approved-context": {
+        "feature": "concierge",
         "x": 640,
         "y": 150,
         "w": 300,
@@ -643,6 +1009,32 @@
       }
     },
     "links": {
+      "xp-edge-ingest": { "from": "xp-edge", "to": "xp-ingest", "ink": "orange", "flow": "ingress", "path": "M830,383 C850,485 480,520 480,630" },
+      "xp-ingest-lake": { "from": "xp-ingest", "to": "xp-lake", "ink": "blue", "flow": "intra" },
+      "xp-ingest-profile": { "from": "xp-ingest", "to": "xp-profile", "ink": "green", "flow": "intra" },
+      "xp-ingest-identity": { "from": "xp-ingest", "to": "xp-identity", "ink": "teal", "flow": "intra" },
+      "xp-identity-profile": { "from": "xp-identity", "to": "xp-profile", "ink": "teal", "flow": "intra" },
+      "xp-crm-ingest": { "from": "xp-crm", "to": "xp-record-ingest", "ink": "teal", "flow": "ingress", "path": "M270,655 C290,735 320,750 350,750 L620,750 C700,750 775,730 775,715" },
+      "xp-record-lake": { "from": "xp-record-ingest", "to": "xp-lake", "ink": "blue", "flow": "ingress", "path": "M775,715 C770,745 590,744 515,770" },
+      "xp-record-identity": { "from": "xp-record-ingest", "to": "xp-identity", "ink": "teal", "flow": "intra", "fromSide": "b", "toSide": "t" },
+      "xp-warehouse-fac": { "from": "xp-warehouse", "to": "xp-fac", "ink": "teal", "flow": "ingress", "path": "M270,745 C520,745 750,750 900,750 C930,750 940,720 950,672" },
+      "xp-fac-rtcdp": { "from": "xp-fac", "to": "xp-rtcdp", "ink": "yellow", "flow": "activation", "path": "M1085,715 C1085,745 945,730 945,768 V875 Q945,895 970,895 H1300" },
+      "xp-profile-rtcdp": { "from": "xp-profile", "to": "xp-rtcdp", "ink": "yellow", "flow": "activation", "fromSide": "r", "toSide": "l", "fromAt": 0.75, "toAt": 0.32 },
+      "xp-profile-decision": { "from": "xp-profile", "to": "xp-decision", "ink": "green", "flow": "intra", "path": "M1225,770 Q1266,770 1266,728 V683 Q1266,663 1300,663" },
+      "xp-edge-decision": { "from": "xp-edge", "to": "xp-decision", "ink": "orange", "flow": "ingress", "path": "M830,383 C980,470 1312,450 1312,574 V620" },
+      "xp-decision-edge": { "from": "xp-decision", "to": "xp-edge", "ink": "pink", "flow": "egress", "path": "M1332,620 V574 C1332,435 1010,432 830,383" },
+      "xp-edge-inbound": { "from": "xp-edge", "to": "xp-inbound", "ink": "pink", "flow": "egress", "path": "M830,350 C925,350 960,401 1100,401 H1598 Q1640,401 1640,447 V642 Q1640,662 1660,662" },
+      "xp-profile-ajo": { "from": "xp-profile", "to": "xp-ajo", "ink": "green", "flow": "activation", "fromSide": "r", "toSide": "l", "fromAt": 0.2, "toAt": 0.65 },
+      "xp-ajo-channels": { "from": "xp-ajo", "to": "xp-channels", "ink": "purple", "flow": "activation", "fromSide": "r", "toSide": "l" },
+      "xp-rtcdp-paid-media": { "from": "xp-rtcdp", "to": "xp-paid-media", "ink": "yellow", "flow": "activation", "fromSide": "r", "toSide": "l" },
+      "xp-lake-cja": { "from": "xp-lake", "to": "xp-cja", "ink": "blue", "flow": "intra", "path": "M515,860 Q515,929 590,929 H1230 Q1272,929 1272,967 Q1272,992 1300,992" },
+      "xp-cja-reporting": { "from": "xp-cja", "to": "xp-reporting", "ink": "blue", "flow": "egress", "fromSide": "r", "toSide": "l" },
+      "xp-cja-bi": { "from": "xp-cja", "to": "xp-bi", "ink": "teal", "flow": "egress", "path": "M1445,1035 Q1445,1048 1420,1048 H340 Q285,1048 285,955 Q285,925 270,925" },
+      "xp-person-channel": { "from": "xp-persona", "to": "xp-channel", "ink": "ink", "flow": "intra" },
+      "xp-aem-channel": { "from": "xp-aem", "to": "xp-channel", "ink": "red", "flow": "activation" },
+      "xp-channel-concierge": { "from": "xp-channel", "to": "xp-concierge", "ink": "pink", "flow": "intra", "both": true, "dash": true },
+      "xp-channel-sdk": { "from": "xp-channel", "to": "xp-sdk", "ink": "orange", "flow": "ingress" },
+      "xp-sdk-edge": { "from": "xp-sdk", "to": "xp-edge", "ink": "orange", "flow": "ingress" },
       "c3-device-outcome": {
         "from": "a-device",
         "to": "c3-outcome",
