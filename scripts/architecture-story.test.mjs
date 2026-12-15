@@ -71,8 +71,8 @@ test('every chapter draws its own prerequisites, so any talk-track order renders
 });
 
 test('talk tracks and personas cover every chapter with a drawable character', () => {
-  for (const id of ['full', 'content', 'data', 'agentic', 'ajo', 'cdp']) assert.ok(has(lenses, id), `${id}: missing talk track`);
-  assert.ok(lenses.ajo.solution && lenses.cdp.solution, 'solution deep dives must be flagged');
+  for (const id of ['full', 'content', 'data', 'agentic']) assert.ok(has(lenses, id), `${id}: missing talk track`);
+  for (const id of ['ajo', 'cdp', 'cja', 'decide', 'aem', 'genstudio']) assert.ok(lenses[id]?.solution, `${id}: missing solution deep dive`);
   const used = new Set();
   for (const [id, lens] of Object.entries(lenses)) {
     assert.ok(text(lens.label) && lens.chapters.length > 1, `${id}: incomplete talk track`);
@@ -97,6 +97,19 @@ test('talk tracks and personas cover every chapter with a drawable character', (
         if (chapters[chapter].actor === 'team') continue;
         const moment = persona.moments[chapter];
         assert.ok(moment && text(moment.panel) && text(moment.thought) && text(moment.moment), `${persona.id}: missing moment ${chapter}`);
+      }
+    }
+  }
+});
+
+test('boxes drawn in the same talk track never overlap', () => {
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  for (const [id, lens] of Object.entries(lenses)) {
+    const drawn = new Set(lens.chapters.flatMap((chapter) => chapters[chapter].steps.flatMap((step) => step.show || [])));
+    const boxes = [...drawn].filter((item) => has(board.nodes, item));
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        assert.ok(!overlap(board.nodes[boxes[i]], board.nodes[boxes[j]]), `${id}: ${boxes[i]} overlaps ${boxes[j]}`);
       }
     }
   }

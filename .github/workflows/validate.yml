@@ -76,7 +76,7 @@ jobs:
         run: node --test functions/test/adobeApiCapabilityService.test.cjs functions/test/adobeApiCapabilityRoutes.test.cjs
 
       - name: Verify production deployment policy
-        run: node --test scripts/predeploy-policy.test.mjs
+        run: node --test scripts/predeploy-policy.test.mjs scripts/deploy-functions-batched.test.mjs
 
       - name: Verify owner-only usage statistics, home heat map and What's new
         run: |

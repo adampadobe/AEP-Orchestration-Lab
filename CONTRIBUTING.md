@@ -90,6 +90,16 @@ This is the most often forgotten phase and the most dangerous. Even if your `git
 
 Phase C is a last-line safety gate, not a substitute for review. Production changes must already be merged through a pull request. If a build, mirror, dependency install, or verifier changes a tracked file after you switch to `main`, **stop**: commit that generated change on a feature branch and merge it through a new pull request before deploying.
 
+### Targeted Firebase production deploys
+
+Prefer deploying the smallest production scope that contains the merged change:
+
+- Hosting-only UI or static asset changes: `npm run deploy:hosting`.
+- Cloud Function changes: `npm run deploy:functions:batched -- --account <firebase-account> [--batch-size 3] [--pause-seconds 70] <function-name>...`. Pass only the changed function names, without the `functions:` prefix. The helper deploys at most five functions per batch, waits at least 60 seconds between batches, and retries quota-limited batches twice. It stops on other errors. Every Firebase CLI invocation still runs the production predeploy gate.
+- A release that changes both may deploy the named functions first, then `npm run deploy:hosting`; do not overlap production releases.
+
+The batch helper spreads writes over time to reduce 2nd-gen Functions mutation-quota pressure; it cannot raise or guarantee availability of Google's fixed per-region quota, especially if another deployment is active. Verify Firebase and gcloud identities separately before release, and use the exact clean `origin/main` SHA as required above. The existing `npm run deploy:production` remains the full `functions,hosting` deployment and should be reserved for releases that actually require both complete targets.
+
 ### Production release ownership and serialization
 
 Only one person or automation run owns a production release at a time. Announce the release in the team's normal coordination channel, include the merged Git SHA and intended scope (`hosting`, named functions, or both), and do not start another production deploy until the owner reports verification complete or failed.
@@ -209,7 +219,7 @@ Everything is configured in `web/profile-viewer/data/architecture-story.json` (v
 - **`board`**: `nodes` (boxes on a 1920 × 1080 canvas; the board area starts at `y` 300), `links` (arrows between node IDs, routed from `fromSide`/`toSide` with optional `via` waypoints; `dash` for optional paths) and `notes` (handwritten labels). Every node needs `info.what`, `info.value` and `info.tech` for its detail card. Customer-technology boxes use a `slot` filled from `stacks`.
 - **`stacks`**: customer technology presets; each fills the `bi`, `streaming`, `crm`, `warehouse` and `ads` slots.
 - **`chapters`**: `title`, `say`, `ask`, `cam` (`[x, y, width]` on the canvas) and `steps`. Each step can `show` element IDs (drawn in list order), `pulse` packets along shown links, `flash` shown nodes, and `wait`. A chapter must draw any box or arrow it uses, so every talk-track order renders correctly; already drawn items are skipped at runtime. Set `actor: "team"` for marketer-led (agentic) chapters.
-- **`lenses`**: talk tracks (Full, Content, Data, Agentic and the AJO / Real-Time CDP deep dives) with their chapter order and closing `value` stickies.
+- **`lenses`**: talk tracks (Full, Content, Data, Agentic and the solution deep dives: AJO, Real-Time CDP, CJA, Target & decisioning, AEM Sites & Assets, GenStudio) with their chapter order and closing `value` stickies.
 - **`industries`**: personas with a drawable `character` (`traveller`, `shopper` or `marketer` in `architecture.js`), `kpis`, and a `moments` entry (`panel`, `thought`, `moment`) for every non-team chapter used by a talk track.
 
 Use colours only through the `--wb-*` tokens in `home.css` and `aep-theme.css`. Use existing approved catalog paths for logos. Do not add internal reference files, customer data or unsupported product claims. Run `node --test scripts/architecture-story.test.mjs` before syncing the Profile Viewer mirror.
