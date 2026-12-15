@@ -359,3 +359,7 @@
   .wb-el.show .wb-stroke, .wb-sketch { stroke-dashoffset: 0; }
   .wb-el.show .wb-fill { opacity: var(--fo, 0.08); }
 }
+
+.wb-icon .wb-fs-exit,
+.wb-icon[aria-pressed='true'] .wb-fs-enter { display: none; }
+.wb-icon[aria-pressed='true'] .wb-fs-exit { display: block; }

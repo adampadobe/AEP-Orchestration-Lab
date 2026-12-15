@@ -860,6 +860,13 @@
       $('auto').setAttribute('aria-pressed', String(autoAdvance));
     });
     $('present').addEventListener('click', toggleFullscreen);
+    $('fullscreen').addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', () => {
+      const on = document.fullscreenElement === $('stage');
+      $('fullscreen').setAttribute('aria-pressed', String(on));
+      $('fullscreen').setAttribute('aria-label', on ? 'Exit full screen' : 'Enter full screen');
+      $('fullscreen').title = on ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
+    });
     $('notes-toggle').addEventListener('click', () => {
       const notes = $('notes');
       notes.hidden = !notes.hidden;
