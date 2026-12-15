@@ -262,7 +262,7 @@
       const figure = el('g', { transform: 'translate(15,0) scale(.9)' }, gait);
       const character = n.actor === 'employee'
         ? [...EMPLOYEE_BASE.slice(0, 3), ['ink', 'M95,90 L95,172'], ['ink', 'M95,112 L62,150 M95,112 L128,150']]
-        : CHARACTERS[personaRecord.character];
+        : CHARACTERS[actorFor(n).character];
       for (const [ink, d] of character) {
         el('path', { d: d.startsWith('M95,90') ? 'M95,90 L95,172' : d, class: 'wb-persona-ink', style: `stroke:${inkVar(ink)}` }, figure);
       }
@@ -443,9 +443,9 @@
       const top = Math.min(...nodes.map((node) => node.y)) - 72;
       const bottom = Math.max(...nodes.map((node) => node.y + node.h)) + 42;
       const height = bottom - top;
-      const zoneWidth = W / layout.zones.length;
       layout.zones.forEach((zone, index) => {
-        const x = index * zoneWidth;
+        const zoneWidth = zone.width ?? W / layout.zones.length;
+        const x = zone.x ?? index * zoneWidth;
         const group = el('g', { visibility: 'hidden', 'data-guide': `${layoutId}-${zone.id}` }, layers.zones);
         zoneGuides.push({ group, ids: nodes.filter((node) => node.zone === zone.id).map((node) => node.id) });
         el('rect', {
@@ -460,6 +460,7 @@
       });
       if (layout.boundary) {
         const group = el('g', { visibility: 'hidden', 'data-guide': `${layoutId}-platform` }, layers.zones);
+        const zoneWidth = W / layout.zones.length;
         const first = layout.zones.findIndex(({ id }) => id === layout.boundary[0]);
         const last = layout.zones.findIndex(({ id }) => id === layout.boundary[1]);
         const x = first * zoneWidth + 8;
@@ -660,7 +661,8 @@
   }
 
   function getSceneBounds(chapter) {
-    return getSceneBoundsFromIds(new Set(chapter.steps.flatMap((step) => step.show ?? [])));
+    const ids = chapter.steps.flatMap((step) => step.show ?? []);
+    return getSceneBoundsFromIds(new Set(chapter.scene === 'concierge' ? [...shown, ...ids] : ids));
   }
 
   function cameraForBounds(bounds, fallback = FULL) {
@@ -912,19 +914,28 @@
 
   /* ---------- chapters ---------- */
 
+  function storyPersona() {
+    const id = data.lenses[lensId].persona;
+    if (!id) return personaRecord;
+    const persona = data.industries.flatMap((industry) => industry.personas).find((item) => item.id === id);
+    if (!persona) throw new Error(`Unknown story persona: ${id}`);
+    return persona;
+  }
+
   function buildChapters() {
     const lens = data.lenses[lensId];
-    const goal = (personaRecord.kpis || []).find((kpi) => /^goal:/i.test(kpi))?.replace(/^goal:\s*/i, '') || '';
+    const persona = storyPersona();
+    const goal = (persona.kpis || []).find((kpi) => /^goal:/i.test(kpi))?.replace(/^goal:\s*/i, '') || '';
     const interpolate = (value) => typeof value === 'string'
-      ? value.replaceAll('{customer}', personaRecord.name).replaceAll('{goal}', goal)
+      ? value.replaceAll('{customer}', persona.name).replaceAll('{goal}', goal)
       : value;
     chapters = lens.chapters.map((id) => {
       const chapter = data.chapters[id];
-      const moment = personaRecord.moments?.[id] || {};
+      const moment = persona.moments?.[id] || {};
       const resolved = { ...chapter, ...moment };
       if (id === 'marketer-goal' && coworker) resolved.say += ` ${chapter.sayCoworker}`;
       if (id === 'experience-search') {
-        resolved.thought = personaRecord.moments?.discover?.thought || resolved.thought;
+        resolved.thought = persona.moments?.discover?.thought || resolved.thought;
       }
       for (const key of ['panel', 'thought', 'moment', 'say', 'ask']) resolved[key] = interpolate(resolved[key]);
       return { id, ...resolved };
@@ -943,7 +954,8 @@
     if (chapter.actor === 'employee') {
       return { name: employeeRecord.name, character: employeeRecord.character, role: employeeRecord.label };
     }
-    return { name: personaRecord.name, character: personaRecord.character, role: personaRecord.label.split('\u00b7')[1]?.trim() };
+    const persona = storyPersona();
+    return { name: persona.name, character: persona.character, role: persona.label.split('\u00b7')[1]?.trim() };
   }
 
   function updateCaption(chapter) {
@@ -978,14 +990,14 @@
 
   function updateStrip(chapter, instant) {
     const actor = actorFor(chapter);
-    const experience = chapter.scene === 'experience' || chapter.scene === 'marketer';
-    strip.character.style.display = experience ? 'none' : '';
-    strip.tail.setAttribute('visibility', experience ? 'hidden' : 'visible');
-    strip.bubble.setAttribute('transform', experience ? 'translate(-210,0)' : 'translate(0,0)');
-    strip.name.setAttribute('x', experience ? 120 : 300);
+    const personaOnBoard = ['experience', 'marketer', 'concierge'].includes(chapter.scene);
+    strip.character.style.display = personaOnBoard ? 'none' : '';
+    strip.tail.setAttribute('visibility', personaOnBoard ? 'hidden' : 'visible');
+    strip.bubble.setAttribute('transform', personaOnBoard ? 'translate(-210,0)' : 'translate(0,0)');
+    strip.name.setAttribute('x', personaOnBoard ? 120 : 300);
     drawCharacter(actor.character, instant);
     strip.name.textContent = actor.role ? `${actor.name} \u00b7 ${actor.role}`.toUpperCase() : actor.name.toUpperCase();
-    const storyName = lensId === promptFlowId ? employeeRecord.label : `${personaRecord.name}\u2019s story`;
+    const storyName = lensId === promptFlowId ? employeeRecord.label : `${storyPersona().name}\u2019s story`;
     strip.timelineTitle.textContent = `${storyName} \u00b7 ${data.lenses[lensId].label}`.toUpperCase();
     setThought(chapter.thought);
     updateTimeline();
@@ -997,7 +1009,7 @@
       if (token !== runId) return false;
       for (const id of step.show || []) inScene.add(id);
       const stepBounds = getSceneBoundsFromIds(inScene);
-      if (stepBounds && !['experience', 'marketer'].includes(chapters[index].scene)) {
+      if (stepBounds && !['experience', 'marketer', 'concierge'].includes(chapters[index].scene)) {
         sceneBounds = stepBounds;
         setCam(cameraForBounds(stepBounds, step.cam || chapters[index].cam || FULL));
       }
@@ -1012,7 +1024,7 @@
 
   function stickyNotes() {
     const lens = data.lenses[lensId];
-    return [...lens.value, ...(personaRecord.kpis || [])].slice(0, 6);
+    return lens.persona ? lens.value : [...lens.value, ...(personaRecord.kpis || [])].slice(0, 6);
   }
 
   async function runValue(token) {
@@ -1093,6 +1105,9 @@
   function restart(chapterId) {
     $('concierge').hidden = lensId !== 'full';
     $('coworker').hidden = lensId !== 'agentic';
+    const fixedPersona = Boolean(data.lenses[lensId].persona);
+    $('industry-field').hidden = fixedPersona;
+    $('persona-field').hidden = fixedPersona;
     buildChapters();
     renderScrubber();
     renderTimeline();
@@ -1585,7 +1600,7 @@
   async function loadStoryData() {
     const [storyData, layout] = await Promise.all([
       import(new URL('architecture-data.mjs?v=20261215h', window.location.href)),
-      import(new URL('architecture-layout.mjs?v=20261215h', window.location.href)),
+      import(new URL('architecture-layout.mjs?v=20261215j', window.location.href)),
     ]);
     const { mergeArchitectureTracks } = storyData;
     architectureElementEnabled = storyData.architectureElementEnabled;
