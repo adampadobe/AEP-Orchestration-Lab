@@ -182,7 +182,8 @@ test('Brand Concierge is offered as a prompt-led solution deep dive, not a gener
   assert.ok(lenses.full.chapters.includes('experience-arrive'));
   assert.ok(engine.includes('lens.selectable !== false'));
   assert.equal(board.nodes['xp-concierge'].feature, 'concierge');
-  assert.equal(lens.persona, industries.find(({ id }) => id === 'travel').personas[0].id);
+  assert.equal(lens.persona, undefined, 'Brand Concierge must follow the selected industry and persona');
+  assert.equal(lens.label, 'Brand Concierge');
   assert.equal(board.nodes['bc-visitor'].persona, true);
   assert.deepEqual(chapters['bc-arrival'].steps[0].show, ['bc-visitor']);
   assert.equal(chapters['bc-arrival'].steps[0].walk, true);
@@ -190,7 +191,7 @@ test('Brand Concierge is offered as a prompt-led solution deep dive, not a gener
   assert.ok(stages.slice(1).every((id) => chapters[id].steps.every((step) => !step.walk)));
   assert.equal(board.nodes['bc-channel'].owner, 'customer');
   assert.equal(board.nodes['bc-response'].owner, 'customer');
-  assert.equal(board.nodes['bc-flight-api'].owner, 'customer');
+  assert.equal(board.nodes['bc-live-api'].owner, 'customer');
   assert.equal(board.nodes['bc-knowledge'].owner, 'customer');
   assert.equal(board.nodes['bc-answer'].owner, 'adobe');
   assert.equal(board.nodes['bc-profile'].optional, true);
@@ -202,12 +203,12 @@ test('Brand Concierge is offered as a prompt-led solution deep dive, not a gener
     assert.ok(board.nodes[from].x + board.nodes[from].w < board.nodes[to].x);
     assert.equal(board.nodes[from].y, board.nodes[to].y, `${from} must share the reply lane`);
   }
-  const flight = board.links['bc-l-skill-flight'];
-  assert.equal(flight.from, 'bc-skill');
-  assert.equal(flight.to, 'bc-flight-api');
-  assert.ok(flight.optional && flight.dash && flight.both && flight.via.length === 2);
-  assert.equal(flight.fromSide, 'b');
-  assert.equal(flight.toSide, 't');
+  const live = board.links['bc-l-skill-live'];
+  assert.equal(live.from, 'bc-skill');
+  assert.equal(live.to, 'bc-live-api');
+  assert.ok(live.optional && live.dash && live.both && live.via.length === 2);
+  assert.equal(live.fromSide, 'b');
+  assert.equal(live.toSide, 't');
   assert.equal(board.links['bc-l-integration-knowledge'].to, 'bc-knowledge');
   assert.equal(board.links['bc-l-guardrails-answer'].to, 'bc-answer');
   const profiles = Object.values(board.links).filter(({ to }) => to === 'bc-profile');
@@ -215,9 +216,29 @@ test('Brand Concierge is offered as a prompt-led solution deep dive, not a gener
   assert.equal(profiles[0].from, 'bc-concierge');
   assert.ok(profiles[0].dash && profiles[0].optional);
   assert.equal(board.links['bc-l-concierge-analytics'].to, 'bc-analytics');
-  assert.ok(chapters['bc-knowledge'].say.includes('not a source of current flight inventory'));
+  assert.ok(chapters['bc-knowledge'].say.includes('not a source of {liveNeed}'));
   assert.ok(chapters['bc-live-data'].say.includes('not part of the baseline'));
   assert.ok(chapters['bc-measure'].moment.includes('not an automatic side effect'));
+  const keys = new Set(['customer', 'goal', 'question', 'reply', 'skill', 'skillWhat', 'content', 'contentSub', 'live', 'liveSub', 'liveNeed']);
+  const conciergeCopy = JSON.stringify([
+    stages.map((id) => chapters[id]),
+    Object.entries(board.nodes).filter(([id]) => id.startsWith('bc-')).map(([, node]) => node),
+  ]);
+  assert.doesNotMatch(conciergeCopy, /Maya|Lisbon|[Ff]light/, 'Brand Concierge copy must not be pinned to Travel');
+  for (const [, key] of conciergeCopy.matchAll(/\{(\w+)\}/g)) assert.ok(keys.has(key), `unknown Concierge placeholder {${key}}`);
+  const questions = new Set();
+  for (const industry of industries) {
+    for (const persona of industry.personas) {
+      const example = persona.concierge;
+      assert.ok(example, `${persona.id}: missing Brand Concierge example`);
+      for (const value of [example.question, example.reply, example.skill?.title, example.skill?.what, example.content?.title,
+        example.content?.sub, example.live?.title, example.live?.sub, example.live?.need]) {
+        assert.ok(text(value), `${persona.id}: incomplete Brand Concierge example`);
+      }
+      questions.add(example.question);
+    }
+  }
+  assert.equal(questions.size, industries.flatMap(({ personas }) => personas).length, 'each persona asks its own question');
 });
 
 test('talk tracks and personas cover every chapter with a drawable character', () => {
@@ -277,8 +298,8 @@ test('talk tracks and personas cover every chapter with a drawable character', (
   assert.match(engine, /data\/architecture\/core\.json/);
   assert.match(engine, /core\.manifest\.tracks\.map/);
   assert.match(engine, /mergeArchitectureTracks\(core, modules\)/);
-  assert.match(engine, /replaceAll\('\{customer\}'/);
-  assert.match(engine, /replaceAll\('\{goal\}'/);
+  assert.match(engine, /customer: personaRecord\.name/);
+  assert.match(engine, /no story value for \$\{match\}/);
 });
 
 test('enterprise chapters depict the Lab profile-record route for every industry', () => {
@@ -354,7 +375,7 @@ test('Full opens with only experience support, then SDK and Edge above the AEP f
   assert.equal(search.scene, arrival.scene);
   assert.equal(arrival.steps[0].walk, 'xp-persona');
   const arrivalNodes = arrival.steps.flatMap((step) => step.show || []).filter((id) => board.nodes[id]);
-  assert.deepEqual(arrivalNodes, ['xp-persona', 'xp-channel', 'xp-aem', 'xp-concierge']);
+  assert.deepEqual(arrivalNodes, ['xp-persona', 'xp-channel', 'xp-aem', 'xp-creative', 'xp-concierge']);
   const searchNodes = search.steps.flatMap((step) => step.show || []).filter((id) => board.nodes[id]);
   assert.deepEqual(searchNodes, [...arrivalNodes, 'xp-sdk', 'xp-edge']);
   const { foundation } = ARCHITECTURE_LAYOUTS.experience;
@@ -367,6 +388,42 @@ test('Full opens with only experience support, then SDK and Edge above the AEP f
   const fullNodes = lenses.full.chapters.flatMap((id) => chapters[id].steps.flatMap((step) => step.show || []));
   assert.ok(!fullNodes.some((id) => id.startsWith('cs-') || id === 'a-gen'), 'content production belongs in its separate diagram');
   assert.ok(lenses.content.chapters.length > 1, 'keep the separate Content diagram');
+});
+
+test('Creative Cloud opens the creative process behind the asset with Workfront as the spine', () => {
+  const creative = board.nodes['xp-creative'];
+  const aem = board.nodes['xp-aem'];
+  assert.ok(creative.y > aem.y + aem.h);
+  assert.equal(creative.x, aem.x);
+  assert.equal(creative.logo, 'images/creative-cloud-app-icon.png');
+  const entryLink = board.links['xp-creative-aem'];
+  assert.equal(entryLink.from, 'xp-creative');
+  assert.equal(entryLink.to, 'xp-aem');
+  assert.ok(entryLink.dash);
+  const lens = lenses[creative.drillDown];
+  assert.equal(lens.selectable, false, 'the focused walkthrough is a sublevel, not a second Content track');
+  assert.ok(lens.chapters.every((id) => chapters[id].scene === 'creative'));
+  const revealed = lens.chapters.flatMap((id) => chapters[id].steps.flatMap((step) => step.show ?? []));
+  assert.equal(revealed[0], 'cf-persona', 'start from what the persona sees, then work backwards');
+  for (const [from, to, id] of [
+    ['cf-assets', 'cf-sites', 'cf-l-assets-sites'],
+    ['cf-brief', 'cf-workfront', 'cf-l-brief-workfront'],
+    ['cf-workfront', 'cf-creative', 'cf-l-workfront-creative'],
+    ['cf-creative', 'cf-frame', 'cf-l-creative-frame'],
+    ['cf-frame', 'cf-workfront', 'cf-l-frame-workfront'],
+    ['cf-workfront', 'cf-assets', 'cf-l-workfront-assets'],
+  ]) {
+    assert.ok(revealed.includes(id), `${id}: not drawn`);
+    assert.equal(board.links[id].from, from);
+    assert.equal(board.links[id].to, to);
+  }
+  assert.ok(!Object.values(board.links).some((link) => link.from === 'cf-frame' && link.to === 'cf-assets'),
+    'the generally available Frame.io to AEM path runs through Workfront');
+  assert.equal(board.links['cf-l-frame-workfront'].flow, 'approval');
+  assert.ok(board.nodes['cf-firefly'].optional, 'Firefly Services is an optional scale step');
+  const review = chapters['cf-review'].say;
+  assert.match(review, /do not sync/, 'never imply Frame.io comment sync');
+  assert.doesNotMatch(JSON.stringify(lens) + JSON.stringify(lens.chapters.map((id) => chapters[id])), /ESM|going away/);
 });
 
 test('step three expands AEP and explains event, dataset, Profile and identity paths without implying lake-to-Profile ingestion', () => {

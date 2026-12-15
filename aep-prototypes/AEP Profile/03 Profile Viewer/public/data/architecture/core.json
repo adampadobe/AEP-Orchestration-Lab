@@ -157,6 +157,12 @@
         "file": "tracks/solutions/brand-concierge.json",
         "category": "solutions",
         "audience": "customer"
+      },
+      {
+        "id": "creative-flow",
+        "file": "tracks/creative-flow.json",
+        "category": "content-supply-chain",
+        "audience": "customer"
       }
     ]
   },
@@ -1790,6 +1796,23 @@
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
             }
+          },
+          "concierge": {
+            "question": "Is there a Friday flight to Lisbon?",
+            "reply": "Here is what to know about Lisbon. Use Flight Search to check Friday availability.",
+            "skill": {
+              "title": "Travel advisor skill",
+              "what": "trip, destination and travel-policy questions"
+            },
+            "content": {
+              "title": "Approved travel content",
+              "sub": "Destination and policy pages"
+            },
+            "live": {
+              "title": "Flight search service",
+              "sub": "Live schedules and availability",
+              "need": "current flight availability"
+            }
           }
         }
       ]
@@ -1962,6 +1985,23 @@
               "panel": "Answer questions where data belongs",
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
+            }
+          },
+          "concierge": {
+            "question": "Do you have this linen jacket in medium?",
+            "reply": "Here is how it fits and what pairs well. Check stock to see whether medium is available.",
+            "skill": {
+              "title": "Style advisor skill",
+              "what": "product, fit and styling questions"
+            },
+            "content": {
+              "title": "Approved product content",
+              "sub": "Product pages and size guides"
+            },
+            "live": {
+              "title": "Inventory service",
+              "sub": "Live stock by size and store",
+              "need": "current stock by size"
             }
           }
         }
@@ -2137,6 +2177,23 @@
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
             }
+          },
+          "concierge": {
+            "question": "Which credit card suits my travel spending?",
+            "reply": "Here are the travel cards and how they compare. Apply to check your eligibility.",
+            "skill": {
+              "title": "Product guidance skill",
+              "what": "product comparison and general guidance questions"
+            },
+            "content": {
+              "title": "Approved product content",
+              "sub": "Card features and published terms"
+            },
+            "live": {
+              "title": "Eligibility service",
+              "sub": "Customer-owned decision system",
+              "need": "a personal eligibility decision"
+            }
           }
         }
       ]
@@ -2310,6 +2367,23 @@
               "panel": "Answer questions where data belongs",
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
+            }
+          },
+          "concierge": {
+            "question": "Which plan gives me more data abroad?",
+            "reply": "These plans include roaming data. Sign in to compare them with your current plan.",
+            "skill": {
+              "title": "Plan advisor skill",
+              "what": "plan, device and roaming questions"
+            },
+            "content": {
+              "title": "Approved plan content",
+              "sub": "Plan and roaming pages"
+            },
+            "live": {
+              "title": "Account and usage service",
+              "sub": "Current plan and usage",
+              "need": "the subscriber’s current plan and usage"
             }
           }
         }
@@ -2485,6 +2559,23 @@
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
             }
+          },
+          "concierge": {
+            "question": "What should I watch after finishing this series?",
+            "reply": "Here are similar series to try. Sign in to see what your subscription includes.",
+            "skill": {
+              "title": "Discovery skill",
+              "what": "title, genre and recommendation questions"
+            },
+            "content": {
+              "title": "Approved catalog content",
+              "sub": "Title and editorial pages"
+            },
+            "live": {
+              "title": "Entitlement service",
+              "sub": "Availability by subscription",
+              "need": "what the viewer’s subscription includes"
+            }
           }
         }
       ]
@@ -2658,6 +2749,23 @@
               "panel": "Answer questions where data belongs",
               "thought": "Which analysis needs AEP, and which can stay in the warehouse?",
               "moment": "For {customer}, Query Service analyzes data in the AEP Data Lake; optional Federated Audience Composition can use a supported warehouse without copying all source tables into the lake."
+            }
+          },
+          "concierge": {
+            "question": "Are there tickets for Saturday’s home match?",
+            "reply": "Here is what to know for Saturday. Check Ticketing for available seats.",
+            "skill": {
+              "title": "Matchday advisor skill",
+              "what": "fixture, venue and ticketing questions"
+            },
+            "content": {
+              "title": "Approved match content",
+              "sub": "Fixture and venue pages"
+            },
+            "live": {
+              "title": "Ticketing service",
+              "sub": "Live seats and pricing",
+              "need": "current seat availability"
             }
           }
         }

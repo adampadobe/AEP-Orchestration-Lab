@@ -4,10 +4,10 @@
   "audience": "customer",
   "chapters": {
     "bc-arrival": {
-      "title": "Start with Maya’s question",
+      "title": "Start with {customer}’s question",
       "panel": "The conversation begins",
-      "thought": "Is there a Friday flight to Lisbon?",
-      "moment": "{customer} opens the travel brand’s website and asks a natural-language question in the Brand Concierge experience.",
+      "thought": "{question}",
+      "moment": "{customer} opens the brand’s website and asks a natural-language question in the Brand Concierge experience.",
       "scene": "concierge",
       "cam": [0, 260, 1920],
       "say": "Begin with the person and the actual question. Brand Concierge is an optional, customer-facing experience on the brand’s digital property. The website and its content remain customer-owned; the diagram does not imply a particular SDK, AEP Edge route or identity lookup for the conversation.",
@@ -33,11 +33,11 @@
     "bc-routing": {
       "title": "Route intent to an active skill",
       "panel": "Skill routing",
-      "thought": "What kind of help is Maya asking for?",
+      "thought": "What kind of help is {customer} asking for?",
       "moment": "The configured trigger for an active skill matches the request. The skill—not a free-form connection to every enterprise system—determines which attached integration it may use.",
       "scene": "concierge",
       "cam": [0, 260, 1920],
-      "say": "The Brand Concierge Skills and Integrations Framework describes routing a visitor message to an active skill whose configured “Use when” trigger matches the intent. Use a travel-advisor skill here as the illustrative customer configuration. A skill’s scope, instructions and attached integrations must be set up and tested; the product does not infer a live flight search from the words in the prompt.",
+      "say": "The Brand Concierge Skills and Integrations Framework describes routing a visitor message to an active skill whose configured “Use when” trigger matches the intent. Use the {skill} here as the illustrative customer configuration. A skill’s scope, instructions and attached integrations must be set up and tested; the product does not infer a live system lookup from the words in the prompt.",
       "ask": "Which requests should this skill handle, and what must it decline or hand off?",
       "steps": [
         {
@@ -59,7 +59,7 @@
       "moment": "The skill calls its attached Knowledge Base Search integration, which retrieves approved, crawled brand content and returns relevant context.",
       "scene": "concierge",
       "cam": [0, 260, 1920],
-      "say": "Show the documented baseline: a configured knowledge base, Knowledge Base Search integration and a Site Advisory skill. The integration accesses the approved source and returns results to the skill; the skill composes a response using those results plus its instructions and guardrails. Crawled pages can ground brand, destination or policy information, but they are not a source of current flight inventory.",
+      "say": "Show the documented baseline: a configured knowledge base, Knowledge Base Search integration and a Site Advisory skill. The integration accesses the approved source and returns results to the skill; the skill composes a response using those results plus its instructions and guardrails. Crawled pages can ground brand, product or policy information, but they are not a source of {liveNeed}.",
       "ask": "Which pages are approved, how fresh must they be, and who owns the knowledge source?",
       "steps": [
         {
@@ -76,24 +76,24 @@
       ]
     },
     "bc-live-data": {
-      "title": "Add live availability only when connected",
+      "title": "Add live data only when connected",
       "panel": "Optional customer integration",
-      "thought": "Can the answer confirm a real Friday flight?",
-      "moment": "A live schedule or booking answer needs a supported customer-owned API or service, explicitly connected to the appropriate skill.",
+      "thought": "Can the answer confirm {liveNeed}?",
+      "moment": "A live operational answer needs a supported customer-owned API or service, explicitly connected to the appropriate skill.",
       "scene": "concierge",
       "cam": [0, 260, 1920],
-      "say": "This is the boundary between a grounded answer and a live operational answer. If the customer connects an approved flight-search API to the travel skill, that integration can retrieve current availability under the customer's security, latency and business rules. It is not part of the baseline knowledge-search setup, and this diagram does not claim that a flight exists, a seat is available or a booking can be made.",
-      "ask": "Which system owns live availability, and what response or handoff is appropriate when it is unavailable?",
+      "say": "This is the boundary between a grounded answer and a live operational answer. If the customer connects its {live} to the {skill}, that integration can retrieve {liveNeed} under the customer's security, latency and business rules. It is not part of the baseline knowledge-search setup, and this diagram does not claim that the live result exists or that a transaction can be completed.",
+      "ask": "Which system owns {liveNeed}, and what response or handoff is appropriate when it is unavailable?",
       "steps": [
         {
-          "show": ["bc-skill", "bc-flight-api", "bc-l-skill-flight"],
+          "show": ["bc-skill", "bc-live-api", "bc-l-skill-live"],
           "wait": 1200
         },
         {
           "pulse": [
-            { "l": "bc-l-skill-flight", "ink": "ink-muted", "label": "only if connected" }
+            { "l": "bc-l-skill-live", "ink": "ink-muted", "label": "only if connected" }
           ],
-          "flash": ["bc-flight-api"],
+          "flash": ["bc-live-api"],
           "wait": 1500
         }
       ]
@@ -101,11 +101,11 @@
     "bc-response": {
       "title": "Shape a safe, on-brand response",
       "panel": "Response and guardrails",
-      "thought": "I can help you plan Lisbon. Use Flight Search to check Friday availability.",
-      "moment": "Brand profile, skill instructions and retrieved context shape the reply. It appears in the same website chat where Maya started.",
+      "thought": "{reply}",
+      "moment": "Brand profile, skill instructions and retrieved context shape the reply. It appears in the same website chat where {customer} started.",
       "scene": "concierge",
       "cam": [0, 260, 1920],
-      "say": "Bring the response back through the same conversational experience. The brand profile and guardrails shape tone and behavior; they do not manufacture facts missing from the source. Without a configured live flight service, an appropriate answer can share approved Lisbon travel information and say that availability must be checked with the booking service.",
+      "say": "Bring the response back through the same conversational experience. The brand profile and guardrails shape tone and behavior; they do not manufacture facts missing from the source. Without a configured {live}, an appropriate answer can share approved information and say where to check {liveNeed}.",
       "ask": "What must every answer cite, qualify, refuse or hand off?",
       "steps": [
         {
@@ -116,7 +116,7 @@
           "pulse": [
             { "l": "bc-l-guardrails-answer", "ink": "pink", "label": "apply instructions" },
             { "l": "bc-l-skill-answer", "ink": "purple", "delay": 400 },
-            { "l": "bc-l-answer-response", "ink": "orange", "label": "back to Maya", "delay": 800 }
+            { "l": "bc-l-answer-response", "ink": "orange", "label": "reply in chat", "delay": 800 }
           ],
           "wait": 1900
         }
@@ -148,8 +148,7 @@
   },
   "lenses": {
     "brand-concierge": {
-      "label": "Brand Concierge · Travel example",
-      "persona": "maya",
+      "label": "Brand Concierge",
       "solution": true,
       "chapters": ["bc-arrival", "bc-routing", "bc-knowledge", "bc-live-data", "bc-response", "bc-measure"],
       "value": [
@@ -170,13 +169,13 @@
         "w": 176,
         "h": 300,
         "ink": "orange",
-        "title": "Maya",
-        "sub": "traveller · planning a trip",
+        "title": "{customer}",
+        "sub": "customer",
         "persona": true,
         "info": {
-          "what": "A traveler asks the brand for help planning a trip.",
+          "what": "{customer} asks the brand for help: “{question}”",
           "value": "Begin a technical story with a person's goal, not a platform diagram.",
-          "tech": "Maya is an illustrative persona. The story does not assert that a real travel service or flight inventory is connected."
+          "tech": "{customer} is an illustrative persona. The story does not assert that a real operational service is connected."
         }
       },
       "bc-channel": {
@@ -186,24 +185,24 @@
         "h": 106,
         "ink": "orange",
         "title": "Website chat",
-        "sub": "Maya sends a question",
+        "sub": "{customer} sends a question",
         "info": {
-          "what": "Maya asks the customer's website chat, “Is there a Friday flight to Lisbon?”",
+          "what": "{customer} asks the customer's website chat, “{question}”",
           "value": "Make the question concrete so each architecture step answers what happens next.",
           "tech": "The channel and hosting are customer-specific. This example does not require AEM or imply an Edge Network route."
         }
       },
-      "bc-flight-api": {
+      "bc-live-api": {
         "x": 92,
         "y": 827,
         "w": 282,
         "h": 106,
         "ink": "ink-muted",
-        "title": "Flight search service",
-        "sub": "Separate configured integration",
+        "title": "{live}",
+        "sub": "{liveSub} · optional",
         "optional": true,
         "info": {
-          "what": "An illustrative customer system that could provide live schedules or availability.",
+          "what": "An illustrative customer system that could provide {liveNeed}.",
           "value": "Add an operational integration only when it serves a defined customer outcome.",
           "tech": "This is not a built-in Brand Concierge service. A supported integration, permissions, API behavior, data freshness and error handling must be validated."
         }
@@ -228,10 +227,10 @@
         "w": 245,
         "h": 106,
         "ink": "purple",
-        "title": "Travel advisor skill",
+        "title": "{skill}",
         "sub": "Matched by its trigger",
         "info": {
-          "what": "A configured skill whose trigger matches a visitor's travel-information request.",
+          "what": "A configured skill whose trigger matches {skillWhat}.",
           "value": "Give a well-scoped capability its own instructions, allowed tools and response behavior.",
           "tech": "The skill and trigger are illustrative. Configure the actual active skill and its “Use when” behavior in the customer's Brand Concierge setup."
         }
@@ -242,12 +241,12 @@
         "w": 362,
         "h": 106,
         "ink": "blue",
-        "title": "Approved travel content",
-        "sub": "Crawled pages, not live inventory",
+        "title": "{content}",
+        "sub": "{contentSub}",
         "info": {
           "what": "Customer-approved website pages and other configured content for the knowledge base.",
           "value": "Ground answers in the information the brand has chosen to make available.",
-          "tech": "The source, crawl scope, refresh cadence and publication permissions are customer-specific. Crawled content does not establish live flight availability."
+          "tech": "The source, crawl scope, refresh cadence and publication permissions are customer-specific. Crawled content does not establish {liveNeed}."
         }
       },
       "bc-integration": {
@@ -261,7 +260,7 @@
         "info": {
           "what": "An integration attached to a skill that lets it retrieve information from an approved source or connected service.",
           "value": "Keep tool access scoped to the skill that needs it.",
-          "tech": "A skill can call only the integrations attached to it. Knowledge Base Search is the documented baseline example; live flight search is an optional customer integration."
+          "tech": "A skill can call only the integrations attached to it. Knowledge Base Search is the documented baseline example; the {live} is an optional customer integration."
         }
       },
       "bc-guardrails": {
@@ -304,7 +303,7 @@
         "info": {
           "what": "The response the skill composes using approved results and its configured instructions.",
           "value": "A useful answer can also be transparent about unavailable facts or the need for a live service.",
-          "tech": "Without a configured flight integration, the response must not claim current availability or booking success."
+          "tech": "Without a configured {live}, the response must not claim {liveNeed} or transaction success."
         }
       },
       "bc-response": {
@@ -314,7 +313,7 @@
         "h": 106,
         "ink": "orange",
         "title": "Same website chat",
-        "sub": "Maya sees the reply",
+        "sub": "{customer} sees the reply",
         "info": {
           "what": "The response is returned to the visitor in the conversational experience.",
           "value": "Close the loop in the channel where the visitor asked for help.",
@@ -376,9 +375,9 @@
         "toSide": "l",
         "both": true
       },
-      "bc-l-skill-flight": {
+      "bc-l-skill-live": {
         "from": "bc-skill",
-        "to": "bc-flight-api",
+        "to": "bc-live-api",
         "ink": "ink-muted",
         "flow": "egress",
         "dash": true,
