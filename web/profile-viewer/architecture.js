@@ -10,6 +10,13 @@
   const BOARD_RATIO = 780 / W;
   const FULL = [0, BOARD_TOP, W];
   const ZOOM_STEPS = 3;
+  const FLOW_LABELS = {
+    ingress: 'data entering Adobe',
+    intra: 'data within the platform',
+    egress: 'data leaving for customer systems',
+    activation: 'customer activation',
+    approval: 'human approval gate',
+  };
   const presenterMode = new URLSearchParams(window.location.search).get('presenter') === '1';
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const bus = 'BroadcastChannel' in window ? new BroadcastChannel('aep-architecture-whiteboard') : null;
@@ -136,6 +143,7 @@
   }
 
   let data;
+  let architectureLayouts;
   let industryRecord;
   let personaRecord;
   let employeeRecord;
@@ -217,9 +225,11 @@
     const classes = ['wb-el', 'wb-shape'];
     if (n.chip) classes.push('wb-chip');
     if (n.optional) classes.push('wb-optional');
+    classes.push(`wb-owner-${n.owner}`);
     const g = el('g', {
       class: classes.join(' '), style: `--c:${inkVar(n.ink)}`, 'data-node': id,
-      tabindex: n.info ? 0 : null, role: n.info ? 'button' : null, 'aria-label': n.info ? `${n.title}: show details` : null,
+      tabindex: n.info ? 0 : null, role: n.info ? 'button' : null,
+      'aria-label': n.info ? `${n.owner === 'customer' ? 'Customer technology' : 'Adobe technology'}: ${n.title}: show details` : null,
     }, layers.nodes);
     const box = roundRect(n.x, n.y, n.w, n.h, n.chip ? 10 : 14);
     el('path', { d: box, class: 'wb-fill' }, g);
@@ -285,10 +295,16 @@
   function buildLink(id) {
     const link = data.board.links[id];
     const d = linkPath(link);
-    const g = el('g', { class: `wb-el wb-link${link.dash ? ' wb-dash' : ''}`, style: `--c:${inkVar(link.ink)}` }, layers.links);
+    const flow = link.flow || 'intra';
+    const g = el('g', {
+      class: `wb-el wb-link wb-flow-${flow}${link.dash ? ' wb-dash' : ''}`,
+      style: `--c:${inkVar(link.ink)}`,
+      role: 'img',
+      'aria-label': `${data.board.nodes[link.from].title} to ${data.board.nodes[link.to].title}: ${FLOW_LABELS[flow] || FLOW_LABELS.intra}`,
+    }, layers.links);
     const attrs = { d, class: 'wb-stroke', 'marker-end': `url(#wb-mk-${link.ink})` };
     if (link.both) attrs['marker-start'] = `url(#wb-mk-${link.ink})`;
-    if (!link.dash) attrs.pathLength = 1;
+    if (!link.dash && flow === 'intra') attrs.pathLength = 1;
     el('path', attrs, g);
     els[id] = [g];
     motion[id] = el('path', { d }, layers.motion);
@@ -306,6 +322,84 @@
     const pattern = el('pattern', { id: `${prefix}-grid`, width: 40, height: 40, patternUnits: 'userSpaceOnUse' }, defs);
     el('path', { d: 'M40 0H0V40', fill: 'none', style: 'stroke:var(--wb-board-grid)', 'stroke-width': 1 }, pattern);
     return defs;
+  }
+
+  function buildArchitectureZones() {
+    const used = new Set();
+    for (const chapterId of data.lenses[lensId].chapters) {
+      const chapter = data.chapters[chapterId];
+      for (const step of chapter.steps) {
+        for (const id of step.show || []) {
+          if (data.board.nodes[id]) used.add(id);
+          const link = data.board.links[id];
+          if (link) {
+            used.add(link.from);
+            used.add(link.to);
+          }
+        }
+      }
+    }
+
+    const byLayout = new Map();
+    for (const id of used) {
+      const node = data.board.nodes[id];
+      if (!byLayout.has(node.layoutId)) byLayout.set(node.layoutId, []);
+      byLayout.get(node.layoutId).push(node);
+    }
+    for (const [layoutId, nodes] of byLayout) {
+      const layout = architectureLayouts[layoutId];
+      if (!layout) continue;
+      const top = Math.min(...nodes.map((node) => node.y)) - 72;
+      const bottom = Math.max(...nodes.map((node) => node.y + node.h)) + 42;
+      const height = bottom - top;
+      const zoneWidth = W / layout.zones.length;
+      layout.zones.forEach((zone, index) => {
+        const x = index * zoneWidth;
+        el('rect', {
+          x, y: top, width: zoneWidth, height,
+          class: `wb-zone-bg${index % 2 ? ' wb-zone-bg-alt' : ''}`,
+        }, layers.zones);
+        addText(layers.zones, zone.label, x + zoneWidth / 2, top + 44, 18, 'ink-muted', 700, 'middle', zoneWidth - 14)
+          .classList.add('wb-zone-label');
+        if (index > 0) {
+          el('path', { d: `M${fx(x)},${fx(top)} V${fx(bottom)}`, class: 'wb-zone-divider' }, layers.zones);
+        }
+      });
+      if (layout.boundary) {
+        const first = layout.zones.findIndex(({ id }) => id === layout.boundary[0]);
+        const last = layout.zones.findIndex(({ id }) => id === layout.boundary[1]);
+        const x = first * zoneWidth + 8;
+        const width = (last - first + 1) * zoneWidth - 16;
+        el('rect', { x, y: top + 12, width, height: height - 20, rx: 18, class: 'wb-platform-boundary' }, layers.zones);
+        addText(layers.zones, layout.boundaryLabel, x + width / 2, top + 20, 15, 'blue', 700, 'middle', width - 32)
+          .classList.add('wb-boundary-label');
+      } else {
+        addText(layers.zones, layout.label.toUpperCase(), 28, top + 20, 15, 'ink-muted', 700, 'start', W - 56)
+          .classList.add('wb-layout-label');
+      }
+    }
+
+    const callouts = new Map();
+    for (const id of used) {
+      const node = data.board.nodes[id];
+      if (node.kind !== 'step') continue;
+      const key = `${node.layoutId}:${node.sourceTrack}:${node.y}`;
+      if (!callouts.has(key)) callouts.set(key, []);
+      callouts.get(key).push(node);
+    }
+    for (const nodes of callouts.values()) {
+      const left = Math.min(...nodes.map((node) => node.x)) - 18;
+      const right = Math.max(...nodes.map((node) => node.x + node.w)) + 18;
+      const top = Math.min(...nodes.map((node) => node.y)) - 22;
+      const bottom = Math.max(...nodes.map((node) => node.y + node.h)) + 16;
+      const zones = [...new Set(nodes.map((node) => node.zone))];
+      el('rect', {
+        x: left, y: top, width: right - left, height: bottom - top, rx: 16,
+        class: 'wb-process-callout',
+      }, layers.zones);
+      addText(layers.zones, `PROCESS DETAIL · ${zones.join(' / ')}`, left + 14, top + 17, 13, 'ink-muted', 700, 'start')
+        .classList.add('wb-layout-label');
+    }
   }
 
   function buildBoard() {
@@ -329,8 +423,9 @@
     }
     el('rect', { x: -600, y: 0, width: 3120, height: 1500, class: 'wb-surface' }, svg);
     el('rect', { x: -600, y: 0, width: 3120, height: 1500, fill: 'url(#wb-b-grid)' }, svg);
-    for (const name of ['links', 'nodes', 'text', 'sticky', 'pulses']) layers[name] = el('g', {}, svg);
+    for (const name of ['zones', 'links', 'nodes', 'text', 'sticky', 'pulses']) layers[name] = el('g', {}, svg);
     layers.motion = el('g', { visibility: 'hidden' }, svg);
+    buildArchitectureZones();
     Object.keys(data.board.links).forEach(buildLink);
     Object.keys(data.board.nodes).forEach(buildNode);
     Object.keys(data.board.notes).forEach(buildNote);
@@ -437,8 +532,7 @@
 
   /* ---------- clock, camera and pulses (pattern from AEP + Apps v2) ---------- */
 
-  function getSceneBounds(chapter) {
-    const ids = new Set(chapter.steps.flatMap((step) => step.show ?? []));
+  function getSceneBoundsFromIds(ids) {
     const bounds = [...ids].flatMap((id) => (els[id] ?? []).map((element) => element.getBBox()))
       .filter(({ width, height }) => width || height);
     if (!bounds.length) return null;
@@ -448,6 +542,23 @@
       top: Math.min(...bounds.map((b) => b.y)),
       bottom: Math.max(...bounds.map((b) => b.y + b.height)),
     };
+  }
+
+  function getSceneBounds(chapter) {
+    return getSceneBoundsFromIds(new Set(chapter.steps.flatMap((step) => step.show ?? [])));
+  }
+
+  function cameraForBounds(bounds, fallback = FULL) {
+    if (!bounds) return fallback;
+    const pad = 76;
+    const width = Math.max(
+      bounds.right - bounds.left + pad * 2,
+      (bounds.bottom - bounds.top + pad * 2) / BOARD_RATIO,
+    );
+    const centerX = (bounds.left + bounds.right) / 2;
+    const centerY = (bounds.top + bounds.bottom) / 2;
+    const height = width * BOARD_RATIO;
+    return [centerX - width / 2, centerY - height / 2, width];
   }
 
   function applyCam() {
@@ -683,9 +794,15 @@
   }
 
   async function runScene(index, token) {
+    const inScene = new Set();
     for (const step of chapters[index].steps) {
       if (token !== runId) return false;
-      if (step.cam) setCam(step.cam);
+      for (const id of step.show || []) inScene.add(id);
+      const stepBounds = getSceneBoundsFromIds(inScene);
+      if (stepBounds) {
+        sceneBounds = stepBounds;
+        setCam(cameraForBounds(stepBounds, step.cam || chapters[index].cam || FULL));
+      }
       if (step.show) reveal(step.show, false, step.gap);
       if (step.flash) step.flash.forEach(flash);
       if (step.pulse) step.pulse.forEach(spawnPulse);
@@ -750,7 +867,7 @@
     updateStrip(chapter, options.instant);
     updateCaption(chapter);
     broadcast();
-    setCam(chapter.cam || FULL, options.instant);
+    setCam(cameraForBounds(sceneBounds, chapter.cam || FULL), options.instant);
     if (chapter.value) {
       shown.forEach(lit);
       runValue(token);
@@ -1221,7 +1338,11 @@
   }
 
   async function loadStoryData() {
-    const { mergeArchitectureTracks } = await import(new URL('architecture-data.mjs', window.location.href));
+    const [{ mergeArchitectureTracks }, layout] = await Promise.all([
+      import(new URL('architecture-data.mjs', window.location.href)),
+      import(new URL('architecture-layout.mjs', window.location.href)),
+    ]);
+    architectureLayouts = layout.ARCHITECTURE_LAYOUTS;
     const fetchJson = async (path) => {
       const response = await fetch(path);
       if (!response.ok) throw new Error(`Story data request failed (${response.status}): ${path}`);
@@ -1240,7 +1361,7 @@
       }
       return fetchJson(`data/architecture/${file}`);
     }));
-    return mergeArchitectureTracks(core, modules);
+    return layout.prepareArchitectureLayout(mergeArchitectureTracks(core, modules));
   }
 
   start().catch((error) => {
