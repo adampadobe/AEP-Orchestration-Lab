@@ -2,83 +2,15 @@
   "schemaVersion": 3,
   "id": "solution-content-analytics",
   "audience": "customer",
-  "chapters": {
-    "content-analytics-question": {
-      "title": "Define what content analytics means here",
-      "panel": "Customer discovery",
-      "thought": "Which content decision should this answer?",
-      "moment": "For {customer}, the team names the content decision, then clarifies which Adobe product or customer-owned analysis the term Content Analytics refers to.",
-      "cam": [0, 8310, 1920],
-      "say": "The repository does not establish a single product architecture for the phrase “Content Analytics.” Confirm the intended Adobe product or existing tool, the customer question, user roles and the required evidence before presenting a product-specific flow.",
-      "ask": "When you say Content Analytics, which product do you mean, and what decision should its analysis support?",
-      "steps": [
-        {
-          "show": [
-            "ca-question",
-            "ca-scope",
-            "ca-l-question-scope",
-            "ca-candidates"
-          ],
-          "wait": 1400
-        },
-        {
-          "pulse": [
-            {
-              "l": "ca-l-question-scope",
-              "ink": "blue",
-              "label": "scope before solution"
-            }
-          ],
-          "flash": ["ca-scope"],
-          "wait": 1500
-        }
-      ]
-    },
-    "content-analytics-evidence": {
-      "title": "Validate content sources and measurement",
-      "panel": "Evidence & governance",
-      "thought": "Are the content and outcome linked?",
-      "moment": "For {customer}, the data owner maps content identifiers, permitted sources and an agreed outcome, then checks whether the selected product can answer the question.",
-      "cam": [0, 8310, 1920],
-      "say": "Possible evidence may sit in a configured GenStudio Insights connection, CJA, Adobe Analytics or a customer-owned system, but those sources are not interchangeable. Validate product access, content identifiers, source coverage, permissions, attribution rules and refresh behavior before proposing the measurement path.",
-      "ask": "Which content identifiers and outcome data can be joined, and how will the team validate that relationship?",
-      "steps": [
-        {
-          "show": [
-            "ca-sources",
-            "ca-method",
-            "ca-evidence",
-            "ca-l-sources-method",
-            "ca-l-method-evidence",
-            "ca-existing-workflow",
-            "ca-l-existing-workflow"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "ca-l-sources-method",
-              "ink": "teal",
-              "label": "confirm supported source"
-            },
-            {
-              "l": "ca-l-method-evidence",
-              "ink": "purple",
-              "label": "validate before claiming",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    }
-  },
+  "chapters": {},
   "lenses": {
     "content-analytics": {
       "label": "Content Analytics · discovery",
       "solution": true,
-      "chapters": ["content-analytics-question", "content-analytics-evidence"],
+      "chapters": [
+        "rfcx-evidence",
+        "rfcx-analyse"
+      ],
       "value": [
         "Resolve the product and customer question first",
         "Map source coverage and content identifiers",

@@ -2,90 +2,15 @@
   "schemaVersion": 3,
   "id": "solution-workfront",
   "audience": "customer",
-  "chapters": {
-    "workfront-intake": {
-      "title": "Turn a request into managed work",
-      "panel": "Work intake",
-      "thought": "Who owns the next step?",
-      "moment": "For {customer}, a campaign request becomes visible to the people who plan, assign and deliver the work.",
-      "cam": [0, 5610, 1920],
-      "say": "Adobe Workfront can organize work intake, planning and workflows. This lens shows a possible handoff from a customer request through planning to a delivery team; the customer's licensed capabilities, templates and integrations determine what can be configured.",
-      "ask": "Where do requests arrive today, and who decides the owner, priority and due date?",
-      "steps": [
-        {
-          "show": [
-            "wf-request",
-            "wf-workfront",
-            "wf-plan",
-            "wf-l-request-workfront",
-            "wf-l-workfront-plan"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "wf-l-request-workfront",
-              "ink": "blue",
-              "label": "triaged request"
-            },
-            {
-              "l": "wf-l-workfront-plan",
-              "ink": "red",
-              "label": "planned work",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    },
-    "workfront-handoff": {
-      "title": "Route reviews and delivery handoffs",
-      "panel": "Configured workflow",
-      "thought": "Which reviews are required here?",
-      "moment": "For {customer}, the team follows configured tasks and handoffs, showing only the approval gates required by its process.",
-      "cam": [0, 5610, 1920],
-      "say": "A Workfront workflow can route tasks, reviews and handoffs where those steps are configured. It does not make every review mandatory or guarantee that another Adobe product is connected; preserve existing project tools when they are the better fit.",
-      "ask": "Which approvals are policy requirements, and which handoffs should stay in your current tools?",
-      "steps": [
-        {
-          "show": [
-            "wf-workfront",
-            "wf-plan",
-            "wf-tasks",
-            "wf-deliverable",
-            "wf-l-workfront-plan",
-            "wf-l-plan-tasks",
-            "wf-l-tasks-deliverable",
-            "wf-existing-pm"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "wf-l-plan-tasks",
-              "ink": "red",
-              "label": "configured routing"
-            },
-            {
-              "l": "wf-l-tasks-deliverable",
-              "ink": "teal",
-              "label": "handoff owner",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    }
-  },
+  "chapters": {},
   "lenses": {
     "workfront": {
       "label": "Adobe Workfront",
       "solution": true,
-      "chapters": ["workfront-intake", "workfront-handoff"],
+      "chapters": [
+        "rfw-intake",
+        "rfw-approve-deliver"
+      ],
       "value": [
         "Make intake and ownership visible",
         "Route work with customer-configured workflows",

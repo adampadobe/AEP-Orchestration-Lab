@@ -394,11 +394,12 @@ test('Target experiments draw a separate web delivery and measurement path', () 
   const decisioning = drawn(lenses.decide.chapters);
   assert.ok(decisioning.has('dc-policy') && !target.has('dc-policy'), 'offer selection belongs to Decisioning');
   for (const [from, to] of [
-    ['t-web', 't-edge'],
-    ['t-edge', 't-target'],
-    ['t-target', 't-control'],
-    ['t-target', 't-challenger'],
-    ['t-edge', 't-report'],
+    ['rft-page', 'rft-sdk'],
+    ['rft-sdk', 'rft-edge'],
+    ['rft-edge', 'rft-activity'],
+    ['rft-activity', 'rft-render'],
+    ['rft-render', 'rft-event'],
+    ['rft-event', 'rft-report'],
   ]) {
     assert.ok(Object.entries(board.links).some(([id, link]) => target.has(id) && !decisioning.has(id) && link.from === from && link.to === to),
       `Target: no exclusive path from ${from} to ${to}`);
@@ -409,6 +410,50 @@ test('Target experiments draw a separate web delivery and measurement path', () 
       assert.notEqual(targetExample.control, targetExample.challenger, `${id}: A and B are identical`);
     }
   }
+});
+
+test('remaining solution lenses preserve the key architecture boundaries', () => {
+  const expectedChapters = [
+    ['data', 'rfp-model'],
+    ['aem', 'rfa-delivery'],
+    ['genstudio', 'rfg-approve-activate'],
+    ['workfront', 'rfw-approve-deliver'],
+    ['frame-io', 'rff-decision'],
+    ['commerce', 'rfc-checkout'],
+    ['mix-modeler', 'rfm-plan'],
+    ['marketo-engage', 'rfk-measure'],
+    ['adobe-campaign', 'rfc-orchestrate'],
+    ['cja-egress', 'rfe-sql'],
+    ['content-analytics', 'rfcx-analyse'],
+  ];
+  for (const [lensId, chapterId] of expectedChapters) {
+    assert.ok(lenses[lensId].chapters.includes(chapterId), `${lensId}: missing refined chapter ${chapterId}`);
+    assert.match(chapters[chapterId].scene, /^ref-/);
+  }
+
+  const platformChapter = chapters['rfp-model'];
+  const platformDrawing = new Set(platformChapter.steps.flatMap(({ show }) => show || []));
+  assert.ok(platformDrawing.has('rfp-profile-data'));
+  assert.ok(!Object.values(board.links).some((link) => link.from === 'rfp-lake' && link.to === 'rfp-profile'),
+    'the Data Lake does not directly feed Real-Time Customer Profile');
+  assert.ok(Object.values(board.links).some((link) => link.from === 'rfp-xdm' && link.to === 'rfp-profile-data'));
+  assert.match(platformChapter.say, /Only datasets enabled for Profile/);
+
+  assert.match(chapters['rfa-delivery'].say, /alternative delivery patterns/);
+  assert.ok(board.links['rfa-l-author-eds'].via, 'Edge Delivery Services must not be routed through AEM Publish');
+  assert.ok(board.links['rfa-l-assets-dm'].via, 'Dynamic Media must route around the serving-origin decision');
+  assert.equal(board.links['rfa-l-dm-page'].from, 'rfa-dm');
+  assert.equal(board.links['rfa-l-dm-page'].to, 'rfa-page');
+  assert.ok(board.links['rfa-l-page-edge'].via, 'signal collection must route around optional asset delivery');
+  assert.ok(board.links['rfg-l-ads-insights'].via, 'performance reporting must route around the email handoff');
+  assert.ok(board.links['rfw-l-review-handoff'].via, 'the approved Workfront handoff must route around the optional Frame.io surface');
+  assert.match(chapters['rff-review'].say, /comments do not sync/);
+  assert.match(chapters['rfc-checkout'].say, /customer-owned backend owns cart/);
+  assert.match(chapters['rfm-plan'].say, /not a measured result/);
+  assert.match(chapters['rfk-program'].say, /separate from consumer Journey Optimizer/);
+  assert.match(chapters['rfc-scope'].say, /Campaign v8/);
+  assert.match(chapters['rfe-sql'].say, /requires its own configured route/);
+  assert.match(chapters['rfcx-analyse'].say, /not experimental lift/);
 });
 
 test('Coworker prompt processing stays in Employee and makes approval precede a write', () => {

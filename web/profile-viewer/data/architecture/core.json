@@ -159,6 +159,12 @@
         "audience": "customer"
       },
       {
+        "id": "solution-refinements",
+        "file": "tracks/solution-refinements.json",
+        "category": "solutions",
+        "audience": "customer"
+      },
+      {
         "id": "creative-flow",
         "file": "tracks/creative-flow.json",
         "category": "content-supply-chain",

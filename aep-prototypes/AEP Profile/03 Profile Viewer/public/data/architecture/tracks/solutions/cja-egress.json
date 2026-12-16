@@ -2,87 +2,15 @@
   "schemaVersion": 3,
   "id": "solution-cja-egress",
   "audience": "customer",
-  "chapters": {
-    "cja-bi-extension": {
-      "title": "Use CJA data views in a BI client",
-      "panel": "Governed analysis",
-      "thought": "Can we reuse the shared definitions?",
-      "moment": "For {customer}, the analyst selects a Customer Journey Analytics data view and reviews its shared metrics through a supported BI client.",
-      "cam": [0, 7410, 1920],
-      "say": "Customer Journey Analytics data views define the metrics and dimensions used by the analysis. The CJA BI extension exposes those data views to supported SQL-based BI tools; confirm the customer's client, access and entitlements. This is not a raw-dataset export.",
-      "ask": "Which BI client needs CJA data, and which shared data-view definitions should it use?",
-      "steps": [
-        {
-          "show": [
-            "cja-egress-view",
-            "cja-egress-extension",
-            "cja-egress-bi",
-            "cja-egress-l-view-extension",
-            "cja-egress-l-extension-bi"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "cja-egress-l-view-extension",
-              "ink": "blue",
-              "label": "CJA data view"
-            },
-            {
-              "l": "cja-egress-l-extension-bi",
-              "ink": "teal",
-              "label": "BI client",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    },
-    "cja-query-service": {
-      "title": "Separate source-dataset SQL from CJA views",
-      "panel": "Source-level route",
-      "thought": "Do we need the dataset or the shared metric?",
-      "moment": "For {customer}, the analyst clarifies whether the consumer needs CJA's governed data-view definitions or SQL analysis over selected AEP Data Lake datasets.",
-      "cam": [0, 7410, 1920],
-      "say": "A different route is AEP Query Service, which runs SQL over selected Data Lake datasets. It is not the CJA BI extension and does not export a CJA data view. Confirm data access, SQL workload, destination and an approved extraction or transfer process before designing egress.",
-      "ask": "Does the use case require CJA-defined metrics, source-level dataset rows, or both through separate routes?",
-      "steps": [
-        {
-          "show": [
-            "cja-egress-lake",
-            "cja-egress-query",
-            "cja-egress-warehouse",
-            "cja-egress-l-lake-query",
-            "cja-egress-l-query-warehouse"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "cja-egress-l-lake-query",
-              "ink": "orange",
-              "label": "AEP Data Lake SQL"
-            },
-            {
-              "l": "cja-egress-l-query-warehouse",
-              "ink": "ink-muted",
-              "label": "customer-managed transfer",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    }
-  },
+  "chapters": {},
   "lenses": {
     "cja-egress": {
       "label": "CJA data views, BI & data egress",
       "solution": true,
-      "chapters": ["cja-bi-extension", "cja-query-service"],
+      "chapters": [
+        "rfe-metrics",
+        "rfe-sql"
+      ],
       "value": [
         "Reuse CJA data-view definitions in supported BI clients",
         "Keep source-level dataset SQL as a separate path",

@@ -2,89 +2,15 @@
   "schemaVersion": 3,
   "id": "solution-frame-io",
   "audience": "customer",
-  "chapters": {
-    "frame-review": {
-      "title": "Collect creative feedback in context",
-      "panel": "Review in context",
-      "thought": "Can reviewers point to the exact moment?",
-      "moment": "For {customer}, the creative team shares a selected media version and gathers feedback before its review decision.",
-      "cam": [0, 6510, 1920],
-      "say": "Frame.io supports creative collaboration and review. Use it where the customer wants reviewers to comment on a specific media asset or moment; confirm the team's product access, sharing controls and review workflow.",
-      "ask": "Which media types, reviewers and review evidence are part of your current process?",
-      "steps": [
-        {
-          "show": [
-            "frame-source",
-            "frame-io",
-            "frame-feedback",
-            "frame-l-source-review",
-            "frame-l-review-feedback"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "frame-l-source-review",
-              "ink": "red",
-              "label": "selected version"
-            },
-            {
-              "l": "frame-l-review-feedback",
-              "ink": "blue",
-              "label": "time-based feedback",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    },
-    "frame-handoff": {
-      "title": "Confirm the approval and handoff boundary",
-      "panel": "Review outcome",
-      "thought": "Who confirms this is ready to use?",
-      "moment": "For {customer}, the asset owner confirms whether feedback is resolved, then hands off the version through the configured asset or work-management process.",
-      "cam": [0, 6510, 1920],
-      "say": "A Frame.io review can inform a customer-defined approval decision, but it does not automatically publish or move an asset in every architecture. If approval status should gate publication, verify the specific event, integration, permissions and downstream owner.",
-      "ask": "What system records the approval, and what must happen before the asset is published or reused?",
-      "steps": [
-        {
-          "show": [
-            "frame-io",
-            "frame-feedback",
-            "frame-approved",
-            "frame-l-review-feedback",
-            "frame-l-feedback-approved",
-            "frame-customer-dam",
-            "frame-l-approved-dam"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "frame-l-feedback-approved",
-              "ink": "teal",
-              "label": "customer decision"
-            },
-            {
-              "l": "frame-l-approved-dam",
-              "ink": "ink-muted",
-              "label": "configured handoff",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    }
-  },
+  "chapters": {},
   "lenses": {
     "frame-io": {
       "label": "Frame.io",
       "solution": true,
-      "chapters": ["frame-review", "frame-handoff"],
+      "chapters": [
+        "rff-review",
+        "rff-decision"
+      ],
       "value": [
         "Keep creative feedback with the media",
         "Make the decision owner explicit",
