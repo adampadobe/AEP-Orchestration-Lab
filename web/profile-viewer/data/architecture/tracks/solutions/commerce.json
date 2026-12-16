@@ -2,82 +2,15 @@
   "schemaVersion": 3,
   "id": "solution-commerce",
   "audience": "customer",
-  "chapters": {
-    "commerce-foundation": {
-      "title": "Map the storefront and commerce services",
-      "panel": "Product discovery",
-      "thought": "Where are product and price facts owned?",
-      "moment": "{customer} explores a product while the team confirms which system owns the catalog and commerce experience.",
-      "cam": [0, 2910, 1920],
-      "say": "Adobe Commerce can provide commerce storefront and catalog capabilities. Map the customer's actual storefront, catalog, pricing and inventory ownership first; this is one possible architecture, not a requirement to replace existing commerce services.",
-      "ask": "Which system is authoritative for products, price, availability and checkout?",
-      "steps": [
-        {
-          "show": [
-            "commerce-storefront",
-            "commerce-platform",
-            "commerce-catalog",
-            "commerce-l-platform-catalog",
-            "commerce-l-catalog-storefront"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "commerce-l-platform-catalog",
-              "ink": "red",
-              "label": "catalog & commerce data"
-            },
-            {
-              "l": "commerce-l-catalog-storefront",
-              "ink": "orange",
-              "label": "store experience",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    },
-    "commerce-ownership": {
-      "title": "Keep product-data ownership explicit",
-      "panel": "Source of truth",
-      "thought": "Can the existing system stay in place?",
-      "moment": "For {customer}, the team compares Adobe Commerce with the current commerce source and checks a supported handoff rather than assuming a migration.",
-      "cam": [0, 2910, 1920],
-      "say": "Adobe Commerce is optional. A customer-owned catalog, product service or storefront can remain the system of record; any synchronization, API access, inventory freshness and identity or audience connection must be validated for the customer's actual setup.",
-      "ask": "Would you keep your current commerce stack, adopt Adobe Commerce, or compare both for a defined use case?",
-      "steps": [
-        {
-          "show": [
-            "commerce-customer-source",
-            "commerce-platform",
-            "commerce-catalog",
-            "commerce-l-source-platform",
-            "commerce-l-platform-catalog"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "commerce-l-source-platform",
-              "ink": "ink-muted",
-              "label": "only if configured"
-            }
-          ],
-          "flash": ["commerce-customer-source"],
-          "wait": 1500
-        }
-      ]
-    }
-  },
+  "chapters": {},
   "lenses": {
     "commerce": {
       "label": "Adobe Commerce",
       "solution": true,
-      "chapters": ["commerce-foundation", "commerce-ownership"],
+      "chapters": [
+        "rfc-discovery",
+        "rfc-checkout"
+      ],
       "value": [
         "Clarify catalog, price and inventory ownership",
         "Map the storefront to the customer's operating model",

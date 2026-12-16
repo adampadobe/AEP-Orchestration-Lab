@@ -1,0 +1,3924 @@
+{
+  "schemaVersion": 3,
+  "id": "solution-refinements",
+  "audience": "customer",
+  "layouts": {
+    "ref-platform": {
+      "label": "AEP + Apps · from experience signal to application",
+      "zones": [
+        {
+          "id": "sources",
+          "label": "Customer channels & systems",
+          "x": 0,
+          "width": 520
+        },
+        {
+          "id": "ingest",
+          "label": "Collection & XDM",
+          "x": 520,
+          "width": 660
+        },
+        {
+          "id": "platform",
+          "label": "AEP & applications",
+          "x": 1180,
+          "width": 740
+        }
+      ]
+    },
+    "ref-target": {
+      "label": "Adobe Target · run a controlled web experiment",
+      "zones": [
+        {
+          "id": "page",
+          "label": "Website & app",
+          "x": 0,
+          "width": 560
+        },
+        {
+          "id": "edge",
+          "label": "Edge request & response",
+          "x": 560,
+          "width": 620
+        },
+        {
+          "id": "target",
+          "label": "Adobe Target activity & results",
+          "x": 1180,
+          "width": 740
+        }
+      ]
+    },
+    "ref-aem": {
+      "label": "AEM Sites & Assets · author once, choose how pages are served",
+      "zones": [
+        {
+          "id": "create",
+          "label": "Author & govern content",
+          "x": 0,
+          "width": 640
+        },
+        {
+          "id": "publish",
+          "label": "Select one delivery origin",
+          "x": 640,
+          "width": 640
+        },
+        {
+          "id": "deliver",
+          "label": "Deliver & collect",
+          "x": 1280,
+          "width": 640
+        }
+      ]
+    },
+    "ref-genstudio": {
+      "label": "GenStudio for Performance Marketing · from brief to insight",
+      "zones": [
+        {
+          "id": "brief",
+          "label": "Brief & approved inputs",
+          "x": 0,
+          "width": 480
+        },
+        {
+          "id": "create",
+          "label": "Create & check",
+          "x": 480,
+          "width": 480
+        },
+        {
+          "id": "review",
+          "label": "Review & approve",
+          "x": 960,
+          "width": 480
+        },
+        {
+          "id": "activate",
+          "label": "Activate & learn",
+          "x": 1440,
+          "width": 480
+        }
+      ]
+    },
+    "ref-workfront": {
+      "label": "Workfront · intake, plan, approval, handoff",
+      "zones": [
+        {
+          "id": "intake",
+          "label": "Request & intake",
+          "x": 0,
+          "width": 560
+        },
+        {
+          "id": "work",
+          "label": "Workfront system of record",
+          "x": 560,
+          "width": 760
+        },
+        {
+          "id": "review",
+          "label": "Review & handoff",
+          "x": 1320,
+          "width": 600
+        }
+      ]
+    },
+    "ref-frameio": {
+      "label": "Frame.io · review in context, decide in Workfront",
+      "zones": [
+        {
+          "id": "create",
+          "label": "Creative production",
+          "x": 0,
+          "width": 600
+        },
+        {
+          "id": "review",
+          "label": "Frame.io review",
+          "x": 600,
+          "width": 660
+        },
+        {
+          "id": "decision",
+          "label": "Workfront decision & delivery",
+          "x": 1260,
+          "width": 660
+        }
+      ]
+    },
+    "ref-commerce": {
+      "label": "Adobe Commerce · product discovery and transaction ownership",
+      "zones": [
+        {
+          "id": "catalog",
+          "label": "Product data",
+          "x": 0,
+          "width": 600
+        },
+        {
+          "id": "discovery",
+          "label": "Merchandising & storefront",
+          "x": 600,
+          "width": 700
+        },
+        {
+          "id": "transaction",
+          "label": "Cart & checkout ownership",
+          "x": 1300,
+          "width": 620
+        }
+      ]
+    },
+    "ref-mca": {
+      "label": "Marketing Campaign Analytics · modeled history informs planning",
+      "zones": [
+        {
+          "id": "inputs",
+          "label": "Marketing & outcomes",
+          "x": 0,
+          "width": 600
+        },
+        {
+          "id": "model",
+          "label": "Harmonize & model",
+          "x": 600,
+          "width": 700
+        },
+        {
+          "id": "plan",
+          "label": "Scenarios & decisions",
+          "x": 1300,
+          "width": 620
+        }
+      ]
+    },
+    "ref-marketo": {
+      "label": "Marketo Engage · lead to Smart Campaign and outcome",
+      "zones": [
+        {
+          "id": "lead",
+          "label": "Lead capture & CRM",
+          "x": 0,
+          "width": 600
+        },
+        {
+          "id": "program",
+          "label": "Marketo Engage",
+          "x": 600,
+          "width": 700
+        },
+        {
+          "id": "outcome",
+          "label": "Outcome & optional B2B path",
+          "x": 1300,
+          "width": 620
+        }
+      ]
+    },
+    "ref-campaign": {
+      "label": "Adobe Campaign v8 · verify the deployment before designing coexistence",
+      "zones": [
+        {
+          "id": "data",
+          "label": "Customer data & audience",
+          "x": 0,
+          "width": 600
+        },
+        {
+          "id": "workflow",
+          "label": "Campaign v8 workflow",
+          "x": 600,
+          "width": 700
+        },
+        {
+          "id": "delivery",
+          "label": "Delivery & response",
+          "x": 1300,
+          "width": 620
+        }
+      ]
+    },
+    "ref-cja-egress": {
+      "label": "CJA data views, BI & data egress · choose metrics or dataset rows",
+      "zones": [
+        {
+          "id": "metrics",
+          "label": "Governed CJA metrics",
+          "x": 0,
+          "width": 640
+        },
+        {
+          "id": "delivery",
+          "label": "Use the right output path",
+          "x": 640,
+          "width": 640
+        },
+        {
+          "id": "data",
+          "label": "Dataset SQL & export",
+          "x": 1280,
+          "width": 640
+        }
+      ]
+    },
+    "ref-content-analytics": {
+      "label": "Content Analytics · understand content engagement without overstating causation",
+      "zones": [
+        {
+          "id": "experience",
+          "label": "Content experience",
+          "x": 0,
+          "width": 600
+        },
+        {
+          "id": "analysis",
+          "label": "Content Analytics",
+          "x": 600,
+          "width": 700
+        },
+        {
+          "id": "insight",
+          "label": "Analysis & action",
+          "x": 1300,
+          "width": 620
+        }
+      ]
+    }
+  },
+  "board": {
+    "nodes": {
+      "rfp-persona": {
+        "layout": "ref-platform",
+        "zone": "sources",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The customer whose experience and data this architecture supports.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rfp-web": {
+        "layout": "ref-platform",
+        "zone": "sources",
+        "x": 215,
+        "y": 350,
+        "w": 285,
+        "h": 100,
+        "ink": "orange",
+        "title": "Website & mobile app",
+        "sub": "AEM or customer-hosted",
+        "info": {
+          "what": "Website & mobile app in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "AEM or customer-hosted"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rfp-crm": {
+        "layout": "ref-platform",
+        "zone": "sources",
+        "x": 215,
+        "y": 490,
+        "w": 285,
+        "h": 100,
+        "ink": "teal",
+        "title": "CRM & business systems",
+        "sub": "records · events · files",
+        "info": {
+          "what": "CRM & business systems in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "records · events · files"
+        },
+        "customer": true,
+        "layer": "customer"
+      },
+      "rfp-sdk": {
+        "layout": "ref-platform",
+        "zone": "ingest",
+        "x": 550,
+        "y": 350,
+        "w": 260,
+        "h": 100,
+        "ink": "orange",
+        "title": "Web / Mobile SDK",
+        "sub": "consented experience events",
+        "info": {
+          "what": "Web / Mobile SDK in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "consented experience events"
+        },
+        "layer": "data"
+      },
+      "rfp-edge": {
+        "layout": "ref-platform",
+        "zone": "ingest",
+        "x": 850,
+        "y": 350,
+        "w": 300,
+        "h": 100,
+        "ink": "orange",
+        "title": "Edge Network",
+        "sub": "datastream services",
+        "info": {
+          "what": "Edge Network in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "datastream services"
+        },
+        "layer": "data"
+      },
+      "rfp-source": {
+        "layout": "ref-platform",
+        "zone": "ingest",
+        "x": 550,
+        "y": 520,
+        "w": 600,
+        "h": 100,
+        "ink": "blue",
+        "title": "Source connectors & APIs",
+        "sub": "stream · batch · file",
+        "info": {
+          "what": "Source connectors & APIs in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "stream · batch · file"
+        },
+        "layer": "data"
+      },
+      "rfp-xdm": {
+        "layout": "ref-platform",
+        "zone": "ingest",
+        "x": 550,
+        "y": 690,
+        "w": 600,
+        "h": 100,
+        "ink": "blue",
+        "title": "Map to XDM",
+        "sub": "schemas · identity namespaces",
+        "info": {
+          "what": "Map to XDM in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "schemas · identity namespaces"
+        },
+        "layer": "data"
+      },
+      "rfp-lake": {
+        "layout": "ref-platform",
+        "zone": "platform",
+        "x": 1210,
+        "y": 350,
+        "w": 300,
+        "h": 100,
+        "ink": "blue",
+        "title": "Data Lake",
+        "sub": "all ingested datasets",
+        "info": {
+          "what": "Data Lake in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "all ingested datasets"
+        },
+        "layer": "data"
+      },
+      "rfp-profile-data": {
+        "layout": "ref-platform",
+        "zone": "platform",
+        "x": 1550,
+        "y": 350,
+        "w": 340,
+        "h": 100,
+        "ink": "green",
+        "title": "Profile-enabled dataset",
+        "sub": "explicitly enabled for Profile",
+        "info": {
+          "what": "Profile-enabled dataset in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "explicitly enabled for Profile"
+        },
+        "layer": "data"
+      },
+      "rfp-profile": {
+        "layout": "ref-platform",
+        "zone": "platform",
+        "x": 1550,
+        "y": 520,
+        "w": 340,
+        "h": 100,
+        "ink": "green",
+        "title": "Real-Time Customer Profile",
+        "sub": "eligible profile data",
+        "info": {
+          "what": "Real-Time Customer Profile in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "eligible profile data"
+        },
+        "layer": "data"
+      },
+      "rfp-apps": {
+        "layout": "ref-platform",
+        "zone": "platform",
+        "x": 1210,
+        "y": 690,
+        "w": 680,
+        "h": 110,
+        "ink": "purple",
+        "title": "AEP applications",
+        "sub": "RT-CDP · AJO · CJA · Decisioning",
+        "info": {
+          "what": "AEP applications in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "RT-CDP · AJO · CJA · Decisioning"
+        },
+        "layer": "platform"
+      },
+      "rft-persona": {
+        "layout": "ref-target",
+        "zone": "page",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The visitor who receives a control or challenger experience.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rft-page": {
+        "layout": "ref-target",
+        "zone": "page",
+        "x": 220,
+        "y": 350,
+        "w": 320,
+        "h": 100,
+        "ink": "teal",
+        "title": "Customer page",
+        "sub": "experience location",
+        "info": {
+          "what": "Customer page in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "experience location"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rft-sdk": {
+        "layout": "ref-target",
+        "zone": "page",
+        "x": 220,
+        "y": 510,
+        "w": 320,
+        "h": 100,
+        "ink": "orange",
+        "title": "Web SDK",
+        "sub": "configured datastream",
+        "info": {
+          "what": "Web SDK in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "configured datastream"
+        },
+        "layer": "data"
+      },
+      "rft-edge": {
+        "layout": "ref-target",
+        "zone": "edge",
+        "x": 590,
+        "y": 350,
+        "w": 550,
+        "h": 100,
+        "ink": "orange",
+        "title": "Edge Network",
+        "sub": "Target service enabled",
+        "info": {
+          "what": "Edge Network in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "Target service enabled"
+        },
+        "layer": "data"
+      },
+      "rft-activity": {
+        "layout": "ref-target",
+        "zone": "target",
+        "x": 1210,
+        "y": 350,
+        "w": 650,
+        "h": 100,
+        "ink": "purple",
+        "title": "A/B activity",
+        "sub": "audience · allocation · success metric",
+        "info": {
+          "what": "A/B activity in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "audience · allocation · success metric"
+        },
+        "layer": "platform"
+      },
+      "rft-control": {
+        "layout": "ref-target",
+        "zone": "target",
+        "x": 1210,
+        "y": 510,
+        "w": 300,
+        "h": 100,
+        "ink": "blue",
+        "title": "Control",
+        "sub": "existing experience",
+        "info": {
+          "what": "Control in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "existing experience"
+        },
+        "layer": "content"
+      },
+      "rft-challenger": {
+        "layout": "ref-target",
+        "zone": "target",
+        "x": 1560,
+        "y": 510,
+        "w": 300,
+        "h": 100,
+        "ink": "pink",
+        "title": "Challenger",
+        "sub": "one changed experience",
+        "info": {
+          "what": "Challenger in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "one changed experience"
+        },
+        "layer": "content"
+      },
+      "rft-render": {
+        "layout": "ref-target",
+        "zone": "page",
+        "x": 220,
+        "y": 690,
+        "w": 320,
+        "h": 100,
+        "ink": "green",
+        "title": "Assigned experience",
+        "sub": "rendered on the page",
+        "info": {
+          "what": "Assigned experience in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "rendered on the page"
+        },
+        "layer": "content"
+      },
+      "rft-event": {
+        "layout": "ref-target",
+        "zone": "edge",
+        "x": 590,
+        "y": 690,
+        "w": 550,
+        "h": 100,
+        "ink": "teal",
+        "title": "Display & success events",
+        "sub": "configured metrics",
+        "info": {
+          "what": "Display & success events in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "configured metrics"
+        },
+        "layer": "insight"
+      },
+      "rft-report": {
+        "layout": "ref-target",
+        "zone": "target",
+        "x": 1210,
+        "y": 690,
+        "w": 650,
+        "h": 100,
+        "ink": "blue",
+        "title": "Target or Analytics for Target",
+        "sub": "configured reporting source",
+        "info": {
+          "what": "Target or Analytics for Target in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "configured reporting source"
+        },
+        "layer": "insight"
+      },
+      "rfa-persona": {
+        "layout": "ref-aem",
+        "zone": "create",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The visitor whose page experience should be timely and consistent.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rfa-author": {
+        "layout": "ref-aem",
+        "zone": "create",
+        "x": 220,
+        "y": 350,
+        "w": 380,
+        "h": 100,
+        "ink": "blue",
+        "title": "AEM Sites authoring",
+        "sub": "visual or document-based",
+        "info": {
+          "what": "AEM Sites authoring in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "visual or document-based"
+        },
+        "layer": "content"
+      },
+      "rfa-assets": {
+        "layout": "ref-aem",
+        "zone": "create",
+        "x": 220,
+        "y": 510,
+        "w": 380,
+        "h": 100,
+        "ink": "teal",
+        "title": "AEM Assets as a Cloud Service",
+        "sub": "approved, rights-aware assets",
+        "info": {
+          "what": "AEM Assets as a Cloud Service in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "approved, rights-aware assets"
+        },
+        "layer": "content"
+      },
+      "rfa-approval": {
+        "layout": "ref-aem",
+        "zone": "create",
+        "x": 220,
+        "y": 670,
+        "w": 380,
+        "h": 100,
+        "ink": "green",
+        "title": "Review & asset approval",
+        "sub": "before governed delivery",
+        "info": {
+          "what": "Review & asset approval in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "before governed delivery"
+        },
+        "layer": "content"
+      },
+      "rfa-publish": {
+        "layout": "ref-aem",
+        "zone": "publish",
+        "x": 680,
+        "y": 350,
+        "w": 270,
+        "h": 120,
+        "ink": "purple",
+        "title": "AEM Publish",
+        "sub": "Dispatcher origin",
+        "info": {
+          "what": "AEM Publish in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "Dispatcher origin"
+        },
+        "layer": "content"
+      },
+      "rfa-eds": {
+        "layout": "ref-aem",
+        "zone": "publish",
+        "x": 980,
+        "y": 350,
+        "w": 270,
+        "h": 120,
+        "ink": "purple",
+        "title": "Edge Delivery Services",
+        "sub": "publish origin",
+        "info": {
+          "what": "Edge Delivery Services in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "publish origin"
+        },
+        "layer": "content"
+      },
+      "rfa-choice": {
+        "layout": "ref-aem",
+        "zone": "publish",
+        "x": 680,
+        "y": 530,
+        "w": 570,
+        "h": 100,
+        "ink": "ink-muted",
+        "title": "Choose the customer’s serving path",
+        "sub": "not two required tiers",
+        "info": {
+          "what": "Choose the customer’s serving path in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "not two required tiers"
+        },
+        "layer": "content"
+      },
+      "rfa-cdn": {
+        "layout": "ref-aem",
+        "zone": "deliver",
+        "x": 1320,
+        "y": 350,
+        "w": 250,
+        "h": 100,
+        "ink": "orange",
+        "title": "CDN",
+        "sub": "selected origin",
+        "info": {
+          "what": "CDN in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "selected origin"
+        },
+        "layer": "content"
+      },
+      "rfa-page": {
+        "layout": "ref-aem",
+        "zone": "deliver",
+        "x": 1600,
+        "y": 350,
+        "w": 280,
+        "h": 100,
+        "ink": "teal",
+        "title": "Customer page",
+        "sub": "published experience",
+        "info": {
+          "what": "Customer page in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "published experience"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rfa-dm": {
+        "layout": "ref-aem",
+        "zone": "deliver",
+        "x": 1320,
+        "y": 510,
+        "w": 560,
+        "h": 100,
+        "ink": "blue",
+        "title": "Dynamic Media with OpenAPI",
+        "sub": "optional approved-asset delivery",
+        "info": {
+          "what": "Dynamic Media with OpenAPI in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "optional approved-asset delivery"
+        },
+        "layer": "content"
+      },
+      "rfa-edge": {
+        "layout": "ref-aem",
+        "zone": "deliver",
+        "x": 1320,
+        "y": 670,
+        "w": 560,
+        "h": 100,
+        "ink": "orange",
+        "title": "AEP Edge Network",
+        "sub": "separate signal collection path",
+        "info": {
+          "what": "AEP Edge Network in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "separate signal collection path"
+        },
+        "layer": "data"
+      },
+      "rfg-persona": {
+        "layout": "ref-genstudio",
+        "zone": "brief",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The marketer coordinating a campaign and its creative variants.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rfg-brief": {
+        "layout": "ref-genstudio",
+        "zone": "brief",
+        "x": 215,
+        "y": 350,
+        "w": 235,
+        "h": 100,
+        "ink": "orange",
+        "title": "Campaign brief",
+        "sub": "audience · message · goal",
+        "info": {
+          "what": "Campaign brief in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "audience · message · goal"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rfg-guides": {
+        "layout": "ref-genstudio",
+        "zone": "brief",
+        "x": 215,
+        "y": 510,
+        "w": 235,
+        "h": 100,
+        "ink": "blue",
+        "title": "Brands · Products · Personas",
+        "sub": "guidelines & approved templates",
+        "info": {
+          "what": "Brands · Products · Personas in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "guidelines & approved templates"
+        },
+        "layer": "content"
+      },
+      "rfg-inputs": {
+        "layout": "ref-genstudio",
+        "zone": "brief",
+        "x": 215,
+        "y": 670,
+        "w": 235,
+        "h": 100,
+        "ink": "teal",
+        "title": "Approved content inputs",
+        "sub": "AEM Assets optional",
+        "info": {
+          "what": "Approved content inputs in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "AEM Assets optional"
+        },
+        "layer": "content"
+      },
+      "rfg-create": {
+        "layout": "ref-genstudio",
+        "zone": "create",
+        "x": 505,
+        "y": 350,
+        "w": 410,
+        "h": 100,
+        "ink": "purple",
+        "title": "GenStudio for Performance Marketing",
+        "sub": "Create variants from templates",
+        "info": {
+          "what": "GenStudio for Performance Marketing in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "Create variants from templates"
+        },
+        "layer": "content"
+      },
+      "rfg-check": {
+        "layout": "ref-genstudio",
+        "zone": "create",
+        "x": 505,
+        "y": 510,
+        "w": 410,
+        "h": 100,
+        "ink": "yellow",
+        "title": "Content check",
+        "sub": "score + reasons, not a guarantee",
+        "info": {
+          "what": "Content check in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "score + reasons, not a guarantee"
+        },
+        "layer": "content"
+      },
+      "rfg-review": {
+        "layout": "ref-genstudio",
+        "zone": "review",
+        "x": 985,
+        "y": 350,
+        "w": 410,
+        "h": 100,
+        "ink": "pink",
+        "title": "Review & approval",
+        "sub": "in-app or Workfront Proof option",
+        "info": {
+          "what": "Review & approval in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "in-app or Workfront Proof option"
+        },
+        "layer": "content"
+      },
+      "rfg-approved": {
+        "layout": "ref-genstudio",
+        "zone": "review",
+        "x": 985,
+        "y": 510,
+        "w": 410,
+        "h": 100,
+        "ink": "green",
+        "title": "Approved experience",
+        "sub": "publish to Content before activation",
+        "info": {
+          "what": "Approved experience in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "publish to Content before activation"
+        },
+        "layer": "content"
+      },
+      "rfg-ads": {
+        "layout": "ref-genstudio",
+        "zone": "activate",
+        "x": 1465,
+        "y": 350,
+        "w": 410,
+        "h": 100,
+        "ink": "orange",
+        "title": "Paid-media activation",
+        "sub": "connected platforms · starts off",
+        "info": {
+          "what": "Paid-media activation in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "connected platforms · starts off"
+        },
+        "layer": "content"
+      },
+      "rfg-email": {
+        "layout": "ref-genstudio",
+        "zone": "activate",
+        "x": 1465,
+        "y": 510,
+        "w": 410,
+        "h": 100,
+        "ink": "purple",
+        "title": "Email content handoff",
+        "sub": "Journey Optimizer or Marketo templates",
+        "info": {
+          "what": "Email content handoff in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "Journey Optimizer or Marketo templates"
+        },
+        "layer": "content"
+      },
+      "rfg-insights": {
+        "layout": "ref-genstudio",
+        "zone": "activate",
+        "x": 1465,
+        "y": 670,
+        "w": 410,
+        "h": 100,
+        "ink": "blue",
+        "title": "Insights",
+        "sub": "connected campaign performance",
+        "info": {
+          "what": "Insights in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "connected campaign performance"
+        },
+        "layer": "insight"
+      },
+      "rfw-persona": {
+        "layout": "ref-workfront",
+        "zone": "intake",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The requester and marketing team who need work planned and approved.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rfw-request": {
+        "layout": "ref-workfront",
+        "zone": "intake",
+        "x": 220,
+        "y": 350,
+        "w": 300,
+        "h": 100,
+        "ink": "orange",
+        "title": "Campaign request",
+        "sub": "configured request queue",
+        "info": {
+          "what": "Campaign request in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "configured request queue"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rfw-triage": {
+        "layout": "ref-workfront",
+        "zone": "intake",
+        "x": 220,
+        "y": 510,
+        "w": 300,
+        "h": 100,
+        "ink": "teal",
+        "title": "Route & qualify",
+        "sub": "fields · routing rules",
+        "info": {
+          "what": "Route & qualify in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "fields · routing rules"
+        },
+        "layer": "content"
+      },
+      "rfw-plan": {
+        "layout": "ref-workfront",
+        "zone": "work",
+        "x": 600,
+        "y": 350,
+        "w": 650,
+        "h": 100,
+        "ink": "blue",
+        "title": "Workfront plan",
+        "sub": "owners · tasks · dates",
+        "info": {
+          "what": "Workfront plan in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "owners · tasks · dates"
+        },
+        "layer": "content"
+      },
+      "rfw-planning": {
+        "layout": "ref-workfront",
+        "zone": "work",
+        "x": 600,
+        "y": 510,
+        "w": 650,
+        "h": 100,
+        "ink": "teal",
+        "title": "Workfront Planning",
+        "sub": "optional planning workspace",
+        "info": {
+          "what": "Workfront Planning in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "optional planning workspace"
+        },
+        "layer": "content"
+      },
+      "rfw-review": {
+        "layout": "ref-workfront",
+        "zone": "review",
+        "x": 1360,
+        "y": 350,
+        "w": 520,
+        "h": 100,
+        "ink": "purple",
+        "title": "Configured review",
+        "sub": "approvers · decision · revisions",
+        "info": {
+          "what": "Configured review in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "approvers · decision · revisions"
+        },
+        "layer": "content"
+      },
+      "rfw-frame": {
+        "layout": "ref-workfront",
+        "zone": "review",
+        "x": 1360,
+        "y": 510,
+        "w": 520,
+        "h": 100,
+        "ink": "pink",
+        "title": "Frame.io viewer",
+        "sub": "optional review surface",
+        "info": {
+          "what": "Frame.io viewer in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "optional review surface"
+        },
+        "layer": "content"
+      },
+      "rfw-handoff": {
+        "layout": "ref-workfront",
+        "zone": "review",
+        "x": 1360,
+        "y": 670,
+        "w": 520,
+        "h": 100,
+        "ink": "green",
+        "title": "Approved handoff",
+        "sub": "AEM · GenStudio · existing tools",
+        "info": {
+          "what": "Approved handoff in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "AEM · GenStudio · existing tools"
+        },
+        "layer": "content"
+      },
+      "rfw-fusion": {
+        "layout": "ref-workfront",
+        "zone": "work",
+        "x": 600,
+        "y": 670,
+        "w": 650,
+        "h": 100,
+        "ink": "ink-muted",
+        "title": "Workfront Fusion",
+        "sub": "optional configured automation",
+        "info": {
+          "what": "Workfront Fusion in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "optional configured automation"
+        },
+        "layer": "content"
+      },
+      "rff-persona": {
+        "layout": "ref-frameio",
+        "zone": "create",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The editor, creative lead and approver working on one asset.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rff-source": {
+        "layout": "ref-frameio",
+        "zone": "create",
+        "x": 220,
+        "y": 350,
+        "w": 340,
+        "h": 100,
+        "ink": "orange",
+        "title": "Creative source",
+        "sub": "Premiere Pro · design · video",
+        "info": {
+          "what": "Creative source in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "Premiere Pro · design · video"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rff-version": {
+        "layout": "ref-frameio",
+        "zone": "create",
+        "x": 220,
+        "y": 510,
+        "w": 340,
+        "h": 100,
+        "ink": "teal",
+        "title": "New version",
+        "sub": "same asset · version stack",
+        "info": {
+          "what": "New version in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "same asset · version stack"
+        },
+        "layer": "content"
+      },
+      "rff-frame": {
+        "layout": "ref-frameio",
+        "zone": "review",
+        "x": 640,
+        "y": 350,
+        "w": 560,
+        "h": 100,
+        "ink": "pink",
+        "title": "Frame.io",
+        "sub": "review surface",
+        "info": {
+          "what": "Frame.io in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "review surface"
+        },
+        "layer": "content"
+      },
+      "rff-feedback": {
+        "layout": "ref-frameio",
+        "zone": "review",
+        "x": 640,
+        "y": 510,
+        "w": 560,
+        "h": 100,
+        "ink": "yellow",
+        "title": "Timecoded comments & markup",
+        "sub": "feedback stays on the media",
+        "info": {
+          "what": "Timecoded comments & markup in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "feedback stays on the media"
+        },
+        "layer": "content"
+      },
+      "rff-workfront": {
+        "layout": "ref-frameio",
+        "zone": "decision",
+        "x": 1300,
+        "y": 350,
+        "w": 560,
+        "h": 100,
+        "ink": "blue",
+        "title": "Workfront",
+        "sub": "system of record for approval",
+        "info": {
+          "what": "Workfront in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "system of record for approval"
+        },
+        "layer": "content"
+      },
+      "rff-revise": {
+        "layout": "ref-frameio",
+        "zone": "decision",
+        "x": 1300,
+        "y": 510,
+        "w": 260,
+        "h": 100,
+        "ink": "orange",
+        "title": "Needs revision",
+        "sub": "new version returns",
+        "info": {
+          "what": "Needs revision in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "new version returns"
+        },
+        "layer": "content"
+      },
+      "rff-approve": {
+        "layout": "ref-frameio",
+        "zone": "decision",
+        "x": 1600,
+        "y": 510,
+        "w": 260,
+        "h": 100,
+        "ink": "green",
+        "title": "Approved",
+        "sub": "decision recorded in Workfront",
+        "info": {
+          "what": "Approved in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "decision recorded in Workfront"
+        },
+        "layer": "content"
+      },
+      "rff-dam": {
+        "layout": "ref-frameio",
+        "zone": "decision",
+        "x": 1300,
+        "y": 670,
+        "w": 560,
+        "h": 100,
+        "ink": "teal",
+        "title": "Configured asset handoff",
+        "sub": "AEM Assets or customer DAM",
+        "info": {
+          "what": "Configured asset handoff in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "AEM Assets or customer DAM"
+        },
+        "layer": "content"
+      },
+      "rfc-persona": {
+        "layout": "ref-campaign",
+        "zone": "data",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The marketing operations lead confirming an existing Campaign landscape.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rfc-pim": {
+        "layout": "ref-commerce",
+        "zone": "catalog",
+        "x": 220,
+        "y": 350,
+        "w": 340,
+        "h": 100,
+        "ink": "teal",
+        "title": "Customer PIM / catalog",
+        "sub": "existing product source",
+        "info": {
+          "what": "Customer PIM / catalog in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "existing product source"
+        },
+        "customer": true,
+        "layer": "customer"
+      },
+      "rfc-optimizer": {
+        "layout": "ref-commerce",
+        "zone": "discovery",
+        "x": 640,
+        "y": 350,
+        "w": 600,
+        "h": 100,
+        "ink": "purple",
+        "title": "Commerce Optimizer",
+        "sub": "search & merchandising",
+        "info": {
+          "what": "Commerce Optimizer in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "search & merchandising"
+        },
+        "layer": "platform"
+      },
+      "rfc-storefront": {
+        "layout": "ref-commerce",
+        "zone": "discovery",
+        "x": 640,
+        "y": 510,
+        "w": 600,
+        "h": 100,
+        "ink": "orange",
+        "title": "Storefront",
+        "sub": "AEM / EDS / existing site",
+        "info": {
+          "what": "Storefront in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "AEM / EDS / existing site"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rfc-cart": {
+        "layout": "ref-commerce",
+        "zone": "transaction",
+        "x": 1340,
+        "y": 350,
+        "w": 540,
+        "h": 100,
+        "ink": "blue",
+        "title": "Customer transactional backend",
+        "sub": "cart · checkout · payment",
+        "info": {
+          "what": "Customer transactional backend in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "cart · checkout · payment"
+        },
+        "customer": true,
+        "layer": "customer"
+      },
+      "rfc-commerce": {
+        "layout": "ref-commerce",
+        "zone": "transaction",
+        "x": 1340,
+        "y": 510,
+        "w": 540,
+        "h": 100,
+        "ink": "purple",
+        "title": "Adobe Commerce option",
+        "sub": "transaction owner when selected",
+        "info": {
+          "what": "Adobe Commerce option in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "transaction owner when selected"
+        },
+        "layer": "platform"
+      },
+      "rfc-order": {
+        "layout": "ref-commerce",
+        "zone": "transaction",
+        "x": 1340,
+        "y": 670,
+        "w": 540,
+        "h": 100,
+        "ink": "green",
+        "title": "Order confirmation",
+        "sub": "customer and inventory systems",
+        "info": {
+          "what": "Order confirmation in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "customer and inventory systems"
+        },
+        "layer": "customer"
+      },
+      "rfm-persona": {
+        "layout": "ref-mca",
+        "zone": "inputs",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The marketer deciding how to allocate future investment.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rfm-spend": {
+        "layout": "ref-mca",
+        "zone": "inputs",
+        "x": 220,
+        "y": 350,
+        "w": 340,
+        "h": 100,
+        "ink": "orange",
+        "title": "Marketing spend",
+        "sub": "channel · time · cost",
+        "info": {
+          "what": "Marketing spend in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "channel · time · cost"
+        },
+        "customer": true,
+        "layer": "data"
+      },
+      "rfm-outcomes": {
+        "layout": "ref-mca",
+        "zone": "inputs",
+        "x": 220,
+        "y": 510,
+        "w": 340,
+        "h": 100,
+        "ink": "teal",
+        "title": "Business outcomes",
+        "sub": "conversions · revenue",
+        "info": {
+          "what": "Business outcomes in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "conversions · revenue"
+        },
+        "customer": true,
+        "layer": "data"
+      },
+      "rfm-harmonize": {
+        "layout": "ref-mca",
+        "zone": "model",
+        "x": 640,
+        "y": 350,
+        "w": 600,
+        "h": 100,
+        "ink": "blue",
+        "title": "Harmonize data",
+        "sub": "dimensions · calendars · channels",
+        "info": {
+          "what": "Harmonize data in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "dimensions · calendars · channels"
+        },
+        "layer": "data"
+      },
+      "rfm-model": {
+        "layout": "ref-mca",
+        "zone": "model",
+        "x": 640,
+        "y": 510,
+        "w": 600,
+        "h": 100,
+        "ink": "purple",
+        "title": "Marketing mix model",
+        "sub": "fit · validate · assumptions",
+        "info": {
+          "what": "Marketing mix model in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "fit · validate · assumptions"
+        },
+        "layer": "platform"
+      },
+      "rfm-history": {
+        "layout": "ref-mca",
+        "zone": "plan",
+        "x": 1340,
+        "y": 350,
+        "w": 540,
+        "h": 100,
+        "ink": "blue",
+        "title": "Historical modeled estimates",
+        "sub": "observed period",
+        "info": {
+          "what": "Historical modeled estimates in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "observed period"
+        },
+        "layer": "insight"
+      },
+      "rfm-scenario": {
+        "layout": "ref-mca",
+        "zone": "plan",
+        "x": 1340,
+        "y": 510,
+        "w": 540,
+        "h": 100,
+        "ink": "yellow",
+        "title": "Planning scenario",
+        "sub": "what-if allocation",
+        "info": {
+          "what": "Planning scenario in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "what-if allocation"
+        },
+        "layer": "insight"
+      },
+      "rfm-decision": {
+        "layout": "ref-mca",
+        "zone": "plan",
+        "x": 1340,
+        "y": 670,
+        "w": 540,
+        "h": 100,
+        "ink": "green",
+        "title": "Marketer budget decision",
+        "sub": "review assumptions first",
+        "info": {
+          "what": "Marketer budget decision in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "review assumptions first"
+        },
+        "customer": true,
+        "layer": "customer"
+      },
+      "rfk-persona": {
+        "layout": "ref-marketo",
+        "zone": "lead",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The B2B prospect and marketer coordinating lead nurture.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rfk-form": {
+        "layout": "ref-marketo",
+        "zone": "lead",
+        "x": 220,
+        "y": 350,
+        "w": 340,
+        "h": 100,
+        "ink": "orange",
+        "title": "Lead submits a form",
+        "sub": "customer website",
+        "info": {
+          "what": "Lead submits a form in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "customer website"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rfk-crm": {
+        "layout": "ref-marketo",
+        "zone": "lead",
+        "x": 220,
+        "y": 510,
+        "w": 340,
+        "h": 100,
+        "ink": "teal",
+        "title": "Customer CRM",
+        "sub": "configured sync",
+        "info": {
+          "what": "Customer CRM in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "configured sync"
+        },
+        "customer": true,
+        "layer": "customer"
+      },
+      "rfk-trigger": {
+        "layout": "ref-marketo",
+        "zone": "program",
+        "x": 640,
+        "y": 350,
+        "w": 600,
+        "h": 100,
+        "ink": "purple",
+        "title": "Smart Campaign",
+        "sub": "trigger · filter · flow",
+        "info": {
+          "what": "Smart Campaign in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "trigger · filter · flow"
+        },
+        "layer": "platform"
+      },
+      "rfk-nurture": {
+        "layout": "ref-marketo",
+        "zone": "program",
+        "x": 640,
+        "y": 510,
+        "w": 600,
+        "h": 100,
+        "ink": "blue",
+        "title": "Program & nurture",
+        "sub": "configured audience + cadence",
+        "info": {
+          "what": "Program & nurture in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "configured audience + cadence"
+        },
+        "layer": "platform"
+      },
+      "rfk-outcome": {
+        "layout": "ref-marketo",
+        "zone": "outcome",
+        "x": 1340,
+        "y": 350,
+        "w": 540,
+        "h": 100,
+        "ink": "green",
+        "title": "Engagement outcome",
+        "sub": "response recorded",
+        "info": {
+          "what": "Engagement outcome in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "response recorded"
+        },
+        "layer": "insight"
+      },
+      "rfk-b2b": {
+        "layout": "ref-marketo",
+        "zone": "outcome",
+        "x": 1340,
+        "y": 510,
+        "w": 540,
+        "h": 100,
+        "ink": "yellow",
+        "title": "Journey Optimizer B2B Edition",
+        "sub": "optional account / buying group",
+        "info": {
+          "what": "Journey Optimizer B2B Edition in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "optional account / buying group"
+        },
+        "layer": "platform"
+      },
+      "rfk-sync": {
+        "layout": "ref-marketo",
+        "zone": "outcome",
+        "x": 1340,
+        "y": 670,
+        "w": 540,
+        "h": 100,
+        "ink": "teal",
+        "title": "CRM synchronization",
+        "sub": "separate configured path",
+        "info": {
+          "what": "CRM synchronization in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "separate configured path"
+        },
+        "layer": "data"
+      },
+      "rfc-source": {
+        "layout": "ref-campaign",
+        "zone": "data",
+        "x": 220,
+        "y": 350,
+        "w": 340,
+        "h": 100,
+        "ink": "teal",
+        "title": "Customer data & audience",
+        "sub": "scheduled preparation",
+        "info": {
+          "what": "Customer data & audience in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "scheduled preparation"
+        },
+        "customer": true,
+        "layer": "data"
+      },
+      "rfc-variant": {
+        "layout": "ref-campaign",
+        "zone": "data",
+        "x": 220,
+        "y": 510,
+        "w": 340,
+        "h": 100,
+        "ink": "ink-muted",
+        "title": "FDA or FFDA?",
+        "sub": "confirm hosting & deployment",
+        "info": {
+          "what": "FDA or FFDA? in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "confirm hosting & deployment"
+        },
+        "customer": true,
+        "layer": "data"
+      },
+      "rfc-workflow": {
+        "layout": "ref-campaign",
+        "zone": "workflow",
+        "x": 640,
+        "y": 350,
+        "w": 600,
+        "h": 100,
+        "ink": "purple",
+        "title": "Adobe Campaign v8 workflow",
+        "sub": "prepare · segment · deliver",
+        "info": {
+          "what": "Adobe Campaign v8 workflow in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "prepare · segment · deliver"
+        },
+        "layer": "platform"
+      },
+      "rfc-delivery": {
+        "layout": "ref-campaign",
+        "zone": "delivery",
+        "x": 1340,
+        "y": 350,
+        "w": 540,
+        "h": 100,
+        "ink": "orange",
+        "title": "Scheduled delivery",
+        "sub": "Campaign-managed execution",
+        "info": {
+          "what": "Scheduled delivery in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "Campaign-managed execution"
+        },
+        "layer": "platform"
+      },
+      "rfc-response": {
+        "layout": "ref-campaign",
+        "zone": "delivery",
+        "x": 1340,
+        "y": 510,
+        "w": 540,
+        "h": 100,
+        "ink": "blue",
+        "title": "Delivery outcome",
+        "sub": "response & reporting",
+        "info": {
+          "what": "Delivery outcome in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "response & reporting"
+        },
+        "layer": "insight"
+      },
+      "rfc-transaction": {
+        "layout": "ref-campaign",
+        "zone": "delivery",
+        "x": 1340,
+        "y": 670,
+        "w": 540,
+        "h": 100,
+        "ink": "teal",
+        "title": "Transactional messaging",
+        "sub": "external system sends complete payload",
+        "info": {
+          "what": "Transactional messaging in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "external system sends complete payload"
+        },
+        "layer": "platform"
+      },
+      "rfc-interface": {
+        "layout": "ref-campaign",
+        "zone": "workflow",
+        "x": 640,
+        "y": 510,
+        "w": 600,
+        "h": 100,
+        "ink": "ink-muted",
+        "title": "Verified interface & data contract",
+        "sub": "confirm direction and permissions",
+        "info": {
+          "what": "Verified interface & data contract in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "confirm direction and permissions"
+        },
+        "layer": "data"
+      },
+      "rfe-persona": {
+        "layout": "ref-cja-egress",
+        "zone": "metrics",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The analyst choosing the right output for a business question.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rfe-view": {
+        "layout": "ref-cja-egress",
+        "zone": "metrics",
+        "x": 220,
+        "y": 350,
+        "w": 380,
+        "h": 100,
+        "ink": "blue",
+        "title": "CJA data view",
+        "sub": "shared metrics & dimensions",
+        "info": {
+          "what": "CJA data view in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "shared metrics & dimensions"
+        },
+        "layer": "insight"
+      },
+      "rfe-extension": {
+        "layout": "ref-cja-egress",
+        "zone": "delivery",
+        "x": 680,
+        "y": 350,
+        "w": 540,
+        "h": 100,
+        "ink": "teal",
+        "title": "CJA BI extension",
+        "sub": "query a data view",
+        "info": {
+          "what": "CJA BI extension in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "query a data view"
+        },
+        "layer": "insight"
+      },
+      "rfe-bi": {
+        "layout": "ref-cja-egress",
+        "zone": "data",
+        "x": 1320,
+        "y": 350,
+        "w": 540,
+        "h": 100,
+        "ink": "teal",
+        "title": "BI client",
+        "sub": "governed aggregates",
+        "info": {
+          "what": "BI client in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "governed aggregates"
+        },
+        "customer": true,
+        "layer": "insight"
+      },
+      "rfe-datasets": {
+        "layout": "ref-cja-egress",
+        "zone": "metrics",
+        "x": 220,
+        "y": 590,
+        "w": 380,
+        "h": 100,
+        "ink": "blue",
+        "title": "AEP Data Lake datasets",
+        "sub": "event and lookup rows",
+        "info": {
+          "what": "AEP Data Lake datasets in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "event and lookup rows"
+        },
+        "layer": "data"
+      },
+      "rfe-query": {
+        "layout": "ref-cja-egress",
+        "zone": "delivery",
+        "x": 680,
+        "y": 590,
+        "w": 540,
+        "h": 100,
+        "ink": "purple",
+        "title": "Query Service",
+        "sub": "SQL over datasets",
+        "info": {
+          "what": "Query Service in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "SQL over datasets"
+        },
+        "layer": "data"
+      },
+      "rfe-result": {
+        "layout": "ref-cja-egress",
+        "zone": "data",
+        "x": 1320,
+        "y": 590,
+        "w": 540,
+        "h": 100,
+        "ink": "yellow",
+        "title": "Query result / derived dataset",
+        "sub": "destination export configured separately",
+        "info": {
+          "what": "Query result / derived dataset in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "destination export configured separately"
+        },
+        "layer": "data"
+      },
+      "rfe-compare": {
+        "layout": "ref-cja-egress",
+        "zone": "delivery",
+        "x": 680,
+        "y": 780,
+        "w": 540,
+        "h": 90,
+        "ink": "ink-muted",
+        "title": "Pick by output need",
+        "sub": "metrics ≠ raw dataset rows",
+        "info": {
+          "what": "Pick by output need in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "metrics ≠ raw dataset rows"
+        },
+        "layer": "insight"
+      },
+      "rfcx-persona": {
+        "layout": "ref-content-analytics",
+        "zone": "experience",
+        "x": 18,
+        "y": 330,
+        "w": 170,
+        "h": 270,
+        "ink": "orange",
+        "title": "{customer}",
+        "sub": "customer",
+        "info": {
+          "what": "The content strategist asking which asset experience is engaging people.",
+          "value": "Keep the architecture tied to the person the customer serves.",
+          "tech": "A fictional industry persona; no live customer data is used."
+        },
+        "customer": true,
+        "layer": "customer",
+        "persona": true
+      },
+      "rfcx-site": {
+        "layout": "ref-content-analytics",
+        "zone": "experience",
+        "x": 220,
+        "y": 350,
+        "w": 340,
+        "h": 100,
+        "ink": "orange",
+        "title": "Website content exposure",
+        "sub": "configured SDK events",
+        "info": {
+          "what": "Website content exposure in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "configured SDK events"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rfcx-assets": {
+        "layout": "ref-content-analytics",
+        "zone": "experience",
+        "x": 220,
+        "y": 510,
+        "w": 340,
+        "h": 100,
+        "ink": "teal",
+        "title": "Content & asset identity",
+        "sub": "asset / experience identifiers",
+        "info": {
+          "what": "Content & asset identity in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "asset / experience identifiers"
+        },
+        "customer": true,
+        "layer": "content"
+      },
+      "rfcx-collect": {
+        "layout": "ref-content-analytics",
+        "zone": "analysis",
+        "x": 640,
+        "y": 350,
+        "w": 600,
+        "h": 100,
+        "ink": "blue",
+        "title": "Content Analytics collection",
+        "sub": "impressions & interactions",
+        "info": {
+          "what": "Content Analytics collection in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "impressions & interactions"
+        },
+        "layer": "data"
+      },
+      "rfcx-attributes": {
+        "layout": "ref-content-analytics",
+        "zone": "analysis",
+        "x": 640,
+        "y": 510,
+        "w": 600,
+        "h": 100,
+        "ink": "purple",
+        "title": "Derived content attributes",
+        "sub": "configured processing",
+        "info": {
+          "what": "Derived content attributes in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "configured processing"
+        },
+        "layer": "insight"
+      },
+      "rfcx-dataset": {
+        "layout": "ref-content-analytics",
+        "zone": "analysis",
+        "x": 640,
+        "y": 670,
+        "w": 600,
+        "h": 100,
+        "ink": "teal",
+        "title": "Resulting datasets",
+        "sub": "content / experience measures",
+        "info": {
+          "what": "Resulting datasets in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "content / experience measures"
+        },
+        "layer": "data"
+      },
+      "rfcx-cja": {
+        "layout": "ref-content-analytics",
+        "zone": "insight",
+        "x": 1340,
+        "y": 350,
+        "w": 540,
+        "h": 100,
+        "ink": "blue",
+        "title": "Customer Journey Analytics",
+        "sub": "configured analysis",
+        "info": {
+          "what": "Customer Journey Analytics in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "configured analysis"
+        },
+        "layer": "insight"
+      },
+      "rfcx-question": {
+        "layout": "ref-content-analytics",
+        "zone": "insight",
+        "x": 1340,
+        "y": 510,
+        "w": 540,
+        "h": 100,
+        "ink": "yellow",
+        "title": "Association, not causal lift",
+        "sub": "no experiment implied",
+        "info": {
+          "what": "Association, not causal lift in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "no experiment implied"
+        },
+        "layer": "insight"
+      },
+      "rfcx-alt": {
+        "layout": "ref-content-analytics",
+        "zone": "insight",
+        "x": 1340,
+        "y": 670,
+        "w": 540,
+        "h": 100,
+        "ink": "ink-muted",
+        "title": "Other sources",
+        "sub": "paid media / existing tools: scope separately",
+        "info": {
+          "what": "Other sources in the customer architecture.",
+          "value": "Connect the architecture choice to the customer outcome, without implying an unconfigured integration.",
+          "tech": "paid media / existing tools: scope separately"
+        },
+        "customer": true,
+        "layer": "insight"
+      }
+    },
+    "links": {
+      "rfp-l-web-sdk": {
+        "from": "rfp-web",
+        "to": "rfp-sdk",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfp-l-sdk-edge": {
+        "from": "rfp-sdk",
+        "to": "rfp-edge",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfp-l-crm-source": {
+        "from": "rfp-crm",
+        "to": "rfp-source",
+        "ink": "teal",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfp-l-source-xdm": {
+        "from": "rfp-source",
+        "to": "rfp-xdm",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfp-l-xdm-lake": {
+        "from": "rfp-xdm",
+        "to": "rfp-lake",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfp-l-xdm-profile-data": {
+        "from": "rfp-xdm",
+        "to": "rfp-profile-data",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true,
+        "via": [
+          [
+            1150,
+            650
+          ],
+          [
+            1550,
+            650
+          ]
+        ]
+      },
+      "rfp-l-profile-data-profile": {
+        "from": "rfp-profile-data",
+        "to": "rfp-profile",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfp-l-profile-apps": {
+        "from": "rfp-profile",
+        "to": "rfp-apps",
+        "ink": "purple",
+        "flow": "activation",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rft-l-page-sdk": {
+        "from": "rft-page",
+        "to": "rft-sdk",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rft-l-sdk-edge": {
+        "from": "rft-sdk",
+        "to": "rft-edge",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rft-l-edge-activity": {
+        "from": "rft-edge",
+        "to": "rft-activity",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rft-l-activity-variants": {
+        "from": "rft-activity",
+        "to": "rft-control",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rft-l-activity-challenger": {
+        "from": "rft-activity",
+        "to": "rft-challenger",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rft-l-activity-render": {
+        "from": "rft-activity",
+        "to": "rft-render",
+        "ink": "green",
+        "flow": "activation",
+        "fromSide": "l",
+        "toSide": "r"
+      },
+      "rft-l-render-event": {
+        "from": "rft-render",
+        "to": "rft-event",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rft-l-event-report": {
+        "from": "rft-event",
+        "to": "rft-report",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfa-l-author-assets": {
+        "from": "rfa-author",
+        "to": "rfa-assets",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfa-l-assets-approval": {
+        "from": "rfa-assets",
+        "to": "rfa-approval",
+        "ink": "green",
+        "flow": "approval",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfa-l-author-publish": {
+        "from": "rfa-author",
+        "to": "rfa-publish",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfa-l-author-eds": {
+        "from": "rfa-author",
+        "to": "rfa-eds",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "via": [
+          [
+            600,
+            500
+          ],
+          [
+            980,
+            500
+          ]
+        ]
+      },
+      "rfa-l-publish-choice": {
+        "from": "rfa-publish",
+        "to": "rfa-choice",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfa-l-eds-choice": {
+        "from": "rfa-eds",
+        "to": "rfa-choice",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfa-l-choice-cdn": {
+        "from": "rfa-choice",
+        "to": "rfa-cdn",
+        "ink": "orange",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfa-l-cdn-page": {
+        "from": "rfa-cdn",
+        "to": "rfa-page",
+        "ink": "orange",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfa-l-assets-dm": {
+        "from": "rfa-assets",
+        "to": "rfa-dm",
+        "ink": "blue",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true,
+        "via": [
+          [
+            600,
+            650
+          ],
+          [
+            1320,
+            650
+          ]
+        ]
+      },
+      "rfa-l-dm-page": {
+        "from": "rfa-dm",
+        "to": "rfa-page",
+        "ink": "blue",
+        "flow": "egress",
+        "fromSide": "t",
+        "toSide": "b",
+        "dash": true
+      },
+      "rfa-l-page-edge": {
+        "from": "rfa-page",
+        "to": "rfa-edge",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "r",
+        "dash": true,
+        "via": [
+          [
+            1905,
+            400
+          ],
+          [
+            1905,
+            720
+          ]
+        ]
+      },
+      "rfg-l-brief-guides": {
+        "from": "rfg-brief",
+        "to": "rfg-guides",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfg-l-guides-create": {
+        "from": "rfg-guides",
+        "to": "rfg-create",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfg-l-inputs-create": {
+        "from": "rfg-inputs",
+        "to": "rfg-create",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfg-l-create-check": {
+        "from": "rfg-create",
+        "to": "rfg-check",
+        "ink": "yellow",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfg-l-check-review": {
+        "from": "rfg-check",
+        "to": "rfg-review",
+        "ink": "pink",
+        "flow": "approval",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfg-l-review-approved": {
+        "from": "rfg-review",
+        "to": "rfg-approved",
+        "ink": "green",
+        "flow": "approval",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfg-l-approved-ads": {
+        "from": "rfg-approved",
+        "to": "rfg-ads",
+        "ink": "orange",
+        "flow": "activation",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfg-l-approved-email": {
+        "from": "rfg-approved",
+        "to": "rfg-email",
+        "ink": "purple",
+        "flow": "activation",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfg-l-ads-insights": {
+        "from": "rfg-ads",
+        "to": "rfg-insights",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "r",
+        "via": [
+          [
+            1905,
+            400
+          ],
+          [
+            1905,
+            720
+          ]
+        ]
+      },
+      "rfw-l-request-triage": {
+        "from": "rfw-request",
+        "to": "rfw-triage",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfw-l-triage-plan": {
+        "from": "rfw-triage",
+        "to": "rfw-plan",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfw-l-plan-review": {
+        "from": "rfw-plan",
+        "to": "rfw-review",
+        "ink": "purple",
+        "flow": "approval",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfw-l-plan-planning": {
+        "from": "rfw-plan",
+        "to": "rfw-planning",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t",
+        "dash": true
+      },
+      "rfw-l-review-frame": {
+        "from": "rfw-review",
+        "to": "rfw-frame",
+        "ink": "pink",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t",
+        "dash": true
+      },
+      "rfw-l-review-handoff": {
+        "from": "rfw-review",
+        "to": "rfw-handoff",
+        "ink": "green",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "r",
+        "via": [
+          [
+            1905,
+            400
+          ],
+          [
+            1905,
+            720
+          ]
+        ]
+      },
+      "rfw-l-plan-fusion": {
+        "from": "rfw-plan",
+        "to": "rfw-fusion",
+        "ink": "ink-muted",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t",
+        "dash": true
+      },
+      "rff-l-source-version": {
+        "from": "rff-source",
+        "to": "rff-version",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rff-l-version-review": {
+        "from": "rff-version",
+        "to": "rff-frame",
+        "ink": "pink",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rff-l-review-feedback": {
+        "from": "rff-frame",
+        "to": "rff-feedback",
+        "ink": "yellow",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rff-l-feedback-wf": {
+        "from": "rff-feedback",
+        "to": "rff-workfront",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rff-l-wf-revise": {
+        "from": "rff-workfront",
+        "to": "rff-revise",
+        "ink": "orange",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rff-l-wf-approve": {
+        "from": "rff-workfront",
+        "to": "rff-approve",
+        "ink": "green",
+        "flow": "approval",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rff-l-approve-dam": {
+        "from": "rff-approve",
+        "to": "rff-dam",
+        "ink": "teal",
+        "flow": "egress",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfc-l-pim-optimizer": {
+        "from": "rfc-pim",
+        "to": "rfc-optimizer",
+        "ink": "teal",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfc-l-optimizer-storefront": {
+        "from": "rfc-optimizer",
+        "to": "rfc-storefront",
+        "ink": "purple",
+        "flow": "activation",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfc-l-storefront-cart": {
+        "from": "rfc-storefront",
+        "to": "rfc-cart",
+        "ink": "blue",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfc-l-storefront-commerce": {
+        "from": "rfc-storefront",
+        "to": "rfc-commerce",
+        "ink": "purple",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      },
+      "rfc-l-cart-order": {
+        "from": "rfc-cart",
+        "to": "rfc-order",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfc-l-commerce-order": {
+        "from": "rfc-commerce",
+        "to": "rfc-order",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t",
+        "dash": true
+      },
+      "rfm-l-spend-harmonize": {
+        "from": "rfm-spend",
+        "to": "rfm-harmonize",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfm-l-outcome-harmonize": {
+        "from": "rfm-outcomes",
+        "to": "rfm-harmonize",
+        "ink": "teal",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfm-l-harmonize-model": {
+        "from": "rfm-harmonize",
+        "to": "rfm-model",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfm-l-model-history": {
+        "from": "rfm-model",
+        "to": "rfm-history",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfm-l-model-scenario": {
+        "from": "rfm-model",
+        "to": "rfm-scenario",
+        "ink": "yellow",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfm-l-history-decision": {
+        "from": "rfm-history",
+        "to": "rfm-decision",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfm-l-scenario-decision": {
+        "from": "rfm-scenario",
+        "to": "rfm-decision",
+        "ink": "green",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfk-l-form-trigger": {
+        "from": "rfk-form",
+        "to": "rfk-trigger",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfk-l-crm-trigger": {
+        "from": "rfk-crm",
+        "to": "rfk-trigger",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      },
+      "rfk-l-trigger-nurture": {
+        "from": "rfk-trigger",
+        "to": "rfk-nurture",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfk-l-nurture-outcome": {
+        "from": "rfk-nurture",
+        "to": "rfk-outcome",
+        "ink": "green",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfk-l-crm-sync": {
+        "from": "rfk-nurture",
+        "to": "rfk-sync",
+        "ink": "teal",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      },
+      "rfk-l-nurture-b2b": {
+        "from": "rfk-nurture",
+        "to": "rfk-b2b",
+        "ink": "yellow",
+        "flow": "activation",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      },
+      "rfc-l-source-workflow": {
+        "from": "rfc-source",
+        "to": "rfc-workflow",
+        "ink": "teal",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfc-l-variant-workflow": {
+        "from": "rfc-variant",
+        "to": "rfc-workflow",
+        "ink": "ink-muted",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      },
+      "rfc-l-workflow-interface": {
+        "from": "rfc-workflow",
+        "to": "rfc-interface",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfc-l-interface-delivery": {
+        "from": "rfc-interface",
+        "to": "rfc-delivery",
+        "ink": "orange",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfc-l-delivery-response": {
+        "from": "rfc-delivery",
+        "to": "rfc-response",
+        "ink": "blue",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfc-l-external-transaction": {
+        "from": "rfc-source",
+        "to": "rfc-transaction",
+        "ink": "teal",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l",
+        "dash": true
+      },
+      "rfe-l-view-extension": {
+        "from": "rfe-view",
+        "to": "rfe-extension",
+        "ink": "teal",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfe-l-extension-bi": {
+        "from": "rfe-extension",
+        "to": "rfe-bi",
+        "ink": "teal",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfe-l-dataset-query": {
+        "from": "rfe-datasets",
+        "to": "rfe-query",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfe-l-query-result": {
+        "from": "rfe-query",
+        "to": "rfe-result",
+        "ink": "yellow",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfe-l-output-choice": {
+        "from": "rfe-extension",
+        "to": "rfe-compare",
+        "ink": "ink-muted",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfcx-l-site-collect": {
+        "from": "rfcx-site",
+        "to": "rfcx-collect",
+        "ink": "orange",
+        "flow": "ingress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfcx-l-assets-collect": {
+        "from": "rfcx-assets",
+        "to": "rfcx-collect",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfcx-l-collect-attributes": {
+        "from": "rfcx-collect",
+        "to": "rfcx-attributes",
+        "ink": "purple",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfcx-l-attributes-dataset": {
+        "from": "rfcx-attributes",
+        "to": "rfcx-dataset",
+        "ink": "teal",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfcx-l-dataset-cja": {
+        "from": "rfcx-dataset",
+        "to": "rfcx-cja",
+        "ink": "blue",
+        "flow": "egress",
+        "fromSide": "r",
+        "toSide": "l"
+      },
+      "rfcx-l-cja-question": {
+        "from": "rfcx-cja",
+        "to": "rfcx-question",
+        "ink": "yellow",
+        "flow": "intra",
+        "fromSide": "b",
+        "toSide": "t"
+      },
+      "rfcx-l-alt-cja": {
+        "from": "rfcx-alt",
+        "to": "rfcx-cja",
+        "ink": "ink-muted",
+        "flow": "intra",
+        "fromSide": "l",
+        "toSide": "r",
+        "dash": true
+      }
+    }
+  },
+  "chapters": {
+    "rfp-collect": {
+      "id": "rfp-collect",
+      "title": "Start with the experience signal",
+      "panel": "Collection",
+      "thought": "I browsed on my phone, then visited the store.",
+      "moment": "{customer} moves between the website, app and customer-owned channels.",
+      "scene": "ref-platform",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "The experience layer delivers the page; the Web SDK or Mobile SDK collects configured experience events through a datastream to the Edge Network. AEM delivery and the AEP Edge collection route are separate paths. Server-side events can use the appropriate ingestion API instead.",
+      "ask": "Which customer experiences should generate a signal?",
+      "steps": [
+        {
+          "show": [
+            "rfp-persona",
+            "rfp-web"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfp-persona",
+            "rfp-web",
+            "rfp-sdk",
+            "rfp-edge",
+            "rfp-l-web-sdk",
+            "rfp-l-sdk-edge"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfp-model": {
+      "id": "rfp-model",
+      "title": "Map the data, then choose what becomes Profile",
+      "panel": "Data & Profile",
+      "thought": "Do they know I’m the same person?",
+      "moment": "Customer-owned records and events join only through an intentional model and identity design.",
+      "scene": "ref-platform",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "CRM, warehouse and event data enter through a source connector, API or scheduled file. Data Prep maps each source into XDM schemas and identity namespaces, then datasets land in the Data Lake. Only datasets enabled for Profile contribute to Real-Time Customer Profile; the lake itself does not feed Profile.",
+      "ask": "Which data should be available for activation, and which should remain analytical?",
+      "steps": [
+        {
+          "show": [
+            "rfp-persona",
+            "rfp-crm",
+            "rfp-source",
+            "rfp-xdm"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfp-persona",
+            "rfp-crm",
+            "rfp-source",
+            "rfp-xdm",
+            "rfp-lake",
+            "rfp-profile-data",
+            "rfp-profile",
+            "rfp-apps",
+            "rfp-l-crm-source",
+            "rfp-l-source-xdm",
+            "rfp-l-xdm-lake",
+            "rfp-l-xdm-profile-data",
+            "rfp-l-profile-data-profile",
+            "rfp-l-profile-apps"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rft-design": {
+      "id": "rft-design",
+      "title": "Design the activity",
+      "panel": "Design",
+      "thought": "Which version works better for me?",
+      "moment": "The team creates one control and one challenger around a single success measure.",
+      "scene": "ref-target",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "An Adobe Target A/B activity defines the audience, traffic allocation, control, challenger and success event. It can be authored with the Visual Experience Composer or Form-Based Experience Composer, depending on the page and implementation.",
+      "ask": "What is the one change and success metric you want to test?",
+      "steps": [
+        {
+          "show": [
+            "rft-persona",
+            "rft-page"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rft-persona",
+            "rft-page",
+            "rft-activity",
+            "rft-control",
+            "rft-challenger",
+            "rft-l-activity-variants",
+            "rft-l-activity-challenger"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rft-deliver": {
+      "id": "rft-deliver",
+      "title": "Request, assign, render, measure",
+      "panel": "Deliver & learn",
+      "thought": "The page feels right for me.",
+      "moment": "The page request returns the assigned variant, then the customer sees it in the same experience location.",
+      "scene": "ref-target",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "With the Adobe Experience Platform Web SDK, the page sends a request through a datastream with the Target service enabled. Target evaluates the activity and returns the assigned experience; the page renders it. A display event and configured success event feed the activity report in Target or Analytics for Target, according to the chosen reporting source.",
+      "ask": "Where will your team compare activity results?",
+      "steps": [
+        {
+          "show": [
+            "rft-persona",
+            "rft-page",
+            "rft-sdk",
+            "rft-edge",
+            "rft-activity"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rft-persona",
+            "rft-page",
+            "rft-sdk",
+            "rft-edge",
+            "rft-activity",
+            "rft-control",
+            "rft-challenger",
+            "rft-render",
+            "rft-event",
+            "rft-report",
+            "rft-l-page-sdk",
+            "rft-l-sdk-edge",
+            "rft-l-edge-activity",
+            "rft-l-activity-render",
+            "rft-l-render-event",
+            "rft-l-event-report"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfa-authoring": {
+      "id": "rfa-authoring",
+      "title": "Author and approve the experience",
+      "panel": "Create",
+      "thought": "That image is on-brand and current.",
+      "moment": "The team authors the page and selects an approved asset from its governed library.",
+      "scene": "ref-aem",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "AEM Sites supports visual or document-based authoring. AEM Assets as a Cloud Service supplies governed assets; use the approved asset and the customer’s actual review process. Preview is a pre-publication check, not a required serving hop.",
+      "ask": "Who owns authoring, asset rights and final approval?",
+      "steps": [
+        {
+          "show": [
+            "rfa-persona",
+            "rfa-author"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfa-persona",
+            "rfa-author",
+            "rfa-assets",
+            "rfa-approval",
+            "rfa-l-author-assets",
+            "rfa-l-assets-approval"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfa-delivery": {
+      "id": "rfa-delivery",
+      "title": "Choose one serving origin; keep collection separate",
+      "panel": "Deliver",
+      "thought": "The page loads quickly, and my visit is measured separately.",
+      "moment": "The site serves through the customer’s selected publishing origin, while AEP Edge collects configured experience events.",
+      "scene": "ref-aem",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "AEM Publish with Dispatcher or Edge Delivery Services Publish can serve the page through a CDN; these are alternative delivery patterns, not extra tiers in one required chain. Dynamic Media with OpenAPI is an optional asset-delivery route: only approved, unexpired assets are delivered. The AEP Edge Network is a separate signal-collection path, not the site CDN.",
+      "ask": "Which origin and CDN already serve your pages?",
+      "steps": [
+        {
+          "show": [
+            "rfa-persona",
+            "rfa-author",
+            "rfa-assets",
+            "rfa-publish",
+            "rfa-eds"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfa-persona",
+            "rfa-author",
+            "rfa-assets",
+            "rfa-publish",
+            "rfa-eds",
+            "rfa-choice",
+            "rfa-cdn",
+            "rfa-page",
+            "rfa-dm",
+            "rfa-edge",
+            "rfa-l-author-publish",
+            "rfa-l-author-eds",
+            "rfa-l-publish-choice",
+            "rfa-l-eds-choice",
+            "rfa-l-choice-cdn",
+            "rfa-l-cdn-page",
+            "rfa-l-assets-dm",
+            "rfa-l-dm-page",
+            "rfa-l-page-edge"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfg-prepare": {
+      "id": "rfg-prepare",
+      "title": "Start from a brief and approved brand guidance",
+      "panel": "Brief",
+      "thought": "Keep this on-brand, for this audience.",
+      "moment": "A marketer begins with an approved brief, brand rules, templates and optional approved content inputs.",
+      "scene": "ref-genstudio",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "GenStudio for Performance Marketing supports marketing content for paid media and email. The team starts from the campaign brief and approved Brands, Products, Personas and templates. AEM Assets can supply approved content when configured; it is not a prerequisite for every workflow.",
+      "ask": "Which brief and brand rules are the source of truth?",
+      "steps": [
+        {
+          "show": [
+            "rfg-persona",
+            "rfg-brief"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfg-persona",
+            "rfg-brief",
+            "rfg-guides",
+            "rfg-inputs",
+            "rfg-l-brief-guides"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfg-create-check": {
+      "id": "rfg-create-check",
+      "title": "Generate variants, then check the content",
+      "panel": "Create",
+      "thought": "These options fit the campaign and the brand.",
+      "moment": "The marketer creates variants from templates and checks them before they reach a reviewer.",
+      "scene": "ref-genstudio",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Create generates copy and image variants from approved templates and inputs. Content check returns a score and reasons for review; it is not a guarantee and does not edit assets automatically. Fix issues and review the result before requesting approval.",
+      "ask": "What should the brand check flag before review?",
+      "steps": [
+        {
+          "show": [
+            "rfg-persona",
+            "rfg-brief",
+            "rfg-guides"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfg-persona",
+            "rfg-brief",
+            "rfg-guides",
+            "rfg-inputs",
+            "rfg-create",
+            "rfg-check",
+            "rfg-l-guides-create",
+            "rfg-l-inputs-create",
+            "rfg-l-create-check"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfg-approve-activate": {
+      "id": "rfg-approve-activate",
+      "title": "Approve, activate, then learn",
+      "panel": "Approve & learn",
+      "thought": "The right version is ready for the campaign.",
+      "moment": "An approved variant is handed to the configured channel, and the next brief uses the performance results.",
+      "scene": "ref-genstudio",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Experiences must be approved and published to Content before activation. Paid-media activation delivers to connected ad platforms in an off state, with final review and launch on the platform. Email content is built on Journey Optimizer or Marketo templates; it is not activated to those products. Insights return connected campaign performance to the next brief.",
+      "ask": "Who approves, who launches, and how will the team measure it?",
+      "steps": [
+        {
+          "show": [
+            "rfg-persona",
+            "rfg-create",
+            "rfg-check",
+            "rfg-review"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfg-persona",
+            "rfg-create",
+            "rfg-check",
+            "rfg-review",
+            "rfg-approved",
+            "rfg-ads",
+            "rfg-email",
+            "rfg-insights",
+            "rfg-l-check-review",
+            "rfg-l-review-approved",
+            "rfg-l-approved-ads",
+            "rfg-l-approved-email",
+            "rfg-l-ads-insights"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfw-intake": {
+      "id": "rfw-intake",
+      "title": "Turn the request into owned work",
+      "panel": "Intake",
+      "thought": "Who is doing what, and by when?",
+      "moment": "A request enters through the customer’s configured intake route and is triaged into a plan.",
+      "scene": "ref-workfront",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Workfront request queues collect the information the team needs and route requests according to configured rules. Workfront holds the project, tasks, owners, status and approvals. Workfront Planning and Fusion are optional capabilities, not prerequisites for every workflow.",
+      "ask": "Which requests need a consistent intake and routing path?",
+      "steps": [
+        {
+          "show": [
+            "rfw-persona",
+            "rfw-request",
+            "rfw-triage"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfw-persona",
+            "rfw-request",
+            "rfw-triage",
+            "rfw-plan",
+            "rfw-planning",
+            "rfw-fusion",
+            "rfw-l-request-triage",
+            "rfw-l-triage-plan",
+            "rfw-l-plan-planning",
+            "rfw-l-plan-fusion"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfw-approve-deliver": {
+      "id": "rfw-approve-deliver",
+      "title": "Make the approval decision, then hand off",
+      "panel": "Review & handoff",
+      "thought": "The team knows what is approved and what needs revision.",
+      "moment": "Work is reviewed in the configured surface; Workfront records the decision, and only approved work continues.",
+      "scene": "ref-workfront",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "The marketing team defines who signs off and which review experience applies. Workfront is the system of record for approvals and status. Frame.io can be the review surface when configured; it does not replace the approval record. The approved deliverable moves to the agreed downstream system, while a revision returns to the work plan.",
+      "ask": "Which decision is final, and which system owns that record?",
+      "steps": [
+        {
+          "show": [
+            "rfw-persona",
+            "rfw-plan"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfw-persona",
+            "rfw-plan",
+            "rfw-review",
+            "rfw-frame",
+            "rfw-handoff",
+            "rfw-l-plan-review",
+            "rfw-l-review-frame",
+            "rfw-l-review-handoff"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rff-review": {
+      "id": "rff-review",
+      "title": "Review one version in context",
+      "panel": "Review",
+      "thought": "I can point to the exact moment that needs a change.",
+      "moment": "A reviewer watches one version and leaves feedback on the frame, image or section that needs attention.",
+      "scene": "ref-frameio",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Frame.io is the review surface for media: reviewers add comments and markup in context, and versions remain connected to the asset. A reviewer’s feedback is not itself the approval record. In the Workfront integration, comments do not sync between Frame.io and Workfront.",
+      "ask": "Which file types and reviewers need this review experience?",
+      "steps": [
+        {
+          "show": [
+            "rff-persona",
+            "rff-source"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rff-persona",
+            "rff-source",
+            "rff-version",
+            "rff-frame",
+            "rff-feedback",
+            "rff-l-source-version",
+            "rff-l-version-review",
+            "rff-l-review-feedback"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rff-decision": {
+      "id": "rff-decision",
+      "title": "Record the decision and hand off deliberately",
+      "panel": "Approval & handoff",
+      "thought": "The right version is approved, and the next team has it.",
+      "moment": "The creative review informs a Workfront decision; the approved asset then follows the configured handoff.",
+      "scene": "ref-frameio",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Workfront is the system of record for approval, project status and audit; Frame.io is the review surface. If the work needs changes, a new version returns for review. If approved, a configured Workfront-to-AEM path or other agreed DAM handoff can move the asset. Approval does not automatically publish it.",
+      "ask": "Who owns approval, and what downstream system receives the approved file?",
+      "steps": [
+        {
+          "show": [
+            "rff-persona",
+            "rff-frame",
+            "rff-feedback"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rff-persona",
+            "rff-frame",
+            "rff-feedback",
+            "rff-workfront",
+            "rff-revise",
+            "rff-approve",
+            "rff-dam",
+            "rff-l-review-feedback",
+            "rff-l-feedback-wf",
+            "rff-l-wf-revise",
+            "rff-l-wf-approve",
+            "rff-l-approve-dam"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfc-discovery": {
+      "id": "rfc-discovery",
+      "title": "Find the product; keep checkout separate",
+      "panel": "Discover",
+      "thought": "That’s the coat I was looking for.",
+      "moment": "The shopper finds a product through merchandising and a storefront.",
+      "scene": "ref-commerce",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Use the customer’s existing catalog or PIM as the product source. Commerce Optimizer can support product discovery and merchandising; the customer chooses the storefront, which might be AEM, Edge Delivery Services or an existing site. These are configurable architecture choices, not a mandatory product chain.",
+      "ask": "Where is product truth today, and which storefront is already live?",
+      "steps": [
+        {
+          "show": [
+            "rfc-persona",
+            "rfc-pim"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfc-persona",
+            "rfc-pim",
+            "rfc-optimizer",
+            "rfc-storefront",
+            "rfc-l-pim-optimizer",
+            "rfc-l-optimizer-storefront"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfc-checkout": {
+      "id": "rfc-checkout",
+      "title": "Keep the transaction system explicit",
+      "panel": "Checkout",
+      "thought": "I paid once and got a clear confirmation.",
+      "moment": "The product discovery path hands the shopper to the system that actually owns the transaction.",
+      "scene": "ref-commerce",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Product discovery and checkout are separate responsibilities. In this example, the customer-owned backend owns cart, pricing, payment and order confirmation. Adobe Commerce can own that transactional path in another deployment; do not make Commerce Optimizer, EDS or AEM Assets a required checkout layer.",
+      "ask": "Which system owns cart, inventory, payment and order status?",
+      "steps": [
+        {
+          "show": [
+            "rfc-persona",
+            "rfc-pim",
+            "rfc-optimizer"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfc-persona",
+            "rfc-pim",
+            "rfc-optimizer",
+            "rfc-storefront",
+            "rfc-cart",
+            "rfc-commerce",
+            "rfc-order",
+            "rfc-l-pim-optimizer",
+            "rfc-l-optimizer-storefront",
+            "rfc-l-storefront-cart",
+            "rfc-l-storefront-commerce",
+            "rfc-l-cart-order",
+            "rfc-l-commerce-order"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfm-prepare": {
+      "id": "rfm-prepare",
+      "title": "Harmonize spend and outcomes",
+      "panel": "Prepare",
+      "thought": "Which channels actually contributed?",
+      "moment": "The model needs aligned marketing inputs and outcome data before it can estimate contribution.",
+      "scene": "ref-mca",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Marketing Campaign Analytics (formerly Mix Modeler) uses historical marketing investment and business outcome data. Harmonization aligns the dimensions, channel definitions and time periods for modeling. The outcome depends on the customer’s data coverage and model assumptions.",
+      "ask": "Which spend and outcome sources are trusted and comparable?",
+      "steps": [
+        {
+          "show": [
+            "rfm-persona",
+            "rfm-spend"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfm-persona",
+            "rfm-spend",
+            "rfm-outcomes",
+            "rfm-harmonize",
+            "rfm-l-spend-harmonize",
+            "rfm-l-outcome-harmonize"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfm-plan": {
+      "id": "rfm-plan",
+      "title": "Separate modeled history from future scenarios",
+      "panel": "Plan",
+      "thought": "If I move budget, what does the model estimate?",
+      "moment": "The marketer compares a modeled estimate with a planning scenario before deciding where to invest.",
+      "scene": "ref-mca",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "A trained model estimates historical channel contribution; a planning scenario explores a proposed budget allocation. They are different views: a scenario is not a measured result or a guaranteed forecast. The marketer reviews data quality, model fit and assumptions before using it to inform a budget decision. The model does not itself activate campaigns.",
+      "ask": "How do you distinguish measured performance from planning estimates today?",
+      "steps": [
+        {
+          "show": [
+            "rfm-persona",
+            "rfm-harmonize",
+            "rfm-model"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfm-persona",
+            "rfm-harmonize",
+            "rfm-model",
+            "rfm-history",
+            "rfm-scenario",
+            "rfm-decision",
+            "rfm-l-harmonize-model",
+            "rfm-l-model-history",
+            "rfm-l-model-scenario",
+            "rfm-l-history-decision",
+            "rfm-l-scenario-decision"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfk-program": {
+      "id": "rfk-program",
+      "title": "Trigger and nurture a lead",
+      "panel": "Engage",
+      "thought": "I asked for more information; don’t lose my request.",
+      "moment": "A form submission starts or qualifies a person for a configured Marketo program.",
+      "scene": "ref-marketo",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Marketo Engage Smart Campaigns use triggers, filters and flow steps to qualify people and coordinate programs or nurture. CRM sync is a distinct configured integration path, not an automatic consequence of running a campaign. This B2B Lead and Program story is separate from consumer Journey Optimizer.",
+      "ask": "Which lead actions should start a program, and which should update CRM?",
+      "steps": [
+        {
+          "show": [
+            "rfk-persona",
+            "rfk-form"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfk-persona",
+            "rfk-form",
+            "rfk-crm",
+            "rfk-trigger",
+            "rfk-nurture",
+            "rfk-l-form-trigger",
+            "rfk-l-crm-trigger",
+            "rfk-l-trigger-nurture"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfk-measure": {
+      "id": "rfk-measure",
+      "title": "Record outcomes; branch to buying groups only if needed",
+      "panel": "Measure",
+      "thought": "The next step fits where my account is in the decision.",
+      "moment": "The team captures the engagement outcome and can separately design an account-based buying-group path.",
+      "scene": "ref-marketo",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "The program records its engagement outcome and can sync selected fields and activities through the customer’s configured CRM integration. Journey Optimizer B2B Edition offers a separate account and buying-group journey model; it is an optional path, not a required Marketo step.",
+      "ask": "Is your use case lead nurture or a multi-person buying-group journey?",
+      "steps": [
+        {
+          "show": [
+            "rfk-persona",
+            "rfk-nurture"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfk-persona",
+            "rfk-nurture",
+            "rfk-outcome",
+            "rfk-sync",
+            "rfk-b2b",
+            "rfk-l-nurture-outcome",
+            "rfk-l-crm-sync",
+            "rfk-l-nurture-b2b"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfc-scope": {
+      "id": "rfc-scope",
+      "title": "Confirm Campaign v8 and hosting first",
+      "panel": "Discover",
+      "thought": "Which version is behind this campaign?",
+      "moment": "The architecture depends on the customer’s Adobe Campaign version, hosting and data model.",
+      "scene": "ref-campaign",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Adobe Campaign is a distinct campaign-management product family, not a synonym for Journey Optimizer. Confirm Campaign v8, its hosting model and whether it uses FDA or FFDA before drawing infrastructure. This is a scoped reference path, not a migration claim or a design for Campaign Standard.",
+      "ask": "Which Campaign version, hosting model and data access are in scope?",
+      "steps": [
+        {
+          "show": [
+            "rfc-persona",
+            "rfc-source"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfc-persona",
+            "rfc-source",
+            "rfc-variant",
+            "rfc-workflow",
+            "rfc-l-source-workflow",
+            "rfc-l-variant-workflow"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfc-orchestrate": {
+      "id": "rfc-orchestrate",
+      "title": "Separate scheduled workflow from transactional messages",
+      "panel": "Orchestrate",
+      "thought": "My confirmation arrives right after checkout.",
+      "moment": "A scheduled audience workflow and an external transactional message are different paths.",
+      "scene": "ref-campaign",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "For the confirmed Campaign v8 deployment, a scheduled audience and data-preparation workflow can feed Campaign delivery. Transactional messaging is a separate path where an external system supplies the complete payload. Verify the supported interface, direction, data contract and permissions for any coexistence; do not infer a native connector or automatic AJO exchange.",
+      "ask": "Is this a scheduled campaign, or a transactional message triggered by another system?",
+      "steps": [
+        {
+          "show": [
+            "rfc-persona",
+            "rfc-source",
+            "rfc-workflow"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfc-persona",
+            "rfc-source",
+            "rfc-workflow",
+            "rfc-interface",
+            "rfc-delivery",
+            "rfc-response",
+            "rfc-transaction",
+            "rfc-l-source-workflow",
+            "rfc-l-workflow-interface",
+            "rfc-l-interface-delivery",
+            "rfc-l-delivery-response",
+            "rfc-l-external-transaction"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfe-metrics": {
+      "id": "rfe-metrics",
+      "title": "Use CJA views when the question is about metrics",
+      "panel": "Governed metrics",
+      "thought": "Can every team use the same conversion definition?",
+      "moment": "The BI team needs agreed metrics and dimensions, not raw event exports.",
+      "scene": "ref-cja-egress",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Customer Journey Analytics data views define the metrics and dimensions used by analysis. The CJA BI extension exposes those views to supported SQL-based BI clients, so the dashboard queries governed metrics. Confirm the client and configuration; this is not the same as extracting raw AEP dataset rows.",
+      "ask": "Do you need governed CJA metrics, or event-level rows?",
+      "steps": [
+        {
+          "show": [
+            "rfe-persona",
+            "rfe-view"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfe-persona",
+            "rfe-view",
+            "rfe-extension",
+            "rfe-bi",
+            "rfe-l-view-extension",
+            "rfe-l-extension-bi"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfe-sql": {
+      "id": "rfe-sql",
+      "title": "Use Query Service for dataset-level SQL",
+      "panel": "Dataset data",
+      "thought": "The data engineering team needs event rows for a separate process.",
+      "moment": "The analyst selects the dataset path when the use case needs rows rather than CJA metrics.",
+      "scene": "ref-cja-egress",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Experience Platform Query Service runs SQL over selected Data Lake datasets. A query result or derived dataset can support downstream data work; sending it to a warehouse requires its own configured route. Query Service does not export a CJA data view, and the BI extension does not represent raw table egress.",
+      "ask": "Which system is the destination, and what interface is configured?",
+      "steps": [
+        {
+          "show": [
+            "rfe-persona",
+            "rfe-datasets"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfe-persona",
+            "rfe-datasets",
+            "rfe-query",
+            "rfe-result",
+            "rfe-compare",
+            "rfe-l-dataset-query",
+            "rfe-l-query-result"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfcx-evidence": {
+      "id": "rfcx-evidence",
+      "title": "Start with a content question and observable events",
+      "panel": "Question",
+      "thought": "Which image is associated with more engagement?",
+      "moment": "The team chooses one question and identifies the content impression and interaction signals needed to examine it.",
+      "scene": "ref-content-analytics",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Content Analytics is a distinct product path from GenStudio Insights. For a homepage question, the configured site SDK records content impressions and interactions. Content identity identifies an asset or experience, not a person; confirm the tagging and collection setup before interpreting the data.",
+      "ask": "What content-level question can your current events answer?",
+      "steps": [
+        {
+          "show": [
+            "rfcx-persona",
+            "rfcx-site"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfcx-persona",
+            "rfcx-site",
+            "rfcx-assets",
+            "rfcx-collect",
+            "rfcx-l-site-collect",
+            "rfcx-l-assets-collect"
+          ],
+          "wait": 1100
+        }
+      ]
+    },
+    "rfcx-analyse": {
+      "id": "rfcx-analyse",
+      "title": "Connect content attributes to CJA carefully",
+      "panel": "Analyse",
+      "thought": "The team can see which content was viewed and what happened next.",
+      "moment": "Collected content signals become attributes and datasets for analysis, with limits clearly stated.",
+      "scene": "ref-content-analytics",
+      "cam": [
+        0,
+        200,
+        1920
+      ],
+      "say": "Content Analytics identifies content and experiences and derives attributes from configured content signals. The resulting datasets can be analysed in Customer Journey Analytics. An association between an asset and engagement is not experimental lift or proof of causation. Paid-media inputs and standalone setups are separately scoped alternatives; confirm the customer’s supported configuration.",
+      "ask": "Which content IDs and events are reliably collected, and where should analysis live?",
+      "steps": [
+        {
+          "show": [
+            "rfcx-persona",
+            "rfcx-collect",
+            "rfcx-attributes"
+          ],
+          "wait": 700
+        },
+        {
+          "show": [
+            "rfcx-persona",
+            "rfcx-collect",
+            "rfcx-attributes",
+            "rfcx-dataset",
+            "rfcx-cja",
+            "rfcx-question",
+            "rfcx-alt",
+            "rfcx-l-collect-attributes",
+            "rfcx-l-attributes-dataset",
+            "rfcx-l-dataset-cja",
+            "rfcx-l-cja-question",
+            "rfcx-l-alt-cja"
+          ],
+          "wait": 1100
+        }
+      ]
+    }
+  },
+  "lenses": {}
+}

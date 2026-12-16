@@ -2,165 +2,15 @@
   "schemaVersion": 3,
   "id": "solution-marketo-campaign",
   "audience": "customer",
-  "chapters": {
-    "marketo-programs": {
-      "title": "Coordinate B2B marketing engagement",
-      "panel": "Program context",
-      "thought": "Which signals help the next conversation?",
-      "moment": "For {customer}, a prospect engages with a configured program; the team checks how that activity relates to the CRM and lifecycle process.",
-      "cam": [0, 3810, 1920],
-      "say": "Marketo Engage is Adobe's B2B marketing automation product. This view treats CRM data and program engagement as customer-owned context. Confirm the customer's instance, integration design, consent rules and access before linking activity to another platform or activating it elsewhere.",
-      "ask": "Which CRM and lifecycle signals should be available to marketing, and for what purpose?",
-      "steps": [
-        {
-          "show": [
-            "mk-crm",
-            "mk-engage",
-            "mk-program",
-            "mk-l-crm-engage",
-            "mk-l-engage-program"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "mk-l-crm-engage",
-              "ink": "blue",
-              "label": "configured data exchange"
-            },
-            {
-              "l": "mk-l-engage-program",
-              "ink": "purple",
-              "label": "program activity",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    },
-    "marketo-data": {
-      "title": "Choose what engagement data can be shared",
-      "panel": "Data boundary",
-      "thought": "What is approved to leave this workflow?",
-      "moment": "For {customer}, the data owner selects program signals and permitted fields for a reporting or profile use case; no broad sync is presumed.",
-      "cam": [0, 3810, 1920],
-      "say": "A Marketo-to-analytics or profile path is not universal. Share only the fields and events the customer authorizes through an available, configured integration or ingestion process; confirm identifiers, consent, refresh timing and data-use policies.",
-      "ask": "Which event or field is genuinely needed, and which systems are allowed to receive it?",
-      "steps": [
-        {
-          "show": [
-            "mk-program",
-            "mk-engagement",
-            "mk-customer-platform",
-            "mk-existing-tool",
-            "mk-l-program-events",
-            "mk-l-events-platform",
-            "mk-l-existing-events"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "mk-l-program-events",
-              "ink": "purple",
-              "label": "selected engagement"
-            },
-            {
-              "l": "mk-l-events-platform",
-              "ink": "blue",
-              "label": "configured path only",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    },
-    "campaign-scope": {
-      "title": "Confirm the Adobe Campaign landscape",
-      "panel": "Version & ownership",
-      "thought": "Which Campaign product and deployment do we mean?",
-      "moment": "For {customer}, the team identifies the Campaign version, hosting model, delivery owner and current integrations before drawing a solution.",
-      "cam": [0, 4710, 1920],
-      "say": "Adobe Campaign is a distinct campaign-management product family, not a synonym for Journey Optimizer. Before proposing a design, confirm the Campaign version and hosting model, current delivery and data flows, customer entitlements, and any coexistence or migration objective.",
-      "ask": "Is the goal to extend, integrate, coexist with or replace a specific Campaign deployment?",
-      "steps": [
-        {
-          "show": [
-            "cmp-customer-context",
-            "cmp-adobe-campaign",
-            "cmp-deployment-check",
-            "cmp-l-context-campaign",
-            "cmp-l-campaign-check",
-            "cmp-logo-note"
-          ],
-          "wait": 1400
-        },
-        {
-          "pulse": [
-            {
-              "l": "cmp-l-context-campaign",
-              "ink": "blue",
-              "label": "discovery first"
-            },
-            {
-              "l": "cmp-l-campaign-check",
-              "ink": "orange",
-              "label": "validate deployment",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    },
-    "campaign-coexistence": {
-      "title": "Map a verified Campaign data path",
-      "panel": "Integration question",
-      "thought": "Which exchange is actually supported?",
-      "moment": "For {customer}, the teams decide whether a specific Campaign input or outcome must cross a system boundary, then verify the route.",
-      "cam": [0, 4710, 1920],
-      "say": "This is a discovery map, not a claim of a native connector. If a concrete Campaign coexistence or migration workflow is required, verify its supported interface, direction, data contract, permissions and operational owner before drawing the implementation.",
-      "ask": "Which bounded record or event must cross the Campaign boundary, and how will its delivery be verified?",
-      "steps": [
-        {
-          "show": [
-            "cmp-customer-context",
-            "cmp-adobe-campaign",
-            "cmp-verified-path",
-            "cmp-l-context-campaign",
-            "cmp-l-campaign-path",
-            "cmp-logo-note"
-          ],
-          "wait": 1300
-        },
-        {
-          "pulse": [
-            {
-              "l": "cmp-l-context-campaign",
-              "ink": "blue",
-              "label": "selected system"
-            },
-            {
-              "l": "cmp-l-campaign-path",
-              "ink": "ink-muted",
-              "label": "validate before design",
-              "delay": 0.6
-            }
-          ],
-          "wait": 1600
-        }
-      ]
-    }
-  },
+  "chapters": {},
   "lenses": {
     "marketo-engage": {
       "label": "Marketo Engage",
       "solution": true,
-      "chapters": ["marketo-programs", "marketo-data"],
+      "chapters": [
+        "rfk-program",
+        "rfk-measure"
+      ],
       "value": [
         "Keep B2B program and CRM ownership visible",
         "Select engagement data for a defined purpose",
@@ -172,7 +22,10 @@
     "adobe-campaign": {
       "label": "Adobe Campaign · discovery",
       "solution": true,
-      "chapters": ["campaign-scope", "campaign-coexistence"],
+      "chapters": [
+        "rfc-scope",
+        "rfc-orchestrate"
+      ],
       "value": [
         "Identify the Campaign version and deployment",
         "Separate Campaign from Journey Optimizer",

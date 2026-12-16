@@ -2,112 +2,14 @@
   "schemaVersion": 3,
   "id": "solution-aem",
   "audience": "customer",
-  "chapters": {
-    "aem-build": {
-      "title": "Build and publish the page",
-      "cam": [
-        0,
-        300,
-        1150
-      ],
-      "say": "Authors build pages in AEM Sites with visual or document-based authoring, using approved images from AEM Assets. They preview, then publish. Edge Delivery Services serves the pages from a CDN so they load fast. In a customer architecture, an existing CMS or CDN can play this role.",
-      "ask": "How long does it take your team to get a page change live today?",
-      "steps": [
-        {
-          "show": [
-            "a-device",
-            "a-sites",
-            "l-sites-device",
-            "a-assets"
-          ],
-          "wait": 1000
-        },
-        {
-          "show": [
-            "l-sites-m",
-            "m-author",
-            "l-assets-m",
-            "l-m1",
-            "m-preview",
-            "l-m2",
-            "m-publish",
-            "l-m3",
-            "m-cdn"
-          ],
-          "gap": 180,
-          "wait": 1600
-        },
-        {
-          "flash": [
-            "m-author"
-          ],
-          "pulse": [
-            {
-              "l": "l-assets-m",
-              "ink": "red",
-              "label": "approved assets"
-            }
-          ],
-          "wait": 1200
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-m1",
-              "ink": "red"
-            }
-          ],
-          "flash": [
-            "m-preview"
-          ],
-          "wait": 700
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-m2",
-              "ink": "red"
-            }
-          ],
-          "flash": [
-            "m-publish"
-          ],
-          "wait": 700
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-m3",
-              "ink": "red"
-            }
-          ],
-          "flash": [
-            "m-cdn"
-          ],
-          "wait": 800
-        },
-        {
-          "pulse": [
-            {
-              "l": "l-sites-device",
-              "ink": "red",
-              "label": "fast page"
-            }
-          ],
-          "wait": 1500
-        }
-      ]
-    }
-  },
+  "chapters": {},
   "lenses": {
     "aem": {
       "label": "AEM Sites & Assets",
       "solution": true,
       "chapters": [
-        "discover",
-        "create",
-        "aem-build",
-        "measure"
+        "rfa-authoring",
+        "rfa-delivery"
       ],
       "value": [
         "Fast pages that convert",
