@@ -7,6 +7,7 @@
       "cw-client": {
         "x": 55, "y": 525, "w": 345, "h": 115, "ink": "blue",
         "title": "Adobe CX Enterprise Coworker",
+        "titleLines": ["Adobe CX Enterprise", "Coworker"],
         "sub": "chat or compatible AI client",
         "actorSlot": "employee",
         "info": {
@@ -38,7 +39,7 @@
       "cw-harness": {
         "x": 895, "y": 525, "w": 400, "h": 115, "ink": "purple",
         "title": "CX Enterprise harness",
-        "sub": "assemble context, plan, coordinate",
+        "sub": "Adobe orchestration",
         "info": {
           "what": "The harness selects skills, assembles relevant context and coordinates each action.",
           "value": "Keep planning, tool execution and the human decision visible as separate responsibilities.",
@@ -133,7 +134,6 @@
       "cw-audit-event": { "from": "cw-harness", "to": "cw-audit", "fromSide": "r", "fromAt": 0.82, "toSide": "l", "via": [[1360, 632], [1360, 982]], "ink": "green" }
     },
     "notes": {
-      "cw-adobe-label": { "x": 895, "y": 325, "ink": "purple", "label": true, "lines": ["ADOBE ORCHESTRATION"] },
       "cw-model-label": { "x": 1445, "y": 490, "ink": "teal", "label": true, "lines": ["MODEL PROVIDER"] },
       "cw-write-label": { "x": 1212, "y": 900, "ink": "orange", "lines": ["only if approved"] }
     }
@@ -148,7 +148,7 @@
       "cam": [0, 300, 1920],
       "steps": [
         { "show": ["e-persona", "cw-client", "cw-ims", "cw-sign-in", "cw-access", "cw-entitlement"] },
-        { "show": ["cw-adobe-label", "cw-harness", "cw-authorized", "cw-prompt", "cw-files", "cw-store"], "pulse": [{ "l": "cw-prompt", "ink": "purple" }] }
+        { "show": ["cw-harness", "cw-authorized", "cw-prompt", "cw-files", "cw-store"], "pulse": [{ "l": "cw-prompt", "ink": "purple" }] }
       ]
     },
     "cw-plan": {

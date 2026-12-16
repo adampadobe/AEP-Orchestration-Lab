@@ -398,7 +398,12 @@
         addLogo(t, n.logo, n.x + 18, n.y + 18, 36);
         tx = Math.max(tx, n.x + 66);
       }
-      addText(t, n.title, tx, n.y + 46, 27, 'ink', 700, 'start', n.x + n.w - tx - 14 - room);
+      const titleWidth = n.x + n.w - tx - 14 - room;
+      if (n.titleLines) {
+        n.titleLines.forEach((line, i) => addText(t, line, tx, n.y + 35 + i * 26, 23, 'ink', 700, 'start', titleWidth));
+      } else {
+        addText(t, n.title, tx, n.y + 46, 27, 'ink', 700, 'start', titleWidth);
+      }
       if (n.sub) addText(t, n.sub, tx, n.y + n.h - 22, 19, n.ink, 400, 'start', n.x + n.w - tx - 14);
       if (n.optional) addText(t, 'optional', n.x + n.w - 12 - room, n.y + 20, 14, 'ink-muted', 400, 'end');
     }

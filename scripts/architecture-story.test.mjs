@@ -263,7 +263,6 @@ test('one board actor stays visible throughout each talk track', () => {
   assert.equal(board.nodes['cw-client'].actorSlot, 'employee', 'Coworker prompt flow identifies the employee in its client');
   assert.ok(chapters['cw-submit'].steps[0].show.includes('e-persona'), 'Coworker opens with the employee persona');
   assert.equal(board.notes['e-frame-note'].y, 4945, 'employee notes share the Agentic canvas offset');
-  assert.equal(board.notes['cw-adobe-label'].y, 4825, 'Coworker labels share the Agentic canvas offset');
   const coworkerPlan = includeBoardActorAnchors(
     lenses['coworker-prompt-flow'].chapters.map((id) => ({ id, ...chapters[id] })),
     board.nodes,
@@ -271,6 +270,14 @@ test('one board actor stays visible throughout each talk track', () => {
   assert.ok(!coworkerPlan.steps[0].show.includes('cw-client'), 'keep an off-scene employee node out of unrelated camera bounds');
   assert.ok(engine.includes('wb-employee-avatar'), 'employee-slot boxes draw the selected employee in the canvas');
   assert.ok(engine.includes('wb-employee-workstation'), 'employee personas settle into an illustrated desk scene');
+});
+
+test('Coworker keeps the full client name and labels orchestration on the harness', () => {
+  const client = board.nodes['cw-client'];
+  assert.equal(client.titleLines.length, 2);
+  assert.equal(client.titleLines.join(' '), client.title);
+  assert.equal(board.nodes['cw-harness'].sub, 'Adobe orchestration');
+  assert.ok(!board.notes['cw-adobe-label'], 'orchestration is not a floating lane label');
 });
 
 test('Edge and Journey Optimizer Decisioning share one request-return line', () => {
