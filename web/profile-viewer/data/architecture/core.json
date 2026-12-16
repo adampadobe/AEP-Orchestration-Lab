@@ -1287,7 +1287,14 @@
         "fromSide": "t",
         "fromAt": 0.35,
         "toSide": "b",
-        "toAt": 0.72
+        "toAt": 0.72,
+        "via": [
+          [1600, 1420],
+          [1100, 1420],
+          [1100, 950],
+          [820, 950],
+          [820, 756]
+        ]
       },
       "l-crm-ingest": {
         "from": "c-crm",
@@ -1301,21 +1308,32 @@
         "from": "a-profile-ingest",
         "to": "a-lake",
         "ink": "teal",
-        "fromSide": "t",
-        "fromAt": 0.16,
-        "toSide": "b",
-        "toAt": 0.95
+        "fromSide": "r",
+        "fromAt": 0.2,
+        "toSide": "l",
+        "toAt": 0.5,
+        "via": [
+          [543, 796]
+        ]
       },
       "l-wh-fac": {
-        "from": "c-wh",
-        "to": "a-fac",
+        "from": "a-fac",
+        "to": "c-wh",
         "ink": "teal",
-        "both": true,
         "dash": true,
-        "fromSide": "t",
-        "fromAt": 0.2,
-        "toSide": "b",
-        "toAt": 0.9
+        "fromSide": "l",
+        "toSide": "l",
+        "fromAt": 0.5,
+        "toAt": 0.5,
+        "flow": "egress",
+        "ariaLabel": "Federated Audiences sends a query to the customer warehouse; the source tables stay there.",
+        "returnAriaLabel": "The customer warehouse evaluates the query and returns qualifying audience members to Federated Audiences; the source tables stay there.",
+        "via": [
+          [543, 870],
+          [543, 1184],
+          [1600, 1184],
+          [1600, 1548]
+        ]
       },
       "l-marketer-agent": {
         "from": "g-marketer",

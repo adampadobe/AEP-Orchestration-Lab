@@ -115,8 +115,7 @@
         { "show": ["xp-decision", "xp-profile", "xp-edge", "xp-profile-decision", "xp-edge-decision"], "wait": 900 },
         { "pulse": [{ "l": "xp-profile-decision", "ink": "green", "label": "eligible context" }], "wait": 1100 },
         { "pulse": [{ "l": "xp-edge-decision", "ink": "orange", "label": "configured edge request" }], "wait": 1000 },
-        { "show": ["xp-decision-edge"], "wait": 800 },
-        { "pulse": [{ "l": "xp-decision-edge", "ink": "pink", "label": "proposition returned" }], "wait": 1100 },
+        { "pulse": [{ "l": "xp-edge-decision", "ink": "pink", "label": "proposition returned", "rev": true, "returnArrow": true }], "wait": 1100 },
         { "show": ["xp-inbound", "xp-edge-inbound"], "wait": 850 },
         { "pulse": [{ "l": "xp-edge-inbound", "ink": "pink", "label": "web or app renders the experience" }], "wait": 1100 }
       ]
@@ -339,7 +338,6 @@
               "l": "l-wh-fac",
               "ink": "teal",
               "label": "query runs here",
-              "rev": true,
               "dur": 1100
             },
             {
@@ -347,7 +345,9 @@
               "ink": "teal",
               "label": "audience result",
               "delay": 1200,
-              "dur": 1100
+              "dur": 1100,
+              "rev": true,
+              "returnArrow": true
             }
           ],
           "wait": 2500
@@ -813,12 +813,16 @@
       "xp-crm-ingest": { "from": "xp-crm", "to": "xp-record-ingest", "ink": "teal", "flow": "ingress", "path": "M270,655 C290,735 320,750 350,750 L620,750 C700,750 775,730 775,715" },
       "xp-record-lake": { "from": "xp-record-ingest", "to": "xp-lake", "ink": "blue", "flow": "ingress", "path": "M775,715 C770,745 590,744 515,770" },
       "xp-record-identity": { "from": "xp-record-ingest", "to": "xp-identity", "ink": "teal", "flow": "intra", "path": "M854,721 C854,785 854,858 854,901 Q854,920 873,920 H1019" },
-      "xp-fac-warehouse": { "from": "xp-fac", "to": "xp-warehouse", "ink": "teal", "flow": "egress", "path": "M984,672 C950,672 973,731 922,731 L276,731" },
+      "xp-fac-warehouse": { "from": "xp-fac", "to": "xp-warehouse", "ink": "teal", "flow": "egress", "ariaLabel": "Federated Audiences sends a query to the customer warehouse; the source tables stay there.", "returnAriaLabel": "The customer warehouse evaluates the query and returns qualifying audience members to Federated Audiences; the source tables stay there.", "path": "M984,672 C950,672 973,731 922,731 L276,731" },
       "xp-fac-rtcdp": { "from": "xp-fac", "to": "xp-rtcdp", "ink": "yellow", "flow": "activation", "path": "M1105,721 C1105,764 975,735 975,779 V946 Q975,965 995,965 H1284 Q1313,965 1313,934 Q1313,901 1334,901" },
       "xp-profile-rtcdp": { "from": "xp-profile", "to": "xp-rtcdp", "ink": "yellow", "flow": "activation", "fromSide": "r", "toSide": "l", "fromAt": 0.75, "toAt": 0.32 },
       "xp-profile-decision": { "from": "xp-profile", "to": "xp-decision", "ink": "green", "flow": "intra", "path": "M1225,770 Q1266,770 1266,728 V683 Q1266,663 1300,663" },
-      "xp-edge-decision": { "from": "xp-edge", "to": "xp-decision", "ink": "orange", "flow": "ingress", "path": "M830,383 C980,470 1312,450 1312,574 V620" },
-      "xp-decision-edge": { "from": "xp-decision", "to": "xp-edge", "ink": "pink", "flow": "egress", "path": "M1332,620 V574 C1332,435 1010,432 830,383" },
+      "xp-edge-decision": {
+        "from": "xp-edge", "to": "xp-decision", "ink": "orange", "flow": "ingress",
+        "ariaLabel": "The Edge Network sends the configured decision request to Journey Optimizer Decisioning.",
+        "returnAriaLabel": "Journey Optimizer Decisioning returns the selected proposition to the Edge Network over the configured path.",
+        "path": "M830,383 C980,470 1312,450 1312,574 V620"
+      },
       "xp-edge-inbound": { "from": "xp-edge", "to": "xp-inbound", "ink": "pink", "flow": "egress", "path": "M830,350 C925,350 960,401 1100,401 H1598 Q1640,401 1640,447 V642 Q1640,662 1660,662" },
       "xp-profile-ajo": { "from": "xp-profile", "to": "xp-ajo", "ink": "green", "flow": "activation", "fromSide": "r", "toSide": "l", "fromAt": 0.2, "toAt": 0.65 },
       "xp-ajo-channels": { "from": "xp-ajo", "to": "xp-channels", "ink": "purple", "flow": "activation", "fromSide": "r", "toSide": "l" },

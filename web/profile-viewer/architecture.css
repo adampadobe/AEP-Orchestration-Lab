@@ -196,6 +196,7 @@ body.home-dashboard-concierge #wb-tech select {
   background: var(--dash-surface);
   box-shadow: var(--wb-stage-shadow);
 }
+.wb-mobile-hint { display: none; }
 .wb-canvas {
   position: relative;
   display: flex;
@@ -438,6 +439,12 @@ body.home-dashboard-concierge #wb-tech select {
 .wb-shape:focus-visible .wb-glow { opacity: 0.4; }
 .wb-sketch { fill: none; stroke: var(--c); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
 .wb-persona-ink { fill: none; stroke: var(--wb-ink); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+.wb-employee-avatar .wb-stroke { stroke-width: 8; }
+.wb-persona-walker { opacity: 1; transition: opacity 0.2s ease-out; }
+.wb-employee-workstation { opacity: 0; transform: translateY(14px) scale(0.94); transform-origin: 95px 150px; transition: opacity 0.25s ease-out, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+.wb-employee-workstation.settled { opacity: 1; transform: translateY(0) scale(1); }
+.wb-el.show .wb-employee-workstation:not(.settled) .wb-stroke { animation: none; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.wb-employee-workstation.settled .wb-stroke { animation: wb-draw 0.45s var(--tool-delay, 0s) cubic-bezier(0.45, 0.05, 0.25, 1) forwards; }
 .wb-board-persona:focus-visible .wb-persona-ink { stroke-width: 5; }
 .wb-experience-group { fill: var(--wb-board-grid); fill-opacity: 0.06; stroke: var(--wb-board-grid); stroke-width: 2; }
 
@@ -605,7 +612,14 @@ body.home-dashboard-concierge #wb-tech select {
   .wb-transport { grid-template-columns: 1fr; }
   .wb-notes { grid-template-columns: 1fr; }
 }
+@media (max-width: 640px) {
+  .wb-mobile-hint { display: block; margin: 0; padding: 0.55rem 0.8rem; color: var(--dash-muted); font-size: var(--dash-font-detail); }
+  .wb-stage:not(:fullscreen) { overflow-x: auto; overflow-y: hidden; }
+  .wb-stage:not(:fullscreen) .wb-canvas { width: 1440px; min-width: 1440px; }
+}
 @media (prefers-reduced-motion: reduce) {
+  .wb-persona-walker, .wb-employee-workstation { transition: none; }
+  .wb-employee-workstation.settled .wb-stroke { animation: none; stroke-dashoffset: 0; }
   .wb-el, .wb-el *, .wb-sketch, .wb-pop, .wb-sticky, .wb-card, .wb-expand-layer * { animation: none !important; transition: none !important; }
   .wb-el.show .wb-stroke, .wb-sketch { stroke-dashoffset: 0; }
   .wb-el.show .wb-fill { opacity: var(--fo, 0.08); }

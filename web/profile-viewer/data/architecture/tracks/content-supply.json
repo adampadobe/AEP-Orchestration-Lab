@@ -599,16 +599,28 @@
         "from": "cs-insights",
         "to": "cs-brief",
         "ink": "teal",
-        "fromSide": "t",
-        "toSide": "b"
+        "fromSide": "b",
+        "toSide": "l",
+        "via": [
+          [1900, 1618],
+          [1900, 2100],
+          [-20, 2100],
+          [-20, 1266]
+        ]
       },
       "cs-l-commerce-brief": {
         "from": "cs-commerce",
         "to": "cs-brief",
         "ink": "purple",
         "dash": true,
-        "fromSide": "t",
-        "toSide": "b"
+        "fromSide": "b",
+        "toSide": "l",
+        "via": [
+          [1370, 1922],
+          [1370, 2120],
+          [-20, 2120],
+          [-20, 1266]
+        ]
       },
       "cs-l-productapi-brief": {
         "from": "cs-product-api",
@@ -616,20 +628,9 @@
         "ink": "ink-muted",
         "dash": true,
         "fromSide": "t",
-        "toSide": "r",
+        "toSide": "b",
         "via": [
-          [
-            480,
-            1680
-          ],
-          [
-            330,
-            1680
-          ],
-          [
-            330,
-            1266
-          ]
+          [137, 1695]
         ]
       },
       "cs-l-customerdam-genstudio": {

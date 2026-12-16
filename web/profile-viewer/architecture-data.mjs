@@ -14,6 +14,33 @@ export function architectureChapterIncluded(chapter, products) {
   return [].concat(chapter.requires).some((id) => products[id] !== false);
 }
 
+export function includeBoardActorAnchors(chapters, nodes) {
+  const personaIds = [...new Set(chapters
+    .flatMap(({ steps = [] }) => steps.flatMap(({ show = [] }) => show))
+    .filter((id) => nodes[id]?.persona))];
+  const shouldWalk = personaIds.length > 0;
+  return {
+    actorIds: personaIds,
+    chapters: chapters.map((chapter, index) => {
+      const employeeIds = [...new Set((chapter.steps || [])
+        .flatMap(({ show = [] }) => show)
+        .filter((id) => nodes[id]?.slot === 'employee' || nodes[id]?.actorSlot === 'employee'))];
+      const boardActorIds = [...new Set([...personaIds, ...employeeIds])];
+      if (!chapter.steps?.length) return { ...chapter, boardActorIds };
+      const [first, ...rest] = chapter.steps;
+      return {
+        ...chapter,
+        boardActorIds,
+        steps: [{
+          ...first,
+          show: [...new Set([...(first.show || []), ...personaIds])],
+          ...(index === 0 && shouldWalk ? { walk: true } : {}),
+        }, ...rest],
+      };
+    }),
+  };
+}
+
 export function architectureElementEnabled(board, id, { concierge = true, coworker = true, tech, products } = {}) {
   const enabled = (node) => Boolean(node)
     && (concierge || node.feature !== 'concierge')
@@ -84,7 +111,7 @@ export function mergeArchitectureTracks(core, modules) {
     for (const [key, label] of boardNamespaces) {
       for (const [id, element] of entriesOf(contribution[key], `${owner} board.${key}`)) {
         registerElement(id, label, owner);
-        merged.board[key][id] = key === 'nodes'
+        merged.board[key][id] = ['nodes', 'notes'].includes(key)
           ? { ...element, sourceTrack: trackId }
           : element;
       }

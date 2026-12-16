@@ -152,11 +152,12 @@
   let architectureLayouts;
   let architectureElementEnabled;
   let architectureChapterIncluded;
+  let includeBoardActorAnchors;
   let concierge = true;
   let coworker = true;
   let zoneGuides = [];
   let personaWalk = null;
-  let boardPersona = null;
+  let boardPersonas = {};
   let experienceGuide = null;
   let platformGuide = null;
   let focusProgress = 0;
@@ -288,22 +289,59 @@
       g.setAttribute('aria-label', `${n.title}, ${n.sub}: show persona details`);
       el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, fill: 'transparent' }, g);
       const arrival = el('g', { class: 'wb-persona-arrival', transform: `translate(${n.x},${n.y})` }, g);
-      const travel = el('g', {}, arrival);
+      const walker = el('g', { class: 'wb-persona-walker' }, arrival);
+      const travel = el('g', {}, walker);
       const gait = el('g', {}, travel);
       const figure = el('g', { transform: 'translate(15,0) scale(.9)' }, gait);
+      const actor = actorFor(n);
+      const roleCharacter = CHARACTERS[actor.character] || CHARACTERS.traveller;
       const character = n.actor === 'employee'
-        ? [...EMPLOYEE_BASE.slice(0, 3), ['ink', 'M95,90 L95,172'], ['ink', 'M95,112 L62,150 M95,112 L128,150']]
-        : CHARACTERS[actorFor(n).character];
+        ? [...roleCharacter.slice(0, 3), ['ink', 'M95,90 L95,172'], ['ink', 'M95,112 L62,150 M95,112 L128,150'], ...roleCharacter.slice(7)]
+        : roleCharacter;
       for (const [ink, d] of character) {
-        el('path', { d: d.startsWith('M95,90') ? 'M95,90 L95,172' : d, class: 'wb-persona-ink', style: `stroke:${inkVar(ink)}` }, figure);
+        el('path', {
+          d: d.startsWith('M95,90') ? 'M95,90 L95,172' : d,
+          class: 'wb-persona-ink wb-stroke',
+          pathLength: 1,
+          style: `--c:${inkVar(ink)};stroke:${inkVar(ink)}`,
+        }, figure);
       }
       const legs = [
         el('path', { d: 'M95,172 L66,240', class: 'wb-persona-ink' }, figure),
         el('path', { d: 'M95,172 L126,240', class: 'wb-persona-ink' }, figure),
       ];
+      let workstation = null;
+      if (n.actor === 'employee') {
+        walker.style.opacity = '0';
+        const placed = el('g', { transform: `translate(${n.x},${n.y})` }, g);
+        workstation = el('g', { class: 'wb-employee-workstation settled' }, placed);
+        let toolIndex = 0;
+        const line = (d, ink = 'ink') => {
+          el('path', {
+            d, class: 'wb-stroke', pathLength: 1,
+            style: `--c:${inkVar(ink)};--tool-delay:${(toolIndex++ * 0.06).toFixed(2)}s`,
+          }, workstation);
+        };
+        line('M52,123 V195 M52,145 H72 M57,195 H80', 'blue');
+        line('M95,140 L116,164 H142 V218 M95,140 L74,164 H56 V218');
+        for (const [ink, d] of roleCharacter.slice(0, 3)) {
+          line(d, ink);
+        }
+        line('M95,90 L95,144');
+        line('M95,112 L78,132 L91,151 M95,112 L112,132 L126,151');
+        line('M30,154 H170 M38,154 V214 M162,154 V214 M34,214 H166');
+        line('M116,94 H162 V137 H116 Z M139,137 V148 M125,149 H153', 'blue');
+        if (actor.character === 'dataAnalyst') {
+          line('M123,128 V116 M133,128 V108 M143,128 V119 M153,128 V102', 'blue');
+        } else if (actor.character === 'contentProducer') {
+          line('M79,151 L96,134 M88,151 L101,138', 'orange');
+        } else {
+          line('M123,120 L133,111 L142,115 L154,103', 'green');
+        }
+      }
       addText(arrival, n.title, n.w / 2, 260, 34, 'ink', 700, 'middle', n.w);
       addText(arrival, n.sub || 'Customer', n.w / 2, 292, 23, 'ink-muted', 400, 'middle', n.w);
-      boardPersona = { travel, gait, legs };
+      boardPersonas[id] = { travel, gait, legs, walker, workstation };
       els[id] = [g];
       g.addEventListener('click', () => openCard(id, g));
       g.addEventListener('keydown', (event) => {
@@ -319,6 +357,21 @@
     el('path', { d: box, class: 'wb-glow' }, g);
     el('path', { d: roughRect(n.x, n.y, n.w, n.h, rand, 2.5), class: 'wb-stroke', pathLength: 1 }, g);
     el('path', { d: roughRect(n.x, n.y, n.w, n.h, rand, 3.5), class: 'wb-stroke wb-stroke-2', pathLength: 1 }, g);
+    if ((n.slot === 'employee' || n.actorSlot === 'employee') && !n.chip) {
+      const character = CHARACTERS[employeeRecord.character] || CHARACTERS.marketer;
+      const avatar = el('g', {
+        class: 'wb-employee-avatar',
+        transform: `translate(${n.x + 12},${n.y + 20}) scale(.3)`,
+      }, g);
+      character.forEach(([ink, d], index) => {
+        el('path', {
+          d,
+          class: 'wb-stroke',
+          pathLength: 1,
+          style: `--c:${inkVar(ink)};--d:${(index * 0.12) / speed}s`,
+        }, avatar);
+      });
+    }
 
     const t = el('g', { class: 'wb-el wb-txt', 'pointer-events': n.drillDown ? 'none' : null }, layers.text);
     const actions = [
@@ -340,13 +393,13 @@
       addText(t, n.title, tx, n.y + (subtitle ? 31 : n.h / 2 + 9), 25, 'ink', 700, 'start', n.x + n.w - tx - 12 - room);
       if (subtitle) addText(t, subtitle, tx, n.y + n.h - 16, 18, n.ink, 400, 'start', n.x + n.w - tx - 12);
     } else {
-      let tx = n.x + 18;
+      let tx = n.x + (n.slot === 'employee' || n.actorSlot === 'employee' ? 84 : 18);
       if (n.logo) {
         addLogo(t, n.logo, n.x + 18, n.y + 18, 36);
-        tx = n.x + 66;
+        tx = Math.max(tx, n.x + 66);
       }
       addText(t, n.title, tx, n.y + 46, 27, 'ink', 700, 'start', n.x + n.w - tx - 14 - room);
-      if (n.sub) addText(t, n.sub, n.x + 18, n.y + n.h - 22, 19, n.ink, 400, 'start', n.w - 32);
+      if (n.sub) addText(t, n.sub, tx, n.y + n.h - 22, 19, n.ink, 400, 'start', n.x + n.w - tx - 14);
       if (n.optional) addText(t, 'optional', n.x + n.w - 12 - room, n.y + 20, 14, 'ink-muted', 400, 'end');
     }
     els[id] = [g, t];
@@ -536,7 +589,7 @@
       class: `wb-el wb-link wb-flow-${flow}${link.dash ? ' wb-dash' : ''}`,
       style: `--c:${inkVar(link.ink)}`,
       role: 'img',
-      'aria-label': `${nodeView(link.from).title} to ${nodeView(link.to).title}: ${FLOW_LABELS[flow] || FLOW_LABELS.intra}`,
+      'aria-label': link.ariaLabel || `${nodeView(link.from).title} to ${nodeView(link.to).title}: ${FLOW_LABELS[flow] || FLOW_LABELS.intra}`,
     }, layers.links);
     const attrs = { d, class: 'wb-stroke', 'marker-end': `url(#wb-mk-${link.ink})` };
     if (link.both) attrs['marker-start'] = `url(#wb-mk-${link.ink})`;
@@ -702,7 +755,7 @@
     fits = [];
     shown.clear();
     personaWalk = null;
-    boardPersona = null;
+    boardPersonas = {};
     experienceGuide = null;
     platformGuide = null;
     focusProgress = 0;
@@ -935,8 +988,9 @@
     for (const key of ['x', 'y', 'width', 'height']) {
       platformGuide.outline.setAttribute(key, fx(value(from[key], to[key])));
     }
-    platformGuide.title.setAttribute('x', fx(value(1440, 560)));
-    platformGuide.title.setAttribute('y', fx(value(755, 594)));
+    // Expanded: the title sits centred above the dotted boundary, never inside it.
+    platformGuide.title.setAttribute('x', fx(value(from.x + from.width / 2, to.x + to.width / 2)));
+    platformGuide.title.setAttribute('y', fx(value(755, to.y - 18)));
     platformGuide.subtitle.setAttribute('visibility', progress < 0.5 ? 'visible' : 'hidden');
   }
 
@@ -962,9 +1016,10 @@
     if (personaWalk) {
       const progress = Math.min(1, (clock - personaWalk.start) / 1200);
       const swing = Math.sin(progress * Math.PI * 8) * 22 * Math.min(1, (1 - progress) * 5);
-      boardPersona.travel.setAttribute('transform', `translate(${fx(-210 * (1 - progress))},0)`);
-      boardPersona.gait.setAttribute('transform', `translate(0,${fx(-Math.abs(Math.sin(progress * Math.PI * 8)) * 4)})`);
-      boardPersona.legs.forEach((leg, index) => leg.setAttribute('transform', `rotate(${fx(index ? -swing : swing)} 95 172)`));
+      const { travel, gait, legs } = personaWalk.persona;
+      travel.setAttribute('transform', `translate(${fx(-210 * (1 - progress))},0)`);
+      gait.setAttribute('transform', `translate(0,${fx(-Math.abs(Math.sin(progress * Math.PI * 8)) * 4)})`);
+      legs.forEach((leg, index) => leg.setAttribute('transform', `rotate(${fx(index ? -swing : swing)} 95 172)`));
       if (progress === 1) finishPersonaWalk();
     }
     for (let i = waiters.length - 1; i >= 0; i -= 1) {
@@ -1028,7 +1083,10 @@
 
   function showReturnArrow(id) {
     if (!shown.has(id) || !enabled(id)) return;
-    els[id][0].firstElementChild.setAttribute('marker-start', `url(#wb-mk-${data.board.links[id].ink})`);
+    const link = data.board.links[id];
+    const group = els[id][0];
+    group.firstElementChild.setAttribute('marker-start', `url(#wb-mk-${link.ink})`);
+    if (link.returnAriaLabel) group.setAttribute('aria-label', link.returnAriaLabel);
   }
 
   function revealStepInstantly(step) {
@@ -1039,15 +1097,25 @@
   }
 
   function finishPersonaWalk() {
+    if (!personaWalk) return;
+    const { travel, gait, legs, walker, workstation } = personaWalk.persona;
     personaWalk = null;
-    if (!boardPersona) return;
-    for (const part of [boardPersona.travel, boardPersona.gait, ...boardPersona.legs]) part.removeAttribute('transform');
+    for (const part of [travel, gait, ...legs]) part.removeAttribute('transform');
+    if (workstation) {
+      walker.style.opacity = '0';
+      workstation.classList.add('settled');
+    }
   }
 
-  function startPersonaWalk() {
-    if (reduce || !boardPersona) return;
-    personaWalk = { start: clock };
-    boardPersona.travel.setAttribute('transform', 'translate(-210,0)');
+  function startPersonaWalk(ids = []) {
+    if (reduce) return;
+    const id = ids.find((candidate) => boardPersonas[candidate]);
+    if (!id) return;
+    const persona = boardPersonas[id];
+    personaWalk = { start: clock, persona };
+    persona.walker.style.opacity = '1';
+    persona.workstation?.classList.remove('settled');
+    persona.travel.setAttribute('transform', 'translate(-210,0)');
   }
 
   function lit(id) {
@@ -1157,9 +1225,16 @@
       for (const key of ['title', 'panel', 'thought', 'moment', 'say', 'ask']) resolved[key] = interpolate(resolved[key]);
       return { id, ...resolved };
     });
+    const anchored = includeBoardActorAnchors(chapters, data.board.nodes);
+    chapters = anchored.chapters;
     const finalChapter = chapters.at(-1);
+    const valueActorIds = anchored.actorIds.filter((id) => {
+      const node = data.board.nodes[id];
+      return node.x < FULL[0] + FULL[2] && node.x + node.w > FULL[0]
+        && node.y < FULL[1] + FULL[2] * BOARD_RATIO && node.y + node.h > FULL[1];
+    });
     chapters.push({
-      id: 'value', value: true, title: 'Why it matters', cam: FULL, steps: [],
+      id: 'value', value: true, title: 'Why it matters', cam: FULL, steps: [], boardActorIds: valueActorIds,
       ...(finalChapter?.scene ? { scene: finalChapter.scene, focus: finalChapter.focus } : {}),
       ...(viewId === 'employee' ? { actor: 'employee' } : {}),
       panel: 'Why it matters', thought: lens.valueThought || 'So what does this mean for us?',
@@ -1206,7 +1281,7 @@
 
   function updateStrip(chapter, instant) {
     const actor = actorFor(chapter);
-    const personaOnBoard = PERSONA_SCENES.includes(chapter.scene);
+    const personaOnBoard = PERSONA_SCENES.includes(chapter.scene) || chapter.boardActorIds?.length > 0;
     strip.character.style.display = personaOnBoard ? 'none' : '';
     strip.tail.setAttribute('visibility', personaOnBoard ? 'hidden' : 'visible');
     strip.bubble.setAttribute('transform', personaOnBoard ? 'translate(-210,0)' : 'translate(0,0)');
@@ -1230,7 +1305,7 @@
         setCam(cameraForBounds(stepBounds, step.cam || chapters[index].cam || FULL));
       }
       if (step.show) reveal(step.show, false, step.gap);
-      if (step.walk) startPersonaWalk();
+      if (step.walk) startPersonaWalk(step.show);
       if (step.flash) step.flash.forEach(flash);
       if (step.pulse) step.pulse.forEach(spawnPulse);
       await sleep(step.wait || 700);
@@ -1303,6 +1378,7 @@
     broadcast();
     setCam(['experience', 'marketer'].includes(chapter.scene) ? chapter.cam : cameraForBounds(sceneBounds, chapter.cam || FULL), options.instant);
     if (chapter.value) {
+      if (chapter.boardActorIds?.length) reveal(chapter.boardActorIds, options.instant);
       shown.forEach(lit);
       runValue(token);
       return;
@@ -2193,10 +2269,11 @@
 
   async function loadStoryData() {
     const [storyData, layout] = await Promise.all([
-      import(new URL('architecture-data.mjs?v=20261216b', window.location.href)),
-      import(new URL('architecture-layout.mjs?v=20261216b', window.location.href)),
+      import(new URL('architecture-data.mjs?v=20261216h', window.location.href)),
+      import(new URL('architecture-layout.mjs?v=20261216j', window.location.href)),
     ]);
     const { mergeArchitectureTracks } = storyData;
+    includeBoardActorAnchors = storyData.includeBoardActorAnchors;
     architectureElementEnabled = storyData.architectureElementEnabled;
     architectureChapterIncluded = storyData.architectureChapterIncluded;
     architectureLayouts = layout.ARCHITECTURE_LAYOUTS;
