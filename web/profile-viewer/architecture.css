@@ -145,6 +145,8 @@
   display: grid;
   gap: 0.7rem;
   width: min(24rem, 90vw);
+  max-height: 65vh;
+  overflow: auto;
   padding: 1rem;
   border: 1px solid var(--dash-border);
   border-radius: var(--dash-radius-sm);
@@ -159,8 +161,10 @@
 .wb-tech-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 0.6rem; align-items: center; }
 .wb-tech-check { display: flex; gap: 0.5rem; align-items: center; font: 600 0.88rem 'Inter', system-ui, sans-serif; color: var(--dash-text); cursor: pointer; }
 .wb-tech-check input { width: 1.05rem; height: 1.05rem; accent-color: var(--dash-blue); }
-.wb-tech-panel select {
+body.home-dashboard-concierge #wb-tech select {
   height: 2.2rem;
+  width: 100%;
+  min-width: 0;
   padding: 0 1.6rem 0 0.6rem;
   border: 1px solid var(--dash-input-border);
   border-radius: var(--dash-radius-control);
@@ -168,6 +172,18 @@
   color: var(--dash-text);
   font: 500 0.85rem 'Inter', system-ui, sans-serif;
 }
+.wb-tech-destinations {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.45rem 0.65rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius-control);
+}
+.wb-tech-destinations input { flex: 0 0 auto; }
 .wb-tech-panel select:disabled { opacity: 0.45; }
 .wb-tech-panel select:focus-visible, .wb-tech-check input:focus-visible { outline: 2px solid var(--dash-focus-ring); outline-offset: 2px; }
 .wb-tech-hint { margin: 0; font-size: var(--dash-font-detail); line-height: 1.45; color: var(--dash-muted); }

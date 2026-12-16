@@ -260,6 +260,14 @@
     }
     if (!node.slot) return node;
     const slot = stack.slots[node.slot] || {};
+    if (node.slot === 'ads' && slot.destinations?.length) {
+      const names = slot.destinations.map(({ label }) => label);
+      return {
+        ...node, title: names.length > 1 ? `Paid media (${names.length})` : names[0], logo: slot.logo,
+        sub: names.length > 1 ? `${names.slice(0, 2).join(' · ')}${names.length > 2 ? ` +${names.length - 2}` : ''}` : node.sub,
+        info: { ...node.info, tech: `Selected destinations: ${names.join(', ')}. ${node.info.tech}` },
+      };
+    }
     return { ...node, title: slot.label || node.title, logo: slot.logo };
   }
 
@@ -973,6 +981,7 @@
       const p = pulses[j];
       const q = (clock - p.t0) / p.dur;
       if (q > 1) {
+        if (p.returnArrow) showReturnArrow(p.id);
         p.g.remove();
         pulses.splice(j, 1);
       } else if (q < 0) {
@@ -1007,7 +1016,7 @@
       const text = el('text', { x: 0, y: 7, 'text-anchor': 'middle', 'font-size': 19, 'font-weight': 700, class: 'wb-hand wb-pulse-text' }, label);
       text.textContent = o.label;
     }
-    pulses.push({ g, path, len: path.getTotalLength(), t0: clock + (o.delay || 0), dur: o.dur || 950, rev: Boolean(o.rev), dots, label });
+    pulses.push({ id: o.l, g, path, len: path.getTotalLength(), t0: clock + (o.delay || 0), dur: o.dur || 950, rev: Boolean(o.rev), returnArrow: o.returnArrow, dots, label });
   }
 
   function clearPulses() {
@@ -1016,6 +1025,18 @@
   }
 
   /* ---------- reveal ---------- */
+
+  function showReturnArrow(id) {
+    if (!shown.has(id) || !enabled(id)) return;
+    els[id][0].firstElementChild.setAttribute('marker-start', `url(#wb-mk-${data.board.links[id].ink})`);
+  }
+
+  function revealStepInstantly(step) {
+    if (step.show) reveal(step.show, true);
+    for (const pulse of step.pulse || []) {
+      if (pulse.returnArrow) showReturnArrow(pulse.l);
+    }
+  }
 
   function finishPersonaWalk() {
     personaWalk = null;
@@ -1074,6 +1095,10 @@
 
   function resetBoard() {
     finishPersonaWalk();
+    for (const id of shown) {
+      const link = data.board.links[id];
+      if (link && !link.both) els[id][0].firstElementChild.removeAttribute('marker-start');
+    }
     Object.values(els).flat().forEach((e) => {
       e.classList.remove('show', 'instant', 'flash', 'dim');
       e.style.removeProperty('--d');
@@ -1247,7 +1272,7 @@
   function revealBefore(index) {
     for (let i = 0; i < index; i += 1) {
       if (sceneFor(chapters[i]) !== sceneFor(chapters[index])) continue;
-      for (const step of chapters[i].steps) if (step.show) reveal(step.show, true);
+      chapters[i].steps.forEach(revealStepInstantly);
     }
     dimShown();
   }
@@ -1283,7 +1308,7 @@
       return;
     }
     if (reduce || options.complete) {
-      chapter.steps.forEach((step) => step.show && reveal(step.show, true));
+      chapter.steps.forEach(revealStepInstantly);
       return;
     }
     runScene(i, token).then((finished) => {
@@ -1604,12 +1629,22 @@
     return Object.fromEntries(data.techCategories.map(({ id }) => [id, { on: true, vendor: preset.vendors[id] }]));
   }
 
+  function validVendorSelection(category, value, on) {
+    if (typeof value !== 'string') return false;
+    if (category.id !== 'ads') return category.vendors.some(({ id }) => id === value);
+    if (!value) return !on;
+    const ids = value.split('|');
+    return new Set(ids).size === ids.length && ids.every((id) => category.vendors.some((vendor) => vendor.id === id));
+  }
+
   function applyTech() {
     techOn = Object.fromEntries(data.techCategories.map(({ id }) => [id, tech[id].on]));
     stack = {
-      slots: Object.fromEntries(data.techCategories.map(({ id, vendors }) => [
-        id, vendors.find((vendor) => vendor.id === tech[id].vendor),
-      ])),
+      slots: Object.fromEntries(data.techCategories.map(({ id, vendors, label }) => {
+        if (id !== 'ads') return [id, vendors.find((vendor) => vendor.id === tech[id].vendor)];
+        const destinations = vendors.filter((vendor) => tech[id].vendor.split('|').includes(vendor.id));
+        return [id, { ...(destinations.length === 1 ? destinations[0] : { label }), destinations }];
+      })),
     };
   }
 
@@ -1624,7 +1659,7 @@
     if (saved && typeof saved === 'object') {
       for (const category of data.techCategories) {
         const entry = saved[category.id];
-        if (entry && typeof entry.on === 'boolean' && category.vendors.some(({ id }) => id === entry.vendor)) {
+        if (entry && typeof entry.on === 'boolean' && validVendorSelection(category, entry.vendor, entry.on)) {
           tech[category.id] = { on: entry.on, vendor: entry.vendor };
         }
       }
@@ -1644,6 +1679,22 @@
       box.type = 'checkbox';
       box.dataset.tech = category.id;
       label.append(box, document.createTextNode(category.label));
+      if (category.id === 'ads') {
+        const choices = document.createElement('fieldset');
+        choices.className = 'wb-tech-destinations';
+        choices.setAttribute('aria-label', 'Paid media destinations');
+        for (const { id, label: name } of category.vendors) {
+          const option = document.createElement('label');
+          option.className = 'wb-tech-check';
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.dataset.adDestination = id;
+          option.append(input, document.createTextNode(name));
+          choices.append(option);
+        }
+        row.append(label, choices);
+        return row;
+      }
       const vendor = document.createElement('select');
       vendor.dataset.techVendor = category.id;
       vendor.setAttribute('aria-label', `${category.label} vendor`);
@@ -1659,6 +1710,14 @@
       const box = $('tech-list').querySelector(`[data-tech="${category.id}"]`);
       const vendor = $('tech-list').querySelector(`[data-tech-vendor="${category.id}"]`);
       box.checked = tech[category.id].on;
+      if (category.id === 'ads') {
+        const selected = tech.ads.vendor.split('|');
+        for (const input of $('tech-list').querySelectorAll('[data-ad-destination]')) {
+          input.checked = selected.includes(input.dataset.adDestination);
+          input.disabled = !tech.ads.on;
+        }
+        continue;
+      }
       vendor.value = tech[category.id].vendor;
       vendor.disabled = !tech[category.id].on;
     }
@@ -1693,9 +1752,16 @@
       onTechChange();
     });
     $('tech-list').addEventListener('change', (event) => {
-      const { tech: onId, techVendor } = event.target.dataset;
-      if (onId) tech[onId] = { ...tech[onId], on: event.target.checked };
-      else if (techVendor) tech[techVendor] = { ...tech[techVendor], vendor: event.target.value };
+      const { tech: onId, techVendor, adDestination } = event.target.dataset;
+      if (onId) {
+        tech[onId] = { ...tech[onId], on: event.target.checked };
+        if (onId === 'ads' && tech.ads.on && !tech.ads.vendor) tech.ads.vendor = data.stacks[0].vendors.ads;
+      } else if (adDestination) {
+        const vendor = [...$('tech-list').querySelectorAll('[data-ad-destination]:checked')]
+          .map((input) => input.dataset.adDestination).join('|');
+        tech.ads = { on: Boolean(vendor), vendor };
+        if (!vendor) $('tech-list').querySelector('[data-tech="ads"]').focus();
+      } else if (techVendor) tech[techVendor] = { ...tech[techVendor], vendor: event.target.value };
       else return;
       onTechChange();
     });
@@ -1814,7 +1880,7 @@
         const vendor = raw.replace(/^!/, '');
         tech[categoryId] = {
           on: !raw.startsWith('!'),
-          vendor: category.vendors.some(({ id }) => id === vendor) ? vendor : tech[categoryId].vendor,
+          vendor: validVendorSelection(category, vendor, !raw.startsWith('!')) ? vendor : tech[categoryId].vendor || data.stacks[0].vendors[categoryId],
         };
       }
       applyTech();

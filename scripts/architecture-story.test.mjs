@@ -172,7 +172,7 @@ test('ingest drill-down explains every collection method without implying lake-t
   assert.ok(lens.chapters.every((id) => chapters[id].scene === 'ingest'));
   const revealed = lens.chapters.flatMap((id) => chapters[id].steps.flatMap((step) => step.show ?? []));
   assert.equal(revealed[0], 'if-persona', 'start from what the persona did');
-  for (const id of ['if-l-sdk-edge', 'if-l-server-edge', 'if-l-stream-connect', 'if-l-crm-batch', 'if-l-warehouse-fac',
+  for (const id of ['if-l-sdk-edge', 'if-l-server-edge', 'if-l-stream-connect', 'if-l-crm-batch', 'if-l-fac-warehouse',
     'if-l-fac-audiences', 'if-l-datasets-profile', 'if-l-datasets-lake']) assert.ok(revealed.includes(id), `${id}: not drawn`);
   assert.ok(!Object.values(board.links).some((link) => link.from === 'if-lake' && link.to === 'if-profile'), 'the lake does not feed Profile');
   assert.ok(!Object.values(board.links).some((link) => link.from === 'if-fac' && link.to === 'if-datasets'), 'federated audiences do not copy warehouse data');
@@ -184,6 +184,38 @@ test('ingest drill-down explains every collection method without implying lake-t
   assert.match(say('ifl-federated'), /not copied/);
   assert.match(say('ifl-land'), /Only datasets that are enabled for Profile/);
   assert.match(engine, /`Open \$\{data\.lenses\[node\.drillDown\]\.label\}`/, 'card drill label must follow the target track');
+});
+
+test('federated audience scenes send a warehouse query before returning qualifying members', () => {
+  for (const [chapterId, fac, warehouse, query] of [
+    ['experience-enterprise', 'xp-fac', 'xp-warehouse', 'xp-fac-warehouse'],
+    ['ifl-federated', 'if-fac', 'if-warehouse', 'if-l-fac-warehouse'],
+    ['act-federated', 'act-fac', 'act-warehouse', 'act-l-fac-warehouse'],
+  ]) {
+    const link = board.links[query];
+    assert.deepEqual([link.from, link.to, link.flow], [fac, warehouse, 'egress']);
+    assert.ok(!link.both, 'only the warehouse arrowhead should be drawn initially');
+    const { steps } = chapters[chapterId];
+    const linksBetween = steps.flatMap((step) => step.show ?? []).filter((id) => {
+      const candidate = board.links[id];
+      return candidate && [fac, warehouse].includes(candidate.from) && [fac, warehouse].includes(candidate.to);
+    });
+    assert.deepEqual(linksBetween, [query]);
+    const pulses = steps.flatMap((step) => step.pulse ?? []).filter(({ l }) => l === query);
+    assert.deepEqual(pulses.map(({ rev, returnArrow }) => [Boolean(rev), Boolean(returnArrow)]), [[false, false], [true, true]]);
+    assert.equal(architectureElementEnabled(board, query, { tech: { warehouse: false } }), false);
+  }
+  const endpoints = ({ path }) => {
+    const points = [...path.matchAll(/(\d+),(\d+)/g)].map(([, x, y]) => [Number(x), Number(y)]);
+    return [points[0], points.at(-1)];
+  };
+  const assertNearSide = ([x, y], node, side) => {
+    const gap = side === 'left' ? node.x - x : x - (node.x + node.w);
+    assert.ok(gap >= 0 && gap <= 8 && y > node.y && y < node.y + node.h, `${side} connector misses ${node.title}`);
+  };
+  const [queryStart, queryEnd] = endpoints(board.links['xp-fac-warehouse']);
+  assertNearSide(queryStart, board.nodes['xp-fac'], 'left');
+  assertNearSide(queryEnd, board.nodes['xp-warehouse'], 'right');
 });
 
 test('every chapter draws its own prerequisites, so any talk-track order renders correctly', () => {
@@ -554,6 +586,12 @@ test('step three expands AEP and explains event, dataset, Profile and identity p
   assert.ok(drawn.indexOf('xp-ingest') < drawn.indexOf('xp-lake'));
   assert.ok(drawn.indexOf('xp-lake') < drawn.indexOf('xp-profile'));
   assert.ok(drawn.indexOf('xp-profile') < drawn.indexOf('xp-identity'));
+  const identity = board.nodes['xp-identity'];
+  const profile = board.nodes['xp-profile'];
+  assert.ok(identity.x >= profile.x && identity.x + identity.w <= profile.x + profile.w);
+  assert.ok(identity.y > profile.y + profile.h, 'Identity Service should sit directly below Profile');
+  assert.equal(board.links['xp-identity-profile'].fromSide, 't');
+  assert.equal(board.links['xp-identity-profile'].toSide, 'b');
   for (const id of ['xp-ingest', 'xp-lake', 'xp-identity', 'xp-profile']) {
     const node = board.nodes[id];
     assert.ok(node.x >= expandedFoundation.x && node.x + node.w <= expandedFoundation.x + expandedFoundation.width);
@@ -590,7 +628,7 @@ test('the Full story progresses through customer records, optional systems, deci
   assert.ok(board.nodes['xp-channels'].x + board.nodes['xp-channels'].w <= 1920);
   const drawn = (chapterId) => new Set(chapters[chapterId].steps.flatMap((step) => step.show || []));
   assert.ok(drawn('experience-identity').has('xp-record-lake'));
-  assert.ok(drawn('experience-enterprise').has('xp-warehouse-fac'));
+  assert.ok(drawn('experience-enterprise').has('xp-fac-warehouse'));
   assert.ok(drawn('experience-enterprise').has('xp-fac-rtcdp'));
   assert.ok(drawn('experience-personalize').has('xp-decision-edge'));
   assert.ok(drawn('experience-follow-up').has('xp-ajo-channels'));

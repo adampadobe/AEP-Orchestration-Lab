@@ -300,14 +300,15 @@
         "fromSide": "b",
         "toSide": "t"
       },
-      "act-l-warehouse-fac": {
-        "from": "act-warehouse",
-        "to": "act-fac",
+      "act-l-fac-warehouse": {
+        "from": "act-fac",
+        "to": "act-warehouse",
         "ink": "teal",
-        "flow": "ingress",
-        "fromSide": "t",
-        "toSide": "b",
-        "both": true
+        "flow": "egress",
+        "fromSide": "b",
+        "toSide": "t",
+        "fromAt": 0.5,
+        "toAt": 0.5
       },
       "act-l-fac-audiences": {
         "from": "act-fac",
@@ -451,7 +452,7 @@
         200,
         1920
       ],
-      "say": "Federated Audience Composition runs queries in the customer's warehouse, such as Snowflake, Google BigQuery, Databricks or Amazon Redshift. The warehouse data is not copied; only the resulting audience, with any enrichment attributes the team selects, comes into Experience Platform as an external audience that can be activated.",
+      "say": "Federated Audience Composition sends the query to the customer's supported warehouse, such as Snowflake. The warehouse evaluates the configured match keys and rules in place. The qualifying audience and any selected enrichment fields come into Experience Platform as an external audience that can be activated. The source tables are not copied.",
       "ask": "Which audiences already live in your warehouse today?",
       "steps": [
         {
@@ -468,19 +469,23 @@
           "show": [
             "act-warehouse",
             "act-fac",
-            "act-l-warehouse-fac"
+            "act-l-fac-warehouse"
           ],
           "wait": 900
         },
         {
           "pulse": [
             {
-              "l": "act-l-warehouse-fac",
+              "l": "act-l-fac-warehouse",
               "ink": "teal",
               "label": "query in place"
             }
           ],
           "wait": 1300
+        },
+        {
+          "pulse": [{ "l": "act-l-fac-warehouse", "ink": "teal", "label": "qualifying members", "rev": true, "returnArrow": true }],
+          "wait": 1100
         },
         {
           "show": [

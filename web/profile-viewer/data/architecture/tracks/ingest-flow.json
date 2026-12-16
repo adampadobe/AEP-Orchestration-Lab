@@ -177,7 +177,7 @@
         "h": 100,
         "ink": "teal",
         "title": "Federated Audience Composition",
-        "sub": "query in place · audience membership only",
+        "sub": "query in place · qualifying audience",
         "info": {
           "what": "Audience composition that runs inside a supported customer warehouse.",
           "value": "Use warehouse data without moving it into Experience Platform.",
@@ -252,7 +252,7 @@
         "info": {
           "what": "Audiences built in Experience Platform or returned from the warehouse.",
           "value": "Activate the right people without moving raw data.",
-          "tech": "Federated audiences arrive as membership only and follow the same activation governance."
+          "tech": "Federated audiences can include selected enrichment fields and follow the same activation governance."
         }
       }
     },
@@ -337,14 +337,15 @@
         "toSide": "l",
         "toAt": 0.898
       },
-      "if-l-warehouse-fac": {
-        "from": "if-warehouse",
-        "to": "if-fac",
+      "if-l-fac-warehouse": {
+        "from": "if-fac",
+        "to": "if-warehouse",
         "ink": "teal",
-        "flow": "ingress",
-        "fromSide": "r",
-        "toSide": "l",
-        "both": true
+        "flow": "egress",
+        "fromSide": "l",
+        "toSide": "r",
+        "fromAt": 0.5,
+        "toAt": 0.5
       },
       "if-l-fac-audiences": {
         "from": "if-fac",
@@ -602,26 +603,30 @@
         200,
         1920
       ],
-      "say": "Some data should stay where it is. Federated Audience Composition runs audience logic directly in a supported warehouse such as Snowflake, Google BigQuery or Databricks. Only the resulting audience membership comes back into Experience Platform, ready for Real-Time CDP or Journey Optimizer. The raw warehouse tables are not copied.",
+      "say": "Federated Audience Composition sends the query to a supported warehouse such as Snowflake. The warehouse matches the configured keys and evaluates the audience rules in place, like a SQL join. The qualifying audience records and any selected enrichment fields come back for Real-Time CDP or Journey Optimizer. The raw warehouse tables are not copied.",
       "ask": "Which data must stay in the warehouse for cost, residency or governance reasons?",
       "steps": [
         {
           "show": [
             "if-warehouse",
             "if-fac",
-            "if-l-warehouse-fac"
+            "if-l-fac-warehouse"
           ],
           "wait": 900
         },
         {
           "pulse": [
             {
-              "l": "if-l-warehouse-fac",
+              "l": "if-l-fac-warehouse",
               "ink": "teal",
               "label": "query in place"
             }
           ],
           "wait": 1300
+        },
+        {
+          "pulse": [{ "l": "if-l-fac-warehouse", "ink": "teal", "label": "qualifying members", "rev": true, "returnArrow": true }],
+          "wait": 1100
         },
         {
           "show": [
@@ -635,7 +640,7 @@
             {
               "l": "if-l-fac-audiences",
               "ink": "teal",
-              "label": "membership only"
+              "label": "resulting audience"
             }
           ],
           "wait": 1200

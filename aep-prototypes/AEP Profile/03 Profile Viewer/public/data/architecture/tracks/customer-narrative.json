@@ -89,11 +89,12 @@
       "thought": "What data do we already trust?",
       "moment": "The data lake and Profile are only part of the picture. Customer-owned warehouses and other platforms remain important choices.",
       "cam": [0, 300, 1920],
-      "say": "Keep customer systems visibly outside the Adobe boundary. Where supported and appropriate, Federated Audience Composition can query a supported warehouse in place; otherwise, selected data can be ingested through a separately designed route. Real-Time CDP can govern audience activation to configured destinations when there is a real use case. These are options to validate, not mandatory additions to every architecture.",
+      "say": "Keep customer systems outside the Adobe boundary. Federated Audience Composition sends the query to a supported warehouse such as Snowflake. Think of it like a SQL join: the warehouse evaluates the configured match keys and rules against its own tables, and the result tells us who qualifies for the audience. Only the matching audience records and any selected enrichment fields come back; the source tables stay in the warehouse. Real-Time CDP can then govern activation to configured destinations. These are options to validate, not mandatory additions to every architecture.",
       "ask": "Which source stays authoritative in your environment, and is there a real need to activate an audience into another system?",
       "steps": [
-        { "show": ["xp-warehouse", "xp-fac", "xp-profile", "xp-warehouse-fac"], "wait": 900 },
-        { "pulse": [{ "l": "xp-warehouse-fac", "ink": "teal", "label": "supported query in place" }], "wait": 1100 },
+        { "show": ["xp-warehouse", "xp-fac", "xp-profile", "xp-fac-warehouse"], "wait": 900 },
+        { "pulse": [{ "l": "xp-fac-warehouse", "ink": "teal", "label": "send query · match keys & rules" }], "wait": 1100 },
+        { "pulse": [{ "l": "xp-fac-warehouse", "ink": "teal", "label": "return qualifying members", "rev": true, "returnArrow": true }], "wait": 1100 },
         { "show": ["xp-rtcdp", "xp-profile-rtcdp", "xp-fac-rtcdp"], "wait": 1000 },
         { "pulse": [{ "l": "xp-profile-rtcdp", "ink": "yellow", "label": "governed audience path" }], "wait": 1200 },
         { "show": ["xp-paid-media", "xp-rtcdp-paid-media"], "wait": 850 },
@@ -513,8 +514,8 @@
         }
       },
       "xp-identity": {
-        "x": 760, "y": 770, "w": 210, "h": 90,
-        "ink": "teal", "title": "Identity Service", "sub": "eligible identity signals",
+        "x": 1025, "y": 884, "w": 240, "h": 60,
+        "ink": "teal", "title": "Identity Service",
         "info": {
           "what": "Identity Service relates identifiers when appropriately configured identity signals are provided.",
           "value": "Explain how permitted identities can connect interactions across channels.",
@@ -652,8 +653,8 @@
         "expand": {
           "title": "How Federated Audience Composition works",
           "items": [
-            { "title": "Query in place", "sub": "audience logic runs in the supported warehouse" },
-            { "title": "Audience membership only", "sub": "raw warehouse data is not copied into AEP" },
+            { "title": "Send the query", "sub": "the warehouse evaluates match keys and rules in place" },
+            { "title": "Return qualifying members", "sub": "selected fields can come back; source tables are not copied" },
             { "title": "Enrich and activate", "sub": "use the audience in Real-Time CDP or Journey Optimizer" }
           ]
         },
@@ -806,14 +807,14 @@
     "links": {
       "xp-edge-ingest": { "from": "xp-edge", "to": "xp-ingest", "ink": "orange", "flow": "ingress", "path": "M830,383 C850,485 480,520 480,630" },
       "xp-ingest-lake": { "from": "xp-ingest", "to": "xp-lake", "ink": "blue", "flow": "intra" },
-      "xp-ingest-profile": { "from": "xp-ingest", "to": "xp-profile", "ink": "green", "flow": "intra" },
-      "xp-ingest-identity": { "from": "xp-ingest", "to": "xp-identity", "ink": "teal", "flow": "intra" },
+      "xp-ingest-profile": { "from": "xp-ingest", "to": "xp-profile", "ink": "green", "flow": "intra", "path": "M656,658 C686,658 650,737 701,737 H913 C963,737 953,802 994,802" },
+      "xp-ingest-identity": { "from": "xp-ingest", "to": "xp-identity", "ink": "teal", "flow": "intra", "path": "M656,694 C685,694 667,757 704,757 H729 Q746,757 746,775 V878 Q746,900 768,900 H1019" },
       "xp-identity-profile": { "from": "xp-identity", "to": "xp-profile", "ink": "teal", "flow": "intra" },
       "xp-crm-ingest": { "from": "xp-crm", "to": "xp-record-ingest", "ink": "teal", "flow": "ingress", "path": "M270,655 C290,735 320,750 350,750 L620,750 C700,750 775,730 775,715" },
       "xp-record-lake": { "from": "xp-record-ingest", "to": "xp-lake", "ink": "blue", "flow": "ingress", "path": "M775,715 C770,745 590,744 515,770" },
-      "xp-record-identity": { "from": "xp-record-ingest", "to": "xp-identity", "ink": "teal", "flow": "intra", "fromSide": "b", "toSide": "t" },
-      "xp-warehouse-fac": { "from": "xp-warehouse", "to": "xp-fac", "ink": "teal", "flow": "ingress", "path": "M270,745 C520,745 750,750 900,750 C930,750 940,720 950,672" },
-      "xp-fac-rtcdp": { "from": "xp-fac", "to": "xp-rtcdp", "ink": "yellow", "flow": "activation", "path": "M1085,715 C1085,745 945,730 945,768 V875 Q945,895 970,895 H1300" },
+      "xp-record-identity": { "from": "xp-record-ingest", "to": "xp-identity", "ink": "teal", "flow": "intra", "path": "M854,721 C854,785 854,858 854,901 Q854,920 873,920 H1019" },
+      "xp-fac-warehouse": { "from": "xp-fac", "to": "xp-warehouse", "ink": "teal", "flow": "egress", "path": "M984,672 C950,672 973,731 922,731 L276,731" },
+      "xp-fac-rtcdp": { "from": "xp-fac", "to": "xp-rtcdp", "ink": "yellow", "flow": "activation", "path": "M1105,721 C1105,764 975,735 975,779 V946 Q975,965 995,965 H1284 Q1313,965 1313,934 Q1313,901 1334,901" },
       "xp-profile-rtcdp": { "from": "xp-profile", "to": "xp-rtcdp", "ink": "yellow", "flow": "activation", "fromSide": "r", "toSide": "l", "fromAt": 0.75, "toAt": 0.32 },
       "xp-profile-decision": { "from": "xp-profile", "to": "xp-decision", "ink": "green", "flow": "intra", "path": "M1225,770 Q1266,770 1266,728 V683 Q1266,663 1300,663" },
       "xp-edge-decision": { "from": "xp-edge", "to": "xp-decision", "ink": "orange", "flow": "ingress", "path": "M830,383 C980,470 1312,450 1312,574 V620" },
@@ -822,7 +823,7 @@
       "xp-profile-ajo": { "from": "xp-profile", "to": "xp-ajo", "ink": "green", "flow": "activation", "fromSide": "r", "toSide": "l", "fromAt": 0.2, "toAt": 0.65 },
       "xp-ajo-channels": { "from": "xp-ajo", "to": "xp-channels", "ink": "purple", "flow": "activation", "fromSide": "r", "toSide": "l" },
       "xp-rtcdp-paid-media": { "from": "xp-rtcdp", "to": "xp-paid-media", "ink": "yellow", "flow": "activation", "fromSide": "r", "toSide": "l" },
-      "xp-lake-cja": { "from": "xp-lake", "to": "xp-cja", "ink": "blue", "flow": "intra", "path": "M515,860 Q515,929 590,929 H1230 Q1272,929 1272,967 Q1272,992 1300,992" },
+      "xp-lake-cja": { "from": "xp-lake", "to": "xp-cja", "ink": "blue", "flow": "intra", "path": "M515,866 Q515,992 590,992 H1334" },
       "xp-cja-reporting": { "from": "xp-cja", "to": "xp-reporting", "ink": "blue", "flow": "egress", "fromSide": "r", "toSide": "l" },
       "xp-cja-bi": { "from": "xp-cja", "to": "xp-bi", "ink": "teal", "flow": "egress", "path": "M1445,1035 Q1445,1048 1420,1048 H340 Q285,1048 285,955 Q285,925 270,925" },
       "xp-person-channel": { "from": "xp-persona", "to": "xp-channel", "ink": "ink", "flow": "intra" },
