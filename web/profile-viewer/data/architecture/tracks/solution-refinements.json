@@ -2289,8 +2289,12 @@
         "to": "rft-render",
         "ink": "green",
         "flow": "activation",
-        "fromSide": "l",
-        "toSide": "r"
+        "fromSide": "b",
+        "toSide": "r",
+        "via": [
+          [1535, 640],
+          [565, 640]
+        ]
       },
       "rft-l-render-event": {
         "from": "rft-render",
@@ -2576,9 +2580,14 @@
         "to": "rfw-fusion",
         "ink": "ink-muted",
         "flow": "intra",
-        "fromSide": "b",
-        "toSide": "t",
-        "dash": true
+        "fromSide": "r",
+        "fromAt": 0.8,
+        "toSide": "r",
+        "dash": true,
+        "via": [
+          [1312, 430],
+          [1312, 720]
+        ]
       },
       "rff-l-source-version": {
         "from": "rff-source",
@@ -2674,8 +2683,15 @@
         "to": "rfc-order",
         "ink": "green",
         "flow": "intra",
-        "fromSide": "b",
-        "toSide": "t"
+        "fromSide": "l",
+        "fromAt": 0.8,
+        "toSide": "t",
+        "toAt": 0.2,
+        "via": [
+          [1270, 430],
+          [1270, 640],
+          [1448, 640]
+        ]
       },
       "rfc-l-commerce-order": {
         "from": "rfc-commerce",
@@ -2731,8 +2747,15 @@
         "to": "rfm-decision",
         "ink": "green",
         "flow": "intra",
-        "fromSide": "b",
-        "toSide": "t"
+        "fromSide": "l",
+        "fromAt": 0.8,
+        "toSide": "t",
+        "toAt": 0.2,
+        "via": [
+          [1270, 430],
+          [1270, 640],
+          [1448, 640]
+        ]
       },
       "rfm-l-scenario-decision": {
         "from": "rfm-scenario",
@@ -2839,9 +2862,15 @@
         "to": "rfc-transaction",
         "ink": "teal",
         "flow": "egress",
-        "fromSide": "r",
-        "toSide": "l",
-        "dash": true
+        "fromSide": "t",
+        "toSide": "b",
+        "dash": true,
+        "via": [
+          [390, 280],
+          [1900, 280],
+          [1900, 840],
+          [1610, 840]
+        ]
       },
       "rfe-l-view-extension": {
         "from": "rfe-view",
@@ -2937,8 +2966,13 @@
         "ink": "ink-muted",
         "flow": "intra",
         "fromSide": "l",
-        "toSide": "r",
-        "dash": true
+        "toSide": "l",
+        "toAt": 0.8,
+        "dash": true,
+        "via": [
+          [1270, 720],
+          [1270, 430]
+        ]
       }
     }
   },

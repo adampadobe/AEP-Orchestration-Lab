@@ -8,6 +8,7 @@
         "x": 55, "y": 525, "w": 345, "h": 115, "ink": "blue",
         "title": "Adobe CX Enterprise Coworker",
         "sub": "chat or compatible AI client",
+        "actorSlot": "employee",
         "info": {
           "what": "The employee submits a prompt in Coworker or a compatible AI client.",
           "value": "Start with a clear task and use fictional or non-sensitive inputs in the demo.",
@@ -132,7 +133,6 @@
       "cw-audit-event": { "from": "cw-harness", "to": "cw-audit", "fromSide": "r", "fromAt": 0.82, "toSide": "l", "via": [[1360, 632], [1360, 982]], "ink": "green" }
     },
     "notes": {
-      "cw-enterprise-label": { "x": 55, "y": 325, "ink": "blue", "label": true, "lines": ["EMPLOYEE / CLIENT"] },
       "cw-adobe-label": { "x": 895, "y": 325, "ink": "purple", "label": true, "lines": ["ADOBE ORCHESTRATION"] },
       "cw-model-label": { "x": 1445, "y": 490, "ink": "teal", "label": true, "lines": ["MODEL PROVIDER"] },
       "cw-write-label": { "x": 1212, "y": 900, "ink": "orange", "lines": ["only if approved"] }
@@ -147,7 +147,7 @@
       "ask": "Which inputs would your team exclude from prompts and attachments?",
       "cam": [0, 300, 1920],
       "steps": [
-        { "show": ["cw-enterprise-label", "cw-client", "cw-ims", "cw-sign-in", "cw-access", "cw-entitlement"] },
+        { "show": ["e-persona", "cw-client", "cw-ims", "cw-sign-in", "cw-access", "cw-entitlement"] },
         { "show": ["cw-adobe-label", "cw-harness", "cw-authorized", "cw-prompt", "cw-files", "cw-store"], "pulse": [{ "l": "cw-prompt", "ink": "purple" }] }
       ]
     },

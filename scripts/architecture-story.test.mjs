@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { architectureChapterIncluded, architectureElementEnabled, mergeArchitectureTracks } from '../web/profile-viewer/architecture-data.mjs';
-import { ARCHITECTURE_LAYOUTS, architectureZoneGeometry, prepareArchitectureLayout } from '../web/profile-viewer/architecture-layout.mjs';
+import { architectureChapterIncluded, architectureElementEnabled, includeBoardActorAnchors, mergeArchitectureTracks } from '../web/profile-viewer/architecture-data.mjs';
+import { ARCHITECTURE_LAYOUTS, architectureLinkCrossings, architectureLinkObstacles, architectureZoneGeometry, prepareArchitectureLayout } from '../web/profile-viewer/architecture-layout.mjs';
 
 const viewer = new URL('../web/profile-viewer/', import.meta.url);
 const read = (name) => JSON.parse(readFileSync(new URL(name, viewer), 'utf8'));
@@ -13,10 +13,64 @@ const { version, inks, board, stacks, techCategories, products, chapters, lenses
 const has = (object, key) => Object.hasOwn(object, key);
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
 const engine = readFileSync(new URL('architecture.js', viewer), 'utf8');
+const styles = readFileSync(new URL('architecture.css', viewer), 'utf8');
 const page = readFileSync(new URL('architecture.html', viewer), 'utf8');
 const characters = new Set([...engine.match(/const CHARACTERS = \{([\s\S]*?)\n {2}\};/)[1].matchAll(/^ {4}(\w+): /gm)].map((m) => m[1]));
 const slots = techCategories.map(({ id }) => id);
 const inkOk = (ink) => ink === undefined || ink === 'ink' || ink === 'ink-muted' || inks.includes(ink);
+
+function routeAnchor(node, side, at = 0.5) {
+  if (side === 't') return [node.x + node.w * at, node.y - 6];
+  if (side === 'b') return [node.x + node.w * at, node.y + node.h + 6];
+  if (side === 'l') return [node.x - 6, node.y + node.h * at];
+  return [node.x + node.w + 6, node.y + node.h * at];
+}
+
+function segmentIntersectsNode([x1, y1], [x2, y2], node, padding = 4) {
+  const left = node.x - padding;
+  const right = node.x + node.w + padding;
+  const top = node.y - padding;
+  const bottom = node.y + node.h + padding;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [
+    [-dx, x1 - left],
+    [dx, right - x1],
+    [-dy, y1 - top],
+    [dy, bottom - y1],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) {
+      if (t > t1) return false;
+      t0 = Math.max(t0, t);
+    } else {
+      if (t < t0) return false;
+      t1 = Math.min(t1, t);
+    }
+  }
+  return true;
+}
+
+function routeIntersections(id) {
+  const link = board.links[id];
+  const from = board.nodes[link.from];
+  const to = board.nodes[link.to];
+  const points = [
+    routeAnchor(from, link.fromSide, link.fromAt),
+    ...link.via,
+    routeAnchor(to, link.toSide, link.toAt),
+  ];
+  return Object.entries(board.nodes)
+    .filter(([nodeId, node]) => ![link.from, link.to].includes(nodeId) && node.layoutId === from.layoutId)
+    .filter(([, node]) => points.slice(1).some((point, index) => segmentIntersectsNode(points[index], point, node)))
+    .map(([nodeId]) => nodeId);
+}
 
 test('every architecture node is assigned to an in-bounds zone and ownership', () => {
   for (const [id, node] of Object.entries(board.nodes)) {
@@ -139,6 +193,103 @@ test('customer technology checklist hides unchecked systems and their flows ever
   assert.equal(architectureElementEnabled(board, 'xp-crm', { tech: { crm: true } }), true);
   assert.equal(architectureElementEnabled(board, 'xp-crm'), true, 'without a checklist every system is shown');
   assert.ok(page.includes('id="wb-tech"') && page.includes('id="wb-tech-list"'), 'customer technology checklist is missing');
+});
+
+test('connectors route around every box they can share the screen with', () => {
+  const obstacles = architectureLinkObstacles(story);
+  // The Full story's opening scene shrinks its top row when AEP expands; its hand-drawn paths are authored for that motion.
+  const animated = new Set(['experience']);
+  const crossings = Object.entries(board.links)
+    .filter(([, link]) => !(link.path && animated.has(board.nodes[link.from].layoutId)))
+    .map(([id, link]) => [id, architectureLinkCrossings(link, board.nodes, obstacles[id])])
+    .filter(([, hit]) => hit.length);
+  assert.deepEqual(crossings, [], 'route lines below or around boxes instead of through them');
+  const prompt = board.links['cw-prompt'];
+  assert.ok(prompt.via && !architectureLinkCrossings(prompt, board.nodes, ['cw-files']).length, 'the prompt line goes around Coworker file storage');
+  const aepTitle = engine.match(/platformGuide\.title\.setAttribute\('y', fx\(value\(755, to\.y - 18\)\)\)/);
+  assert.ok(aepTitle, 'the expanded Adobe Experience Platform title sits above its boundary');
+  assert.match(engine, /platformGuide\.title\.setAttribute\('x', fx\(value\(from\.x \+ from\.width \/ 2, to\.x \+ to\.width \/ 2\)\)\)/);
+});
+
+test('authored connector routes avoid the cards they pass between', () => {
+  const routed = [
+    'cs-l-insights-brief',
+    'cs-l-commerce-brief',
+    'cs-l-productapi-brief',
+    'l-stream-lake',
+    'l-ingest-lake',
+    'l-wh-fac',
+    'rft-l-activity-render',
+    'rfc-l-cart-order',
+    'rfc-l-external-transaction',
+    'rfw-l-plan-fusion',
+    'rfm-l-history-decision',
+    'rfcx-l-alt-cja',
+  ];
+  for (const id of routed) {
+    assert.ok(Array.isArray(board.links[id].via), `${id}: expected an authored route`);
+    assert.deepEqual(routeIntersections(id), [], `${id}: route crosses another card`);
+  }
+});
+
+test('Federated Audience Composition depicts query-out and audience-return directions accessibly', () => {
+  const link = board.links['l-wh-fac'];
+  assert.deepEqual([link.from, link.to, link.flow], ['a-fac', 'c-wh', 'egress']);
+  assert.equal(link.both, undefined, 'the warehouse arrow is shown first');
+  assert.ok(text(link.ariaLabel) && text(link.returnAriaLabel));
+  const facPulses = Object.values(chapters).flatMap(({ steps }) => steps.flatMap(({ pulse }) => pulse || []))
+    .filter(({ l }) => l === 'l-wh-fac');
+  assert.deepEqual(facPulses.map(({ rev, returnArrow }) => [Boolean(rev), Boolean(returnArrow)]), [
+    [false, false],
+    [true, true],
+  ]);
+  assert.ok(text(board.links['xp-fac-warehouse'].ariaLabel) && text(board.links['xp-fac-warehouse'].returnAriaLabel));
+  assert.match(engine, /if \(link\.returnAriaLabel\) group\.setAttribute\('aria-label', link\.returnAriaLabel\)/);
+});
+
+test('one board actor stays visible throughout each talk track', () => {
+  for (const [lensId, lens] of Object.entries(lenses)) {
+    const chaptersForLens = lens.chapters.map((id) => ({ id, ...chapters[id] }));
+    const { actorIds, chapters: anchored } = includeBoardActorAnchors(chaptersForLens, board.nodes);
+    if (!actorIds.length) continue;
+    for (const chapter of anchored) {
+      assert.ok(chapter.steps?.[0]?.show && actorIds.every((id) => chapter.steps[0].show.includes(id)),
+        `${lensId}/${chapter.id}: keep its persona or employee in the canvas`);
+    }
+    if (actorIds.some((id) => board.nodes[id].persona)) {
+      assert.ok(anchored[0].steps[0].walk, `${lensId}: animate the persona's opening arrival`);
+    }
+  }
+  assert.equal(board.nodes['cw-client'].actorSlot, 'employee', 'Coworker prompt flow identifies the employee in its client');
+  assert.ok(chapters['cw-submit'].steps[0].show.includes('e-persona'), 'Coworker opens with the employee persona');
+  assert.equal(board.notes['e-frame-note'].y, 4945, 'employee notes share the Agentic canvas offset');
+  assert.equal(board.notes['cw-adobe-label'].y, 4825, 'Coworker labels share the Agentic canvas offset');
+  const coworkerPlan = includeBoardActorAnchors(
+    lenses['coworker-prompt-flow'].chapters.map((id) => ({ id, ...chapters[id] })),
+    board.nodes,
+  ).chapters.find(({ id }) => id === 'cw-plan');
+  assert.ok(!coworkerPlan.steps[0].show.includes('cw-client'), 'keep an off-scene employee node out of unrelated camera bounds');
+  assert.ok(engine.includes('wb-employee-avatar'), 'employee-slot boxes draw the selected employee in the canvas');
+  assert.ok(engine.includes('wb-employee-workstation'), 'employee personas settle into an illustrated desk scene');
+});
+
+test('Edge and Journey Optimizer Decisioning share one request-return line', () => {
+  const link = board.links['xp-edge-decision'];
+  assert.deepEqual([link.from, link.to, link.flow], ['xp-edge', 'xp-decision', 'ingress']);
+  assert.equal(has(board.links, 'xp-decision-edge'), false, 'do not draw a parallel return line');
+  assert.ok(text(link.ariaLabel) && text(link.returnAriaLabel));
+  const pulses = chapters['experience-personalize'].steps.flatMap(({ pulse }) => pulse || [])
+    .filter(({ l }) => l === 'xp-edge-decision');
+  assert.deepEqual(pulses.map(({ rev, returnArrow }) => [Boolean(rev), Boolean(returnArrow)]), [
+    [false, false],
+    [true, true],
+  ]);
+});
+
+test('narrow screens keep the architecture canvas readable and horizontally navigable', () => {
+  assert.ok(page.includes('class="wb-mobile-hint"'));
+  assert.match(styles, /\.wb-stage:not\(:fullscreen\)\s*\{\s*overflow-x:\s*auto;/);
+  assert.match(styles, /\.wb-stage:not\(:fullscreen\)\s+\.wb-canvas\s*\{\s*width:\s*1440px;\s*min-width:\s*1440px;/);
 });
 
 test('expandable boxes open into accurate parts, and CRM lists only checked systems', () => {
@@ -630,7 +781,7 @@ test('the Full story progresses through customer records, optional systems, deci
   assert.ok(drawn('experience-identity').has('xp-record-lake'));
   assert.ok(drawn('experience-enterprise').has('xp-fac-warehouse'));
   assert.ok(drawn('experience-enterprise').has('xp-fac-rtcdp'));
-  assert.ok(drawn('experience-personalize').has('xp-decision-edge'));
+  assert.ok(drawn('experience-personalize').has('xp-edge-decision'));
   assert.ok(drawn('experience-follow-up').has('xp-ajo-channels'));
   assert.ok(!has(board.links, 'xp-journey-exit'), 'exit criteria must not look like a second message path');
   assert.ok(drawn('experience-measure').has('xp-cja-bi'));

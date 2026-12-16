@@ -63,6 +63,22 @@
           "tech": "The story interpolates the selected persona and goal; it does not query customer data."
         }
       },
+      "e-persona": {
+        "x": 40,
+        "y": 350,
+        "w": 220,
+        "h": 340,
+        "ink": "ink",
+        "title": "Employee",
+        "layout": "agentic",
+        "persona": true,
+        "actor": "employee",
+        "info": {
+          "what": "The employee framing the work around a customer outcome.",
+          "value": "Keep the human responsible for context, judgment and approval visible.",
+          "tech": "The selected employee is illustrative; no live data is accessed."
+        }
+      },
       "e-task": {
         "x": 520,
         "y": 480,
@@ -324,6 +340,7 @@
         {
           "show": [
             "e-frame-note",
+            "e-persona",
             "g-marketer",
             "e-outcome",
             "e-task",

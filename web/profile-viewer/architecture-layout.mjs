@@ -176,7 +176,7 @@ const NODE_ZONES = {
     measure: ['cs-insights'],
   },
   agentic: {
-    identity: ['cw-client', 'cw-ims', 'cw-access'],
+    identity: ['e-persona', 'cw-client', 'cw-ims', 'cw-access'],
     context: ['e-outcome', 'e-context', 'cw-files'],
     plan: ['e-task', 'cw-harness'],
     execute: ['e-act', 'cw-model', 'cw-sandbox', 'g-agent'],
@@ -306,6 +306,209 @@ function zoneGeometry(layout, zoneId) {
   return { x: layout.zones[index].x ?? index * width, width: layout.zones[index].width ?? width };
 }
 
+/* ---------- connector routing: lines never cut across a box that can be on screen with them ---------- */
+
+const LINK_GAP = 6;
+const ROUTE_STUB = 32;
+const ROUTE_CLEARANCE = 16;
+const SIDES = ['r', 'l', 'b', 't'];
+
+function sidePoint(node, side, at = 0.5, out = LINK_GAP) {
+  if (side === 't') return [node.x + node.w * at, node.y - out, 0, -1];
+  if (side === 'b') return [node.x + node.w * at, node.y + node.h + out, 0, 1];
+  if (side === 'l') return [node.x - out, node.y + node.h * at, -1, 0];
+  return [node.x + node.w + out, node.y + node.h * at, 1, 0];
+}
+
+function segmentHitsBox([x1, y1], [x2, y2], node, padding) {
+  const left = node.x - padding;
+  const right = node.x + node.w + padding;
+  const top = node.y - padding;
+  const bottom = node.y + node.h + padding;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [[-dx, x1 - left], [dx, right - x1], [-dy, y1 - top], [dy, bottom - y1]]) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) {
+      if (t > t1) return false;
+      t0 = Math.max(t0, t);
+    } else {
+      if (t < t0) return false;
+      t1 = Math.min(t1, t);
+    }
+  }
+  return t1 - t0 > 1e-6;
+}
+
+function samplePath(d) {
+  const tokens = d.match(/[MLHVCQZ]|-?\d*\.?\d+/gi);
+  const points = [];
+  let cur = [0, 0];
+  let i = 0;
+  const num = () => Number(tokens[i++]);
+  const curve = (controls, end) => {
+    const all = [cur, ...controls, end];
+    for (let step = 1; step <= 12; step += 1) {
+      const t = step / 12;
+      let level = all;
+      while (level.length > 1) level = level.slice(1).map((p, k) => [0, 1].map((a) => level[k][a] + (p[a] - level[k][a]) * t));
+      points.push(level[0]);
+    }
+  };
+  while (i < tokens.length) {
+    const cmd = tokens[i++].toUpperCase();
+    if (cmd === 'M' || cmd === 'L') { cur = [num(), num()]; points.push(cur); }
+    else if (cmd === 'H') { cur = [num(), cur[1]]; points.push(cur); }
+    else if (cmd === 'V') { cur = [cur[0], num()]; points.push(cur); }
+    else if (cmd === 'Q') { const c = [num(), num()]; const e = [num(), num()]; curve([c], e); cur = e; }
+    else if (cmd === 'C') { const c1 = [num(), num()]; const c2 = [num(), num()]; const e = [num(), num()]; curve([c1, c2], e); cur = e; }
+  }
+  return points;
+}
+
+/** The polyline a connector is drawn along: authored/routed corners, or a sampled side-to-side curve. */
+export function architectureLinkPoints(link, nodes) {
+  if (link.path) return samplePath(link.path);
+  const from = nodes[link.from];
+  const to = nodes[link.to];
+  const a = sidePoint(from, link.fromSide, link.fromAt ?? 0.5);
+  const b = sidePoint(to, link.toSide, link.toAt ?? 0.5);
+  if (link.via) return [a, ...link.via, b].map(([x, y]) => [x, y]);
+  const k = link.k ?? Math.max(18, Math.hypot(b[0] - a[0], b[1] - a[1]) * 0.4);
+  const c1 = [a[0] + a[2] * k, a[1] + a[3] * k];
+  const c2 = [b[0] + b[2] * k, b[1] + b[3] * k];
+  return Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24;
+    const u = 1 - t;
+    return [0, 1].map((axis) => u ** 3 * a[axis] + 3 * u * u * t * c1[axis] + 3 * u * t * t * c2[axis] + t ** 3 * b[axis]);
+  });
+}
+
+/** Boxes a connector shares the screen with, in any talk track: the obstacles its line must avoid. */
+export function architectureLinkObstacles(story) {
+  const groups = [];
+  for (const lens of Object.values(story.lenses || {})) {
+    const byScene = new Map();
+    for (const chapterId of lens.chapters || []) {
+      const chapter = story.chapters[chapterId];
+      if (!chapter) continue;
+      const scene = chapter.scene || 'architecture';
+      if (!byScene.has(scene)) byScene.set(scene, new Set());
+      for (const step of chapter.steps || []) for (const id of step.show || []) byScene.get(scene).add(id);
+    }
+    groups.push(...byScene.values());
+  }
+  const obstacles = {};
+  for (const id of Object.keys(story.board.links)) {
+    const set = new Set();
+    for (const group of groups) {
+      if (!group.has(id)) continue;
+      for (const other of group) if (story.board.nodes[other]) set.add(other);
+    }
+    const link = story.board.links[id];
+    set.delete(link.from);
+    set.delete(link.to);
+    obstacles[id] = [...set];
+  }
+  return obstacles;
+}
+
+export function architectureLinkCrossings(link, nodes, obstacleIds, padding = 4) {
+  const points = architectureLinkPoints(link, nodes);
+  return obstacleIds.filter((id) => {
+    const node = nodes[id];
+    if (!node || node.layoutId !== nodes[link.from].layoutId) return false;
+    return points.slice(1).some((point, i) => segmentHitsBox(points[i], point, node, padding));
+  });
+}
+
+function simplify(points) {
+  const out = [];
+  for (const point of points) {
+    const last = out[out.length - 1];
+    if (last && Math.abs(last[0] - point[0]) < 0.5 && Math.abs(last[1] - point[1]) < 0.5) continue;
+    const prev = out[out.length - 2];
+    if (prev && last && ((prev[0] === last[0] && last[0] === point[0]) || (prev[1] === last[1] && last[1] === point[1]))) {
+      out[out.length - 1] = point;
+      continue;
+    }
+    out.push(point);
+  }
+  return out;
+}
+
+function crossesDrawn(path, drawn) {
+  let count = 0;
+  for (let i = 1; i < path.length; i += 1) {
+    for (const other of drawn) {
+      for (let j = 1; j < other.length; j += 1) {
+        const [a, b, c, d] = [path[i - 1], path[i], other[j - 1], other[j]];
+        const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]);
+        if (!den) continue;
+        const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den;
+        const u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den;
+        if (t > 0.01 && t < 0.99 && u > 0.01 && u < 0.99) count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+function routeAround(link, nodes, obstacleIds, anchors, drawn) {
+  const freeAts = (nodeId, side, preferred) => {
+    if (preferred !== undefined) return [preferred];
+    const used = anchors.get(`${nodeId}:${side}`) || [];
+    const free = [0.5, 0.3, 0.7, 0.2, 0.8].filter((at) => used.every((other) => Math.abs(other - at) > 0.12));
+    return free.length ? free : [0.5];
+  };
+  const from = nodes[link.from];
+  const to = nodes[link.to];
+  const boxes = obstacleIds.map((id) => nodes[id]).filter((node) => node && node.layoutId === from.layoutId);
+  const xs = new Set();
+  const ys = new Set();
+  for (const box of [...boxes, from, to]) {
+    xs.add(box.x - ROUTE_CLEARANCE * 2);
+    xs.add(box.x + box.w + ROUTE_CLEARANCE * 2);
+    ys.add(box.y - ROUTE_CLEARANCE * 2);
+    ys.add(box.y + box.h + ROUTE_CLEARANCE * 2);
+  }
+  let best = null;
+  for (const fromSide of SIDES) {
+    for (const toSide of SIDES) {
+      for (const fromAt of freeAts(link.from, fromSide, fromSide === link.fromSide ? link.fromAt : undefined)) {
+      for (const toAt of freeAts(link.to, toSide, toSide === link.toSide ? link.toAt : undefined)) {
+      const s = sidePoint(from, fromSide, fromAt ?? 0.5);
+      const e = sidePoint(to, toSide, toAt ?? 0.5);
+      const p = [s[0] + s[2] * ROUTE_STUB, s[1] + s[3] * ROUTE_STUB];
+      const q = [e[0] + e[2] * ROUTE_STUB, e[1] + e[3] * ROUTE_STUB];
+      const middles = [[[q[0], p[1]]], [[p[0], q[1]]]];
+      for (const x of [...xs, (p[0] + q[0]) / 2]) middles.push([[x, p[1]], [x, q[1]]]);
+      for (const y of [...ys, (p[1] + q[1]) / 2]) middles.push([[p[0], y], [q[0], y]]);
+      for (const middle of middles) {
+        const path = simplify([s, p, ...middle, q, e].map(([x, y]) => [x, y]));
+        const inner = path.slice(1, -1);
+        const blocked = path.slice(1).some((point, i) => boxes.some((box) => segmentHitsBox(path[i], point, box, ROUTE_CLEARANCE / 2)))
+          || inner.slice(1).some((point, i) => [from, to].some((box) => segmentHitsBox(inner[i], point, box, 2)));
+        if (blocked) continue;
+        let length = 0;
+        for (let i = 1; i < path.length; i += 1) length += Math.abs(path[i][0] - path[i - 1][0]) + Math.abs(path[i][1] - path[i - 1][1]);
+        const score = length + (path.length - 2) * 90 + (fromSide === link.fromSide ? 0 : 40) + (toSide === link.toSide ? 0 : 40)
+          + crossesDrawn(path, drawn) * 160 + Math.abs(fromAt - 0.5) * 20 + Math.abs(toAt - 0.5) * 20;
+        if (!best || score < best.score) best = { score, fromSide, toSide, fromAt, toAt, via: path.slice(1, -1), path };
+      }
+      }
+      }
+    }
+  }
+  return best;
+}
+
 export function prepareArchitectureLayout(story) {
   const trackLayouts = story.layouts || {};
   for (const id of Object.keys(trackLayouts)) {
@@ -398,7 +601,7 @@ export function prepareArchitectureLayout(story) {
     const link = { ...source, flow: flowForLink(id, source, nodes) };
     const from = nodes[link.from];
     const to = nodes[link.to];
-    if (from.layoutId === to.layoutId && layouts[from.layoutId].authoredRoutes) {
+    if (from.layoutId === to.layoutId && (layouts[from.layoutId].authoredRoutes || link.via)) {
       if (link.via) link.via = link.via.map(([x, y]) => [x, y + (LAYOUT_OFFSETS[from.layoutId] ?? 0)]);
       links[id] = link;
       continue;
@@ -415,7 +618,34 @@ export function prepareArchitectureLayout(story) {
     delete link.via;
     links[id] = link;
   }
-  return { ...story, layouts, board: { ...story.board, nodes, links } };
+  const obstacles = architectureLinkObstacles({ ...story, board: { ...story.board, nodes } });
+  const anchors = new Map();
+  const useAnchor = (nodeId, side, at = 0.5) => {
+    const key = `${nodeId}:${side}`;
+    anchors.set(key, [...(anchors.get(key) || []), at]);
+  };
+  const blocked = Object.entries(links).filter(([id, link]) => !link.path && !link.free
+    && nodes[link.from].layoutId === nodes[link.to].layoutId && architectureLinkCrossings(link, nodes, obstacles[id]).length);
+  const rerouted = new Set(blocked.map(([id]) => id));
+  for (const [id, link] of Object.entries(links)) {
+    if (rerouted.has(id) || link.path) continue;
+    useAnchor(link.from, link.fromSide, link.fromAt);
+    useAnchor(link.to, link.toSide, link.toAt);
+  }
+  const drawn = [];
+  for (const [id, link] of blocked) {
+    const route = routeAround(link, nodes, obstacles[id], anchors, drawn);
+    if (!route) continue;
+    drawn.push(route.path);
+    useAnchor(link.from, route.fromSide, route.fromAt);
+    useAnchor(link.to, route.toSide, route.toAt);
+    links[id] = { ...link, fromSide: route.fromSide, toSide: route.toSide, fromAt: route.fromAt, toAt: route.toAt, via: route.via, routed: true };
+  }
+  const notes = Object.fromEntries(Object.entries(story.board.notes).map(([id, note]) => {
+    const layoutId = note.layout || LAYOUT_BY_TRACK[note.sourceTrack] || 'core';
+    return [id, { ...note, y: note.y + (LAYOUT_OFFSETS[layoutId] ?? 0) }];
+  }));
+  return { ...story, layouts, board: { ...story.board, nodes, links, notes } };
 }
 
 export function architectureFlowForLink(link) {
