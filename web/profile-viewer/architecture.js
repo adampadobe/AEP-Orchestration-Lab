@@ -91,6 +91,8 @@
     marketer: EMPLOYEE_BASE,
     dataAnalyst: [...EMPLOYEE_BASE, ['blue', 'M174,169 V192 M188,157 V192 M202,178 V192 M170,195 H207']],
     contentProducer: [...EMPLOYEE_BASE, ['orange', 'M177,165 L199,187 M194,160 L204,170 L190,184 L180,174 Z']],
+    campaignPlanner: [...EMPLOYEE_BASE, ['purple', 'M176,162 H204 V190 H176 Z M181,170 H199 M181,177 H199 M181,184 H194']],
+    aemAuthor: [...EMPLOYEE_BASE, ['red', 'M176,162 H202 V184 H176 Z M181,168 H197 M183,194 L202,175']],
   };
 
   function el(name, attrs = {}, parent) {
@@ -152,9 +154,10 @@
   let architectureLayouts;
   let architectureElementEnabled;
   let architectureChapterIncluded;
+  let architectureNodeForProducts;
+  let architectureChapterAlias;
   let includeBoardActorAnchors;
   let concierge = true;
-  let coworker = true;
   let zoneGuides = [];
   let personaWalk = null;
   let boardPersonas = {};
@@ -202,9 +205,9 @@
 
   const enabled = (id) => architectureElementEnabled(data.board, id, {
     concierge: lensId !== 'full' || concierge,
-    coworker: lensId !== 'agentic' || coworker,
     tech: techOn,
     products,
+    employeeRole: viewId === 'employee' ? employeeId : undefined,
   });
   const sceneFor = (chapter) => chapter?.scene || 'architecture';
 
@@ -229,7 +232,7 @@
   }
 
   function nodeView(id) {
-    const source = data.board.nodes[id];
+    const source = architectureNodeForProducts(data.board.nodes[id], products);
     const node = DETAIL_SCENES.includes(source.layoutId)
       ? {
         ...source,
@@ -335,6 +338,10 @@
           line('M123,128 V116 M133,128 V108 M143,128 V119 M153,128 V102', 'blue');
         } else if (actor.character === 'contentProducer') {
           line('M79,151 L96,134 M88,151 L101,138', 'orange');
+        } else if (actor.character === 'campaignPlanner') {
+          line('M123,120 H153 V148 H123 Z M128,127 H148 M128,134 H148 M128,141 H144', 'purple');
+        } else if (actor.character === 'aemAuthor') {
+          line('M122,119 H154 V147 H122 Z M127,125 H149 M127,132 H149 M132,153 L151,134', 'red');
         } else {
           line('M123,120 L133,111 L142,115 L154,103', 'green');
         }
@@ -1223,7 +1230,6 @@
       const chapter = data.chapters[id];
       const moment = persona.moments?.[id] || {};
       const resolved = { ...chapter, ...moment };
-      if (id === 'marketer-goal' && coworker) resolved.say += ` ${chapter.sayCoworker}`;
       if (id === 'experience-search') {
         resolved.thought = persona.moments?.discover?.thought || resolved.thought;
       }
@@ -1381,7 +1387,8 @@
     updateStrip(chapter, options.instant);
     updateCaption(chapter);
     broadcast();
-    setCam(['experience', 'marketer'].includes(chapter.scene) ? chapter.cam : cameraForBounds(sceneBounds, chapter.cam || FULL), options.instant);
+    const fixedStoryCamera = ['experience', 'marketer'].includes(chapter.scene) || chapter.scene?.startsWith('employee-');
+    setCam(fixedStoryCamera ? chapter.cam : cameraForBounds(sceneBounds, chapter.cam || FULL), options.instant);
     if (chapter.value) {
       if (chapter.boardActorIds?.length) reveal(chapter.boardActorIds, options.instant);
       shown.forEach(lit);
@@ -1402,7 +1409,6 @@
 
   function restart(chapterId, options) {
     $('concierge').hidden = lensId !== 'full';
-    $('coworker').hidden = lensId !== 'agentic';
     buildChapters();
     renderScrubber();
     renderTimeline();
@@ -1952,7 +1958,9 @@
     const industry = data.industries.find(({ id }) => id === (setup.industry || data.industries[0].id));
     setup.persona = pick(params.get('persona'), industry.personas);
     if (params.get('track') && data.lenses[params.get('track')]?.selectable !== false) setup.track = params.get('track');
-    setup.chapter = params.get('ch') || undefined;
+    const requestedChapter = params.get('ch') || undefined;
+    const requestedRole = setup.role || data.lenses[setup.track]?.employeeRole;
+    setup.chapter = requestedChapter ? architectureChapterAlias(requestedRole, requestedChapter) : undefined;
     if (params.has('tech')) {
       for (const pair of params.get('tech').split(',')) {
         const [categoryId, raw = ''] = pair.split(':');
@@ -2017,14 +2025,6 @@
       concierge = !concierge;
       $('concierge').setAttribute('aria-pressed', String(concierge));
       $('concierge').textContent = concierge ? 'Concierge on' : 'Concierge off';
-      const chapterId = chapters[cur]?.id;
-      buildBoard();
-      restart(chapterId);
-    });
-    $('coworker').addEventListener('click', () => {
-      coworker = !coworker;
-      $('coworker').setAttribute('aria-pressed', String(coworker));
-      $('coworker').textContent = coworker ? 'Coworker on' : 'Coworker off';
       const chapterId = chapters[cur]?.id;
       buildBoard();
       restart(chapterId);
@@ -2274,13 +2274,15 @@
 
   async function loadStoryData() {
     const [storyData, layout] = await Promise.all([
-      import(new URL('architecture-data.mjs?v=20261216h', window.location.href)),
+      import(new URL('architecture-data.mjs?v=20261216i', window.location.href)),
       import(new URL('architecture-layout.mjs?v=20261216j', window.location.href)),
     ]);
     const { mergeArchitectureTracks } = storyData;
     includeBoardActorAnchors = storyData.includeBoardActorAnchors;
     architectureElementEnabled = storyData.architectureElementEnabled;
     architectureChapterIncluded = storyData.architectureChapterIncluded;
+    architectureNodeForProducts = storyData.architectureNodeForProducts;
+    architectureChapterAlias = storyData.architectureChapterAlias;
     architectureLayouts = layout.ARCHITECTURE_LAYOUTS;
     const fetchJson = async (path) => {
       const response = await fetch(path, { cache: 'no-cache' });

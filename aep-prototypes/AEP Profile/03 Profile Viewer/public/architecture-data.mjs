@@ -14,6 +14,38 @@ export function architectureChapterIncluded(chapter, products) {
   return [].concat(chapter.requires).some((id) => products[id] !== false);
 }
 
+export function architectureNodeForProducts(node, products) {
+  const { productWhenAvailable, productFallback, ...base } = node;
+  if (!productWhenAvailable || products?.[productWhenAvailable] !== false || !productFallback) return base;
+  return {
+    ...base,
+    title: productFallback.title ?? base.title,
+    titleLines: productFallback.titleLines,
+    sub: productFallback.sub ?? base.sub,
+    logo: productFallback.logo,
+    info: { ...base.info, ...productFallback.info },
+    drillDown: undefined,
+    expand: undefined,
+  };
+}
+
+const legacyEmployeeChapters = {
+  'data-analyst': {
+    'agent-goal': 'analyst-arrive',
+    'agent-review': 'analyst-evidence',
+    'agent-check': 'analyst-finding',
+  },
+  'content-producer': {
+    'agent-goal': 'creator-arrive',
+    'agent-review': 'creator-create',
+    'agent-check': 'creator-handoff',
+  },
+};
+
+export function architectureChapterAlias(employeeRole, chapterId) {
+  return legacyEmployeeChapters[employeeRole]?.[chapterId] || chapterId;
+}
+
 export function includeBoardActorAnchors(chapters, nodes) {
   const personaIds = [...new Set(chapters
     .flatMap(({ steps = [] }) => steps.flatMap(({ show = [] }) => show))
@@ -41,10 +73,13 @@ export function includeBoardActorAnchors(chapters, nodes) {
   };
 }
 
-export function architectureElementEnabled(board, id, { concierge = true, coworker = true, tech, products } = {}) {
+export function architectureElementEnabled(board, id, {
+  concierge = true, coworker = true, tech, products, employeeRole,
+} = {}) {
   const enabled = (node) => Boolean(node)
     && (concierge || node.feature !== 'concierge')
     && (coworker || node.feature !== 'coworker')
+    && (!node.employeeRole || !employeeRole || node.employeeRole === employeeRole)
     // Customer-technology boxes follow the presenter's checklist; `tech` maps a category to on/off.
     && !(tech && node.slot && tech[node.slot] === false)
     // Adobe-product boxes follow the products checklist; every listed product must be on.

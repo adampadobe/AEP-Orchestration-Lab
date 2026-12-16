@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { architectureChapterIncluded, architectureElementEnabled, includeBoardActorAnchors, mergeArchitectureTracks } from '../web/profile-viewer/architecture-data.mjs';
+import {
+  architectureChapterAlias,
+  architectureChapterIncluded,
+  architectureElementEnabled,
+  architectureNodeForProducts,
+  includeBoardActorAnchors,
+  mergeArchitectureTracks,
+} from '../web/profile-viewer/architecture-data.mjs';
 import { ARCHITECTURE_LAYOUTS, architectureLinkCrossings, architectureLinkObstacles, architectureZoneGeometry, prepareArchitectureLayout } from '../web/profile-viewer/architecture-layout.mjs';
 
 const viewer = new URL('../web/profile-viewer/', import.meta.url);
@@ -205,7 +213,7 @@ test('connectors route around every box they can share the screen with', () => {
     .filter(([, hit]) => hit.length);
   assert.deepEqual(crossings, [], 'route lines below or around boxes instead of through them');
   const prompt = board.links['cw-prompt'];
-  assert.ok(prompt.via && !architectureLinkCrossings(prompt, board.nodes, ['cw-files']).length, 'the prompt line goes around Coworker file storage');
+  assert.ok(prompt && !architectureLinkCrossings(prompt, board.nodes, ['cw-files']).length, 'the prompt line clears Coworker file storage');
   const aepTitle = engine.match(/platformGuide\.title\.setAttribute\('y', fx\(value\(755, to\.y - 18\)\)\)/);
   assert.ok(aepTitle, 'the expanded Adobe Experience Platform title sits above its boundary');
   assert.match(engine, /platformGuide\.title\.setAttribute\('x', fx\(value\(from\.x \+ from\.width \/ 2, to\.x \+ to\.width \/ 2\)\)\)/);
@@ -378,57 +386,98 @@ test('federated audience scenes send a warehouse query before returning qualifyi
 
 test('every chapter draws its own prerequisites, so any talk-track order renders correctly', () => {
   const elements = { ...board.nodes, ...board.links, ...board.notes };
-  for (const [id, chapter] of Object.entries(chapters)) {
-    assert.ok(text(chapter.title) && text(chapter.say) && text(chapter.ask), `${id}: missing talk track`);
-    assert.ok(Array.isArray(chapter.cam) && chapter.cam.length === 3 && chapter.cam.every(Number.isFinite), `${id}: bad camera`);
-    if (chapter.actor) assert.equal(chapter.actor, 'employee', `${id}: unknown actor`);
-    const shown = new Set();
-    for (const step of chapter.steps) {
-      const drawing = new Set(step.show || []);
-      for (const item of drawing) {
-        assert.ok(has(elements, item), `${id}: unknown element ${item}`);
-        const link = board.links[item];
-        const ready = (end) => shown.has(end) || drawing.has(end);
-        if (link) assert.ok(ready(link.from) && ready(link.to), `${id}: ${item} drawn without its endpoints`);
+  for (const [lensId, lens] of Object.entries(lenses)) {
+    const anchored = includeBoardActorAnchors(lens.chapters.map((id) => ({ id, ...chapters[id] })), board.nodes).chapters;
+    const shownByScene = new Map();
+    for (const chapter of anchored) {
+      const { id } = chapter;
+      assert.ok(text(chapter.title) && text(chapter.say) && text(chapter.ask), `${lensId}/${id}: missing talk track`);
+      assert.ok(Array.isArray(chapter.cam) && chapter.cam.length === 3 && chapter.cam.every(Number.isFinite), `${lensId}/${id}: bad camera`);
+      if (chapter.actor) assert.equal(chapter.actor, 'employee', `${lensId}/${id}: unknown actor`);
+      const scene = chapter.scene || 'architecture';
+      if (!shownByScene.has(scene)) shownByScene.set(scene, new Set());
+      const shown = shownByScene.get(scene);
+      for (const step of chapter.steps) {
+        const drawing = new Set(step.show || []);
+        for (const item of drawing) {
+          assert.ok(has(elements, item), `${lensId}/${id}: unknown element ${item}`);
+          const link = board.links[item];
+          const ready = (end) => shown.has(end) || drawing.has(end);
+          if (link) assert.ok(ready(link.from) && ready(link.to), `${lensId}/${id}: ${item} drawn without its endpoints`);
+        }
+        drawing.forEach((item) => shown.add(item));
+        for (const pulse of step.pulse || []) {
+          assert.ok(shown.has(pulse.l), `${lensId}/${id}: pulse on undrawn link ${pulse.l}`);
+          assert.ok(inkOk(pulse.ink), `${lensId}/${id}: unknown pulse ink`);
+        }
+        for (const item of step.flash || []) assert.ok(shown.has(item), `${lensId}/${id}: flash on undrawn ${item}`);
       }
-      drawing.forEach((item) => shown.add(item));
-      for (const pulse of step.pulse || []) {
-        assert.ok(shown.has(pulse.l), `${id}: pulse on undrawn link ${pulse.l}`);
-        assert.ok(inkOk(pulse.ink), `${id}: unknown pulse ink`);
-      }
-      for (const item of step.flash || []) assert.ok(shown.has(item), `${id}: flash on undrawn ${item}`);
+      assert.ok(shown.size > 0, `${lensId}/${id}: draws nothing`);
     }
-    assert.ok(shown.size > 0, `${id}: draws nothing`);
   }
 });
 
-test('marketer story builds progressively and Coworker is optional without dangling flows', () => {
-  const stages = ['marketer-arrive', 'marketer-goal', 'marketer-audience', 'marketer-prepare', 'marketer-review', 'marketer-measure'];
-  assert.deepEqual(lenses.agentic.chapters, stages);
-  assert.deepEqual(lenses['analyst-agentic'].chapters, ['agent-goal', 'agent-review', 'agent-check']);
-  assert.deepEqual(lenses['producer-agentic'].chapters, ['agent-goal', 'agent-review', 'agent-check']);
-  assert.equal(board.nodes['mk-person'].actor, 'employee');
-  assert.equal(chapters['marketer-arrive'].steps[0].walk, true);
-  assert.equal(board.nodes['mk-source'].owner, 'customer');
-  assert.equal(board.nodes['mk-channel'].owner, 'customer');
-  for (const setting of [true, false]) {
-    const visible = new Set();
-    for (const stage of stages) {
-      assert.equal(chapters[stage].scene, 'marketer');
-      for (const step of chapters[stage].steps) {
-        for (const id of step.show || []) {
-          if (architectureElementEnabled(board, id, { coworker: setting })) visible.add(id);
-        }
-      }
-      for (const id of visible) {
-        const link = board.links[id];
-        if (link) assert.ok(visible.has(link.from) && visible.has(link.to), `${stage}: ${id} is dangling`);
-      }
-    }
-    assert.equal(visible.has('mk-coworker'), setting);
-    assert.equal(visible.has('mk-workspace-coworker'), setting);
-    for (const id of ['mk-lake', 'mk-cdp', 'mk-ajo', 'mk-cja', 'mk-channel']) assert.ok(visible.has(id), id);
+test('five employee roles show app-led and Coworker-assisted work on role-specific boards', () => {
+  const stories = [
+    { role: 'marketer', lens: 'agentic', scene: 'employee-marketer', employee: 'mk-employee', customer: 'mk-customer', coworker: 'mk-coworker', direct: 'marketer-measure', assisted: 'marketer-coworker-review' },
+    { role: 'data-analyst', lens: 'analyst-agentic', scene: 'employee-analyst', employee: 'da-employee', customer: 'da-customer', coworker: 'da-coworker', direct: 'analyst-finding', assisted: 'analyst-coworker-review' },
+    { role: 'content-producer', lens: 'producer-agentic', scene: 'employee-creator', employee: 'cc-employee', customer: 'cc-customer', coworker: 'cc-coworker', direct: 'creator-handoff', assisted: 'creator-coworker-review' },
+    { role: 'campaign-planner', lens: 'planner-agentic', scene: 'employee-planner', employee: 'cp-employee', customer: 'cp-customer', coworker: 'cp-coworker', direct: 'planner-handoff', assisted: 'planner-coworker-review' },
+    { role: 'aem-author', lens: 'aem-author-agentic', scene: 'employee-aem-author', employee: 'aem-employee', customer: 'aem-customer', coworker: 'aem-coworker', direct: 'aem-author-publish', assisted: 'aem-author-coworker-review' },
+  ];
+  assert.deepEqual(employees.map(({ label }) => label), ['Marketer', 'Data analyst', 'Content creator', 'Campaign planner', 'AEM web author']);
+  assert.equal(page.includes('id="wb-coworker"'), false, 'the Coworker on/off control is removed');
+  assert.doesNotMatch(engine, /Coworker on|Coworker off/);
+
+  for (const story of stories) {
+    const lens = lenses[story.lens];
+    assert.equal(lens.employeeRole, story.role);
+    assert.equal(chapters[lens.chapters[0]].scene, story.scene);
+    assert.equal(chapters[lens.chapters[0]].steps[0].walk, true, `${story.role}: employee walks in`);
+    assert.ok(lens.chapters.some((id) => id === story.direct), `${story.role}: app-led act is present`);
+    assert.ok(lens.chapters.some((id) => id === story.assisted), `${story.role}: Coworker-assisted act is present`);
+    const assistedStart = lens.chapters.findIndex((id) => chapters[id].title.startsWith('With Coworker'));
+    assert.ok(lens.chapters.slice(1, assistedStart).every((id) => chapters[id].title.startsWith('App-led')), `${story.role}: app-led chapters are explicit`);
+    assert.ok(lens.chapters.slice(assistedStart).every((id) => chapters[id].title.startsWith('With Coworker')), `${story.role}: assisted chapters are explicit`);
+    assert.equal(architectureElementEnabled(board, story.employee, { employeeRole: story.role }), true);
+    assert.equal(architectureElementEnabled(board, story.employee, { employeeRole: 'another-role' }), false);
+    assert.equal(architectureElementEnabled(board, story.customer, { employeeRole: story.role }), true);
+    assert.equal(architectureElementEnabled(board, story.coworker, { employeeRole: story.role }), true);
+    assert.ok(Object.values(board.nodes).some((node) => node.employeeRole === story.role && node.drillDown), `${story.role}: has a product deep dive`);
   }
+  assert.equal(board.nodes['cp-plan'].drillDown, 'workfront', 'Workfront planning opens its architecture deep dive');
+  assert.equal(board.nodes['aem-authoring'].productWhenAvailable, 'aem');
+});
+
+test('unchecked products use existing-tool alternatives without breaking product deep dives', () => {
+  const active = architectureNodeForProducts(board.nodes['mk-ajo'], { ajo: true });
+  const fallback = architectureNodeForProducts(board.nodes['mk-ajo'], { ajo: false });
+  assert.equal(active.title, 'Journey Optimizer');
+  assert.equal(active.drillDown, 'ajo');
+  assert.equal(fallback.title, 'Campaign channel');
+  assert.match(fallback.info.tech, /current system/);
+  assert.equal(fallback.drillDown, undefined);
+  assert.equal(fallback.logo, undefined);
+  assert.equal(architectureElementEnabled(board, 'mk-ajo', { employeeRole: 'marketer', products: { ajo: false } }), true);
+  assert.equal(architectureNodeForProducts(board.nodes['aem-delivery'], { aem: false }).title, 'Publish & deliver');
+});
+
+test('legacy employee share links resolve to the equivalent role-specific chapter', () => {
+  assert.equal(architectureChapterAlias('data-analyst', 'agent-goal'), 'analyst-arrive');
+  assert.equal(architectureChapterAlias('data-analyst', 'agent-review'), 'analyst-evidence');
+  assert.equal(architectureChapterAlias('content-producer', 'agent-review'), 'creator-create');
+  assert.equal(architectureChapterAlias('marketer', 'marketer-goal'), 'marketer-goal');
+  assert.equal(architectureChapterAlias('aem-author', 'unknown'), 'unknown');
+});
+
+test('Behind the prompt security walkthrough stays unchanged and independently accessible', () => {
+  const protectedTrack = readFileSync(new URL('data/architecture/tracks/coworker-security.json', viewer));
+  assert.equal(
+    createHash('sha256').update(protectedTrack).digest('hex'),
+    '21d73cc4bb9b44b51cab95209c30a1a8b083c86eb07dec28fb57e18a4f008ccd',
+  );
+  assert.ok(page.includes('id="wb-prompt-flow"'));
+  assert.match(engine, /promptReturnChapter/);
 });
 
 test('Brand Concierge is offered as a prompt-led solution deep dive, not a generic overview', () => {
@@ -521,7 +570,7 @@ test('talk tracks and personas cover every chapter with a drawable character', (
   assert.equal(core.view, 'customer');
   assert.ok(page.includes('id="wb-view-customer"') && page.includes('id="wb-view-employee"'), 'customer/employee view toggle is missing');
   assert.ok(page.includes('id="wb-role-field"'), 'employee role selector is missing');
-  assert.deepEqual(employees.map(({ label }) => label), ['Marketer', 'Data analyst', 'Content producer']);
+  assert.deepEqual(employees.map(({ label }) => label), ['Marketer', 'Data analyst', 'Content creator', 'Campaign planner', 'AEM web author']);
   for (const employee of employees) {
     assert.ok(text(employee.name) && text(employee.nodeSub), `${employee.id}: missing employee details`);
     assert.ok(characters.has(employee.character), `${employee.id}: character is not drawable`);
