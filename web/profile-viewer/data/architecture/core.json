@@ -1724,6 +1724,10 @@
           "label": "LinkedIn",
           "logo": "images/ecosystem-vendor-logos/linkedin.svg"
         },
+        { "id": "google-customer-match", "label": "Google Customer Match" },
+        { "id": "google-dv360", "label": "Google Display & Video 360" },
+        { "id": "pinterest", "label": "Pinterest Customer List" },
+        { "id": "the-trade-desk", "label": "The Trade Desk" },
         {
           "id": "generic",
           "label": "Ad platforms"
