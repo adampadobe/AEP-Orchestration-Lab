@@ -26,6 +26,8 @@
   const presenterMode = new URLSearchParams(window.location.search).get('presenter') === '1';
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const bus = 'BroadcastChannel' in window ? new BroadcastChannel('aep-architecture-whiteboard') : null;
+  const boardId = crypto.getRandomValues(new Uint32Array(2)).join('-');
+  const setupButtons = ['view-customer', 'view-employee', 'detail', 'concierge', 'prompt-flow'];
   const $ = (id) => document.getElementById(`wb-${id}`);
   const inkVar = (name) => (name === 'ink' || name === 'ink-muted' ? `var(--wb-${name})` : `var(--wb-ink-${name})`);
   const fx = (n) => Number(n).toFixed(1);
@@ -1530,6 +1532,7 @@
     bus.postMessage({
       type: 'state', index: cur, total: chapters.length, title: chapter.title, moment: chapter.moment, say: chapter.say, ask: chapter.ask,
       next: chapters[cur + 1]?.title || '', persona: personaRecord.label, lens: data.lenses[lensId].label, paused,
+      boardId, setup: setupUrl(false), link: setupUrl(), activeLens: lensId,
     });
   }
 
@@ -1924,11 +1927,12 @@
     } catch (error) {
       console.error('The detail setting could not be saved for next time.', error);
     }
+    broadcast();
   }
 
   /* ---------- shareable setup link ---------- */
 
-  function setupUrl() {
+  function setupUrl(includeChapter = true) {
     const url = new URL(window.location.href);
     url.search = '';
     url.hash = '';
@@ -1938,7 +1942,7 @@
     params.set('industry', industryRecord.id);
     params.set('persona', personaRecord.id);
     params.set('track', lensId);
-    if (cur > 0 && chapters[cur]) params.set('ch', chapters[cur].id);
+    if (includeChapter && cur > 0 && chapters[cur]) params.set('ch', chapters[cur].id);
     params.set('tech', data.techCategories.map(({ id }) => `${id}:${tech[id].on ? '' : '!'}${tech[id].vendor}`).join(','));
     const off = data.products.filter(({ id }) => !products[id]).map(({ id }) => id);
     if (off.length) params.set('without', off.join(','));
@@ -1947,8 +1951,7 @@
     return url.toString();
   }
 
-  function readSetupUrl() {
-    const params = new URLSearchParams(window.location.search);
+  function readSetupUrl(params = new URLSearchParams(window.location.search)) {
     if (!params.toString()) return null;
     const setup = {};
     const pick = (value, list) => (list.some(({ id }) => id === value) ? value : undefined);
@@ -1983,8 +1986,7 @@
     return setup;
   }
 
-  async function copySetupLink() {
-    const link = setupUrl();
+  async function copySetupLink(link = setupUrl()) {
     const button = $('share');
     try {
       await navigator.clipboard.writeText(link);
@@ -1995,6 +1997,46 @@
       return;
     }
     window.setTimeout(() => { button.textContent = 'Copy setup link'; }, 1800);
+  }
+
+  function closeStorySetup() {
+    $('story-setup').open = false;
+    $('tech').open = false;
+    $('products').open = false;
+  }
+
+  function bindStorySetup() {
+    const setup = $('story-setup');
+    setup.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !setup.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeStorySetup();
+      setup.querySelector('summary').focus();
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (setup.open && !setup.contains(event.target)) closeStorySetup();
+    });
+  }
+
+  function setupFields() {
+    return [...$('setup-toolbar').querySelectorAll('input, select')];
+  }
+
+  function receiveSetupChange(change) {
+    if (setupButtons.includes(change.button)) {
+      const button = $(change.button);
+      if (!button.hidden) button.click();
+      return;
+    }
+    if (!Number.isInteger(change.field)) return;
+    const field = setupFields()[change.field];
+    if (!field || field.disabled || field.closest('[hidden]')) return;
+    if (field.type === 'checkbox' && typeof change.value === 'boolean') field.checked = change.value;
+    else if (field.tagName === 'SELECT' && [...field.options].some(({ value, disabled }) => value === change.value && !disabled)) {
+      field.value = change.value;
+    } else return;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   function bindControls() {
@@ -2051,7 +2093,7 @@
       if (productsMenu.open && !productsMenu.contains(event.target)) productsMenu.open = false;
     });
     $('detail').addEventListener('click', () => setDetailed(!detailed));
-    $('share').addEventListener('click', copySetupLink);
+    $('share').addEventListener('click', () => copySetupLink());
     $('prev').addEventListener('click', () => command('prev'));
     $('next').addEventListener('click', () => command('next'));
     $('play').addEventListener('click', () => command('toggle'));
@@ -2081,6 +2123,9 @@
     }, { passive: false });
     document.addEventListener('fullscreenchange', () => {
       const on = document.fullscreenElement === $('stage');
+      closeStorySetup();
+      if (on) $('story-setup').append($('setup-toolbar'));
+      else $('stage').before($('setup-toolbar'));
       $('fullscreen').setAttribute('aria-pressed', String(on));
       $('fullscreen').setAttribute('aria-label', on ? 'Exit full screen' : 'Enter full screen');
       $('fullscreen').title = on ? 'Exit full screen (F or Esc)' : 'Full screen (F)';
@@ -2096,6 +2141,7 @@
     $('presenter').addEventListener('click', () => {
       const url = new URL(window.location.href);
       url.searchParams.set('presenter', '1');
+      url.searchParams.set('board', boardId);
       const popup = window.open(url.toString(), 'aep-architecture-presenter', 'width=760,height=820');
       if (!popup) console.error('Presenter view was blocked by the browser. Allow pop-ups for this page.');
     });
@@ -2137,6 +2183,7 @@
     });
 
     document.addEventListener('keydown', (event) => {
+      if (event.target.closest('.wb-story-setup') && $('story-setup').open) return;
       if (event.target && /^(SELECT|INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key;
@@ -2176,29 +2223,66 @@
 
     if (bus) {
       bus.addEventListener('message', ({ data: message }) => {
+        if (message?.boardId && message.boardId !== boardId) return;
         if (message?.type === 'hello') broadcast();
         else if (message?.type === 'command') command(message.name);
+        else if (message?.type === 'setup-change' && message.boardId === boardId) receiveSetupChange(message);
       });
     }
   }
 
   /* ---------- presenter window ---------- */
 
-  function startPresenter() {
+  async function startPresenter() {
     document.body.classList.add('wb-presenter-mode');
     $('presenter-view').hidden = false;
-    $('status').hidden = true;
     const started = Date.now();
     window.setInterval(() => {
       const seconds = Math.floor((Date.now() - started) / 1000);
       $('p-timer').textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     }, 1000);
     if (!bus) {
+      $('status').hidden = true;
       $('p-title').textContent = 'Presenter view needs BroadcastChannel support in this browser.';
       return;
     }
+    data = await loadStoryData();
+    $('status').hidden = true;
+    const requestedBoard = new URLSearchParams(window.location.search).get('board');
+    let activeBoard = requestedBoard;
+    let lastSetup;
+    const send = (type, fields) => bus.postMessage({ type, boardId: activeBoard, ...fields });
+    const toolbar = $('setup-toolbar');
+    const disclosure = $('story-setup');
+    $('presenter-view').prepend(disclosure);
+    disclosure.append(toolbar);
+    disclosure.hidden = true;
+    bindStorySetup();
+    toolbar.addEventListener('change', ({ target }) => {
+      const field = setupFields().indexOf(target);
+      if (field >= 0) send('setup-change', { field, value: target.type === 'checkbox' ? target.checked : target.value });
+    });
+    for (const button of setupButtons) $(button).addEventListener('click', () => send('setup-change', { button }));
+    $('share').addEventListener('click', () => copySetupLink(lastSetup.link));
     bus.addEventListener('message', ({ data: s }) => {
-      if (s?.type !== 'state') return;
+      if (s?.type !== 'state' || (activeBoard && s.boardId !== activeBoard)) return;
+      activeBoard = s.boardId;
+      if (s.setup && (s.setup !== lastSetup?.url || s.activeLens !== lastSetup?.lens)) {
+        tech = presetTech(data.stacks[0]);
+        products = Object.fromEntries(data.products.map(({ id }) => [id, true]));
+        concierge = true;
+        const setup = readSetupUrl(new URL(s.setup).searchParams);
+        applySetupControls(setup, Boolean(lastSetup));
+        if (s.activeLens && s.activeLens !== lensId) {
+          $('lens').append(new Option(s.lens, s.activeLens, false, true));
+          $('lens').selectedOptions[0].disabled = true;
+        }
+        $('concierge').hidden = s.activeLens !== 'full';
+        setDetailed(setup.detail ?? true, false);
+        lastSetup = { url: s.setup, lens: s.activeLens, link: s.link };
+        disclosure.hidden = false;
+      }
+      if (lastSetup) lastSetup.link = s.link;
       $('p-count').textContent = `${s.index + 1} / ${s.total} \u00b7 ${s.persona} \u00b7 ${s.lens}`;
       $('p-title').textContent = s.title;
       $('p-moment').textContent = s.moment;
@@ -2208,22 +2292,20 @@
       $('p-toggle').textContent = s.paused ? 'Play' : 'Pause';
     });
     for (const name of ['prev', 'next', 'toggle', 'replay']) {
-      $(`p-${name}`).addEventListener('click', () => bus.postMessage({ type: 'command', name }));
+      $(`p-${name}`).addEventListener('click', () => send('command', { name }));
     }
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'ArrowRight' || event.key === 'PageDown') bus.postMessage({ type: 'command', name: 'next' });
-      if (event.key === 'ArrowLeft' || event.key === 'PageUp') bus.postMessage({ type: 'command', name: 'prev' });
+      if (event.target.closest('.wb-story-setup')) return;
+      if (event.key === 'ArrowRight' || event.key === 'PageDown') send('command', { name: 'next' });
+      if (event.key === 'ArrowLeft' || event.key === 'PageUp') send('command', { name: 'prev' });
     });
-    bus.postMessage({ type: 'hello' });
+    send('hello');
   }
 
   /* ---------- start ---------- */
 
   async function start() {
-    if (presenterMode) {
-      startPresenter();
-      return;
-    }
+    if (presenterMode) return startPresenter();
     data = await loadStoryData();
     loadTech();
     loadProducts();
@@ -2235,6 +2317,26 @@
     }
     // A shared setup link overrides the presenter's saved choices for this visit.
     const setup = readSetupUrl() || {};
+    applySetupControls(setup);
+
+    $('status').hidden = true;
+    $('app').hidden = false;
+    buildStrip();
+    buildBoard();
+    bindControls();
+    bindStorySetup();
+    bindPen();
+    if (reduce) {
+      $('play').disabled = true;
+      setPaused(true);
+    }
+    setDetailed(setup.detail ?? savedDetail !== '0', false);
+    requestAnimationFrame(frame);
+    restart(setup.chapter);
+    if (document.fonts?.ready) document.fonts.ready.then(refit);
+  }
+
+  function applySetupControls(setup, panelsReady = false) {
     viewId = setup.view || data.view;
     for (const { id } of data.views) $(`view-${id}`).setAttribute('aria-pressed', String(id === viewId));
     setOptions($('role'), data.employees.map(({ id, label }) => [id, label]));
@@ -2246,8 +2348,13 @@
     setOptions($('industry'), data.industries.map(({ id, label }) => [id, label]));
     if (setup.industry) $('industry').value = setup.industry;
     renderLensOptions(setup.track);
-    buildTechPanel();
-    buildProductsPanel();
+    if (panelsReady) {
+      syncTechPanel();
+      syncProductsPanel();
+    } else {
+      buildTechPanel();
+      buildProductsPanel();
+    }
     $('concierge').setAttribute('aria-pressed', String(concierge));
     $('concierge').textContent = concierge ? 'Concierge on' : 'Concierge off';
     chooseIndustry();
@@ -2255,21 +2362,6 @@
       $('persona').value = setup.persona;
       choosePersona();
     }
-
-    $('status').hidden = true;
-    $('app').hidden = false;
-    buildStrip();
-    buildBoard();
-    bindControls();
-    bindPen();
-    if (reduce) {
-      $('play').disabled = true;
-      setPaused(true);
-    }
-    setDetailed(setup.detail ?? savedDetail !== '0', false);
-    requestAnimationFrame(frame);
-    restart(setup.chapter);
-    if (document.fonts?.ready) document.fonts.ready.then(refit);
   }
 
   async function loadStoryData() {

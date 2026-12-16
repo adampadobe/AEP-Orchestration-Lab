@@ -527,6 +527,55 @@ body.home-dashboard-concierge #wb-tech select {
 .wb-paused .wb-board *, .wb-paused .wb-strip * { animation-play-state: paused !important; }
 
 /* ---------- present mode ---------- */
+.wb-story-setup { display: none; }
+.wb-stage:fullscreen .wb-story-setup,
+.wb-presenter .wb-story-setup:not([hidden]) {
+  display: block;
+  position: fixed;
+  z-index: 40;
+  inset: 0 0 auto;
+  padding: 0.4rem 0.75rem;
+  pointer-events: none;
+}
+.wb-story-setup > summary {
+  width: max-content;
+  margin: 0 auto;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius-control);
+  background: var(--dash-surface);
+  color: var(--dash-text);
+  font-size: var(--dash-font-detail);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.wb-stage:fullscreen .wb-story-setup:not([open]) { pointer-events: auto; }
+.wb-stage:fullscreen .wb-story-setup:not([open], :hover, :focus-within) > summary { opacity: 0; }
+@media (hover: none) {
+  .wb-stage:fullscreen .wb-story-setup:not([open], :hover, :focus-within) > summary { opacity: 1; }
+}
+.wb-story-setup .wb-toolbar {
+  max-width: 80rem;
+  max-height: 65vh;
+  overflow: auto;
+  margin: 0.45rem auto 0;
+  padding: 0.8rem;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius-control);
+  background: var(--dash-surface);
+  box-shadow: var(--wb-stage-shadow);
+  pointer-events: auto;
+}
+.wb-story-setup .wb-tech-panel {
+  position: static;
+  width: min(24rem, 75vw);
+  max-height: 35vh;
+  margin-top: 0.4rem;
+}
+.wb-story-setup .wb-field { align-self: start; max-width: 100%; }
+.wb-story-setup #wb-present,
+.wb-presenter .wb-story-setup :is(#wb-presenter, #wb-notes-toggle),
+.wb-stage:fullscreen .wb-story-setup #wb-notes-toggle { display: none; }
 .wb-stage:fullscreen {
   display: flex;
   flex-direction: column;
@@ -596,6 +645,8 @@ body.home-dashboard-concierge #wb-tech select {
 /* ---------- presenter window ---------- */
 .wb-presenter-mode .dashboard-sidebar, .wb-presenter-mode .dashboard-topbar, .wb-presenter-mode .wb-hero { display: none; }
 .wb-presenter { max-width: 52rem; margin: 0 auto; padding: 1.5rem; }
+.wb-presenter .wb-story-setup { position: sticky; padding: 0 0 0.75rem; }
+.wb-presenter .wb-story-setup .wb-toolbar { position: absolute; inset: 100% 0 auto; }
 .wb-presenter header { display: flex; justify-content: space-between; align-items: baseline; }
 .wb-presenter h2 { margin: 0.2rem 0 0.6rem; font-size: 1.8rem; color: var(--dash-text); }
 .wb-presenter h3 { margin: 1.2rem 0 0.3rem; font-size: var(--dash-font-detail); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dash-purple); }
