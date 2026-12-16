@@ -2,533 +2,739 @@
   "schemaVersion": 3,
   "id": "employee",
   "audience": "employee",
+  "layouts": {
+    "employee-marketer": {
+      "employeeRole": "marketer",
+      "label": "MARKETER · APP-LED WORK / COWORKER-ASSISTED WORK",
+      "zones": [{ "id": "story", "label": "Customer story", "x": 0, "width": 1920 }]
+    },
+    "employee-analyst": {
+      "employeeRole": "data-analyst",
+      "label": "DATA ANALYST · APP-LED WORK / COWORKER-ASSISTED WORK",
+      "zones": [{ "id": "story", "label": "Customer story", "x": 0, "width": 1920 }]
+    },
+    "employee-creator": {
+      "employeeRole": "content-producer",
+      "label": "CONTENT CREATOR · APP-LED WORK / COWORKER-ASSISTED WORK",
+      "zones": [{ "id": "story", "label": "Customer story", "x": 0, "width": 1920 }]
+    },
+    "employee-planner": {
+      "employeeRole": "campaign-planner",
+      "label": "CAMPAIGN PLANNER · APP-LED WORK / COWORKER-ASSISTED WORK",
+      "zones": [{ "id": "story", "label": "Customer story", "x": 0, "width": 1920 }]
+    },
+    "employee-aem-author": {
+      "employeeRole": "aem-author",
+      "label": "AEM WEB AUTHOR · APP-LED WORK / COWORKER-ASSISTED WORK",
+      "zones": [{ "id": "story", "label": "Customer story", "x": 0, "width": 1920 }]
+    }
+  },
   "board": {
     "nodes": {
-      "mk-person": {
-        "x": 40, "y": 350, "w": 220, "h": 340, "ink": "ink", "title": "Marketer",
-        "persona": true, "actor": "employee",
-        "info": { "what": "The marketer framing the work around a customer outcome.", "value": "Start with the person's goal rather than a list of products.", "tech": "The selected employee and customer are illustrative; no live data is accessed." }
+      "e-persona": {
+        "x": 40, "y": 350, "w": 220, "h": 340, "ink": "ink", "title": "Employee",
+        "layout": "agentic", "persona": true, "actor": "employee",
+        "info": { "what": "The employee using Coworker to complete a task.", "value": "Keep the human responsible for context, judgment and approval visible.", "tech": "The selected employee is illustrative; no live data is accessed." }
       },
-      "mk-workspace": {
-        "x": 400, "y": 410, "w": 320, "h": 100, "ink": "purple", "title": "Marketing workspace", "sub": "goal · audience · plan",
-        "info": { "what": "The marketer defines the goal and works in their chosen applications.", "value": "Keep the human decision and business outcome at the centre.", "tech": "This is a conceptual workspace, not a claim about a single product interface." }
+      "mk-employee": {
+        "layout": "employee-marketer", "zone": "story", "employeeRole": "marketer",
+        "x": 10, "y": 350, "w": 220, "h": 340, "ink": "ink", "title": "Marketer", "persona": true, "actor": "employee",
+        "info": { "what": "The marketer shaping a relevant experience for the selected customer.", "value": "Start with a customer need, then make the campaign decisions in the appropriate Adobe apps.", "tech": "The employee and customer are illustrative; this board does not access live customer data." }
+      },
+      "mk-customer": {
+        "layout": "employee-marketer", "zone": "story", "employeeRole": "marketer",
+        "x": 250, "y": 350, "w": 220, "h": 340, "ink": "orange", "title": "{customer}", "sub": "the person behind the campaign",
+        "info": { "what": "The selected fictional customer persona.", "value": "Keep the campaign tied to a recognisable customer moment.", "tech": "The persona, goal and journey are illustrative, not a real customer record." },
+        "persona": true, "customer": true
       },
       "mk-coworker": {
-        "x": 755, "y": 410, "w": 330, "h": 100, "ink": "pink", "title": "CX Enterprise Coworker", "sub": "optional · assist the marketer", "feature": "coworker", "optional": true,
-        "info": { "what": "An optional assistant for supported tasks in configured products.", "value": "Help the marketer gather context or prepare work without replacing their judgment.", "tech": "Available skills, connections and employee permissions bound what Coworker can do. A write requires confirmation where applicable." }
+        "layout": "employee-marketer", "zone": "story", "employeeRole": "marketer",
+        "x": 494, "y": 520, "w": 260, "h": 116, "ink": "pink", "title": "Adobe CX Enterprise Coworker",
+        "titleLines": ["CX Enterprise", "Coworker"], "sub": "conversational front door",
+        "info": { "what": "Coworker can help with a supported task across configured applications and connections.", "value": "The employee can start in a conversational workflow while keeping the campaign goal and customer context visible.", "tech": "Available skills, connected systems and employee permissions bound the work. Coworker does not replace application configuration or human judgment." }
       },
-      "mk-source": {
-        "x": 40, "y": 765, "w": 265, "h": 80, "ink": "teal", "title": "Customer data systems", "customer": true,
-        "info": { "what": "Customer-owned systems that may supply records or event data.", "value": "Keep existing authoritative systems visible outside Adobe's boundary.", "tech": "Data ingestion requires an appropriately configured source, dataset, identities and governance." }
+      "mk-need": {
+        "layout": "employee-marketer", "zone": "story", "employeeRole": "marketer",
+        "x": 494, "y": 760, "w": 260, "h": 110, "ink": "purple", "title": "Customer need",
+        "sub": "goal · audience · KPI",
+        "info": { "what": "The marketer agrees the customer need and the measure that matters.", "value": "A clear brief keeps the campaign anchored to an intended outcome.", "tech": "The target is {goal}; the team defines the baseline, constraints and success measures." }
       },
-      "mk-lake": {
-        "x": 430, "y": 760, "w": 300, "h": 90, "ink": "blue", "title": "Data & profiles", "sub": "permitted data · governance",
-        "info": { "what": "The AEP data and profile foundation available to configured applications.", "value": "Provide governed context for audience work and analysis.", "tech": "Dataset, identity, consent and policy configuration determine what is available; data is not automatically profile-enabled." }
-      },
-      "mk-genstudio": {
-        "x": 1150, "y": 410, "w": 330, "h": 100, "ink": "red", "title": "GenStudio", "sub": "create campaign content",
-        "info": { "what": "An illustrative content creation workspace outside the AEP boundary.", "value": "Prepare relevant, on-brand content for a campaign.", "tech": "Content availability, permissions, supported connections and approval policies depend on the customer's setup." }
-      },
-      "mk-cdp": {
-        "x": 1110, "y": 660, "w": 330, "h": 90, "ink": "yellow", "title": "Real-Time CDP", "sub": "audiences · destinations",
-        "info": { "what": "A configured application for audience composition and activation.", "value": "Identify a suitable audience for the customer outcome.", "tech": "Eligibility, data-use policy, consent and destination support govern audience use." }
+      "mk-audience": {
+        "layout": "employee-marketer", "zone": "story", "employeeRole": "marketer",
+        "x": 782, "y": 760, "w": 260, "h": 110, "ink": "blue", "title": "Audience insight",
+        "sub": "permitted data · consent",
+        "info": { "what": "Real-Time CDP can help teams use configured, permitted data to understand and define an audience.", "value": "Bring governed audience context into campaign planning without treating data availability as permission to contact.", "tech": "Configured sources, identity, consent, data-use policies and destination support determine what is available." },
+        "productWhenAvailable": "rtcdp",
+        "productFallback": {
+          "title": "Audience understanding",
+          "sub": "approved data and existing tools",
+          "info": { "what": "The team uses its approved analytics and audience process.", "value": "Keep the intended audience explicit even when Real-Time CDP is not selected.", "tech": "Data access, consent and the customer's current systems still govern the work." }
+        }
       },
       "mk-ajo": {
-        "x": 1110, "y": 790, "w": 330, "h": 90, "ink": "purple", "title": "Journey Optimizer", "sub": "journeys · messages",
-        "info": { "what": "An application for configured journeys and message delivery.", "value": "Reach a customer at an appropriate point in their journey.", "tech": "The journey requires configured entry, content, channel, consent and business rules." }
-      },
-      "mk-cja": {
-        "x": 1110, "y": 920, "w": 330, "h": 90, "ink": "blue", "title": "Customer Journey Analytics", "sub": "journey insight · outcomes",
-        "info": { "what": "An application for analysis using selected Experience Platform datasets.", "value": "Understand journeys and assess whether the experience improved.", "tech": "Connections, data views and agreed measures define analysis; correlation alone is not proof of incrementality." }
-      },
-      "mk-channel": {
-        "x": 1590, "y": 795, "w": 280, "h": 80, "ink": "purple", "title": "Customer channels", "customer": true,
-        "info": { "what": "The customer's configured delivery channels.", "value": "Deliver only when the channel and communication are appropriate.", "tech": "Channel setup, consent and policies determine whether delivery is permitted." }
-      },
-      "mk-report": {
-        "x": 1590, "y": 925, "w": 280, "h": 80, "ink": "teal", "title": "Journey reporting", "customer": true,
-        "info": { "what": "Dashboards and analysis for the customer's teams.", "value": "Compare the outcome with the original goal.", "tech": "Reporting is an analysis outcome, not a customer activation." }
-      },
-      "e-outcome": {
-        "x": 80,
-        "y": 480,
-        "w": 360,
-        "h": 125,
-        "ink": "blue",
-        "title": "Customer outcome",
-        "sub": "selected industry · persona · goal",
-        "info": {
-          "what": "The result selected for the current customer industry and persona.",
-          "value": "Work backward from the customer result to identify the employee task.",
-          "tech": "The story interpolates the selected persona and goal; it does not query customer data."
+        "layout": "employee-marketer", "zone": "story", "employeeRole": "marketer",
+        "x": 1070, "y": 760, "w": 260, "h": 110, "ink": "purple", "title": "Journey Optimizer",
+        "titleLines": ["Journey", "Optimizer"], "sub": "batch campaign or journey",
+        "info": { "what": "Journey Optimizer supports configured campaign and journey experiences.", "value": "Choose the delivery pattern that fits the moment: a planned batch campaign or an event-triggered journey.", "tech": "Configured audience or event entry, content, channel, consent and business rules determine the experience." },
+        "productWhenAvailable": "ajo", "drillDown": "ajo",
+        "productFallback": {
+          "title": "Campaign channel",
+          "sub": "customer's configured platform",
+          "info": { "what": "The team prepares the experience in its configured campaign or journey platform.", "value": "The customer outcome stays the same when Journey Optimizer is not selected.", "tech": "Confirm the current system, supported handoffs, consent and delivery rules." }
         }
       },
-      "e-persona": {
-        "x": 40,
-        "y": 350,
-        "w": 220,
-        "h": 340,
-        "ink": "ink",
-        "title": "Employee",
-        "layout": "agentic",
-        "persona": true,
-        "actor": "employee",
-        "info": {
-          "what": "The employee framing the work around a customer outcome.",
-          "value": "Keep the human responsible for context, judgment and approval visible.",
-          "tech": "The selected employee is illustrative; no live data is accessed."
+      "mk-review": {
+        "layout": "employee-marketer", "zone": "story", "employeeRole": "marketer",
+        "x": 1358, "y": 760, "w": 260, "h": 110, "ink": "yellow", "title": "Review & activate",
+        "sub": "employee decision · permitted channel",
+        "info": { "what": "The marketer checks the audience, message, timing and delivery conditions.", "value": "Keep the employee accountable for the final campaign decision.", "tech": "A human approval gate applies when the customer's workflow or policy configures one. Consent and channel rules still apply." }
+      },
+      "mk-measure": {
+        "layout": "employee-marketer", "zone": "story", "employeeRole": "marketer",
+        "x": 1646, "y": 760, "w": 260, "h": 110, "ink": "teal", "title": "Measure the outcome",
+        "sub": "campaign reporting · CJA",
+        "info": { "what": "Compare the campaign evidence with the original goal.", "value": "Use the findings to update the next experience, not just report activity.", "tech": "Customer Journey Analytics can analyse selected AEP datasets. An observed outcome alone does not establish incremental impact." },
+        "productWhenAvailable": "cja", "drillDown": "cja",
+        "productFallback": {
+          "title": "Measure the outcome",
+          "sub": "campaign reporting · agreed KPI",
+          "info": { "what": "The team evaluates its agreed campaign measures using configured reporting.", "value": "Use the findings to update the next experience, not just report activity.", "tech": "Document the baseline and limitations; activity or correlation alone does not establish incremental impact." }
         }
       },
-      "e-task": {
-        "x": 520,
-        "y": 480,
-        "w": 360,
-        "h": 125,
-        "ink": "purple",
-        "title": "Employee task",
-        "sub": "frame the work from the outcome",
-        "info": {
-          "what": "The employee task that could contribute to the selected customer outcome.",
-          "value": "A clear task helps an agent gather only relevant context and stay in scope.",
-          "tech": "This outcome-to-task direction is a presentation frame, not the agent's operational sequence."
+
+      "da-employee": {
+        "layout": "employee-analyst", "zone": "story", "employeeRole": "data-analyst",
+        "x": 10, "y": 350, "w": 220, "h": 340, "ink": "ink", "title": "Data analyst", "persona": true, "actor": "employee",
+        "info": { "what": "The analyst investigates whether the customer experience is changing.", "value": "Start with a business question and evidence, not an activation request.", "tech": "The employee and customer are illustrative; this board does not access live customer data." }
+      },
+      "da-customer": {
+        "layout": "employee-analyst", "zone": "story", "employeeRole": "data-analyst",
+        "x": 250, "y": 350, "w": 220, "h": 340, "ink": "orange", "title": "{customer}", "sub": "the person behind the question",
+        "info": { "what": "The selected fictional customer persona whose journey is being analysed.", "value": "Keep the question connected to a customer outcome.", "tech": "The analysis explains observed evidence; it does not make the change happen." },
+        "persona": true, "customer": true
+      },
+      "da-coworker": {
+        "layout": "employee-analyst", "zone": "story", "employeeRole": "data-analyst",
+        "x": 494, "y": 520, "w": 260, "h": 116, "ink": "pink", "title": "Adobe CX Enterprise Coworker",
+        "titleLines": ["CX Enterprise", "Coworker"], "sub": "conversational front door",
+        "info": { "what": "Coworker can help with a supported, scoped analysis task when the necessary skill and source are configured.", "value": "The analyst stays responsible for definitions, interpretation and communicating limitations.", "tech": "Do not assume direct access to CJA, Query Service or a particular dataset; configured connections and permissions determine the available work." }
+      },
+      "da-question": {
+        "layout": "employee-analyst", "zone": "story", "employeeRole": "data-analyst",
+        "x": 494, "y": 760, "w": 260, "h": 110, "ink": "purple", "title": "Business question",
+        "sub": "what changed for {customer}?",
+        "info": { "what": "The analyst frames a testable question around {customer}'s outcome.", "value": "Agree the measure and comparison before interpreting a trend.", "tech": "Use {goal} as the starting point; specify the baseline, time window and any known caveats." }
+      },
+      "da-signals": {
+        "layout": "employee-analyst", "zone": "story", "employeeRole": "data-analyst",
+        "x": 782, "y": 760, "w": 260, "h": 110, "ink": "blue", "title": "Journey signals",
+        "sub": "web · app · campaign · service",
+        "info": { "what": "The analyst selects authorized event, profile and campaign datasets that relate to the question.", "value": "Join only the signals needed to explain the customer journey.", "tech": "Identity, dataset access, consent, data views and definitions determine what can be analysed." }
+      },
+      "da-cja": {
+        "layout": "employee-analyst", "zone": "story", "employeeRole": "data-analyst",
+        "x": 1070, "y": 760, "w": 260, "h": 110, "ink": "blue", "title": "CJA Workspace",
+        "sub": "selected datasets · data view",
+        "info": { "what": "Customer Journey Analytics can support cross-channel analysis from configured datasets and data views.", "value": "Give the analyst a consistent place to explore the question and its segments.", "tech": "The CJA connection, person ID, data view and permissions define the analysis. CJA measures; it does not activate an audience or send a message." },
+        "productWhenAvailable": "cja", "drillDown": "cja",
+        "productFallback": {
+          "title": "Approved analytics",
+          "sub": "customer's BI or query tools",
+          "info": { "what": "The analyst uses the approved analytics platform and selected datasets.", "value": "Keep the same question and definitions when Customer Journey Analytics is not selected.", "tech": "Use only permitted data and document identity, access, metric and comparison limitations." }
         }
       },
-      "e-context": {
-        "x": 60,
-        "y": 780,
-        "w": 320,
-        "h": 140,
-        "ink": "blue",
-        "title": "Gather context",
-        "sub": "permitted sources only",
-        "info": {
-          "what": "The configured workflow gathers only the context needed for its assigned task.",
-          "value": "Relevant, authorized context keeps the work grounded in the selected customer goal.",
-          "tech": "Available sources depend on configured skills, connections, and the employee's access."
+      "da-interpret": {
+        "layout": "employee-analyst", "zone": "story", "employeeRole": "data-analyst",
+        "x": 1358, "y": 760, "w": 260, "h": 110, "ink": "yellow", "title": "Interpret the evidence",
+        "sub": "definitions · baseline · caveats",
+        "info": { "what": "The analyst checks that the result matches the agreed measure and comparison.", "value": "Separate a useful signal from a causal claim.", "tech": "Validate segments, attribution settings, time windows, data freshness and missing events." }
+      },
+      "da-finding": {
+        "layout": "employee-analyst", "zone": "story", "employeeRole": "data-analyst",
+        "x": 1646, "y": 760, "w": 260, "h": 110, "ink": "teal", "title": "Share a finding",
+        "sub": "recommendation · no activation",
+        "info": { "what": "The analyst shares a finding and recommendation with the campaign or experience owner.", "value": "Evidence can guide a better next experience while keeping analysis separate from execution.", "tech": "This role does not publish an audience, edit a campaign or send a message." }
+      },
+
+      "cc-employee": {
+        "layout": "employee-creator", "zone": "story", "employeeRole": "content-producer",
+        "x": 10, "y": 350, "w": 220, "h": 340, "ink": "ink", "title": "Content creator", "persona": true, "actor": "employee",
+        "info": { "what": "The creator makes campaign content that supports the selected customer's moment.", "value": "Keep creative craft, brand judgment and usage rights with the people responsible for the content.", "tech": "The employee and customer are illustrative; this board does not access live customer data." }
+      },
+      "cc-customer": {
+        "layout": "employee-creator", "zone": "story", "employeeRole": "content-producer",
+        "x": 250, "y": 350, "w": 220, "h": 340, "ink": "orange", "title": "{customer}", "sub": "the person who sees the work",
+        "info": { "what": "The selected fictional customer persona.", "value": "Begin with the moment the content should make clearer or more useful.", "tech": "The persona and customer outcome are illustrative, not a real customer record." },
+        "persona": true, "customer": true
+      },
+      "cc-coworker": {
+        "layout": "employee-creator", "zone": "story", "employeeRole": "content-producer",
+        "x": 494, "y": 520, "w": 260, "h": 116, "ink": "pink", "title": "Adobe CX Enterprise Coworker",
+        "titleLines": ["CX Enterprise", "Coworker"], "sub": "conversational front door",
+        "info": { "what": "Coworker can help with a supported content task when the relevant skill, source and application are configured.", "value": "Keep the creator in charge of the brief, craft and final choice.", "tech": "Do not assume an automatic connection to Creative Cloud, Frame.io, GenStudio or AEM Assets; product access and workflows must be configured." }
+      },
+      "cc-brief": {
+        "layout": "employee-creator", "zone": "story", "employeeRole": "content-producer",
+        "x": 494, "y": 760, "w": 260, "h": 110, "ink": "purple", "title": "Campaign brief",
+        "sub": "message · market · channel",
+        "info": { "what": "The creator checks the approved brief, audience, channel and content requirements.", "value": "A clear brief prevents creative production from drifting away from the customer need.", "tech": "Confirm the source of truth, claim language, localization, rights and delivery specifications." }
+      },
+      "cc-assets": {
+        "layout": "employee-creator", "zone": "story", "employeeRole": "content-producer",
+        "x": 782, "y": 760, "w": 260, "h": 110, "ink": "red", "title": "Approved assets",
+        "sub": "brand · rights · source files",
+        "info": { "what": "The creator selects approved materials and confirms rights before making variants.", "value": "Reuse trusted assets instead of recreating or reusing expired work.", "tech": "AEM Assets is one possible governed library; the customer's configured DAM and usage-right workflow remain authoritative." },
+        "productWhenAvailable": "aem", "drillDown": "aem",
+        "productFallback": {
+          "title": "Approved assets",
+          "sub": "customer's asset library",
+          "info": { "what": "The creator uses the customer's current approved asset library.", "value": "Reuse trusted assets instead of recreating or reusing expired work.", "tech": "Confirm rights, expiry, version and the asset system that owns approval." }
         }
       },
-      "e-act": {
-        "x": 425,
-        "y": 780,
-        "w": 320,
-        "h": 140,
-        "ink": "purple",
-        "title": "Act within scope",
-        "sub": "query · draft · supported task",
-        "info": {
-          "what": "An agent performs the supported task using its configured tools.",
-          "value": "The action stays within the connected capability and the employee's permissions.",
-          "tech": "The local Agentic AI reference distinguishes non-agent queries from delegated agent execution."
+      "cc-create": {
+        "layout": "employee-creator", "zone": "story", "employeeRole": "content-producer",
+        "x": 1070, "y": 760, "w": 260, "h": 110, "ink": "red", "title": "Create the content",
+        "sub": "Creative Cloud · GenStudio",
+        "logo": "images/corporate-express-product-logos/image1.png",
+        "info": { "what": "The creator develops the master and channel variants in the tools suited to the work.", "value": "Keep brand and editorial judgment with the creator while making approved content reusable.", "tech": "Creative Cloud and GenStudio for Performance Marketing have distinct roles and configured workflows; confirm which tools and generative features are available." },
+        "productWhenAvailable": "creative-cloud", "drillDown": "creative-flow",
+        "productFallback": {
+          "title": "Create the content",
+          "sub": "customer's creative tools",
+          "logo": null,
+          "info": { "what": "The creator works in the customer's chosen design and content applications.", "value": "Keep brand and editorial judgment with the creator while making approved content reusable.", "tech": "Confirm the available tools, handoffs, brand controls and any generative features." }
         }
       },
-      "e-review": {
-        "x": 790,
-        "y": 780,
-        "w": 320,
-        "h": 140,
-        "ink": "yellow",
-        "title": "Review if configured",
-        "sub": "policy or workflow gate",
-        "info": {
-          "what": "A human review happens only when the workflow or policy configures one.",
-          "value": "Permissions still apply; review is not an assumed step for every action.",
-          "tech": "A configured review can hold a proposed change for the responsible person to decide."
+      "cc-review": {
+        "layout": "employee-creator", "zone": "story", "employeeRole": "content-producer",
+        "x": 1358, "y": 760, "w": 260, "h": 110, "ink": "yellow", "title": "Review the work",
+        "sub": "Frame.io · Workfront · configured gates",
+        "logo": "images/corporate-express-product-logos/image17.png",
+        "info": { "what": "Creators and reviewers resolve feedback in the review surface, with approval recorded in the system of record.", "value": "Make the approved version and decision visible before handoff.", "tech": "Frame.io is optional; Workfront owns approval status where the linked integration is used. Comments do not sync between Frame.io and Workfront." }
+      },
+      "cc-ready": {
+        "layout": "employee-creator", "zone": "story", "employeeRole": "content-producer",
+        "x": 1646, "y": 760, "w": 260, "h": 110, "ink": "teal", "title": "Hand off approved work",
+        "sub": "ready for campaign or AEM author",
+        "info": { "what": "The creator delivers the approved version with its rights and usage context.", "value": "The marketer can activate it and the AEM author can publish it through their own workflows.", "tech": "Asset transfer and metadata mapping depend on the configured customer workflow; publishing is not implied by creative approval." }
+      },
+
+      "cp-employee": {
+        "layout": "employee-planner", "zone": "story", "employeeRole": "campaign-planner",
+        "x": 10, "y": 350, "w": 220, "h": 340, "ink": "ink", "title": "Campaign planner", "persona": true, "actor": "employee",
+        "info": { "what": "The planner turns a campaign request into coordinated work with owners and measures.", "value": "Keep teams aligned to the brief without confusing planning with campaign execution.", "tech": "The employee and customer are illustrative; this board does not access live customer data." }
+      },
+      "cp-customer": {
+        "layout": "employee-planner", "zone": "story", "employeeRole": "campaign-planner",
+        "x": 250, "y": 350, "w": 220, "h": 340, "ink": "orange", "title": "{customer}", "sub": "the person the plan should serve",
+        "info": { "what": "The selected fictional customer persona whose outcome shapes the campaign plan.", "value": "Make the customer outcome explicit before creating tasks.", "tech": "The persona and customer outcome are illustrative, not a real customer record." },
+        "persona": true, "customer": true
+      },
+      "cp-coworker": {
+        "layout": "employee-planner", "zone": "story", "employeeRole": "campaign-planner",
+        "x": 494, "y": 520, "w": 260, "h": 116, "ink": "pink", "title": "Adobe CX Enterprise Coworker",
+        "titleLines": ["CX Enterprise", "Coworker"], "sub": "conversational front door",
+        "info": { "what": "Coworker can help with a supported planning task using configured Workfront access and skills.", "value": "The planner remains accountable for owners, dates, trade-offs and approval.", "tech": "Do not imply every Workfront action is available to Coworker. Configured skills, permissions and human confirmation constrain the task." }
+      },
+      "cp-outcome": {
+        "layout": "employee-planner", "zone": "story", "employeeRole": "campaign-planner",
+        "x": 494, "y": 760, "w": 260, "h": 110, "ink": "purple", "title": "Campaign outcome",
+        "sub": "audience · KPI · constraints",
+        "info": { "what": "The planner records the customer need, target audience, measures and constraints.", "value": "A shared outcome gives delivery teams a common definition of done.", "tech": "The goal is {goal}; the campaign owner validates it and supplies the baseline and guardrails." }
+      },
+      "cp-plan": {
+        "layout": "employee-planner", "zone": "story", "employeeRole": "campaign-planner",
+        "x": 782, "y": 760, "w": 260, "h": 110, "ink": "red", "title": "Workfront Planning",
+        "sub": "campaign plan · records",
+        "logo": "images/corporate-express-product-logos/image44.png",
+        "info": { "what": "Workfront Planning can organize campaign plans and connected records.", "value": "Give the campaign team a shared view of the brief, markets and deliverables.", "tech": "Planning record types, workspaces and templates vary by the customer's Workfront configuration." },
+        "drillDown": "workfront"
+      },
+      "cp-tasks": {
+        "layout": "employee-planner", "zone": "story", "employeeRole": "campaign-planner",
+        "x": 1070, "y": 760, "w": 260, "h": 110, "ink": "red", "title": "Workfront Workflow",
+        "sub": "tasks · owners · approvals",
+        "logo": "images/corporate-express-product-logos/image44.png",
+        "info": { "what": "Workfront Workflow can coordinate projects, assignments, task status and configured approvals.", "value": "Make dependencies and the next responsible person visible.", "tech": "Workfront is the system of record for its workflow; approval gates and automation depend on the customer's configuration." }
+      },
+      "cp-handoff": {
+        "layout": "employee-planner", "zone": "story", "employeeRole": "campaign-planner",
+        "x": 1358, "y": 760, "w": 260, "h": 110, "ink": "purple", "title": "Handoff to delivery teams",
+        "sub": "marketer · creator · AEM author",
+        "info": { "what": "The plan routes the approved brief and assignments to the marketer, creator and web author.", "value": "Connect planning to delivery without making Workfront the campaign execution engine.", "tech": "Cross-product handoffs depend on configured templates, integrations and the system of record." }
+      },
+      "cp-measure": {
+        "layout": "employee-planner", "zone": "story", "employeeRole": "campaign-planner",
+        "x": 1646, "y": 760, "w": 260, "h": 110, "ink": "teal", "title": "Track readiness",
+        "sub": "owners · dates · agreed measures",
+        "info": { "what": "The planner tracks whether the work is ready and whether delivery teams have what they need.", "value": "Campaign operations can report progress against the brief.", "tech": "Delivery status is not a measured customer outcome; analytics and campaign systems provide their own evidence." }
+      },
+
+      "aem-employee": {
+        "layout": "employee-aem-author", "zone": "story", "employeeRole": "aem-author",
+        "x": 10, "y": 350, "w": 220, "h": 340, "ink": "ink", "title": "AEM web author", "persona": true, "actor": "employee",
+        "info": { "what": "The web author turns an approved campaign brief into a useful customer-facing page.", "value": "Keep the author responsible for page quality, accessibility and publish decisions.", "tech": "The employee and customer are illustrative; this board does not access live customer data." }
+      },
+      "aem-customer": {
+        "layout": "employee-aem-author", "zone": "story", "employeeRole": "aem-author",
+        "x": 250, "y": 350, "w": 220, "h": 340, "ink": "orange", "title": "{customer}", "sub": "the person who visits the page",
+        "info": { "what": "The selected fictional customer persona.", "value": "Start with what the person needs to understand or do on the site.", "tech": "The persona and customer outcome are illustrative, not a real customer record." },
+        "persona": true, "customer": true
+      },
+      "aem-coworker": {
+        "layout": "employee-aem-author", "zone": "story", "employeeRole": "aem-author",
+        "x": 494, "y": 520, "w": 260, "h": 116, "ink": "pink", "title": "Adobe CX Enterprise Coworker",
+        "titleLines": ["CX Enterprise", "Coworker"], "sub": "conversational front door",
+        "info": { "what": "Coworker can help with a supported AEM task when the relevant application skill and access are configured.", "value": "The author remains responsible for page accuracy, review and publication.", "tech": "Do not assume a universal connection to AEM or permission to publish. Product configuration, employee access and human review remain in force." }
+      },
+      "aem-need": {
+        "layout": "employee-aem-author", "zone": "story", "employeeRole": "aem-author",
+        "x": 494, "y": 760, "w": 260, "h": 110, "ink": "purple", "title": "Page objective",
+        "sub": "customer need · brief · CTA",
+        "info": { "what": "The author checks the customer need, campaign brief, page audience and call to action.", "value": "Translate a campaign objective into clear web content for {customer}.", "tech": "The outcome is {goal}; preserve approved claims, audience assumptions and channel scope." }
+      },
+      "aem-assets": {
+        "layout": "employee-aem-author", "zone": "story", "employeeRole": "aem-author",
+        "x": 782, "y": 760, "w": 260, "h": 110, "ink": "red", "title": "AEM Assets",
+        "sub": "approved media · rights",
+        "info": { "what": "AEM Assets can provide approved media and managed asset metadata to the web workflow.", "value": "Use the right version with its intended rights and context.", "tech": "Confirm how assets are accessed, renditions are delivered and metadata or usage rights are governed." },
+        "productWhenAvailable": "aem", "drillDown": "aem",
+        "productFallback": {
+          "title": "Approved assets",
+          "sub": "customer's asset library",
+          "info": { "what": "The author selects approved media from the customer's current asset library.", "value": "Use the right version with its intended rights and context.", "tech": "Confirm access, renditions, metadata and usage-right ownership." }
         }
       },
-      "e-verify": {
-        "x": 1155,
-        "y": 780,
-        "w": 320,
-        "h": 140,
-        "ink": "green",
-        "title": "Verify / update",
-        "sub": "read back · measure · report",
-        "info": {
-          "what": "The employee verifies what actually changed and compares evidence with the goal.",
-          "value": "Report gaps or failures, then update the work based on measured results.",
-          "tech": "Use system readback or repeatable analysis; do not treat a successful tool call as proof of impact."
+      "aem-authoring": {
+        "layout": "employee-aem-author", "zone": "story", "employeeRole": "aem-author",
+        "x": 1070, "y": 760, "w": 260, "h": 110, "ink": "red", "title": "AEM Sites authoring",
+        "sub": "page · components · accessibility",
+        "info": { "what": "AEM Sites supports authoring and managing customer-facing web pages.", "value": "Create a page that is coherent with the campaign and usable across devices.", "tech": "Templates, components, accessibility checks and content policies depend on the AEM implementation." },
+        "productWhenAvailable": "aem", "drillDown": "aem",
+        "productFallback": {
+          "title": "Current CMS",
+          "sub": "customer's page authoring",
+          "info": { "what": "The author builds the page in the customer's current content management system.", "value": "Create a page that is coherent with the campaign and usable across devices.", "tech": "Preserve the customer's current components, content policy and publishing workflow." }
         }
       },
-      "e-experience": {
-        "x": 1520,
-        "y": 780,
-        "w": 320,
-        "h": 140,
-        "ink": "teal",
-        "title": "Customer experience",
-        "sub": "intended benefit, not a promise",
-        "info": {
-          "what": "The verified result can inform the selected customer's next experience.",
-          "value": "A relevant improvement is the aim; the outcome must still be measured.",
-          "tech": "The story describes a possible benefit, not an automatic or guaranteed customer change."
+      "aem-review": {
+        "layout": "employee-aem-author", "zone": "story", "employeeRole": "aem-author",
+        "x": 1358, "y": 760, "w": 260, "h": 110, "ink": "yellow", "title": "Preview & review",
+        "sub": "brand · accessibility · owner",
+        "info": { "what": "The author previews the page and resolves any reviews configured by the site team.", "value": "Catch content, accessibility and presentation issues before publication.", "tech": "AEM Experience Manager Guides and workflows are configuration-dependent; only claim gates that the customer actually uses." }
+      },
+      "aem-delivery": {
+        "layout": "employee-aem-author", "zone": "story", "employeeRole": "aem-author",
+        "x": 1646, "y": 760, "w": 260, "h": 110, "ink": "teal", "title": "Publish & deliver",
+        "sub": "AEM Publish / EDS · CDN",
+        "info": { "what": "The author publishes approved content through the customer's selected web delivery path.", "value": "Make the right page available to the customer through the configured website.", "tech": "AEM Publish and Edge Delivery Services are alternative origins. The website CDN is distinct from the AEP Edge Network." },
+        "productWhenAvailable": "aem",
+        "productFallback": {
+          "title": "Publish & deliver",
+          "sub": "current web host · CDN",
+          "info": { "what": "The author publishes through the customer's existing web hosting and content delivery path.", "value": "Make the right page available to the customer through the configured website.", "tech": "Preserve the current origin and CDN design; neither is the AEP Edge Network." }
         }
-      }
-    },
-    "links": {
-      "mk-person-workspace": { "from": "mk-person", "to": "mk-workspace", "ink": "purple", "fromSide": "r", "toSide": "l" },
-      "mk-workspace-coworker": { "from": "mk-workspace", "to": "mk-coworker", "ink": "pink", "fromSide": "r", "toSide": "l", "dash": true },
-      "mk-source-lake": { "from": "mk-source", "to": "mk-lake", "ink": "teal", "fromSide": "r", "toSide": "l", "flow": "ingress" },
-      "mk-lake-cdp": { "from": "mk-lake", "to": "mk-cdp", "ink": "yellow", "fromSide": "r", "toSide": "l" },
-      "mk-workspace-genstudio": { "from": "mk-workspace", "to": "mk-genstudio", "ink": "red", "fromSide": "t", "toSide": "t" },
-      "mk-genstudio-ajo": { "from": "mk-genstudio", "to": "mk-ajo", "ink": "red", "fromSide": "r", "toSide": "r", "via": [[1495, 460], [1495, 835]] },
-      "mk-cdp-ajo": { "from": "mk-cdp", "to": "mk-ajo", "ink": "purple", "fromSide": "b", "toSide": "t" },
-      "mk-ajo-channel": { "from": "mk-ajo", "to": "mk-channel", "ink": "purple", "fromSide": "r", "toSide": "l", "flow": "activation" },
-      "mk-lake-cja": { "from": "mk-lake", "to": "mk-cja", "ink": "blue", "fromSide": "b", "toSide": "l" },
-      "mk-cja-report": { "from": "mk-cja", "to": "mk-report", "ink": "teal", "fromSide": "r", "toSide": "l", "flow": "egress" },
-      "e-frame": {
-        "from": "e-task",
-        "to": "e-outcome",
-        "ink": "purple",
-        "fromSide": "l",
-        "toSide": "r"
-      },
-      "e-context-act": {
-        "from": "e-context",
-        "to": "e-act",
-        "ink": "blue",
-        "fromSide": "r",
-        "toSide": "l"
-      },
-      "e-act-review": {
-        "from": "e-act",
-        "to": "e-review",
-        "ink": "yellow",
-        "dash": true,
-        "fromSide": "r",
-        "toSide": "l"
-      },
-      "e-review-verify": {
-        "from": "e-review",
-        "to": "e-verify",
-        "ink": "yellow",
-        "dash": true,
-        "fromSide": "r",
-        "toSide": "l"
-      },
-      "e-act-verify": {
-        "from": "e-act",
-        "to": "e-verify",
-        "ink": "green",
-        "fromSide": "b",
-        "toSide": "b",
-        "via": [
-          [
-            585,
-            965
-          ],
-          [
-            1315,
-            965
-          ]
-        ]
-      },
-      "e-verify-experience": {
-        "from": "e-verify",
-        "to": "e-experience",
-        "ink": "teal",
-        "fromSide": "r",
-        "toSide": "l"
       }
     },
     "notes": {
       "e-frame-note": {
-        "x": 80,
-        "y": 445,
-        "ink": "ink-muted",
-        "size": 17,
-        "label": true,
-        "lines": [
-          "PRESENTATION FRAME · WORK BACK FROM THE CUSTOMER OUTCOME"
-        ]
-      },
-      "e-sequence-note": {
-        "x": 60,
-        "y": 720,
-        "ink": "ink-muted",
-        "size": 17,
-        "label": true,
-        "lines": [
-          "OPERATIONAL SEQUENCE · GATHER → ACT → VERIFY / UPDATE"
-        ]
+        "x": 60, "y": 445, "ink": "ink-muted", "size": 17, "label": true,
+        "lines": ["PRESENTATION FRAME · WORK BACK FROM THE CUSTOMER OUTCOME"]
       }
+    },
+    "links": {
+      "mk-employee-need": { "from": "mk-employee", "to": "mk-need", "ink": "purple", "fromSide": "b", "toSide": "t", "via": [[120, 720], [624, 720]] },
+      "mk-need-audience": { "from": "mk-need", "to": "mk-audience", "ink": "blue", "fromSide": "r", "toSide": "l" },
+      "mk-audience-ajo": { "from": "mk-audience", "to": "mk-ajo", "ink": "purple", "fromSide": "r", "toSide": "l" },
+      "mk-ajo-review": { "from": "mk-ajo", "to": "mk-review", "ink": "yellow", "fromSide": "r", "toSide": "l" },
+      "mk-review-measure": { "from": "mk-review", "to": "mk-measure", "ink": "teal", "fromSide": "r", "toSide": "l" },
+      "mk-employee-coworker": { "from": "mk-employee", "to": "mk-coworker", "ink": "pink", "fromSide": "r", "toSide": "l", "dash": true, "via": [[236, 315], [477, 315], [477, 575]] },
+      "mk-coworker-ajo": { "from": "mk-coworker", "to": "mk-ajo", "ink": "pink", "fromSide": "b", "toSide": "t", "dash": true, "via": [[624, 700], [1200, 700]] },
+
+      "da-employee-question": { "from": "da-employee", "to": "da-question", "ink": "purple", "fromSide": "b", "toSide": "t", "via": [[120, 720], [624, 720]] },
+      "da-question-signals": { "from": "da-question", "to": "da-signals", "ink": "blue", "fromSide": "r", "toSide": "l" },
+      "da-signals-cja": { "from": "da-signals", "to": "da-cja", "ink": "blue", "fromSide": "r", "toSide": "l" },
+      "da-cja-interpret": { "from": "da-cja", "to": "da-interpret", "ink": "yellow", "fromSide": "r", "toSide": "l" },
+      "da-interpret-finding": { "from": "da-interpret", "to": "da-finding", "ink": "teal", "fromSide": "r", "toSide": "l" },
+      "da-employee-coworker": { "from": "da-employee", "to": "da-coworker", "ink": "pink", "fromSide": "r", "toSide": "l", "dash": true, "via": [[236, 315], [477, 315], [477, 575]] },
+      "da-coworker-cja": { "from": "da-coworker", "to": "da-cja", "ink": "pink", "fromSide": "b", "toSide": "t", "dash": true, "via": [[624, 700], [1200, 700]] },
+
+      "cc-employee-brief": { "from": "cc-employee", "to": "cc-brief", "ink": "purple", "fromSide": "b", "toSide": "t", "via": [[120, 720], [624, 720]] },
+      "cc-brief-assets": { "from": "cc-brief", "to": "cc-assets", "ink": "red", "fromSide": "r", "toSide": "l" },
+      "cc-assets-create": { "from": "cc-assets", "to": "cc-create", "ink": "red", "fromSide": "r", "toSide": "l" },
+      "cc-create-review": { "from": "cc-create", "to": "cc-review", "ink": "yellow", "fromSide": "r", "toSide": "l" },
+      "cc-review-ready": { "from": "cc-review", "to": "cc-ready", "ink": "teal", "fromSide": "r", "toSide": "l" },
+      "cc-employee-coworker": { "from": "cc-employee", "to": "cc-coworker", "ink": "pink", "fromSide": "r", "toSide": "l", "dash": true, "via": [[236, 315], [477, 315], [477, 575]] },
+      "cc-coworker-create": { "from": "cc-coworker", "to": "cc-create", "ink": "pink", "fromSide": "b", "toSide": "t", "dash": true, "via": [[624, 700], [1200, 700]] },
+
+      "cp-employee-outcome": { "from": "cp-employee", "to": "cp-outcome", "ink": "purple", "fromSide": "b", "toSide": "t", "via": [[120, 720], [624, 720]] },
+      "cp-outcome-plan": { "from": "cp-outcome", "to": "cp-plan", "ink": "red", "fromSide": "r", "toSide": "l" },
+      "cp-plan-tasks": { "from": "cp-plan", "to": "cp-tasks", "ink": "red", "fromSide": "r", "toSide": "l" },
+      "cp-tasks-handoff": { "from": "cp-tasks", "to": "cp-handoff", "ink": "purple", "fromSide": "r", "toSide": "l" },
+      "cp-handoff-measure": { "from": "cp-handoff", "to": "cp-measure", "ink": "teal", "fromSide": "r", "toSide": "l" },
+      "cp-employee-coworker": { "from": "cp-employee", "to": "cp-coworker", "ink": "pink", "fromSide": "r", "toSide": "l", "dash": true, "via": [[236, 315], [477, 315], [477, 575]] },
+      "cp-coworker-plan": { "from": "cp-coworker", "to": "cp-plan", "ink": "pink", "fromSide": "b", "toSide": "t", "dash": true, "via": [[624, 700], [912, 700]] },
+
+      "aem-employee-need": { "from": "aem-employee", "to": "aem-need", "ink": "purple", "fromSide": "b", "toSide": "t", "via": [[120, 720], [624, 720]] },
+      "aem-need-assets": { "from": "aem-need", "to": "aem-assets", "ink": "red", "fromSide": "r", "toSide": "l" },
+      "aem-assets-authoring": { "from": "aem-assets", "to": "aem-authoring", "ink": "red", "fromSide": "r", "toSide": "l" },
+      "aem-authoring-review": { "from": "aem-authoring", "to": "aem-review", "ink": "yellow", "fromSide": "r", "toSide": "l" },
+      "aem-review-delivery": { "from": "aem-review", "to": "aem-delivery", "ink": "teal", "fromSide": "r", "toSide": "l" },
+      "aem-employee-coworker": { "from": "aem-employee", "to": "aem-coworker", "ink": "pink", "fromSide": "r", "toSide": "l", "dash": true, "via": [[236, 315], [477, 315], [477, 575]] },
+      "aem-coworker-authoring": { "from": "aem-coworker", "to": "aem-authoring", "ink": "pink", "fromSide": "b", "toSide": "t", "dash": true, "via": [[624, 700], [1200, 700]] }
     }
   },
   "chapters": {
     "marketer-arrive": {
-      "title": "Meet the marketer", "panel": "Arrives", "actor": "employee", "scene": "marketer",
-      "thought": "How can we improve this experience?", "moment": "The marketing team starts with a real customer need.",
-      "cam": [0, 300, 1200],
-      "say": "Meet the marketer and the customer they want to help. Begin with the customer outcome, not an Adobe product list. The story is illustrative and does not access live customer data.",
-      "ask": "Who owns the experience and whose outcome are we trying to improve?",
-      "steps": [
-        { "show": ["mk-person"], "walk": true, "wait": 1300 },
-        { "show": ["mk-workspace", "mk-person-workspace"], "wait": 1000 }
-      ]
+      "title": "Meet the marketer and customer", "panel": "Start with the person", "scene": "employee-marketer", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What would make this experience more relevant?", "moment": "The marketer starts with {customer}, not a product list.",
+      "say": "Meet the marketer and {customer}. Begin with the customer moment and the goal: {goal}. The characters and outcome are illustrative; no live customer data is used.",
+      "ask": "Which customer moment should this campaign improve?",
+      "steps": [{ "show": ["mk-employee", "mk-customer"], "walk": true, "wait": 1300 }]
     },
     "marketer-goal": {
-      "title": "Set a meaningful customer goal", "panel": "Goal", "actor": "employee", "scene": "marketer",
-      "thought": "What would help {customer}?", "moment": "The marketer works backwards from {customer}'s outcome: {goal}.",
-      "cam": [0, 300, 1200],
-      "say": "Agree the outcome for {customer}: {goal}. Define who the work should help, what success looks like and what the team should avoid.",
-      "sayCoworker": "Coworker is optional: where configured, it may assist a permitted task while the marketer remains responsible for decisions.",
-      "ask": "What customer and business measures would make this worthwhile?",
-      "steps": [
-        { "show": ["mk-person", "mk-workspace", "mk-person-workspace"], "wait": 700 },
-        { "show": ["mk-coworker", "mk-workspace-coworker"], "wait": 1000 }
-      ]
+      "title": "App-led · agree the outcome", "panel": "Customer goal", "scene": "employee-marketer", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What does success mean for {customer}?", "moment": "The marketer frames the work around {goal}.",
+      "say": "The marketer defines {goal}, the intended audience, a measurable KPI and the constraints that matter. This is the campaign brief; it is not a guarantee of the outcome.",
+      "ask": "Which baseline and success measure will the team use?",
+      "steps": [{ "show": ["mk-need", "mk-employee-need"], "wait": 900 }]
     },
     "marketer-audience": {
-      "title": "Explore data and audiences", "panel": "Audience", "actor": "employee", "scene": "marketer",
-      "thought": "Who needs help, and what do we know?", "moment": "Use permitted customer data to understand who might benefit.",
-      "cam": [0, 300, 1920],
-      "say": "Customer systems remain outside Adobe. Configured data can flow into Experience Platform, where governance, identity and consent determine what may be used. Real-Time CDP can help the marketer define a relevant audience; it is not an automatic permission to contact them.",
-      "ask": "Which audience is useful, and do we have permission and sufficient data to reach it?",
-      "steps": [
-        { "show": ["mk-source", "mk-lake", "mk-source-lake"], "wait": 900 },
-        { "pulse": [{ "l": "mk-source-lake", "ink": "teal", "label": "configured source" }], "wait": 1000 },
-        { "show": ["mk-cdp", "mk-lake-cdp"], "wait": 900 },
-        { "pulse": [{ "l": "mk-lake-cdp", "ink": "yellow", "label": "governed audience" }], "wait": 1000 }
-      ]
+      "title": "App-led · understand the audience", "panel": "Audience insight", "scene": "employee-marketer", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Who might benefit, and what are we allowed to use?", "moment": "Governed customer data informs the audience decision.",
+      "say": "Where selected and configured, Real-Time CDP helps the marketer define a relevant audience from permitted data. Identity, consent, data-use policy and destination support all matter; audience membership is not permission to contact.",
+      "ask": "Which signals are fit for the audience, and what permissions govern their use?",
+      "steps": [{ "show": ["mk-audience", "mk-need-audience"], "wait": 1000 }]
     },
     "marketer-prepare": {
-      "title": "Prepare a relevant experience", "panel": "Prepare", "actor": "employee", "scene": "marketer",
-      "thought": "What would be genuinely useful?", "moment": "The marketer prepares an experience for {customer}, informed by the chosen goal.",
-      "cam": [0, 300, 1920],
-      "say": "Create or select suitable campaign content in GenStudio when it is part of the customer's setup. Journey Optimizer can use supported content and audience connections to configure a journey. Connections and product capabilities must be validated rather than assumed.",
-      "ask": "What experience, content and timing would actually help the customer?",
-      "steps": [
-        { "show": ["mk-workspace", "mk-genstudio", "mk-workspace-genstudio"], "wait": 900 },
-        { "show": ["mk-cdp", "mk-ajo", "mk-genstudio-ajo", "mk-cdp-ajo"], "wait": 950 },
-        { "pulse": [{ "l": "mk-genstudio-ajo", "ink": "red", "label": "supported content connection" }], "wait": 1000 }
-      ]
+      "title": "App-led · build the experience", "panel": "Campaign design", "scene": "employee-marketer", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Batch campaign or event-triggered journey?", "moment": "The marketer chooses the pattern that fits the customer moment.",
+      "say": "Journey Optimizer can support a planned batch campaign or a journey that responds to a configured event. The marketer shapes content, timing and channel around the audience and brief; the selected architecture must have the needed configuration.",
+      "ask": "Does this moment call for a planned campaign or a response to an event?",
+      "steps": [{ "show": ["mk-ajo", "mk-audience-ajo"], "wait": 1100 }]
     },
     "marketer-review": {
-      "title": "Review and activate responsibly", "panel": "Activate", "actor": "employee", "scene": "marketer",
-      "thought": "Is it ready and permitted?", "moment": "The marketer checks the experience before an appropriate activation.",
-      "cam": [0, 300, 1920],
-      "say": "Review the audience, content and journey. Apply a human approval gate when the customer's workflow or policy requires one; do not imply that every action has the same approval. Journey Optimizer can deliver to configured channels when consent and business rules allow.",
-      "ask": "What must be reviewed, who can approve it, and when should delivery stop?",
-      "steps": [
-        { "show": ["mk-ajo", "mk-channel", "mk-ajo-channel"], "wait": 900 },
-        { "pulse": [{ "l": "mk-ajo-channel", "ink": "purple", "label": "permitted delivery" }], "wait": 1100 }
-      ]
+      "title": "App-led · review and activate", "panel": "Employee decision", "scene": "employee-marketer", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Is the experience ready and permitted?", "moment": "The marketer owns the final audience, message and activation decisions.",
+      "say": "The marketer checks the audience, message, timing and destination. Use a human approval gate when the customer's workflow or policy requires one. Channel configuration, consent and business rules determine whether delivery is allowed.",
+      "ask": "What must be checked before the experience can go live?",
+      "steps": [{ "show": ["mk-review", "mk-ajo-review"], "wait": 1000 }]
     },
     "marketer-measure": {
-      "title": "Measure and improve", "panel": "Measure", "actor": "employee", "scene": "marketer",
-      "thought": "Did this improve the experience?", "moment": "Compare the customer outcome with the original goal, then decide what to improve.",
-      "cam": [0, 300, 1920],
-      "say": "Customer Journey Analytics can analyse selected AEP datasets and help teams understand the journey. Compare the agreed measures with the baseline, verify what happened and adjust the plan. A reporting connection is not activation, and observed outcomes alone do not prove incremental impact.",
-      "ask": "What evidence would demonstrate an improvement rather than just activity?",
-      "steps": [
-        { "show": ["mk-lake", "mk-cja", "mk-lake-cja"], "wait": 900 },
-        { "pulse": [{ "l": "mk-lake-cja", "ink": "blue", "label": "selected datasets" }], "wait": 1000 },
-        { "show": ["mk-report", "mk-cja-report"], "wait": 900 },
-        { "pulse": [{ "l": "mk-cja-report", "ink": "teal", "label": "analyse and improve" }], "wait": 1000 }
-      ]
+      "title": "App-led · measure the outcome", "panel": "Measure & improve", "scene": "employee-marketer", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Did the campaign move the agreed measure?", "moment": "The marketer compares evidence with the original goal.",
+      "say": "Customer Journey Analytics can analyse selected AEP datasets where configured. Compare the agreed measures with the baseline and distinguish activity from impact; an observed outcome alone does not prove incrementality.",
+      "ask": "What evidence would demonstrate an improvement rather than just a send or click?",
+      "steps": [{ "show": ["mk-measure", "mk-review-measure"], "wait": 1100 }]
     },
-    "agent-goal": {
-      "title": "Work backward from the customer outcome",
-      "cam": [
-        0,
-        322,
-        1920
-      ],
-      "actor": "employee",
-      "say": "For {customer}, the target outcome is {goal}. We work backward from that result to the employee's task; this is the presentation frame, not the agent's run order. If a team uses Coworker Chat or Projects, only configured skills and connections are in scope. The local Agentic AI reference shows an assistant and chat service passing a prompt to a coordinator, which can run a non-agent query or delegate an agent task; it does not establish a specific API, MCP, A2A, or gateway route.",
-      "ask": "Which employee task could help {customer} achieve {goal}?",
-      "steps": [
-        {
-          "show": [
-            "e-frame-note",
-            "e-persona",
-            "g-marketer",
-            "e-outcome",
-            "e-task",
-            "e-frame"
-          ],
-          "wait": 1100
-        },
-        {
-          "pulse": [
-            {
-              "l": "e-frame",
-              "ink": "purple",
-              "label": "work backward"
-            }
-          ],
-          "flash": [
-            "e-outcome"
-          ],
-          "wait": 1500
-        }
-      ]
+    "marketer-coworker-request": {
+      "title": "With Coworker · give a bounded task", "panel": "Coworker conversation", "scene": "employee-marketer", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Can I ask for help preparing this work?", "moment": "The marketer keeps the same goal and makes the request explicit.",
+      "say": "Now replay the brief through Adobe CX Enterprise Coworker. The marketer asks for a scoped task, such as preparing a campaign outline from approved context. Only configured skills, connected sources and the employee's permissions are in scope.",
+      "ask": "What should Coworker prepare, and what must it not change?",
+      "steps": [{ "show": ["mk-coworker", "mk-employee-coworker"], "wait": 1100 }]
     },
-    "agent-review": {
-      "title": "Gather context and act within scope",
-      "cam": [
-        0,
-        322,
-        1920
-      ],
-      "actor": "employee",
-      "say": "The task is framed; the operational sequence is different: gather → act → verify or update. A configured workflow gathers permitted context through connected tools, then performs a supported query, draft, or change. Tool availability and the employee's permissions bound the action. A human review gate applies only when the workflow or policy configures one; approval is not universal.",
-      "ask": "Which sources and actions are actually available to this employee?",
-      "steps": [
-        {
-          "show": [
-            "e-sequence-note",
-            "e-context"
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "e-act",
-            "e-context-act"
-          ],
-          "wait": 900
-        },
-        {
-          "pulse": [
-            {
-              "l": "e-context-act",
-              "ink": "blue",
-              "label": "gather → act"
-            }
-          ],
-          "wait": 1300
-        },
-        {
-          "show": [
-            "e-review",
-            "e-act-review"
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "e-verify",
-            "e-review-verify",
-            "e-act-verify"
-          ],
-          "wait": 900
-        },
-        {
-          "show": [
-            "e-experience",
-            "e-verify-experience"
-          ],
-          "wait": 1300
-        }
-      ]
+    "marketer-coworker-prepare": {
+      "title": "With Coworker · prepare, then return to the app", "panel": "Supported task", "scene": "employee-marketer", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Which configured campaign capability is in scope?", "moment": "Coworker helps with a supported task; Journey Optimizer remains the campaign workspace.",
+      "say": "Where a supported skill and connection are configured, Coworker may help prepare or organise the campaign work. The product node is the place to inspect the Journey Optimizer architecture; the workflow and employee permissions still determine what can happen.",
+      "ask": "What did the assistant prepare, and what needs the marketer's judgment?",
+      "steps": [{ "show": ["mk-ajo", "mk-coworker-ajo"], "wait": 1100 }]
     },
-    "agent-check": {
-      "title": "Verify the action and customer outcome",
-      "cam": [
-        0,
-        322,
-        1920
-      ],
-      "actor": "employee",
-      "say": "Read back what actually changed, or repeat the analysis, and compare the evidence with {goal}. If a configured review was required, confirm its recorded result; otherwise do not imply an approval. Report gaps or errors instead of claiming success. Close the loop by considering how the verified result can improve the selected customer experience; that is an intended effect, not a guarantee.",
-      "ask": "What evidence would show that {customer} achieved {goal}, rather than only showing that the agent ran?",
-      "steps": [
-        {
-          "show": [
-            "e-sequence-note",
-            "e-context",
-            "e-act",
-            "e-review",
-            "e-verify",
-            "e-experience",
-            "e-context-act",
-            "e-act-review",
-            "e-review-verify",
-            "e-act-verify",
-            "e-verify-experience"
-          ],
-          "wait": 1000
-        },
-        {
-          "pulse": [
-            {
-              "l": "e-context-act",
-              "ink": "blue",
-              "label": "gather"
-            },
-            {
-              "l": "e-act-verify",
-              "ink": "green",
-              "label": "verify when no review is configured"
-            },
-            {
-              "l": "e-verify-experience",
-              "ink": "teal",
-              "label": "inform the next experience"
-            }
-          ],
-          "flash": [
-            "e-verify",
-            "e-experience"
-          ],
-          "wait": 1800
-        }
-      ]
+    "marketer-coworker-review": {
+      "title": "With Coworker · the marketer decides", "panel": "Human decision", "scene": "employee-marketer", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Review the work before any customer-facing action.", "moment": "Coworker assistance does not remove the marketer's responsibility.",
+      "say": "The marketer verifies the draft, audience, channel, consent and campaign state, then decides whether to approve or launch. Coworker does not bypass configured approvals or make every task autonomous. Measure the result against the same customer goal.",
+      "ask": "What would you require the marketer to verify before launch?",
+      "steps": [{ "show": ["mk-review", "mk-measure", "mk-ajo-review", "mk-review-measure"], "wait": 1100 }]
+    },
+
+    "analyst-arrive": {
+      "title": "Meet the data analyst and customer", "panel": "Start with the person", "scene": "employee-analyst", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What evidence would explain {customer}'s journey?", "moment": "The analyst turns a customer outcome into a business question.",
+      "say": "Meet the data analyst and {customer}. The goal is {goal}; the analyst's job is to examine evidence and explain what it supports, not to activate an audience.",
+      "ask": "What would you need to know about this customer's journey?",
+      "steps": [{ "show": ["da-employee", "da-customer"], "walk": true, "wait": 1300 }]
+    },
+    "analyst-question": {
+      "title": "App-led · define the question", "panel": "Business question", "scene": "employee-analyst", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What changed against the baseline?", "moment": "The analyst agrees the measure, comparison and time window.",
+      "say": "The analyst frames a testable question about {goal}, then agrees the baseline, period and metric definition with the business owner.",
+      "ask": "Which comparison would make the answer useful?",
+      "steps": [{ "show": ["da-question", "da-employee-question"], "wait": 1000 }]
+    },
+    "analyst-evidence": {
+      "title": "App-led · select permitted signals", "panel": "Journey evidence", "scene": "employee-analyst", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Which web, app and campaign datasets answer it?", "moment": "The analyst uses only data they are authorized to inspect.",
+      "say": "Select the web, app, campaign or service datasets relevant to the question. Identity, data-view definitions, access, consent and data freshness govern what can be analysed.",
+      "ask": "Are these signals complete, current and permitted for this analysis?",
+      "steps": [{ "show": ["da-signals", "da-question-signals"], "wait": 1000 }]
+    },
+    "analyst-analysis": {
+      "title": "App-led · analyse and interpret", "panel": "Analysis", "scene": "employee-analyst", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What does the evidence actually say?", "moment": "CJA or approved analytics tools support the analyst's investigation.",
+      "say": "Customer Journey Analytics can support analysis across selected datasets and a configured data view. The analyst validates the definitions and distinguishes correlation from causation; CJA does not activate an audience or send a message.",
+      "ask": "What caveat could change how this finding is interpreted?",
+      "steps": [{ "show": ["da-cja", "da-signals-cja", "da-interpret", "da-cja-interpret"], "wait": 1100 }]
+    },
+    "analyst-finding": {
+      "title": "App-led · share a finding", "panel": "Recommendation", "scene": "employee-analyst", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "How can the team use this evidence?", "moment": "The analyst informs the experience owner without taking over activation.",
+      "say": "Share the finding, its limitations and a recommendation with the campaign or experience owner. The next action belongs to the responsible team; analysis is not audience activation.",
+      "ask": "Who owns the decision that follows this finding?",
+      "steps": [{ "show": ["da-finding", "da-interpret-finding"], "wait": 1000 }]
+    },
+    "analyst-coworker-request": {
+      "title": "With Coworker · ask a scoped question", "panel": "Coworker conversation", "scene": "employee-analyst", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Can I use a configured skill to prepare the analysis?", "moment": "The analyst specifies the sources, question and boundaries.",
+      "say": "The analyst asks Adobe CX Enterprise Coworker for a bounded task, such as summarising an approved report. Only configured skills, connections, data access and employee permissions apply; do not assume direct access to CJA or a dataset.",
+      "ask": "Which source is approved, and what should the assistant return?",
+      "steps": [{ "show": ["da-coworker", "da-employee-coworker"], "wait": 1100 }]
+    },
+    "analyst-coworker-analysis": {
+      "title": "With Coworker · prepare the analysis", "panel": "Supported task", "scene": "employee-analyst", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Keep the configured analytics source visible.", "moment": "Coworker supports the work; CJA or approved BI remains the analysis surface.",
+      "say": "Where a supported skill and source are configured, Coworker may help prepare or explain analysis. The analyst checks the original definitions, query, data freshness and limitations in the approved analytics workspace.",
+      "ask": "Can the analyst reproduce the result from the source?",
+      "steps": [{ "show": ["da-cja", "da-coworker-cja"], "wait": 1100 }]
+    },
+    "analyst-coworker-review": {
+      "title": "With Coworker · the analyst validates", "panel": "Human interpretation", "scene": "employee-analyst", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Keep the interpretation with the analyst.", "moment": "A prepared summary is not a verified finding.",
+      "say": "The analyst verifies the measures, comparison and caveats, then owns the recommendation. Coworker assistance does not grant data access, make causal claims or activate the audience.",
+      "ask": "What evidence should accompany the recommendation?",
+      "steps": [{ "show": ["da-interpret", "da-finding", "da-cja-interpret", "da-interpret-finding"], "wait": 1000 }]
+    },
+
+    "creator-arrive": {
+      "title": "Meet the content creator and customer", "panel": "Start with the person", "scene": "employee-creator", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What should {customer} see at this moment?", "moment": "The creator starts with the brief and the audience's need.",
+      "say": "Meet the content creator and {customer}. The goal is {goal}; the work starts with an approved brief, the right assets and clear usage rights.",
+      "ask": "What should this content help the customer understand or do?",
+      "steps": [{ "show": ["cc-employee", "cc-customer"], "walk": true, "wait": 1300 }]
+    },
+    "creator-brief": {
+      "title": "App-led · understand the brief", "panel": "Campaign brief", "scene": "employee-creator", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Which message, market and channel?", "moment": "A clear brief keeps creative work tied to the customer outcome.",
+      "say": "The creator confirms the approved message, audience, market, channel and call to action. Claims, localization, source files and usage rights belong in the brief.",
+      "ask": "Which constraints must the final asset preserve?",
+      "steps": [{ "show": ["cc-brief", "cc-employee-brief"], "wait": 1000 }]
+    },
+    "creator-assets": {
+      "title": "App-led · select approved assets", "panel": "Assets & rights", "scene": "employee-creator", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Can we use this source in this channel?", "moment": "The creator checks version, rights and context before production.",
+      "say": "Where AEM Assets is in use, it can provide a governed library. The customer's current asset system remains the authority for access, usage rights, expiry and approved versions.",
+      "ask": "Who owns the asset and confirms its usage rights?",
+      "steps": [{ "show": ["cc-assets", "cc-brief-assets"], "wait": 1000 }]
+    },
+    "creator-create": {
+      "title": "App-led · create the experience", "panel": "Creative production", "scene": "employee-creator", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Make a strong master, then adapt it.", "moment": "Creative Cloud and GenStudio serve distinct, configured parts of production.",
+      "say": "The creator makes the master and any channel variants in the tools suited to the task. Creative Cloud is for creative craft; GenStudio for Performance Marketing supports campaign content workflows. Confirm the products, rights and handoffs actually available.",
+      "ask": "Which variants are useful, and which need a human creative decision?",
+      "steps": [{ "show": ["cc-create", "cc-assets-create"], "wait": 1100 }]
+    },
+    "creator-review": {
+      "title": "App-led · review and approve", "panel": "Review", "scene": "employee-creator", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Is this the approved version?", "moment": "Creative review and approval status have distinct owners.",
+      "say": "Reviewers can use Frame.io for feedback where it fits the process. Workfront owns approval status in the linked integration; comments do not sync between Frame.io and Workfront. Brand, legal and owner gates apply when configured.",
+      "ask": "Where is the approval decision recorded?",
+      "steps": [{ "show": ["cc-review", "cc-create-review"], "wait": 1100 }]
+    },
+    "creator-handoff": {
+      "title": "App-led · hand off the approved work", "panel": "Ready for delivery", "scene": "employee-creator", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Can the next team use this safely?", "moment": "The approved version moves to campaign activation or web authoring.",
+      "say": "The creator hands off the approved asset with its rights and context. The marketer activates it through a configured campaign workflow; the AEM author publishes it through a separate web workflow.",
+      "ask": "What metadata and context does the receiving team need?",
+      "steps": [{ "show": ["cc-ready", "cc-review-ready"], "wait": 1000 }]
+    },
+    "creator-coworker-request": {
+      "title": "With Coworker · set a content task", "panel": "Coworker conversation", "scene": "employee-creator", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What can the assistant safely prepare?", "moment": "The creator gives a bounded task grounded in approved material.",
+      "say": "The creator asks Adobe CX Enterprise Coworker for a specific supported task, such as organising an approved brief or preparing a first-pass draft. Configured skills, sources, application access and employee permissions define what is possible.",
+      "ask": "What is in scope, and which content or claims are off limits?",
+      "steps": [{ "show": ["cc-coworker", "cc-employee-coworker"], "wait": 1100 }]
+    },
+    "creator-coworker-create": {
+      "title": "With Coworker · return to creative tools", "panel": "Supported task", "scene": "employee-creator", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Keep the source asset and creative tool visible.", "moment": "Coworker may help prepare work; the creator still makes the content.",
+      "say": "Where a supported skill and connection are configured, Coworker may help prepare content work. Creative Cloud or the customer's chosen creative tools remain the production surface; do not imply an automatic transfer or a finished asset.",
+      "ask": "What needs creative refinement before review?",
+      "steps": [{ "show": ["cc-create", "cc-coworker-create"], "wait": 1100 }]
+    },
+    "creator-coworker-review": {
+      "title": "With Coworker · the creator approves", "panel": "Human review", "scene": "employee-creator", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Check brand, rights and the final version.", "moment": "The creator owns the handoff decision.",
+      "say": "The creator checks accuracy, brand, rights and version, then submits work through the configured review and approval process. Coworker does not replace creative judgment or the approval record.",
+      "ask": "Who signs off before this asset reaches a customer?",
+      "steps": [{ "show": ["cc-review", "cc-ready", "cc-review-ready"], "wait": 1100 }]
+    },
+
+    "planner-arrive": {
+      "title": "Meet the campaign planner and customer", "panel": "Start with the person", "scene": "employee-planner", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "How do we turn the outcome into coordinated work?", "moment": "The planner starts with {customer} and the campaign goal.",
+      "say": "Meet the campaign planner and {customer}. The target is {goal}; the planner's work is to align people, deliverables and measures, not to build or send the campaign.",
+      "ask": "Who needs to contribute to this experience?",
+      "steps": [{ "show": ["cp-employee", "cp-customer"], "walk": true, "wait": 1300 }]
+    },
+    "planner-outcome": {
+      "title": "App-led · define the campaign plan", "panel": "Brief & outcome", "scene": "employee-planner", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What does the team need to deliver?", "moment": "The planner captures the audience, KPI, constraints and outcome.",
+      "say": "The planner translates {goal} into a campaign brief with audience, markets, channels, measures, constraints and due dates.",
+      "ask": "Is there one shared definition of the campaign outcome?",
+      "steps": [{ "show": ["cp-outcome", "cp-employee-outcome"], "wait": 1000 }]
+    },
+    "planner-record": {
+      "title": "App-led · structure the plan in Workfront", "panel": "Workfront Planning", "scene": "employee-planner", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Which records and relationships matter?", "moment": "Workfront Planning can hold a connected campaign plan.",
+      "say": "Where configured, Workfront Planning organizes campaign plans and related records. The workspace, record types, templates and relationships should reflect the customer's operating model.",
+      "ask": "What is the planning source of truth for this campaign?",
+      "steps": [{ "show": ["cp-plan", "cp-outcome-plan"], "wait": 1100 }]
+    },
+    "planner-workflow": {
+      "title": "App-led · route tasks and approvals", "panel": "Workfront Workflow", "scene": "employee-planner", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Who owns each task and decision?", "moment": "Workfront Workflow coordinates delivery according to configured rules.",
+      "say": "Workfront Workflow can manage project tasks, owners, status and configured approvals. Make the owner and handoff explicit; a review gate exists only when the customer has configured one.",
+      "ask": "Which dependency or approval could block delivery?",
+      "steps": [{ "show": ["cp-tasks", "cp-plan-tasks"], "wait": 1100 }]
+    },
+    "planner-handoff": {
+      "title": "App-led · hand off to delivery", "panel": "Connected teams", "scene": "employee-planner", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Can the marketer, creator and author pick up the work?", "moment": "A plan coordinates delivery; it does not replace each product workflow.",
+      "say": "The approved brief and assignments move to the marketer, content creator and AEM author through the configured handoff. Journey Optimizer executes a campaign; AEM Sites publishes a page; Workfront tracks the work.",
+      "ask": "Where does each team's system of record begin and end?",
+      "steps": [{ "show": ["cp-handoff", "cp-tasks-handoff", "cp-measure", "cp-handoff-measure"], "wait": 1100 }]
+    },
+    "planner-coworker-request": {
+      "title": "With Coworker · ask for planning help", "panel": "Coworker conversation", "scene": "employee-planner", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Can a configured skill help organise the plan?", "moment": "The planner states the task, source and decision boundaries.",
+      "say": "The planner asks Adobe CX Enterprise Coworker for a bounded planning task, such as summarising assigned work from an approved source. Workfront access, configured skills, employee permissions and any human confirmation remain in force.",
+      "ask": "What should be prepared, and what needs the planner's approval?",
+      "steps": [{ "show": ["cp-coworker", "cp-employee-coworker"], "wait": 1100 }]
+    },
+    "planner-coworker-work": {
+      "title": "With Coworker · organise configured work", "panel": "Supported task", "scene": "employee-planner", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Keep Workfront as the workflow system of record.", "moment": "Coworker assists a task; the planner verifies the Workfront state.",
+      "say": "Where configured and supported, Coworker may help prepare or summarise planning work. The planner checks records, owners, dates and dependencies in Workfront before relying on the result.",
+      "ask": "Can the planner verify the task status in its source system?",
+      "steps": [{ "show": ["cp-plan", "cp-coworker-plan", "cp-tasks", "cp-plan-tasks"], "wait": 1100 }]
+    },
+    "planner-coworker-review": {
+      "title": "With Coworker · the planner confirms", "panel": "Human decision", "scene": "employee-planner", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "The planner owns priorities and approvals.", "moment": "Assistant output informs the plan; it does not decide the trade-offs.",
+      "say": "The planner confirms priorities, owners, dates, dependencies and approval status, then communicates the next handoff. A plan or status summary is not evidence that the campaign has run or changed a customer outcome.",
+      "ask": "Which decision remains with the campaign planner?",
+      "steps": [{ "show": ["cp-handoff", "cp-measure", "cp-handoff-measure"], "wait": 1000 }]
+    },
+
+    "aem-author-arrive": {
+      "title": "Meet the AEM author and customer", "panel": "Start with the person", "scene": "employee-aem-author", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What should {customer} experience on the page?", "moment": "The author connects the campaign brief to a useful web moment.",
+      "say": "Meet the AEM web author and {customer}. The target is {goal}; the author's job is to build, review and publish a page through the customer's chosen web architecture.",
+      "ask": "What should the customer understand or do on this page?",
+      "steps": [{ "show": ["aem-employee", "aem-customer"], "walk": true, "wait": 1300 }]
+    },
+    "aem-author-brief": {
+      "title": "App-led · translate the brief to a page", "panel": "Page objective", "scene": "employee-aem-author", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "What content and action belong here?", "moment": "The author works from the approved message, customer need and CTA.",
+      "say": "The author confirms the page audience, message, claims, content and call to action. The campaign brief informs the page; the page workflow remains an authoring responsibility.",
+      "ask": "Which approved content and claims can appear on the page?",
+      "steps": [{ "show": ["aem-need", "aem-employee-need"], "wait": 1000 }]
+    },
+    "aem-author-assets": {
+      "title": "App-led · find approved media", "panel": "Assets & rights", "scene": "employee-aem-author", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Which asset is approved for this use?", "moment": "AEM Assets can support the web workflow when selected and configured.",
+      "say": "Where AEM Assets is part of the stack, the author can use approved media and its metadata. Otherwise, use the customer's current library and confirm rights, version and access.",
+      "ask": "Who owns this asset's approval and usage rights?",
+      "steps": [{ "show": ["aem-assets", "aem-need-assets"], "wait": 1000 }]
+    },
+    "aem-author-page": {
+      "title": "App-led · author the page", "panel": "AEM Sites", "scene": "employee-aem-author", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Build a page that works across devices.", "moment": "The author assembles approved content with the site's components and policies.",
+      "say": "AEM Sites supports web page authoring. Templates, components, accessibility standards and content policies depend on the customer's implementation; a non-AEM CMS can fill this role too.",
+      "ask": "Does the page meet the experience and accessibility requirements?",
+      "steps": [{ "show": ["aem-authoring", "aem-assets-authoring"], "wait": 1100 }]
+    },
+    "aem-author-review": {
+      "title": "App-led · preview and review", "panel": "Human review", "scene": "employee-aem-author", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Check the page before publication.", "moment": "The author resolves the reviews configured for this site.",
+      "say": "Preview the page on the intended surfaces and complete the configured content, brand, accessibility or legal reviews. Do not imply that every site has the same review gate.",
+      "ask": "Who gives the final approval to publish?",
+      "steps": [{ "show": ["aem-review", "aem-authoring-review"], "wait": 1100 }]
+    },
+    "aem-author-publish": {
+      "title": "App-led · publish and deliver", "panel": "Web experience", "scene": "employee-aem-author", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Which origin and CDN serve this page?", "moment": "AEM Publish and Edge Delivery Services are alternative delivery patterns.",
+      "say": "Publish through the configured origin: AEM Publish or Edge Delivery Services, with the customer's CDN and caching design. The website CDN is not the AEP Edge Network used for event collection and decisioning.",
+      "ask": "How will the team verify the live page and its delivery path?",
+      "steps": [{ "show": ["aem-delivery", "aem-review-delivery"], "wait": 1100 }]
+    },
+    "aem-author-coworker-request": {
+      "title": "With Coworker · ask for page support", "panel": "Coworker conversation", "scene": "employee-aem-author", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Can a configured skill help prepare this page?", "moment": "The author gives a bounded task and names the source material.",
+      "say": "The author asks Adobe CX Enterprise Coworker for a supported task using approved content. AEM skills, product access and employee permissions must be configured; do not assume a right to publish.",
+      "ask": "What can be drafted, and what must the author verify?",
+      "steps": [{ "show": ["aem-coworker", "aem-employee-coworker"], "wait": 1100 }]
+    },
+    "aem-author-coworker-work": {
+      "title": "With Coworker · return to AEM authoring", "panel": "Supported task", "scene": "employee-aem-author", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "Keep the page and its source visible.", "moment": "Coworker may assist; AEM Sites or the current CMS remains the publishing surface.",
+      "say": "Where configured and supported, Coworker may help prepare page content or organise a task. The author checks the source, edits the page in the configured CMS and follows its normal review workflow.",
+      "ask": "Can the author confirm the draft against the approved brief?",
+      "steps": [{ "show": ["aem-authoring", "aem-coworker-authoring"], "wait": 1100 }]
+    },
+    "aem-author-coworker-review": {
+      "title": "With Coworker · the author publishes", "panel": "Human decision", "scene": "employee-aem-author", "actor": "employee", "cam": [0, 300, 1920],
+      "thought": "The author owns the review and publish decision.", "moment": "Assistant support does not bypass the site's controls.",
+      "say": "The author verifies claims, accessibility, links, asset rights and the live preview, then publishes through the configured workflow. Coworker does not replace the human approval or change the distinction between the AEP Edge Network and website CDN.",
+      "ask": "What should the author test after publication?",
+      "steps": [{ "show": ["aem-review", "aem-delivery", "aem-authoring-review", "aem-review-delivery"], "wait": 1100 }]
     }
   },
   "lenses": {
     "agentic": {
       "label": "Marketer experience",
       "employeeRole": "marketer",
-      "chapters": [
-        "marketer-arrive",
-        "marketer-goal",
-        "marketer-audience",
-        "marketer-prepare",
-        "marketer-review",
-        "marketer-measure"
-      ],
-      "value": [
-        "RT-CDP audience context",
-        "GenStudio + AJO campaign",
-        "Measure and update"
-      ],
-      "valueThought": "Can the campaign make this experience more relevant?",
-      "valueSay": "Working backward from {customer}'s outcome — {goal} — the marketer gathers permitted audience, consent, and campaign context with Real-Time CDP, then prepares a relevant campaign experience with GenStudio and Adobe Journey Optimizer. Any activation or send must be supported by the configured connection, the employee's permissions, consent, and any review gate actually required by policy. Verify the campaign state and measured response against the goal, then update the plan. This could make the selected customer's campaign more relevant; it is not a guaranteed result.",
+      "chapters": ["marketer-arrive", "marketer-goal", "marketer-audience", "marketer-prepare", "marketer-review", "marketer-measure", "marketer-coworker-request", "marketer-coworker-prepare", "marketer-coworker-review"],
+      "value": ["Customer goal", "Audience → experience", "Review → measure"],
+      "valueThought": "Does the campaign improve the experience?",
+      "valueSay": "The marketer works from {customer}'s outcome — {goal} — through permitted audience understanding, campaign design, employee review and measurement. The app-led path and Coworker-assisted path are two ways to prepare the work, not a Coworker on/off mode. The customer owns the systems and policies; validate configured connections and measure results rather than promising impact.",
       "audience": "employee"
     },
     "analyst-agentic": {
-      "label": "Data analyst agentic workstream",
+      "label": "Data analyst experience",
       "employeeRole": "data-analyst",
-      "chapters": [
-        "agent-goal",
-        "agent-review",
-        "agent-check"
-      ],
-      "value": [
-        "CJA + Query Service / BI",
-        "Measured findings",
-        "No audience activation"
-      ],
-      "valueThought": "What evidence would show the outcome changed?",
-      "valueSay": "Working backward from {customer}'s outcome — {goal} — the analyst gathers authorized behavioral and campaign evidence in Customer Journey Analytics, Query Service, or approved BI views, then compares it with a baseline and reports findings or a recommendation. The analyst workstream measures and explains; it does not activate an audience, edit a campaign, or send a message. Data permissions always apply; review is included only when configured for the report or its use. Re-run the analysis, record limitations, and share evidence that could guide a better customer experience without overstating causation.",
+      "chapters": ["analyst-arrive", "analyst-question", "analyst-evidence", "analyst-analysis", "analyst-finding", "analyst-coworker-request", "analyst-coworker-analysis", "analyst-coworker-review"],
+      "value": ["Authorized signals", "CJA or approved BI", "Evidence, not activation"],
+      "valueThought": "What evidence supports a better next decision?",
+      "valueSay": "The analyst investigates {customer}'s outcome — {goal} — using permitted datasets and an agreed measure. Customer Journey Analytics or approved BI supports analysis; the analyst validates definitions and caveats, then shares a recommendation. Coworker may assist a supported task but does not grant data access or activate an audience.",
       "audience": "employee"
     },
     "producer-agentic": {
-      "label": "Content producer agentic workstream",
+      "label": "Content creator experience",
       "employeeRole": "content-producer",
-      "chapters": [
-        "agent-goal",
-        "agent-review",
-        "agent-check"
-      ],
-      "value": [
-        "Workfront brief + rights",
-        "Creative Cloud / Frame.io",
-        "GenStudio / Firefly → AEM Assets"
-      ],
-      "valueThought": "Is the approved content right for this customer moment?",
-      "valueSay": "Working backward from {customer}'s outcome — {goal} — the content producer gathers the Workfront brief, approved assets, rights, and channel context. They prepare variants with Creative Cloud, GenStudio, or Firefly, collaborate in Frame.io, and place approved deliverables in AEM Assets through permitted workflows. Source access and usage rights constrain the work; brand, legal, or owner review happens only where configured. Verify approval status, asset readiness, and the customer-facing presentation, then revise if needed. The aim is clearer, more relevant content for the selected customer experience, not a guaranteed lift.",
+      "chapters": ["creator-arrive", "creator-brief", "creator-assets", "creator-create", "creator-review", "creator-handoff", "creator-coworker-request", "creator-coworker-create", "creator-coworker-review"],
+      "value": ["Approved brief & rights", "Create and review", "Approved handoff"],
+      "valueThought": "Is this the right content for the customer moment?",
+      "valueSay": "The creator works from {customer}'s need — {goal} — through approved assets, creative production, human review and a documented handoff. Creative Cloud, GenStudio, Frame.io, Workfront and AEM Assets have distinct roles and configured connections; Coworker assistance does not replace creative judgment, rights checks or the approval record.",
+      "audience": "employee"
+    },
+    "planner-agentic": {
+      "label": "Campaign planner experience",
+      "employeeRole": "campaign-planner",
+      "chapters": ["planner-arrive", "planner-outcome", "planner-record", "planner-workflow", "planner-handoff", "planner-coworker-request", "planner-coworker-work", "planner-coworker-review"],
+      "value": ["Campaign brief", "Workfront plan & tasks", "Coordinated handoff"],
+      "valueThought": "Can each team deliver the agreed campaign?",
+      "valueSay": "The planner turns {goal} into a coordinated campaign plan for {customer}, then tracks owners, dependencies and configured approvals in Workfront. Coworker may assist supported planning work; Workfront remains the workflow system of record and the planner owns priorities and decisions.",
+      "audience": "employee"
+    },
+    "aem-author-agentic": {
+      "label": "AEM web author experience",
+      "employeeRole": "aem-author",
+      "chapters": ["aem-author-arrive", "aem-author-brief", "aem-author-assets", "aem-author-page", "aem-author-review", "aem-author-publish", "aem-author-coworker-request", "aem-author-coworker-work", "aem-author-coworker-review"],
+      "value": ["Approved brief & assets", "Author → review", "Publish → verify delivery"],
+      "valueThought": "Does the page work for the customer on the live site?",
+      "valueSay": "The author turns {goal} into a useful page for {customer}, using the customer's CMS, approved assets, configured review and chosen delivery architecture. Coworker may assist a supported task but does not replace the author or approval workflow. Verify the live page and keep the website CDN distinct from the AEP Edge Network.",
       "audience": "employee"
     }
   }

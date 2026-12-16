@@ -29,10 +29,24 @@
     },
     {
       "id": "content-producer",
-      "label": "Content producer",
+      "label": "Content creator",
       "name": "The content team",
       "character": "contentProducer",
-      "nodeSub": "prepares approved content"
+      "nodeSub": "creates and hands off approved content"
+    },
+    {
+      "id": "campaign-planner",
+      "label": "Campaign planner",
+      "name": "The campaign team",
+      "character": "campaignPlanner",
+      "nodeSub": "coordinates owners and deliverables"
+    },
+    {
+      "id": "aem-author",
+      "label": "AEM web author",
+      "name": "The web team",
+      "character": "aemAuthor",
+      "nodeSub": "publishes the approved experience"
     }
   ],
   "manifest": {
