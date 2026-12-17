@@ -297,6 +297,7 @@
   "lenses": {
     "content": {
       "label": "Content",
+      "selectable": false,
       "chapters": [
         "discover",
         "create",
