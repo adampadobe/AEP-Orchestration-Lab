@@ -1488,9 +1488,14 @@
     if (!lens) throw new Error(`${id}: unknown drill-down track ${next}`);
     drillReturn = { lens: lensId, chapter: chapters[cur].id, node: id };
     lensId = next;
-    const option = new Option(lens.label, next, false, true);
-    option.disabled = true;
-    $('lens').append(option);
+    const select = $('lens');
+    if ([...select.options].some(({ value }) => value === next)) {
+      select.value = next;
+    } else {
+      const option = new Option(lens.label, next, false, true);
+      option.disabled = true;
+      select.append(option);
+    }
     const back = $('drill-back');
     back.textContent = `Back to ${data.lenses[drillReturn.lens].label}`;
     back.hidden = false;

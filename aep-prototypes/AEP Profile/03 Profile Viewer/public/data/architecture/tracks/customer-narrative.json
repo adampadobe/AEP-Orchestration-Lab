@@ -513,7 +513,7 @@
           "tech": "Data is ingested into configured datasets. A dataset is not automatically enabled for Real-Time Customer Profile."
         }
       },
-      "xp-identity": {
+      "xp-identity": { "drillDown": "profile-identity",
         "x": 1025, "y": 884, "w": 240, "h": 60,
         "ink": "teal", "title": "Identity Service",
         "info": {
@@ -522,7 +522,7 @@
           "tech": "Identity namespaces, identity fields and graph settings matter. An anonymous event is not automatically linked to a known individual."
         }
       },
-      "xp-profile": {
+      "xp-profile": { "drillDown": "profile-identity",
         "x": 1000, "y": 770, "w": 290, "h": 90,
         "ink": "green", "title": "Real-Time Customer Profile", "sub": "Profile-enabled data · merge policy",
         "expand": {
@@ -560,7 +560,7 @@
           "tech": "The website or app is the experience surface. Collection SDKs are revealed separately when the person interacts."
         }
       },
-      "xp-aem": { "product": "aem",
+      "xp-aem": { "drillDown": "aem", "product": "aem",
         "x": 330, "y": 720, "w": 300, "h": 145,
         "ink": "red", "title": "AEM Sites & Assets", "sub": "web delivery · approved media",
         "info": {
@@ -583,13 +583,14 @@
         "x": 680, "y": 720, "w": 300, "h": 145,
         "ink": "pink", "title": "Brand Concierge", "sub": "optional natural-language experience",
         "logo": "images/adobe-logo-spectrum-site.svg", "optional": true, "feature": "concierge",
+        "drillDown": "brand-concierge",
         "info": {
           "what": "An optional customer-facing conversational experience.",
           "value": "Let people explore a need in natural language.",
           "tech": "Validate product availability, channel support, approved sources, permissions and integration. This reference does not assume a direct connection to AEP Profile or the Edge Network."
         }
       },
-      "xp-sdk": {
+      "xp-sdk": { "drillDown": "ingest-flow",
         "x": 1050, "y": 410, "w": 280, "h": 120,
         "ink": "orange", "title": "Web SDK / Mobile SDK", "sub": "consent-aware collection",
         "info": {
@@ -598,7 +599,7 @@
           "tech": "Use Web SDK on the website or Mobile SDK with the appropriate Edge extensions in the app. Consent and configured identifiers govern the payload sent through a datastream."
         }
       },
-      "xp-edge": {
+      "xp-edge": { "drillDown": "ingest-flow",
         "x": 1480, "y": 410, "w": 320, "h": 120,
         "ink": "orange", "title": "Edge Network", "sub": "datastream · configured services",
         "logo": "images/adobe-experience-platform-logo-tags.png",
@@ -647,7 +648,7 @@
           "tech": "Federated Audience Composition supports querying in place only for supported warehouse configurations and an appropriate use case."
         }
       },
-      "xp-fac": { "product": "fac",
+      "xp-fac": { "drillDown": "federated-audiences", "product": "fac",
         "x": 990, "y": 630, "w": 270, "h": 85,
         "ink": "teal", "title": "Federated Audiences", "sub": "optional · query in place",
         "expand": {
@@ -664,7 +665,7 @@
           "tech": "Warehouse support, data access, query capability and governance must be validated. This is an optional path, not a default."
         }
       },
-      "xp-rtcdp": { "drillDown": "activation-flow", "product": "rtcdp",
+      "xp-rtcdp": { "drillDown": "cdp", "product": "rtcdp",
         "x": 1340, "y": 840, "w": 290, "h": 85,
         "ink": "yellow", "title": "Real-Time CDP", "sub": "optional · governed audiences",
         "expand": {
@@ -683,7 +684,7 @@
           "tech": "Data-use labels and policies, destination configuration and identity rules govern activation. Activation is not sending a customer message."
         }
       },
-      "xp-decision": { "drillDown": "decision-flow", "product": "decisioning",
+      "xp-decision": { "drillDown": "decide", "product": "decisioning",
         "x": 1340, "y": 620, "w": 290, "h": 85,
         "ink": "pink", "title": "Journey Optimizer Decisioning", "sub": "eligible offer · ranked proposition",
         "info": {
@@ -692,7 +693,7 @@
           "tech": "Eligibility, ranking, policy, datastream and placement configuration determine the result. The site or app renders the returned proposition."
         }
       },
-      "xp-ajo": { "drillDown": "journey-flow", "product": "ajo",
+      "xp-ajo": { "drillDown": "ajo", "product": "ajo",
         "x": 1340, "y": 730, "w": 290, "h": 85,
         "ink": "purple", "title": "Journey Optimizer", "sub": "trigger · wait · check · exit",
         "info": {
@@ -728,7 +729,7 @@
           "tech": "Destination support, consent, data-use policy and identity matching determine which audiences can be activated. The destination runs the media campaign."
         }
       },
-      "xp-cja": { "drillDown": "insight-flow", "product": "cja",
+      "xp-cja": { "drillDown": "cja", "product": "cja",
         "x": 1340, "y": 950, "w": 290, "h": 85,
         "ink": "blue", "title": "Customer Journey Analytics", "sub": "selected datasets · cross-channel view",
         "info": {
