@@ -19,7 +19,29 @@
         "Load trusted records on a predictable schedule",
         "Query warehouse data in place when it should stay put"
       ],
-      "valueSay": "Streaming from the edge and from systems, batches for records, and federated queries for warehouse data all land in one XDM model. The customer chooses what feeds Profile in real time and what stays for analysis, so {customer} is recognised consistently without copying more data than the use case needs.",
+      "valueSay": "Streaming events and batch records land in XDM datasets. The customer chooses what feeds Profile in real time and what stays for analysis. Federated queries return qualifying audience members for activation without copying the source tables.",
+      "audience": "customer"
+    },
+    "federated-audiences": {
+      "label": "Federated Audience Composition",
+      "selectable": false,
+      "chapters": ["ifl-federated"],
+      "value": [
+        "Evaluate match keys and rules in the warehouse",
+        "Bring back qualifying members and selected enrichment fields"
+      ],
+      "valueSay": "Compose audiences for {customer} using data that can stay in the warehouse. Return only the qualifying audience records and selected fields needed for activation.",
+      "audience": "customer"
+    },
+    "profile-identity": {
+      "label": "Profile & Identity Service",
+      "selectable": false,
+      "chapters": ["ifl-land"],
+      "value": [
+        "Choose which datasets contribute to Profile",
+        "Link permitted identifiers without assuming who an anonymous visitor is"
+      ],
+      "valueSay": "Link only the identifiers the implementation is configured and permitted to connect. Choose what belongs in {customer}'s profile and keep analytical data separate from what is needed for personalisation.",
       "audience": "customer"
     }
   },
@@ -608,6 +630,7 @@
       "steps": [
         {
           "show": [
+            "if-persona",
             "if-warehouse",
             "if-fac",
             "if-l-fac-warehouse"
@@ -651,18 +674,19 @@
       "title": "Where the data lands, and what it feeds",
       "panel": "Profile or lake",
       "thought": "Do you see the whole me?",
-      "moment": "Every route ends in the same model, so {customer} can be recognised consistently and permitted data can be used.",
+      "moment": "Choose which data about {customer} contributes to Profile and which stays available for analysis.",
       "scene": "ingest",
       "cam": [
         0,
         200,
         1920
       ],
-      "say": "Everything lands in XDM datasets, labelled for data use. Every dataset is kept in the data lake for Query Service, Customer Journey Analytics and data science. Only datasets that are enabled for Profile feed Real-Time Customer Profile, where Identity Service links permitted identifiers into one customer view. Choosing which datasets are profile-enabled is a deliberate design decision, not a default.",
+      "say": "Ingested events and records land in XDM datasets, labelled for data use. Every dataset is kept in the data lake for Query Service, Customer Journey Analytics and data science. Only datasets that are enabled for Profile feed Real-Time Customer Profile. Identity Service links identifiers according to the configured identity signals and graph rules; an anonymous visitor is not automatically recognised. The Profile merge policy determines how eligible fragments contribute to the customer view.",
       "ask": "Which data needs to be available in real time for personalisation, and which is only needed for analysis?",
       "steps": [
         {
           "show": [
+            "if-persona",
             "if-datasets",
             "if-edge",
             "if-stream-connect",

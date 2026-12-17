@@ -488,6 +488,8 @@ test('Brand Concierge is offered as a prompt-led solution deep dive, not a gener
   assert.ok(lenses.full.chapters.includes('experience-arrive'));
   assert.ok(engine.includes('lens.selectable !== false'));
   assert.equal(board.nodes['xp-concierge'].feature, 'concierge');
+  assert.equal(board.nodes['xp-concierge'].drillDown, 'brand-concierge', 'Full story card opens the prompt-led solution');
+  assert.notEqual(lens.selectable, false, 'keep the Brand Concierge solution available from the menu');
   assert.equal(lens.persona, undefined, 'Brand Concierge must follow the selected industry and persona');
   assert.equal(lens.label, 'Brand Concierge');
   assert.equal(board.nodes['bc-visitor'].persona, true);
@@ -556,7 +558,8 @@ test('talk tracks and personas cover every chapter with a drawable character', (
   ]) assert.ok(lenses[id]?.solution && lenses[id].audience === 'customer', `${id}: missing customer solution lens`);
   const used = new Set();
   for (const [id, lens] of Object.entries(lenses)) {
-    assert.ok(text(lens.label) && lens.chapters.length > 1, `${id}: incomplete talk track`);
+    const minChapters = lens.selectable === false ? 1 : 2;
+    assert.ok(text(lens.label) && lens.chapters.length >= minChapters, `${id}: incomplete talk track`);
     assert.ok(['customer', 'employee'].includes(lens.audience), `${id}: missing audience`);
     assert.equal(new Set(lens.chapters).size, lens.chapters.length, `${id}: duplicate chapter`);
     assert.ok(lens.value.length > 0 && lens.value.every(text) && text(lens.valueSay), `${id}: missing value stickies`);
@@ -962,10 +965,42 @@ test('Adobe products checklist removes product boxes, their flows and dependent 
   for (const id of ['wb-products', 'wb-products-list', 'wb-detail', 'wb-share']) assert.ok(page.includes(`id="${id}"`), `${id}: control missing`);
 });
 
-test('drill-down tracks declare their own layouts and open from the matching Full story box', () => {
-  const drills = { 'xp-decision': 'decision-flow', 'xp-rtcdp': 'activation-flow', 'xp-ajo': 'journey-flow', 'xp-cja': 'insight-flow', 'xp-lake': 'governance-flow' };
-  for (const [parent, lensId] of Object.entries(drills)) {
-    assert.equal(board.nodes[parent].drillDown, lensId);
+test('Full story product cards open their named solutions and platform cards open relevant technical detail', () => {
+  const solutionTargets = {
+    'xp-aem': 'aem', 'xp-concierge': 'brand-concierge', 'xp-rtcdp': 'cdp',
+    'xp-decision': 'decide', 'xp-ajo': 'ajo', 'xp-cja': 'cja',
+  };
+  const technicalTargets = {
+    'xp-creative': 'creative-flow', 'xp-sdk': 'ingest-flow', 'xp-edge': 'ingest-flow',
+    'xp-ingest': 'ingest-flow', 'xp-record-ingest': 'ingest-flow', 'xp-lake': 'governance-flow',
+    'xp-profile': 'profile-identity', 'xp-identity': 'profile-identity', 'xp-fac': 'federated-audiences',
+  };
+  const drawn = new Set(lenses.full.chapters.flatMap((id) => chapters[id].steps.flatMap(({ show }) => show || [])));
+  const moduleTargets = Object.fromEntries([...drawn].filter((id) => board.nodes[id] && !board.nodes[id].customer)
+    .map((id) => [id, board.nodes[id].drillDown]));
+  assert.deepEqual(moduleTargets, { ...solutionTargets, ...technicalTargets });
+  for (const target of Object.values(solutionTargets)) {
+    assert.equal(lenses[target].solution, true, `${target}: must use the named solution`);
+    assert.notEqual(lenses[target].selectable, false, `${target}: must also be selectable from the menu`);
+  }
+  for (const target of new Set(Object.values(technicalTargets))) {
+    assert.equal(lenses[target].selectable, false, `${target}: must open from the board only`);
+  }
+  for (const id of drawn) {
+    if (board.nodes[id]?.customer) assert.equal(board.nodes[id].drillDown, undefined, `${id}: customer context must stay on the board`);
+  }
+  for (const [lensId, chapterId, keyNodes] of [
+    ['federated-audiences', 'ifl-federated', ['if-warehouse', 'if-fac', 'if-audiences']],
+    ['profile-identity', 'ifl-land', ['if-datasets', 'if-profile', 'if-identity', 'if-lake']],
+  ]) {
+    assert.deepEqual(lenses[lensId].chapters, [chapterId]);
+    const revealed = new Set(chapters[chapterId].steps.flatMap(({ show }) => show || []));
+    for (const id of ['if-persona', ...keyNodes]) assert.ok(revealed.has(id), `${chapterId}: missing ${id}`);
+  }
+});
+
+test('technical blueprint tracks retain their own fixed layouts', () => {
+  for (const lensId of ['decision-flow', 'activation-flow', 'journey-flow', 'insight-flow', 'governance-flow']) {
     const lens = lenses[lensId];
     assert.equal(lens.selectable, false, `${lensId}: opened from the board, not the talk-track list`);
     const layoutIds = new Set(lens.chapters.map((id) => chapters[id].scene));
