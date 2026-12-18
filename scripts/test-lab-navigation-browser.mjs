@@ -17,6 +17,8 @@ const assets = new Map(await Promise.all(
     'images/ecosystem-vendor-logos/tiktok.svg',
     'vendor/spectrum-workflow-icons/S2_Icon_DeviceTablet_20_N.svg',
     'vendor/spectrum-workflow-icons/S2_Icon_CallCenter_20_N.svg',
+    'vendor/spectrum-workflow-icons/S2_Icon_Gift_20_N.svg',
+    'vendor/spectrum-workflow-icons/S2_Icon_ShareAndroid_20_N.svg',
     'gmail-tools.js', 'gmail-engagement.js', 'gmail-engagement.css',
     'gmail-diagnostics.js', 'gmail-diagnostics.css'].map(async (name) => [name, await readFile(new URL(name, ui), 'utf8')]),
 ));
@@ -547,11 +549,59 @@ try {
   await page.locator('#demoDiscoveryExperimental').check();
   assert.equal(await page.evaluate(() => window.AepNavInDev.isInDevCapabilitiesEnabled()), true);
   const recipeUrl = 'http://nav.test/profile-viewer/demo-discovery.html?collection=demo-recipes&recipe=decisioning.v1';
+  const recipeIconLoads = Promise.all(['Gift', 'ShareAndroid'].map((icon) =>
+    page.waitForResponse((response) =>
+      response.url().endsWith('/S2_Icon_' + icon + '_20_N.svg') && response.ok())));
   await page.goto(recipeUrl);
   await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
   assert.equal(await page.locator('#demoDiscoveryRecipe').inputValue(), 'decisioning.v1');
   assert.equal(await page.locator('.demo-discovery-card').count(), 1);
   assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /1 matching permitted recipe\./);
+  await page.locator('#demoDiscoveryRecipe').selectOption('');
+  await recipeIconLoads;
+  const recipeCards = page.locator('.demo-discovery-card');
+  assert.equal(await recipeCards.count(), 2);
+  const recipeContents = await recipeCards.allTextContents();
+  const recipeLinks = await recipeCards.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1800 : 1000 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => window.AepTheme.setMode(value), theme);
+      for (const view of ['Tiles', 'List']) {
+        await page.getByRole('button', { name: view, exact: true }).click();
+        assert.deepEqual(await recipeCards.allTextContents(), recipeContents, 'recipe copy and disclaimers are unchanged across layouts');
+        assert.deepEqual(await recipeCards.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+          recipeLinks, 'recipe preview and creation links are unchanged across layouts');
+        for (const [label, recipeId, icon] of [['Loyalty', 'loyalty.v1', 'Gift'], ['Decisioning', 'decisioning.v1', 'ShareAndroid']]) {
+          const card = recipeCards.filter({ has: page.getByRole('heading', { name: label + ' recipe', exact: true }) });
+          const badge = card.locator('h3 .demo-discovery-entry-icon');
+          const mark = badge.locator('.demo-discovery-entry-mark');
+          assert.equal(await badge.count(), 1);
+          assert.equal(await badge.getAttribute('aria-hidden'), 'true');
+          assert.equal(await badge.locator('[tabindex], a, button, [role="img"]').count(), 0, 'badge adds no focus target or duplicate accessible name');
+          assert.match(await mark.evaluate((element) => getComputedStyle(element).maskImage),
+            new RegExp('S2_Icon_' + icon + '_20_N\\.svg'));
+          assert.deepEqual(await badge.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            return { width: box.width, height: box.height };
+          }), { width: 48, height: 48 }, 'same shared badge scale as reusable entries');
+          assert.equal(await card.getByRole('link', { name: 'Create from recipe', exact: true }).getAttribute('href'),
+            'brand-scraper.html?recipe=' + encodeURIComponent(recipeId));
+          assert.equal(await card.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth && element.scrollWidth <= element.clientWidth + 1 &&
+              document.documentElement.scrollWidth <= innerWidth;
+          }), true, `${width}/${theme}/${view}: recipe card fits`);
+        }
+        if (process.env.DEMO_DISCOVERY_SCREENSHOTS) {
+          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS,
+            `recipe-icons-${width}-${theme}-ocean-warm-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
+          await page.locator('#demoDiscoveryResults').screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS,
+            `recipe-cards-${width}-${theme}-ocean-warm-${view.toLowerCase()}.png`), animations: 'disabled' });
+        }
+      }
+    }
+  }
   await page.goto('http://nav.test/profile-viewer/demo-discovery.html?collection=reusable-experiences');
   await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
   assert.ok(await page.locator('.demo-discovery-card').count() >= 3);

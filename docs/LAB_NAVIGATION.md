@@ -30,6 +30,11 @@ The shared mobile menu keeps its existing label-only treatment.
 Inline navigation artwork uses `data-nav-spectrum-icon`; `data-spectrum-icon`
 is reserved for the shared CSS-mask icon contract.
 
+Recipe cards use the original local Spectrum 2 **Gift** artwork for Loyalty
+and branching **ShareAndroid** artwork for Decisioning. Their decorative badges
+reuse the tablet/contact-centre scale and theme tokens in Tiles and List views;
+they do not imply recipe readiness or activation.
+
 Social's shared RTDB branding is **not established**. Discovery makes no real
 social-network activation or common-branding claim. No customer site navigation,
 simulated contact-centre tabs or standalone preview frames receive copied menus.

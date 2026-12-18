@@ -59,8 +59,10 @@
       '/profile-viewer/social/tiktok.html': 'tiktok',
       '/profile-viewer/ipad-demo.html': 'tablet',
       '/profile-viewer/call-centre-demo-v1.html': 'contact-centre',
+      'recipe:loyalty.v1': 'loyalty',
+      'recipe:decisioning.v1': 'decisioning',
     };
-    var icon = record && icons[record.route];
+    var icon = record && (icons[record.id] || icons[record.route]);
     if (!icon) return node(tag, label);
     var heading = node(tag, '', 'demo-discovery-entry-heading');
     var badge = node('span', '', 'demo-discovery-entry-icon');
