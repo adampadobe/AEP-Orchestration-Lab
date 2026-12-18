@@ -75,7 +75,8 @@ test('four collection links embed distinct existing Spectrum 2 artwork with inhe
     assert.deepEqual(shapes(record.ico), shapes(source), id + ': exact vendored geometry');
     assert.match(record.ico, /width="16" height="16" viewBox="0 0 20 20" fill="currentColor"/);
     assert.match(record.ico, /aria-hidden="true" focusable="false"/);
-    assert.ok(record.ico.includes('data-spectrum-icon="' + file + '"'));
+    assert.ok(record.ico.includes('data-nav-spectrum-icon="' + file + '"'));
+    assert.doesNotMatch(record.ico, /\bdata-spectrum-icon=/, 'inline nav artwork must not claim the shared CSS-mask contract');
     assert.doesNotMatch(record.ico, /<image|<use|#222/);
     icons.push(record.ico);
   }

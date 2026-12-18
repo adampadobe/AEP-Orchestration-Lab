@@ -247,7 +247,7 @@ try {
         const link = page.getByRole('link', { name: label, exact: true });
         assert.equal(await link.getAttribute('data-aep-destination-id'), id);
         const icon = await link.locator('svg').evaluate((svg) => ({
-          name: svg.dataset.spectrumIcon, width: svg.getBoundingClientRect().width, height: svg.getBoundingClientRect().height,
+          name: svg.dataset.navSpectrumIcon, width: svg.getBoundingClientRect().width, height: svg.getBoundingClientRect().height,
           fill: getComputedStyle(svg.querySelector('path')).fill, color: getComputedStyle(svg.closest('a')).color,
           hidden: svg.getAttribute('aria-hidden'), focusable: svg.getAttribute('focusable'),
         }));

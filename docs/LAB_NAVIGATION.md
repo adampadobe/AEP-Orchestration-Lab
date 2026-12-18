@@ -27,6 +27,8 @@ geometry in the existing 16px inline SVG/currentColor pattern; accessible link
 names remain text, with decorative, unfocusable icons. Attribution remains in
 `web/profile-viewer/vendor/spectrum-workflow-icons/LICENSE.txt` (Apache-2.0).
 The shared mobile menu keeps its existing label-only treatment.
+Inline navigation artwork uses `data-nav-spectrum-icon`; `data-spectrum-icon`
+is reserved for the shared CSS-mask icon contract.
 
 Social's shared RTDB branding is **not established**. Discovery makes no real
 social-network activation or common-branding claim. No customer site navigation,
