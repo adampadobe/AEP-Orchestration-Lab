@@ -176,7 +176,9 @@
     var ecidStat = document.querySelector('.spectrum-env-stat--ecid');
     var lastUpdated = byId('aepSpectrumLastUpdated');
     var targetBadge = byId('aepSpectrumTargetSdkBadge');
+    var targetExplanation = byId('aepSpectrumTargetSdkExplanation');
     var targetMeta = byId('aepSpectrumTargetSdkMeta');
+    var message = byId(c.messageId || prefix + 'Message');
     var bcPillModal = byId('aepSpectrumBcPillModal');
     var bcPillInjected = byId('aepSpectrumBcPillInjected');
     var bcPillEnv = byId('aepSpectrumBcPillEnv');
@@ -316,47 +318,56 @@
       var summaryConfigText = sdkDetails ? sdkDetails.textContent : summary && summary.textContent;
       var summaryConfiguredVisible =
         !!(summary && !summary.hidden && summaryConfigText && /SDK configured/i.test(String(summaryConfigText)) && !/no script selected/i.test(String(summaryConfigText)));
-      var alloyLive = typeof global.alloy === 'function';
+      // Alloy's bootstrap queue is callable before the library has loaded.
+      var alloyQueued = typeof global.alloy === 'function' && Array.isArray(global.alloy.q);
+      var alloyLive = typeof global.alloy === 'function' && !alloyQueued;
       var injectInProgress = !!(
         storagePrefix &&
         global.AepLabTagsInjectGuard &&
         typeof global.AepLabTagsInjectGuard.isInProgress === 'function' &&
         global.AepLabTagsInjectGuard.isInProgress(storagePrefix)
       );
-      var sdkStatusVariant = 'notice';
-      var sdkStatusText = 'Configure SDK';
-      var targetBadgeText = 'SDK Not configured';
-      if (alloyLive) {
-        sdkStatusVariant = 'positive';
-        sdkStatusText = 'Active';
-        targetBadgeText = 'SDK Active';
-      } else if (summaryConfiguredVisible || sdkConfiguredPersist) {
-        sdkStatusVariant = 'positive';
-        sdkStatusText = injectInProgress ? 'Connecting…' : 'Active';
-        targetBadgeText = injectInProgress ? 'SDK connecting…' : 'SDK Active';
-      } else if (injectInProgress) {
+      var statusMessage = message ? String(message.textContent || '') : '';
+      var sdkFailure = /(?:failed to load script|script injection failed|Launch script loaded, but alloy is not available|Web SDK \(Alloy\) not ready)/i.test(statusMessage);
+      var sdkLoading = injectInProgress;
+      var sdkStatusVariant = 'neutral';
+      var sdkStatusText = 'Web SDK not loaded';
+      var sdkExplanation = alloyQueued
+        ? 'Only the startup queue is present; the Web SDK library is not loaded.'
+        : 'No Web SDK library detected on this page.';
+      if (sdkLoading) {
         sdkStatusVariant = 'notice';
-        sdkStatusText = 'Connecting…';
-        targetBadgeText = 'SDK connecting…';
+        sdkStatusText = 'Loading Web SDK…';
+        sdkExplanation = 'Tags setup is in progress; Web SDK readiness is not yet confirmed.';
+      } else if (sdkFailure) {
+        sdkStatusVariant = 'notice';
+        sdkStatusText = 'Web SDK setup failed';
+        sdkExplanation = 'The last setup attempt failed. Review the error before trying again.';
+      } else if (alloyLive) {
+        sdkStatusText = 'Web SDK loaded';
+        sdkExplanation = 'The library is available on this page. Configuration and event delivery are not verified.';
+      } else if (summaryConfiguredVisible || sdkConfiguredPersist) {
+        sdkStatusText = 'Configuration saved';
+        sdkExplanation = 'Saved Tags settings are available; the Web SDK library is not loaded on this page.';
       } else if (sdkConnectedFromUi) {
         sdkStatusVariant = 'notice';
-        sdkStatusText = 'Restoring…';
-        targetBadgeText = 'SDK restoring…';
+        sdkStatusText = 'Restoring Web SDK…';
+        sdkExplanation = 'Previous setup is being restored; the Web SDK library is not yet detected.';
       }
       setStatusLight(sdkChip, sdkDot, sdkStatus, sdkStatusVariant, sdkStatusText);
+      if (sdkChip) sdkChip.title = sdkStatusText + '. ' + sdkExplanation;
       if (summaryStatus) {
-        var shortStatus = alloyLive ? 'SDK loaded' : injectInProgress ? 'SDK connecting…'
-          : summaryConfiguredVisible || sdkConfiguredPersist ? 'SDK configured' : 'SDK not loaded';
-        if (summaryStatus.textContent !== shortStatus) summaryStatus.textContent = shortStatus;
+        if (summaryStatus.textContent !== sdkStatusText) summaryStatus.textContent = sdkStatusText;
       }
-      if (sdkInfo && (summary.hidden || global.getComputedStyle(sdkInfo).visibility === 'hidden')) hideSdkDetails();
+      if (sdkInfo && (!summary || summary.hidden || global.getComputedStyle(sdkInfo).visibility === 'hidden')) hideSdkDetails();
       else positionSdkDetails();
       if (targetBadge) {
-        targetBadge.textContent = targetBadgeText;
-        var badgeGreen = alloyLive || summaryConfiguredVisible;
-        targetBadge.classList.toggle('spectrum-env-badge--green', badgeGreen);
-        targetBadge.classList.toggle('spectrum-env-badge--orange', !badgeGreen);
+        targetBadge.textContent = sdkStatusText;
+        targetBadge.classList.remove('spectrum-env-badge--green');
+        targetBadge.classList.toggle('spectrum-env-badge--orange', sdkStatusVariant === 'notice');
+        targetBadge.classList.toggle('spectrum-env-badge--blue', sdkStatusVariant === 'neutral');
       }
+      if (targetExplanation) targetExplanation.textContent = sdkExplanation;
 
       var script = scriptText();
       var hasScript = script && script !== 'None';
@@ -491,7 +502,7 @@
     );
 
     if (typeof MutationObserver !== 'undefined') {
-      [fields, summary, scriptCode, styleResolved, infoEcid].forEach(function (node) {
+      [fields, summary, scriptCode, styleResolved, infoEcid, message].forEach(function (node) {
         if (!node) return;
         var mo = new MutationObserver(refresh);
         mo.observe(node, {

@@ -19,10 +19,10 @@
     moduleVersion: '2.1.0',
     assets: {
       bundleCss: '20261124-reset-recovery',
-      spectrumCss: 'shared-demo-enable-pill-v5',
-      demoEnvStripSpectrum: 'shared-demo-sdk-details-v4',
+      spectrumCss: 'shared-demo-sdk-clarity-v6',
+      demoEnvStripSpectrum: 'shared-demo-sdk-clarity-v6',
       demoEnvStrip: 'shared-demo-layout-v3',
-      spectrumSync: 'shared-demo-sdk-details-v4',
+      spectrumSync: 'shared-demo-sdk-clarity-v6',
       aepLabDebug: '20260616-hide-lab-debug-ui',
       aepLabDebugCss: '20260616-hide-lab-debug-ui',
       aepLabConsole: '20260720-global-lab-console',
@@ -689,7 +689,7 @@
   function initSpectrumSync(cfg) {
     if (cfg.variant !== 'spectrum') return;
     if (global.DemoEnvBarSpectrumSync && typeof global.DemoEnvBarSpectrumSync.init === 'function') {
-      global.DemoEnvBarSpectrumSync.init({ prefix: cfg.prefix });
+      global.DemoEnvBarSpectrumSync.init({ prefix: cfg.prefix, messageId: cfg.envBar && cfg.envBar.messageId });
     }
   }
 

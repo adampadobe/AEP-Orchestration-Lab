@@ -12,6 +12,166 @@ const screenshotPages = new Set(['sky-demo.html', 'etihad-demo.html', 'riyadh-ai
   'lloyds-loyalty-demo.html', 'jet2-loyalty-demo.html', 'qatar-loyalty-demo.html', 'cp-decisioning-demo.html',
   'call-centre-demo-v1.html', 'demos/llm-demo/llm-demo.html']);
 
+async function sdkStatusStates(page, config, relative, theme, viewport) {
+  await page.evaluate(({ prefix }) => {
+    const fields = document.getElementById(prefix + 'SdkConfigFields');
+    const summary = document.getElementById(prefix + 'SdkConfigSummary');
+    const details = document.getElementById(prefix + 'SdkConfigSummaryText');
+    const message = document.getElementById(prefix + 'Message');
+    window.__sdkStatusFixture = {
+      alloy: window.alloy, prefs: window.AepLabEnvBarPrefs, guard: window.AepLabTagsInjectGuard,
+      session: window.AepLabTagsInjectSession, storage: window.localStorage.getItem('aepLabEnvConfiguredLocal:linkedinArm'),
+      fieldsHidden: fields.hidden, summaryHidden: summary.hidden, details: details.textContent,
+      message: message && message.textContent, calls: 0,
+    };
+    window.AepLabEnvBarPrefs = { readMap: () => ({}) };
+    window.AepLabTagsInjectSession = { readLabEnvConfiguredLocal: () => false };
+    window.AepLabTagsInjectGuard = { isInProgress: () => false };
+    localStorage.removeItem('aepLabEnvConfiguredLocal:linkedinArm');
+  }, config);
+  try {
+    for (const [state, expected] of [
+      ['initial', 'Web SDK not loaded'], ['selected', 'Configuration saved'],
+      ['stored', 'Configuration saved'], ['queue', 'Web SDK not loaded'],
+      ['loading', 'Loading Web SDK…'], ['loading-with-library', 'Loading Web SDK…'],
+      ['failed', 'Web SDK setup failed'], ['failed-with-library', 'Web SDK setup failed'],
+      ['restoring', 'Restoring Web SDK…'], ['loaded', 'Web SDK loaded'],
+    ]) {
+      await page.evaluate(({ prefix, state }) => {
+        const fields = document.getElementById(prefix + 'SdkConfigFields');
+        const summary = document.getElementById(prefix + 'SdkConfigSummary');
+        const details = document.getElementById(prefix + 'SdkConfigSummaryText');
+        const message = document.getElementById(prefix + 'Message');
+        window.alloy = undefined;
+        if (state === 'queue' || state === 'loaded' || state.endsWith('-with-library')) {
+          window.alloy = () => { window.__sdkStatusFixture.calls++; throw new Error('SDK calls are forbidden'); };
+          if (state === 'queue') window.alloy.q = [];
+        }
+        window.AepLabEnvBarPrefs.readMap = (key) => state === 'stored' && /SelectedLaunchScriptBySandbox$/.test(key)
+          ? { apalmer: 'https://assets.adobedtm.com/fixture/launch.js' } : {};
+        window.AepLabTagsInjectGuard.isInProgress = () => state.startsWith('loading');
+        fields.hidden = state === 'restoring';
+        summary.hidden = false;
+        details.textContent = state === 'selected'
+          ? 'SDK configured for apalmer (https://assets.adobedtm.com/fixture/launch.js).' : '';
+        if (message) message.textContent = state.startsWith('failed') ? 'Failed to load script: fixture/launch.js' : '';
+        window.dispatchEvent(new CustomEvent('aep-demo-tags-ui-state'));
+      }, { prefix: config.prefix, state });
+      assert.equal(await page.locator('#aepSpectrumTargetSdkBadge').textContent(), expected, state + ' ' +
+        JSON.stringify(await page.evaluate(({ prefix }) => ({
+          fields: document.getElementById(prefix + 'SdkConfigFields').hidden,
+          summary: document.getElementById(prefix + 'SdkConfigSummary').hidden,
+        }), config)));
+      assert.equal(await page.locator('#aepSpectrumSdkStatus').textContent(), expected, 'Top-strip status matches ' + state);
+      assert.equal(await page.locator('#' + config.prefix + 'SdkConfigSummaryStatus').isVisible(), false,
+        'Legacy status hook never duplicates the card status');
+      assert.equal(await page.locator('#aepSpectrumTargetSdkBadge').getAttribute('class').then((text) =>
+        text.includes('spectrum-env-badge--green')), false, 'No state implies verified delivery');
+      assert.equal(await page.locator('#aepSpectrumTargetSdkBadge').evaluate((badge) =>
+        getComputedStyle(badge).opacity), '1', 'SDK status is readable, not a dimmed capability badge');
+      assert((await page.locator('#aepSpectrumTargetSdkMeta').textContent()).includes('Environment:'),
+        'Destination/environment remain available');
+      if (state === 'loaded') assert.match(await page.locator('#aepSpectrumTargetSdkExplanation').textContent(),
+        /Configuration and event delivery are not verified/);
+      if (state === 'queue') assert.match(await page.locator('#aepSpectrumTargetSdkExplanation').textContent(), /startup queue/);
+      assert.equal(await page.locator('.spectrum-env-info-bar--card > button.spectrum-btn').textContent(),
+        'Edit SDK configuration');
+      assert(await page.locator('#' + config.prefix + 'SdkConfigInfo').isVisible(), 'Details access retained');
+      const fits = await page.locator('.spectrum-env-card--data-collection').evaluate((card) => {
+        const outer = card.getBoundingClientRect();
+        return Array.from(card.querySelectorAll('.spectrum-env-sdk-panel, .spectrum-env-sdk-panel__meta, .spectrum-btn'))
+          .every((element) => {
+            if (!element.getClientRects().length) return true;
+            const box = element.getBoundingClientRect();
+            return box.left >= outer.left && box.right <= outer.right &&
+              element.scrollWidth <= element.clientWidth + 1;
+          });
+      });
+      assert(fits, 'SDK status, explanation and edit control fit at ' + viewport.width + 'px');
+    }
+    if (process.env.ENV_BAR_SCREENSHOTS && relative === 'sky-demo.html' && [1366, 390].includes(viewport.width)) {
+      await fs.mkdir(process.env.ENV_BAR_SCREENSHOTS, { recursive: true });
+      await page.locator('.spectrum-env-info-bar--card > button.spectrum-btn').scrollIntoViewIfNeeded();
+      assert(await page.locator('#aepSpectrumTargetSdkBadge').evaluate((badge) => {
+        const box = badge.getBoundingClientRect();
+        return badge.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      }), 'Screenshot shows the SDK status without the sticky profile card covering it');
+      await page.screenshot({
+        path: path.join(process.env.ENV_BAR_SCREENSHOTS, 'sdk-status-' + theme + '-' + viewport.width + '.png'),
+        animations: 'disabled',
+      });
+    }
+    assert.equal(await page.evaluate(() => window.__sdkStatusFixture.calls), 0, 'Rendering never calls Alloy');
+  } finally {
+    await page.evaluate(({ prefix }) => {
+      const saved = window.__sdkStatusFixture;
+      window.alloy = saved.alloy;
+      window.AepLabEnvBarPrefs = saved.prefs;
+      window.AepLabTagsInjectGuard = saved.guard;
+      window.AepLabTagsInjectSession = saved.session;
+      if (saved.storage === null) localStorage.removeItem('aepLabEnvConfiguredLocal:linkedinArm');
+      else localStorage.setItem('aepLabEnvConfiguredLocal:linkedinArm', saved.storage);
+      document.getElementById(prefix + 'SdkConfigFields').hidden = saved.fieldsHidden;
+      document.getElementById(prefix + 'SdkConfigSummary').hidden = saved.summaryHidden;
+      document.getElementById(prefix + 'SdkConfigSummaryText').textContent = saved.details;
+      const message = document.getElementById(prefix + 'Message');
+      if (message) message.textContent = saved.message;
+      delete window.__sdkStatusFixture;
+      window.dispatchEvent(new CustomEvent('aep-demo-tags-ui-state'));
+    }, config);
+  }
+}
+
+async function sdkStatusFixture(context, origin) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  try {
+    await page.route('**/sdk-status-fixture', (route) => route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><html><head><meta charset="utf-8">' +
+        ['style.css', 'home.css', 'shared/demo-env-bar.bundle.css', 'shared/demo-env-bar-spectrum.css',
+          'shared/env-bar-compact.css', 'aep-theme.css'].map((file) =>
+          '<link rel="stylesheet" href="/profile-viewer/' + file + '">').join('') +
+        '</head><body class="home-dashboard-concierge"><div class="mod-demo-top-anchor lab-env-top-anchor">' +
+        '<div id="fixtureMount" class="mod-demo-id-inner"></div></div></body></html>',
+    }));
+    await page.goto(origin + '/sdk-status-fixture');
+    await page.addScriptTag({ url: origin + '/profile-viewer/shared/demo-env-strip-spectrum.js' });
+    await page.evaluate(() => {
+      window.envBarConfig = { prefix: 'fixture', storagePrefix: 'fixture' };
+      window.DemoEnvStripSpectrum.mountSpectrumShell(document.getElementById('fixtureMount'),
+        { prefix: 'fixture', messageId: 'fixtureMessage' });
+      document.querySelector('.lab-env-overlay-panel').hidden = false;
+      document.getElementById('sandboxSelect').innerHTML = '<option value="apalmer">apalmer</option>';
+      document.getElementById('generatorTarget').innerHTML = '<option>Edge — fixture · apalmer</option>';
+    });
+    await page.addScriptTag({ url: origin + '/profile-viewer/shared/demo-env-bar-spectrum-sync.js' });
+    await page.evaluate(() => window.DemoEnvBarSpectrumSync.init({ prefix: 'fixture' }));
+    await page.addScriptTag({ url: origin + '/profile-viewer/shared/env-bar-compact.js' });
+    await page.evaluate(() => {
+      window.EnvBarCompact.init();
+      window.EnvBarCompact.openOverlay({ force: true });
+    });
+    for (const theme of ['light', 'dark']) {
+      for (const viewport of [{ width: 1366, height: 900 }, { width: 390, height: 844 },
+        { width: 320, height: 568 }]) {
+        await page.setViewportSize(viewport);
+        await page.evaluate((theme) => {
+          document.documentElement.setAttribute('data-aep-theme', theme);
+          window.EnvBarCompact.openOverlay({ force: true });
+        }, theme);
+        await page.waitForFunction((theme) => getComputedStyle(document.body).getPropertyValue('--dash-surface').trim() ===
+          (theme === 'dark' ? '#181b21' : '#ffffff'), theme);
+        await sdkStatusStates(page, { prefix: 'fixture' }, 'sky-demo.html', theme, viewport);
+      }
+    }
+    assert.deepEqual(errors, [], 'Side-effect-free SDK fixture has no browser errors');
+  } finally {
+    await page.close();
+  }
+}
+
 async function sharedLayout(page, config, relative) {
   const unexpectedWrites = [];
   const trackWrites = (request) => {
@@ -147,7 +307,7 @@ async function sharedLayout(page, config, relative) {
         await settle();
         const fit = await page.locator('.spectrum-env-card--data-collection').evaluate((card) => {
           const outer = card.getBoundingClientRect();
-          return Array.from(card.querySelectorAll('.spectrum-env-sdk-summary, .spectrum-env-info-bar--card, .spectrum-env-info-bar__text, .spectrum-env-info-bar--card button, .spectrum-env-sdk-panel__meta'))
+          return Array.from(card.querySelectorAll('.spectrum-env-sdk-summary, .spectrum-env-info-bar--card, .spectrum-env-info-bar--card button, .spectrum-env-sdk-panel__meta'))
             .map((element) => {
               const box = element.getBoundingClientRect();
               return { className: element.className, fits: box.left >= outer.left && box.right <= outer.right &&
@@ -170,19 +330,19 @@ async function sharedLayout(page, config, relative) {
         await details.evaluate((element) => { element.textContent = 'SDK configured for apalmer (launch.js).'; });
         await settle();
         assert.deepEqual(await dimensions(), compactSize, 'Long SDK URL does not enlarge the summary or menu');
-        const runtimeLoaded = await page.evaluate(() => typeof window.alloy === 'function');
+        const runtimeLoaded = await page.evaluate(() => typeof window.alloy === 'function' && !Array.isArray(window.alloy.q));
         await details.evaluate((element) => { element.textContent = 'SDK configuration unavailable.'; });
         await page.waitForFunction(({ id, expected }) => document.getElementById(id).textContent === expected,
-          { id: config.prefix + 'SdkConfigSummaryStatus', expected: runtimeLoaded ? 'SDK loaded' : 'SDK not loaded' });
+          { id: config.prefix + 'SdkConfigSummaryStatus', expected: runtimeLoaded ? 'Web SDK loaded' : 'Web SDK not loaded' });
         await details.evaluate((element, value) => { element.textContent = value; }, fullString);
         await page.waitForFunction(({ id, expected }) => document.getElementById(id).textContent === expected,
-          { id: config.prefix + 'SdkConfigSummaryStatus', expected: runtimeLoaded ? 'SDK loaded' : 'SDK configured' });
+          { id: config.prefix + 'SdkConfigSummaryStatus', expected: runtimeLoaded ? 'Web SDK loaded' : 'Configuration saved' });
         await page.evaluate(() => {
           window.__layoutPreviousAlloy = window.alloy;
           window.alloy = async () => ({});
           window.dispatchEvent(new CustomEvent('aep-demo-tags-ui-state'));
         });
-        assert.equal(await status.textContent(), 'SDK loaded', 'Runtime-present status stays concise');
+        assert.equal(await status.textContent(), 'Web SDK loaded', 'Runtime-present status stays concise');
         await page.evaluate(() => {
           window.alloy = window.__layoutPreviousAlloy;
           delete window.__layoutPreviousAlloy;
@@ -408,6 +568,7 @@ async function main() {
         await page.waitForFunction(() => window.envBar && window.envBarConfig, null, { timeout: 10000 });
         await page.evaluate(() => window.envBar.ready());
         const config = await page.evaluate(() => window.envBar.getConfig());
+        if (relative === 'sky-demo.html') await sdkStatusFixture(context, origin);
         assert(config.prefix, relative + ': retained demo prefix');
         assert.equal(await page.evaluate(() => window.envBar.MANIFEST_VERSION), manifest.manifestVersion, relative);
         assert.equal(await page.locator('script[src*="shared/env-bar.js"]').count(), 1, relative + ': one loader');
