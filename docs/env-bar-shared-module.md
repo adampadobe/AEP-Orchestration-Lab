@@ -1,8 +1,7 @@
 # Shared env bar module (`shared/env-bar.js`)
 
-**Date:** 2026-06-12  
-**Baseline:** Sky (`sky-demo.html`) — Spectrum variant  
-**Goal:** Single loader + version manifest for all site-clone lab demos. No per-page script/CSS drift.
+**Contract:** shared demo components v2, Spectrum layout.
+**Goal:** One control inventory, drawer and profile-creation path for every loader consumer.
 
 ## Files
 
@@ -17,10 +16,10 @@
 
 ## Quick integration (Option A — preferred)
 
-Load prerequisites first (Firebase, `aep-global-sandbox.js`, profile drawer, `aep-demo-web-push.js`), then:
+Load normal Firebase/Lab auth, theme, global sandbox and canonical profile drawer prerequisites, then:
 
 ```html
-<script src="shared/env-bar.js?v=20260612-env-bar"></script>
+<script src="shared/env-bar.js?v=shared-demo-contract-v2"></script>
 <script>
   window.envBarConfig = {
     prefix: 'ksia',
@@ -60,6 +59,8 @@ window.envBar.registerTagsInjection(tags);
 | `getConfig()` | Shallow copy of active config. |
 | `onChange(fn)` | Subscribe to init / sandbox / sdk-reload events. Returns unsubscribe. |
 | `registerTagsInjection(instance)` | Wire `DemoTagsInjection.init` return for sandbox helpers. |
+| `registerActions({ registerWebPush, getWebPushAvailability })` | Supply a context-guarded notification adapter and optional synchronous `{enabled, reason}` availability getter. Do not rebind or move the common button. |
+| `refreshActions()` | Re-evaluate adapter prerequisites after profile, visitor or subscription changes. Permission denial also disables registration centrally; browser focus refreshes permission state. |
 
 **Properties:** `envBar.VERSION` (module), `envBar.MANIFEST_VERSION` (embedded fallback).
 
@@ -68,12 +69,14 @@ window.envBar.registerTagsInjection(tags);
 | Field | Default | Purpose |
 |-------|---------|---------|
 | `prefix` | — | **Required.** Strip id prefix (`sky`, `ksia`, …) |
-| `variant` | `spectrum` | `spectrum` or `classic` |
-| `mode` | `shell` | `shell` (full site-clone), `journey` (chrome inject), `minimal` (sandbox + profile only), `compact-fnb` / `sandbox-only` (sandbox row in existing chrome) |
+| `variant` | `spectrum` | One canonical Spectrum layout; legacy values normalise to it |
+| `mode` | `shell` | `shell` or `journey`; deprecated reduced modes normalise to the full shared contract |
 | `defaultSandbox` | — | Initial sandbox technical name |
-| `features.webPush` | `true` | Feature flag (mount / demo JS) |
-| `features.bc` | `true` | Brand Concierge strip sections |
-| `features.decisioning` | `true` | Decisioning toggle on mount; set `false` to hide. When enabled, loads `decisioning-profile-module/*` + `site-clone-decisioning-boot.js` |
+| `features.webPush` | `true` | Legacy adapter hint; never removes common notification configuration |
+| `features.bc` | `true` | Legacy hint; BC controls/runtime remain available, with activation governed by the saved Enable toggle |
+| `features.decisioning` | `true` | Legacy hint; independent Decisioning controls/runtime remain available, with activation governed by the saved Enable toggle |
+| `tags.managed` | `false` | Use the shared Tags adapter instead of a specialised page controller |
+| `tags.storagePrefix` | `{prefix}Demo` | Existing persistence namespace for the managed adapter |
 | `decisioning.runtimeScript` | `decisioning-profile-module/decisioning-profile-runtime.js` | Optional runtime asset path relative to Profile Viewer. TUI Decisioning uses `tui-decisioning-runtime.js` to preserve its original preview's manual display and captured identity contract without changing the runtime used by other demos. |
 
 TUI runtime regression checks: `node --test scripts/test-tui-decisioning-runtime.cjs`.
@@ -89,7 +92,8 @@ An AJO/CJM provider with a `web://` surface is labelled Code-based experience
 (CBE); this is separate from the Email/App/Web preview mode. New TUI display
 events preserve the preview mode in the standard page URL's `channel` query
 parameter. Historical events without that parameter do not receive a guessed
-preview label. No shared drawer behaviour is changed.
+preview label. The canonical drawer owns attribution, concurrency and lifecycle;
+the retired TUI drawer path is a nonduplicating compatibility facade.
 
 **Decisioning mount zones:** iframe / parent HTML needs `#TopRibbon`, `#hero-banner` (or `[data-hero-mount]`), and `#ContentCardContainer` — see [CONTRIBUTING.md § Decisioning mount zones](CONTRIBUTING.md#decisioning-mount-zones-site-clone-demos) and `shared/decisioning-mount-zones.fragment.html`.
 
@@ -129,7 +133,7 @@ Only fields in the allow-list below are returned by the API (`sanitizeConfig` in
 | `defaultSandbox` | string | no | Initial sandbox technical name (e.g. `apalmer`) |
 | `availableSandboxes` | string[] | no | Restrict sandbox dropdown to this list |
 | `variant` | string | no | `spectrum` (default) or `classic` |
-| `mode` | string | no | `shell`, `journey`, `minimal`, `compact-fnb`, `sandbox-only` |
+| `mode` | string | no | `shell`, `journey`; legacy reduced names normalise to `shell` |
 | `defaultBcStyle` | string | no | Brand Concierge style preset id |
 | `disclaimer` | string | no | Strip disclaimer copy |
 | `labCoreScript` | string | no | Optional lab-core script path loaded after env bar init |
@@ -200,9 +204,9 @@ independently of the visitor-reset assets; when omitted, it uses `visitorReset`.
 consumer. CI runs it alongside `npm run verify:demo-env-strip`; no demo-specific
 forks or captured copies of environment-bar styles should be introduced.
 
-Full customer demos share the Spectrum shell. Minimal agent/LLM and sandbox-only
-FNB modes retain their intentionally reduced controls, rather than gaining
-unsupported Tags or decisioning capabilities.
+Every loader consumer shares the full Spectrum shell and working adapters,
+including agent/LLM and FNB. Customer scripts keep their story-specific behavior.
+Activation is opt-in through the shared controls, not missing capability code.
 
 The full shell keeps the Lab sidebar closed on desktop and mobile until the
 configuration panel's **Show menu** control is used (`menuButtonOnly` defaults
@@ -366,21 +370,19 @@ node --test scripts/test-demo-visitor-reset.cjs
 |------|-------|-----------------|----------|
 | `shell` (default) | `site-clone-shell` | Yes | Site-clone demos (Sky, KSIA, …) |
 | `journey` | `site-clone-shell` | Yes | Journey URL chrome inject |
-| `minimal` | `site-clone-minimal` | No | Sky LLM snapshots, call-centre pinned lookup, LLM demo |
-| `compact-fnb` | `site-clone-sandbox-only` | No | Alias for `sandbox-only` — FNB utility row |
-| `sandbox-only` | `site-clone-sandbox-only` | No | Sandbox select only (FNB header, call-centre v1 hybrid) |
+| Legacy reduced names | `site-clone-shell` | Yes | Normalised compatibility inputs; do not use on new pages |
 
-Minimal / sandbox-only pages set `variant: 'classic'`, skip spectrum CSS, `demo-tags-injection.js`, and `env-bar-compact.js`. Markup mounts via `data-demo-env-strip-mount` on a host div; demo JS waits on `envBar.ready()`.
+All consumers use Spectrum, Tags, BC and Decisioning adapters. Migrated pages
+without a specialised Tags controller set `tags: { managed: true }`. Defer scripts
+that capture shared nodes at module evaluation through `labCoreScript`.
 
 ## Migration status
 
 ### Migrated (shared/env-bar.js)
 
-All site-clone demos in `SITE_CLONE_DEMO_HTML` (`scripts/verify-demo-env-strip.mjs`): Sky, KSIA, JLR, MOD, Premier Inn, Etihad, Admiral, Navigator, Race for Life, Donate, Old Mutual (×4), Saga, Aviva Target, social (×2), Miral parks (Ferrari ×2, SeaWorld, WB World).
-
-**Minimal** (`mode: 'minimal'`): Sky LLM snapshot shells (×8), `call-center-demo.html`, `demos/llm-demo/llm-demo.html`.
-
-**Sandbox-only** (`mode: 'compact-fnb'` / `sandbox-only`): FNB demos (×5), `call-centre-demo-v1.html` (hybrid — sandbox via env bar; profile form unchanged).
+The verifier discovers all 58 actual loader consumers, including snapshot
+directories. Lloyds, Jet2, Qatar, CP, FNB, agent desktops and the LLM consumer
+share the common shell and canonical drawer; no reduced-mode exception applies.
 
 **Mobile simulator** (`mobile-demo.html`, `mobile-demo-apalmer.html`): no env bar on shell — iframe target demo owns chrome.
 
@@ -419,4 +421,4 @@ npm run sync-profile-viewer-ui
 ## Related
 
 - `docs/demo-env-strip-standard.md` — strip markup contract and legacy bootstrap docs
-- `.cursor/skills/profile-viewer-lab-demo-strip/SKILL.md` — lab strip skill
+- `.agents/skills/profile-viewer-lab-demo-strip/SKILL.md` — canonical lab strip skill

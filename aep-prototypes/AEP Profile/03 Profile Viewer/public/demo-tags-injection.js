@@ -1034,6 +1034,8 @@
         subscribeAfterInject: coerceWebPushSubscribeAfterInject(w.subscribeAfterInject),
         requestPermissionOnInject: coerceWebPushFlag(w.requestPermissionOnInject),
         skipDailyThrottleOnInject: coerceWebPushFlag(w.skipDailyThrottleOnInject),
+        beforeSend: typeof w.beforeSend === 'function' ? w.beforeSend
+          : global.envBar && global.envBar.guardWebPushSubscription,
       };
     }
 
@@ -1946,6 +1948,7 @@
             scope: wp.scope,
             requestPermission: wp.requestPermissionOnInject,
             skipDailyThrottle: wp.skipDailyThrottleOnInject,
+            beforeSend: wp.beforeSend,
           });
         }
         markSdkConfiguredForSandbox(true);

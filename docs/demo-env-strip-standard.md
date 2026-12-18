@@ -1,174 +1,140 @@
-# Demo environment strip standard (JLR / Sky)
+# Shared demo environment bar and profile drawer
 
-**Date:** 2026-06-02 (updated 2026-06-12 — canonical `shared/env-bar.js` loader)  
-**Goal:** Single source of truth for the lab **top strip** (sandbox, Tags, event destination, profile lookup, site-clone Brand Concierge controls)—not the profile drawer shell.
+Every `shared/env-bar.js` consumer uses the same Spectrum controls and ordering:
+**Environment, Profile, demo-specific extensions**. This includes FNB, the agent
+desktops, LLM and Loyalty demos. A customer's story is not an exception to the
+common control inventory.
 
-## Canonical loader (2026-06-12)
+## Ownership
 
-All **site-clone** demos use **`shared/env-bar.js`** as the single entry point. The loader fetches `shared/env-bar-versions.json`, injects CSS, and defers the script chain (`demo-env-strip.js`, bootstrap, Tags, `aep-demo-env-bar.js`, `site-clone-bc-env.js`, etc.). Demo HTML must **not** preload those scripts.
+| Component | Canonical implementation |
+|---|---|
+| Loader and integration adapters | `web/profile-viewer/shared/env-bar.js` |
+| Markup | `shared/demo-env-strip.js`, `shared/demo-env-strip-spectrum.js` |
+| Bar layout | `shared/demo-env-bar.bundle.css`, `shared/demo-env-bar-spectrum.css`, `shared/env-bar-compact.css` |
+| Drawer controller and style | `aep-profile-drawer.js/.css` |
+| Compact profile creation | `shared/demo-profile-generator.js/.css` |
+| Optional demo actions | `shared/demo-actions.js/.css` |
+| Dependency cache versions | `shared/env-bar-versions.json` |
+
+Keep all source edits under canonical `web/profile-viewer/`; never edit its
+vendored Express mirror first. `tui-decisioning-drawer.*` is a compatibility
+facade, not another engine. New consumers load the canonical drawer.
+
+## Page integration
+
+Use the scaffold (`scripts/scaffold-site-clone-demo.mjs`) and this mount:
 
 ```html
-<script src="shared/env-bar.js?v=20260612-env-bar"></script>
+<div class="lab-env-top-anchor">
+  <div class="aep-demo-id-inner"
+    data-demo-env-strip-mount="site-clone-shell"
+    data-demo-env-strip-variant="spectrum"
+    data-demo-env-strip-prefix="example"
+    data-demo-env-strip-title="Example"
+    data-demo-env-strip-subtitle="Active Configuration"
+    data-demo-env-strip-bc-bottom="1"></div>
+</div>
+<script src="shared/env-bar.js?v=shared-demo-contract-v2"></script>
 <script>
-  window.envBarConfig = { prefix: 'sky', variant: 'spectrum' };
+  window.envBarConfig = { prefix: 'example', variant: 'spectrum' };
 </script>
 ```
 
-Full API and migration guide: [`docs/env-bar-shared-module.md`](env-bar-shared-module.md). Verifiers: `npm run verify:demo-env-strip`, `npm run verify:env-bar-versions`.
+Load normal Lab authentication, theme, sandbox and canonical drawer prerequisites.
+Do not preload the loader-owned strip, bootstrap, Tags, compact or BC scripts.
+Demo code waits for `envBar.ready()`. Register an existing Tags controller using
+`envBar.registerTagsInjection(instance)`. Pages without a specialised controller
+can use `tags: { managed: true }`; put scripts that capture common DOM nodes in
+`labCoreScript` so those nodes exist before the script executes.
 
-## Master reference: **Sky** (`sky-demo.html`)
+Deprecated reduced modes and classic variants are normalised to the same shell.
+Feature availability is not activation: Decisioning, BC and optional actions
+remain configurable even when off. Saved enable settings and genuine
+authentication, browser and infrastructure prerequisites govern execution.
+Desktop setup keeps Profile beside Environment; narrow-screen setup keeps its
+Profile card reachable at the bottom while configuration scrolls. Short
+viewports (including on-screen keyboards) use natural flow instead. Profile-only
+quick view hides customer extensions without moving common controls.
 
-| Candidate | Notes |
-|-----------|--------|
-| **Sky (chosen)** | Site-clone strip with compact Tags row, BC style + datastream pickers, profile-column BC mode toggles (Full Screen / Modal / Injected), `AepDemoEnvBar` compact row, `SiteCloneBcEnv` per-sandbox web push. |
-| JLR | Structurally identical to Sky; same mount pattern. |
-| Etihad (legacy) | Vertical Tags stack, visible web-push hints, BC launcher checkbox, `injectSdkBtn` — **retired** for iframe demos. |
+## Extension boundaries
 
-**Why Sky over Etihad:** Etihad matched the older skill template (stacked fields + park launcher). Sky/JLR reflect colleague work on dropdown UX, horizontal Tags layout, and site-clone BC without copy/paste drift.
+- `#aepDemoProfileActions` owns `#queryProfileBtn` and
+  `#aepDemoCreateProfileBtn`. Do not move them into private customer wrappers.
+- `#aepDemoExtensions` is for customer-story settings, never copied shared
+  controls. Keep the Environment and Profile sections in their common order.
+- Notification registration uses `#aepDemoRegisterPushBtn` and an explicit
+  action. Never request permission, emit events or register a new subscription
+  just because a panel opens.
+- Decisioning configuration is independent of BC. Apply edits and Run are
+  separate actions. Returned offers are authoritative; explicit preview
+  fixtures must never masquerade as personalised results.
+- Optional Demo actions provide a shared presenter panel with customer adapters.
+  Simulated arrival is not real geolocation or proof of a journey/push outcome.
+  Do not hardcode a customer's merchant, city or event semantics into the core.
 
-## Unified bundle + bootstrap (historical — superseded by `shared/env-bar.js`)
+Create test profiles through the shared authenticated generator. It reuses the
+Lab/MCP industry catalog, saved email convention and verified UID+sandbox
+counter. Opening/cancelling/previews consume no counter. One creation intent
+reserves one identity for every required industry stream. Loyalty adds standard
+profile fields; it does not automatically enroll or enter a journey. Preserve
+uncertain receipts and verify read-only instead of retrying identity creation.
 
-As of **2026-06-12**, site-clone demos load **`shared/env-bar.js`** only. The loader injects `demo-env-bar.bundle.css`, `env-bar-compact.css`, `demo-env-bar-spectrum.css` (when `variant: 'spectrum'`), and defers the script chain including `demo-env-bar-bootstrap.js` (`initLabDemoEnvBar` — internal only, not called from demo JS).
+## Optional Demo actions: what Lloyds contributes
 
-Legacy direct links (do **not** use on new demos):
+The common toggle is **off by default**, persisted per sandbox. Enabling or
+opening the panel does not execute its actions, obtain GPS coordinates or ask
+for notification permission. Native Popover browser support is required.
+Other demos can register reviewed adapters; without one the panel explains
+that no customer actions are configured. It never invents a journey or copies
+Lloyds' coffee shop into another customer.
 
-| File | Role |
-|------|------|
-| `shared/demo-env-bar.bundle.css` | Env bar + strip CSS (now loaded by env-bar.js) |
-| `shared/demo-env-bar-bootstrap.js` | Internal bootstrap — loaded by env-bar.js |
-| `web/profile-viewer/shared/demo-env-strip.js` | `DemoEnvStrip.autoMount` from `data-demo-env-strip-mount` |
-| `web/profile-viewer/site-clone-bc-env.js` | Style URL, datastream, web push by sandbox, BC prefs |
-| `web/profile-viewer/site-clone-bc.js` | Modal / injected / full-screen BC |
-| `web/profile-viewer/aep-demo-env-bar.js` | `AepDemoEnvStrip.initStandardEnvBar` (called via bootstrap) |
+| Lloyds action | Actual behavior |
+|---|---|
+| Refresh card & offers | Explicit Content Card and separate Featured Offers SDK/Edge requests; not purely local reads |
+| Get task status | Authorized Loyalty configuration/member/challenge reads; no enrollment or customer event |
+| Show interest in Rewards | Sends `rewards.interest` for the selected test profile and matching SDK visitor |
+| Customer arrives nearby | Sends simulated `location.entry` with the reviewed place; no real GPS access |
+| Register notifications | Explicit permission/subscription action with matching profile, browser and SDK context |
 
-### CSS (site-clone demos)
+Lloyds retains Black Sheep Coffee/Edinburgh as its own reviewed scenario. Jet2
+and Qatar do not inherit that place. Arrival additionally requires matching
+notification registration and reviewed event configuration. SDK acceptance
+does not prove audience qualification, journey entry or push delivery.
 
-```html
-<!-- Root-level demos -->
-<link rel="stylesheet" href="shared/demo-env-bar.bundle.css?v=20260602-env-bar-bundle">
-<!-- Nested pages (Miral parks, social/) -->
-<link rel="stylesheet" href="../shared/demo-env-bar.bundle.css?v=20260602-env-bar-bundle">
-```
+Adapters register through `DemoActions.register({id,label,getContextKey,actions,
+location})`. An action supplies `id`, `label`, `getAvailability()` and async
+`run()` returning a truthful `message`; optional `once:true` blocks in-memory
+replay, including uncertain attempts. This is not server-side idempotency.
+Context correlation prevents late results appearing under another profile or
+sandbox. Keep schemas, destinations and customer-specific guards in adapters,
+not the generic panel.
 
-Do **not** link `aep-demo-env-bar.css` or `site-clone-bc-env-strip.css` directly on site-clone demo pages.
+## Guardrails and validation
 
-### Scripts (site-clone demos — env bar slice)
-
-Demo HTML loads only:
-
-```html
-<script src="shared/env-bar.js?v=20260612-env-bar"></script>
-<script>
-  window.envBarConfig = { prefix: 'sky', variant: 'spectrum', features: { webPush: true, bc: true, decisioning: true } };
-</script>
-```
-
-Demo **lab-core JS** wires `DemoTagsInjection.init` inside `envBar.ready().then(…)` when Tags must run after the strip mounts. Do **not** call `initLabDemoEnvBar` from demo JS.
-
-### `initLabDemoEnvBar` options
-
-| Option | Default | Purpose |
-|--------|---------|---------|
-| `prefix` | — | Derives `{prefix}SdkConfigSummary`, `{prefix}SdkConfigFields`, `{prefix}SelectedScript`; builds `SiteCloneDemoEnv` when not set inline |
-| `storagePrefix` | from `DemoEnvStrip.siteCloneDemoEnvObject` | localStorage prefix for web push / BC prefs |
-| `summaryId`, `fieldsId`, `selectedScriptCodeId` | from `prefix` | Override when ids are non-standard |
-| `defaultBcStyle` | — | Remount Tags block with army/miral/generic default |
-| `siteCloneDemoEnv` | — | Merge into `window.SiteCloneDemoEnv` |
-| `envBar` | — | Extra passthrough to `AepDemoEnvStrip.initStandardEnvBar` |
-| `refreshSiteCloneBcEnv` | `true` | Call `SiteCloneBcEnv.applyForCurrentSandbox()` after init |
-
-## Shared implementation (Option A — JS mount)
-
-| File | Role |
-|------|------|
-| `web/profile-viewer/shared/demo-env-strip.js` | **`mountSiteCloneEnvShell`** — full env bar from `site-clone-shell`; Tags, Target, BC, Decisioning sub-mounts |
-| `web/profile-viewer/shared/demo-env-bar.bundle.css` | Unified env bar CSS (imports Sky master + strip) |
-| `web/profile-viewer/site-clone-bc-env.js` | Style URL, datastream, web push by sandbox, BC prefs |
-| `web/profile-viewer/site-clone-bc.js` | Modal / injected / full-screen BC |
-
-### HTML mount contract (site-clone-shell — required for new demos)
-
-```html
-<div class="{brand}-demo-id-inner aep-demo-id-inner"
-  data-demo-env-strip-mount="site-clone-shell"
-  data-demo-env-strip-prefix="{prefix}"
-  data-demo-env-strip-selected-script-id="{prefix}SelectedScript"
-  data-demo-env-strip-message-id="{prefix}Message"
-  data-demo-env-strip-profile-btn-label="Look up profile"
-  data-demo-env-strip-disclaimer="…optional HTML…"></div>
-```
-
-Optional attributes: `data-demo-env-strip-default-bc-style`, `data-demo-env-strip-bc-bottom="1"`, `data-demo-env-strip-decisioning="0"` (hide Decisioning toggle).
-
-`DemoEnvStrip.autoMount()` injects **Adobe Target** (datastream), **Brand Concierge** (style + display toggles), and **Decisioning** (enable toggle, on by default). Migrate legacy pages: `node scripts/migrate-demo-env-shell.mjs`.
-
-Stable ids after mount: `{prefix}SdkConfigFields`, `{prefix}InjectSdkBtn`, `siteCloneBcStyleConfigUrl`, `siteCloneBcDatastreamId`, `siteCloneBc*Toggle`, `siteCloneDecisioningEnabledToggle`, `sandboxSelect`, `generatorTarget`, `aepDemoEnvCompact`, etc.
-
-### Scripts (iframe site-clone demos — full page)
-
-After `brand-concierge-toggle.js`:
-
-```html
-<script>
-  window.SiteCloneDemoEnv = { storagePrefix: '…', … };
-  window.SiteCloneBcPage = { iframeId: '…', statusMessageId: '…' };
-</script>
-<script src="site-clone-bc-env.js"></script>
-<script src="{brand}-demo.js"></script>
-<script src="site-clone-bc.js"></script>
-```
-
-## Migration status
-
-| Page | Status |
-|------|--------|
-| All 22 site-clone HTML pages (Sky, JLR, MOD, Premier Inn, Etihad, KSIA, Admiral, Navigator, Race, Donate, Old Mutual ×4, Saga, Aviva Target, social ×2, Miral ×4) | **Done** — `site-clone-shell` + `shared/env-bar.js` + `window.envBarConfig` |
-
-### Exceptions (redirect / iframe passthrough only) {#exceptions-not-site-clone}
-
-Former FNB, call-centre, and Sky LLM pages now use **`shared/env-bar.js`** (see `docs/env-bar-shared-module.md` modes). The verifier only exempts:
-
-| Page | Why exempt |
-|------|------------|
-| `mobile-demo.html`, `mobile-demo-apalmer.html` | Resizable phone shell — env controls live in the iframe target demo |
-| `call-center-demo-apalmer.html` | Redirect stub → `call-centre-demo-v1.html` |
-| `sky-llm-referral-traffic.html`, `sky-llm-llm-response.html` | Redirect stubs → `sky-llm-optimizer.html` hash routes |
-
-**PR rule:** `npm run verify:demo-env-strip` **must pass** before merge on any PR that touches `web/profile-viewer/`.
-
-## Verify + mirror
+No copied drawer engines, per-demo common-bar CSS, shared-control DOM reparenting
+or independent email allocators. Change the shared owner and cover every
+consumer. A required prerequisite can block an action with an accurate message;
+an unsupported permanent placeholder is not a completed integration.
 
 ```bash
-npm run verify:profile-viewer-routes
+npm run sync:env-bar-versions
+npm run verify:env-bar-versions
 npm run verify:demo-env-strip
+npm run test:demo-env-bar
+npm run verify:profile-viewer-routes
 npm run sync-profile-viewer-ui
+npm run verify:profile-viewer-mirror
 ```
 
-### Drift guard (`verify:demo-env-strip`)
+The browser contract discovers actual loader consumers and checks common
+inventory, ownership, order and representative desktop/mobile light/dark layouts.
+Only redirect stubs and simulator containers whose target already owns the bar
+are exempt; actual loader consumers never receive a reduced contract.
 
-CI/local script `scripts/verify-demo-env-strip.mjs` fails when:
+## Related
 
-| Pattern | Why forbidden |
-|---------|----------------|
-| Site-clone demo missing `shared/env-bar.js` | Must use canonical loader (CSS chain loaded by env-bar.js) |
-| Direct `aep-demo-env-bar.css` or `site-clone-bc-env-strip.css` on site-clone HTML | Causes version / layout drift |
-| Demo JS calling `initLabDemoEnvBar` or `AepDemoEnvStrip.initStandardEnvBar` directly | Use `shared/env-bar.js` + `window.envBarConfig`; wrap lab init in `envBar.ready()` |
-| `grid-template-columns: 1fr 300px` in demo CSS | Legacy side-by-side env + profile layout |
-| `.aep-demo-env-*`, `#aepDemoProfileSection`, `.site-clone-bc-env-strip` in demo CSS | Belongs in shared bundle only |
-| Inline `{prefix}SdkConfigFields` HTML | Markup must come from `shared/demo-env-strip.js` mount only |
-| `om-aep-env-editor-grid` | Old Mutual legacy grid class |
-| `injectSdkBtn` without prefix | Must be `{prefix}InjectSdkBtn` |
-| Site-clone demo JS without `hideTagsCompanyUi: true` | Tags company row stays hidden (CSS + JS) |
-| HTML with `data-demo-env-strip-mount="site-clone-tags"` not in site-clone list or [exception allowlist](#exceptions-not-site-clone) | Prevents orphan site-clone mounts |
-
-**Allowlisted exceptions** (FNB, call centre, Sky LLM, mobile simulator) skip bundle/bootstrap/mount checks — see [Exceptions (not site-clone)](#exceptions-not-site-clone). **`npm run verify:demo-env-strip` must pass on every Profile Viewer PR** before merge.
-
-**Tags company visibility:** row remains in DOM (`hidden` + `.mod-demo-tags-company-row { display: none !important }` in bundle); `demo-tags-injection.js` auto-picks company when `hideTagsCompanyUi: true`.
-
-**Layout master:** `aep-demo-env-bar.css` `.aep-demo-id-inner` — flex column stack (Environment above Profile lookup). No per-demo env-strip CSS overrides.
-
-## Related docs
-
-- `.cursor/skills/profile-viewer-lab-demo-strip/SKILL.md` — update canonical reference to Sky + mount + bundle
-- `docs/profile-viewer-modal-migration-audit.md` — profile **drawer** (separate concern)
-- `CONTRIBUTING.md` — Profile Viewer lab demos — environment strip; **[Decisioning mount zones (site-clone demos)](CONTRIBUTING.md#decisioning-mount-zones-site-clone-demos)** — `#TopRibbon`, `#hero-banner`, `#ContentCardContainer` snippet and `envBarConfig.decisioning`
+- [Module API](env-bar-shared-module.md)
+- [Contributor policy](../CONTRIBUTING.md#shared-env-bar--do-not-break)
+- [Canonical agent skill](../.agents/skills/profile-viewer-lab-demo-strip/SKILL.md)
+- [Decisioning mount zones](../CONTRIBUTING.md#decisioning-mount-zones-site-clone-demos)

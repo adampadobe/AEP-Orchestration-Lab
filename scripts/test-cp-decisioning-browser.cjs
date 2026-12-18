@@ -245,6 +245,24 @@ async function main() {
     await shell.waitForFunction(() => !!window.TuiDecisioningDrawer.getSignals() &&
       document.getElementById('tuiPhSignal-booking').textContent === 'Dreaming');
     assert.equal(await shell.locator('#tuiPhSignal-booking').textContent(), 'Dreaming');
+    const sharedRunFailure = await shell.evaluate(async () => {
+      const runtime = window.DecisioningProfileRuntime;
+      const toggle = document.getElementById('siteCloneDecisioningEnabledToggle');
+      const wasEnabled = toggle.checked;
+      toggle.checked = true;
+      window.DecisioningProfileRuntime = { supportsManualDisplay: false };
+      try {
+        await window.SiteCloneDecisioningBoot.runContentDecision();
+        return null;
+      } catch (error) {
+        return error.message;
+      } finally {
+        window.DecisioningProfileRuntime = runtime;
+        toggle.checked = wasEnabled;
+      }
+    });
+    assert.match(sharedRunFailure, /Configure and inject Tags with the current decisioning runtime/,
+      'The common Run API uses the customer adapter and rejects failures instead of reporting success');
     const proposition = '_experience.decisioning.propositions.0.';
     fixtureEvents = [
       { eventType: 'decisioning.propositionDisplay', timestamp: Date.now(), rows: [
@@ -273,6 +291,8 @@ async function main() {
       ] },
     ];
     fixtureAudiences = { realized: [{ segmentId: 'fixture-audience', name: 'CP fixture audience' }], exited: [] };
+    await shell.locator('#profileHoverZone').dispatchEvent('mouseenter');
+    await shell.evaluate(() => window.dispatchEvent(new Event('focus')));
     await shell.waitForFunction(() => {
       const profile = window.DemoProfileDrawer.getLastLookedUpProfile();
       return profile?.emailSendsLast24h === 1 && profile?.audiences?.realized?.[0]?.name === 'CP fixture audience';
@@ -335,6 +355,7 @@ async function main() {
     assert.equal(await decisionCard.locator('.aep-profile-drawer-event-title').textContent(), 'CP - Guest care');
     assert.doesNotMatch(await decisionCard.textContent(), /dps:|Offer ID:|Strategy ID:|438e0d1c/);
     assert.equal(await decisionCard.locator('.aep-profile-drawer-event-decision-detail').filter({ hasText: 'Won via ' }).count(), 1);
+    await shell.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
     const frame = shell.frames().find(frame => frame.url().includes('cp-decisioning-visualiser.html'));
     await frame.getByRole('tab', { name: 'Web', exact: true }).click();
     await assertWebPanel(frame);

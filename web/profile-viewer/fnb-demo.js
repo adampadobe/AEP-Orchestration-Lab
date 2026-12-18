@@ -150,28 +150,32 @@ function scheduleAutoAbandonAfterLookup() {
 }
 
 function getEmail() {
+  if (window.AepIdentityPicker && window.AepIdentityPicker.getNamespace('customerEmail') !== 'email') {
+    const context = window.AepProfileDrawer && window.AepProfileDrawer.getCurrentProfileContext();
+    return context && context.email || '';
+  }
   return (customerEmail && customerEmail.value) || '';
 }
 
 /** After Experience Events POST, re-fetch drawer data (Query Service lags; same pattern as post-login refresh). */
 function scheduleFnbDrawerRefreshAfterEvent() {
   if (!window.AepProfileDrawer) return;
+  const context = window.AepProfileDrawer.getCurrentProfileContext();
   const silent = { addEmailOnSuccess: false, onUserMessage: () => {} };
-  let email = getEmail().trim();
-  if (!email) {
-    try {
-      email = (sessionStorage.getItem(FNB_SESSION_PROFILE_EMAIL_KEY) || '').trim();
-    } catch (_) {
-      email = '';
+  if (context) {
+    function refreshSelected() {
+      const current = window.AepProfileDrawer.getCurrentProfileContext();
+      if (!current || current.identifier !== context.identifier || current.namespace !== context.namespace ||
+          current.sandbox !== context.sandbox || fnbVisitorBlocked()) return;
+      void window.AepProfileDrawer.loadProfileDataForDrawer(context.identifier, {
+        ...silent, namespace: context.namespace,
+      });
     }
-  }
-  if (email && typeof window.AepProfileDrawer.loadProfileDataForDrawer === 'function') {
-    void window.AepProfileDrawer.loadProfileDataForDrawer(email, silent);
-    window.setTimeout(() => {
-      void window.AepProfileDrawer.loadProfileDataForDrawer(email, silent);
-    }, 2500);
+    refreshSelected();
+    window.setTimeout(refreshSelected, 2500);
     return;
   }
+  if (customerEmail && customerEmail.value.trim()) return;
   let ecid = getEcidForExperienceEvent();
   if (!ecid) {
     try {
@@ -184,6 +188,8 @@ function scheduleFnbDrawerRefreshAfterEvent() {
   if (ecid && typeof window.AepProfileDrawer.loadVisitorProfileDataForDrawer === 'function') {
     void window.AepProfileDrawer.loadVisitorProfileDataForDrawer(ecid, silent);
     window.setTimeout(() => {
+      if (fnbVisitorBlocked() || getEcidForExperienceEvent() !== ecid ||
+          customerEmail && customerEmail.value.trim()) return;
       void window.AepProfileDrawer.loadVisitorProfileDataForDrawer(ecid, silent);
     }, 2500);
   }
@@ -636,9 +642,10 @@ queryProfileBtn &&
   queryProfileBtn.addEventListener('click', async () => {
     if (fnbVisitorBlocked()) return;
     clearAbandonBasketTimer();
-    const email = getEmail().trim();
-    if (!email) {
-      setRaceMessage('Enter a customer email first.', 'error');
+    const identifier = customerEmail ? customerEmail.value.trim() : '';
+    const namespace = window.AepIdentityPicker ? window.AepIdentityPicker.getNamespace('customerEmail') : 'email';
+    if (!identifier) {
+      setRaceMessage('Enter a profile identifier first.', 'error');
       return;
     }
     if (!window.AepProfileDrawer) {
@@ -648,11 +655,17 @@ queryProfileBtn &&
     queryProfileBtn.disabled = true;
     setRaceMessage('Signing in…', '');
     try {
-      const result = await window.AepProfileDrawer.loadProfileDataForDrawer(email, {
+      const result = await window.AepProfileDrawer.loadProfileDataForDrawer(identifier, {
+        namespace,
         onUserMessage: setRaceMessage,
         addEmailOnSuccess: true,
       });
       if (!result.ok || fnbVisitorBlocked()) return;
+      const email = getEmail().trim();
+      if (!email) {
+        setRaceMessage('Profile lookup completed, but no email was returned. No FNB login event was sent.', 'warn');
+        return;
+      }
 
       try {
         sessionStorage.setItem(FNB_SESSION_PROFILE_EMAIL_KEY, email.trim());
@@ -677,11 +690,7 @@ queryProfileBtn &&
         }
         /* First profile load fetched events *before* login experience event was POSTed; refresh drawer (and retry once for slower ingestion). */
         if (window.AepProfileDrawer && typeof window.AepProfileDrawer.loadProfileDataForDrawer === 'function') {
-          const silent = { addEmailOnSuccess: false, onUserMessage: () => {} };
-          void window.AepProfileDrawer.loadProfileDataForDrawer(email, silent);
-          window.setTimeout(() => {
-            void window.AepProfileDrawer.loadProfileDataForDrawer(email, silent);
-          }, 2500);
+          scheduleFnbDrawerRefreshAfterEvent();
         }
       } catch (loginErr) {
         setRaceMessage(

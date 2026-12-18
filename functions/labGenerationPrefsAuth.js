@@ -16,6 +16,16 @@ const MCP_KEY_HEADER = 'x-aep-lab-mcp-key';
  */
 async function resolveGenerationPrefsPrincipal(req, deps) {
   const { labWorkspaceAuthService } = deps;
+  if (deps.requireSignedIn) {
+    const claims = await (deps.labUserSandboxStore || labUserSandboxStore).verifyIdTokenClaimsFromRequest(req);
+    if (!claims || claims.isAnonymous || !claims.uid) {
+      return { ok: false, status: 401, body: { ok: false, code: 'LAB_SIGN_IN_REQUIRED',
+        error: 'Sign in to the Lab before creating a profile. Anonymous allocation is not supported.' } };
+    }
+    if (req.headers[MCP_KEY_HEADER] || req.headers['x-gw-ims-org-id']) {
+      return { ok: false, status: 400, body: { error: 'Browser creation requires Firebase Lab sign-in only.' } };
+    }
+  }
 
   const mcpKey = String(req.headers[MCP_KEY_HEADER] || req.headers['X-AEP-Lab-Mcp-Key'] || '').trim();
   if (mcpKey) {

@@ -233,7 +233,7 @@ test('TUI, CP and Loyalty demos opt into the compatible manual runtime; other de
   const chain = [];
   const context = {
     state: {}, isFullShellMode: () => true, isDecisioningFeatureEnabled: () => true,
-    assetUrl: (file) => file, loadScript: async (src) => chain.push(src), log() {},
+    assetUrl: (file) => file.split('?')[0], loadScript: async (src) => chain.push(src), log() {},
   };
   vm.createContext(context);
   vm.runInContext(env.slice(start, end), context);
@@ -245,29 +245,26 @@ test('TUI, CP and Loyalty demos opt into the compatible manual runtime; other de
   await context.loadDecisioningScripts({ assets: {} }, { decisioning: { runtimeScript } });
   assert.ok(chain.includes('tui-decisioning-runtime.js'));
   assert.ok(!chain.includes('decisioning-profile-module/decisioning-profile-runtime.js'));
-  assert.match(fs.readFileSync(path.join(root, 'cp-decisioning-demo.html'), 'utf8'), /runtimeScript: 'tui-decisioning-runtime\.js'/);
-  assert.match(fs.readFileSync(path.join(root, 'lloyds-loyalty-demo.html'), 'utf8'), /runtimeScript: 'tui-decisioning-runtime\.js'/);
-  assert.match(fs.readFileSync(path.join(root, 'jet2-loyalty-demo.html'), 'utf8'), /runtimeScript: 'tui-decisioning-runtime\.js'/);
-  assert.match(fs.readFileSync(path.join(root, 'qatar-loyalty-demo.html'), 'utf8'), /runtimeScript: 'tui-decisioning-runtime\.js'/);
+  for (const file of ['cp-decisioning-demo.html', 'lloyds-loyalty-demo.html', 'jet2-loyalty-demo.html', 'qatar-loyalty-demo.html']) {
+    assert.match(fs.readFileSync(path.join(root, file), 'utf8'), /runtimeScript: 'tui-decisioning-runtime\.js(?:\?[^']*)?'/);
+  }
   for (const file of fs.readdirSync(root).filter(file => file.endsWith('.html') && !['tui-decisioning-demo.html', 'cp-decisioning-demo.html', 'lloyds-loyalty-demo.html', 'jet2-loyalty-demo.html', 'qatar-loyalty-demo.html'].includes(file))) {
-    assert.ok(!fs.readFileSync(path.join(root, file), 'utf8').includes("runtimeScript: 'tui-decisioning-runtime.js'"), file);
+    assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /runtimeScript: 'tui-decisioning-runtime\.js(?:\?[^']*)?'/, file);
   }
 });
 
-test('TUI, CP and Loyalty demos load the decisioning drawer with offer/strategy event cards', () => {
+test('TUI, CP and Loyalty demos use the common drawer with offer/strategy event cards', () => {
   const html = fs.readFileSync(path.join(root, 'tui-decisioning-demo.html'), 'utf8');
-  assert.match(html, /<script src="tui-decisioning-drawer\.js\?v=[^"]+"><\/script>/);
-  assert.match(html, /href="tui-decisioning-drawer\.css\?v=[^"]+"/);
-  assert.ok(!/aep-profile-drawer\.(js|css)/.test(html));
-  const drawer = fs.readFileSync(path.join(root, 'tui-decisioning-drawer.js'), 'utf8');
+  assert.match(html, /<script src="(?:aep-profile|tui-decisioning)-drawer\.js\?v=[^"]+"><\/script>/);
+  assert.match(html, /href="(?:aep-profile|tui-decisioning)-drawer\.css\?v=[^"]+"/);
+  const drawer = fs.readFileSync(path.join(root, 'aep-profile-drawer.js'), 'utf8');
   for (const marker of ['function renderCompactEventTimeline(', "'Won via '", "variant: 'decisioning'", 'setJourneyModalRenderer(fn)']) {
     assert.ok(drawer.includes(marker), marker);
   }
-  assert.ok(fs.readFileSync(path.join(root, 'tui-decisioning-drawer.css'), 'utf8').includes('.aep-profile-drawer-event-decision-detail'));
-  assert.match(fs.readFileSync(path.join(root, 'cp-decisioning-demo.html'), 'utf8'), /tui-decisioning-drawer\.js/);
-  assert.match(fs.readFileSync(path.join(root, 'lloyds-loyalty-demo.html'), 'utf8'), /tui-decisioning-drawer\.js/);
-  assert.match(fs.readFileSync(path.join(root, 'jet2-loyalty-demo.html'), 'utf8'), /tui-decisioning-drawer\.js/);
-  assert.match(fs.readFileSync(path.join(root, 'qatar-loyalty-demo.html'), 'utf8'), /tui-decisioning-drawer\.js/);
+  assert.ok(fs.readFileSync(path.join(root, 'aep-profile-drawer.css'), 'utf8').includes('.aep-profile-drawer-event-decision-detail'));
+  for (const file of ['cp-decisioning-demo.html', 'lloyds-loyalty-demo.html', 'jet2-loyalty-demo.html', 'qatar-loyalty-demo.html']) {
+    assert.match(fs.readFileSync(path.join(root, file), 'utf8'), /(?:aep-profile|tui-decisioning)-drawer\.js/);
+  }
   for (const file of fs.readdirSync(root).filter(file => file.endsWith('.html') && !['tui-decisioning-demo.html', 'cp-decisioning-demo.html', 'lloyds-loyalty-demo.html', 'jet2-loyalty-demo.html', 'qatar-loyalty-demo.html'].includes(file))) {
     assert.ok(!fs.readFileSync(path.join(root, file), 'utf8').includes('tui-decisioning-drawer.'), file);
   }

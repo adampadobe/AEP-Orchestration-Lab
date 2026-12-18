@@ -5,10 +5,6 @@
 .cp-demo-shell .tui-lab-brand { gap: 12px; }
 .cp-demo-shell .tui-lab-brand .cp-logo { width: 64px; height: 64px; }
 .cp-demo-shell .tui-lab-brand .eyebrow { max-width: 220px; }
-.cp-demo-shell .mod-demo-top-anchor { height: auto; }
-.cp-demo-shell .mod-demo-top-anchor::after { display: none !important; }
-.cp-demo-shell #aepLabEnvOverlayPanel { position: relative; inset: auto !important; width: 100%; max-height: min(340px, 35dvh); transform: none; }
-.cp-demo-shell .mod-demo-top-anchor:not(.lab-env-top-anchor--expanded) #aepLabEnvOverlayPanel { display: none; }
 .cp-source { border: 1px solid var(--dash-info-border); background: var(--dash-info-bg); color: var(--dash-info-text); border-radius: var(--dash-radius-sm); padding: 8px 10px; margin-bottom: 12px !important; font-size: 11px; }
 .cp-source[data-live="true"] { background: var(--dash-success-bg); color: var(--dash-success-text); border-color: var(--dash-success-border); }
 .cp-visualiser .preview-cta { background: var(--dash-success-text); color: var(--dash-surface); border-radius: 24px; }

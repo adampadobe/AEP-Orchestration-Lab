@@ -855,6 +855,10 @@ routes.profileGenerateProxy = grantedOnRequest('profileGenerateProxy', { ...body
     clientId: ADOBE_CLIENT_ID.value(),
     orgId: ADOBE_IMS_ORG.value(),
     geoMirror,
+    demoAuthDeps: {
+      labWorkspaceAuthService: require('./labWorkspaceAuthService'),
+      sandboxGrantGuard,
+    },
   });
 });
 

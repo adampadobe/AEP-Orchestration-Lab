@@ -6,13 +6,8 @@
 
   var booted = false;
 
-  function isBcFeatureEnabled(cfg) {
-    return !(cfg && cfg.features && cfg.features.bc === false);
-  }
-
   function boot(cfg) {
     cfg = cfg || global.envBarConfig || {};
-    if (!isBcFeatureEnabled(cfg)) return null;
     if (
       !global.BrandConciergeMidrailPanel ||
       typeof global.BrandConciergeMidrailPanel.init !== 'function'

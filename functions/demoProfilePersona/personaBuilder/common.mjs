@@ -1,0 +1,75 @@
+import prefs from '../../labProfileGenerationPrefsStore.js';
+const LAB_DEFAULT_MOBILE_PHONE = prefs.DEFAULT_MOBILE_PHONE;
+import {
+  assign,
+  computeAgeFromBirthDate,
+  randomBetween,
+  randomBirthDateIso,
+  randomPick,
+} from './utils.mjs';
+import {
+  normalizePreferredMarketingChannel,
+  PERSONA_RANDOM_PREFERRED_CHANNELS,
+} from './xdmEnums.mjs';
+
+const MALE_FIRST = [
+  'James', 'Michael', 'Robert', 'David', 'Daniel', 'Matthew', 'Ryan', 'Kevin', 'Brian', 'Jason',
+];
+const FEMALE_FIRST = [
+  'Emma', 'Olivia', 'Sophia', 'Isabella', 'Mia', 'Charlotte', 'Amelia', 'Harper', 'Evelyn', 'Luna',
+];
+const NEUTRAL_FIRST = [
+  'Alex', 'Jordan', 'Taylor', 'Casey', 'Riley', 'Morgan', 'Jamie', 'Quinn', 'Avery', 'Skyler',
+];
+const LAST_NAMES = [
+  'Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Garcia', 'Miller', 'Davis', 'Rodriguez', 'Martinez',
+  'Lee', 'Kim', 'Patel', 'Cohen', 'Okafor', 'Silva', 'Andersen', 'Nielsen', 'Kowalski', 'Tanaka',
+];
+const GENDERS = ['male', 'female', 'non_specific'];
+const LANGUAGES = ['en-US', 'en-GB', 'fr-FR', 'de-DE', 'es-ES', 'ja-JP'];
+function randomFirstNameForGender(gender) {
+  const g = String(gender || '').toLowerCase();
+  if (g === 'male') return randomPick(MALE_FIRST);
+  if (g === 'female') return randomPick(FEMALE_FIRST);
+  return randomPick(NEUTRAL_FIRST);
+}
+
+/** Lab UI + bulk scripts use a fixed UK test MSISDN by default. */
+function labDefaultMobilePhone() {
+  return LAB_DEFAULT_MOBILE_PHONE;
+}
+
+/**
+ * Shared demographics + analytics used across industries.
+ * @param {string} email
+ * @param {{ skipLoyalty?: boolean }} [options]
+ * @returns {Record<string, unknown>}
+ */
+export function buildCommonPersonaAttributes(email, options = {}) {
+  const attrs = {};
+  const gender = randomPick(GENDERS);
+  const firstName = randomFirstNameForGender(gender);
+  const lastName = randomPick(LAST_NAMES);
+  const birthDate = randomBirthDateIso();
+  const age = computeAgeFromBirthDate(birthDate);
+  const preferredChannel = normalizePreferredMarketingChannel(randomPick(PERSONA_RANDOM_PREFERRED_CHANNELS));
+  const language = randomPick(LANGUAGES);
+
+  assign(attrs, 'personalEmail.address', email);
+  assign(attrs, 'person.name.firstName', firstName);
+  assign(attrs, 'person.name.lastName', lastName);
+  assign(attrs, 'person.gender', gender);
+  assign(attrs, 'person.birthDate', birthDate);
+  if (age != null) assign(attrs, 'individualCharacteristics.core.age', age);
+  assign(attrs, 'mobilePhone.number', labDefaultMobilePhone());
+  assign(attrs, 'consents.marketing.preferred', preferredChannel);
+  assign(attrs, 'preferredLanguage', language);
+  assign(attrs, 'scoring.churn.churnPrediction', randomBetween(0, 100));
+  assign(attrs, 'scoring.core.propensityScore', randomBetween(0, 100));
+  assign(attrs, 'scoring.npsScore', randomBetween(0, 10));
+  assign(attrs, 'orderProfile.avgOrderSize', randomBetween(25, 500));
+
+  // Loyalty is opt-in via loyalty_member on buildPersonaAttributes (portal toggles default off).
+
+  return attrs;
+}

@@ -1,49 +1,5 @@
 /* Arm site-clone shell — iframe + compact env bar (shared/env-bar-compact.css) */
 
-/* Presenter mode (LinkedIn → arm.com new tab): overlay hidden until config error recovery. */
-html[data-armcom-presenter] .lab-env-top-anchor:not(.lab-env-top-anchor--expanded):not(.lab-env-top-anchor--pinned) .lab-env-overlay-panel {
-  display: none !important;
-}
-
-/* Success path: spectrum toolbar docked off-screen — mid-rail BC/Decisioning + profile drawer only. */
-html[data-armcom-presenter-success] .env-bar-dock-btn {
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-/* Config error path: full toolbar visible and interactive so presenter can fix inject / ECID / datastream. */
-html[data-armcom-presenter-config-error] .lab-env-top-anchor:not(.lab-env-top-anchor--expanded):not(.lab-env-top-anchor--pinned) .lab-env-id-banner,
-html[data-armcom-presenter-config-error] .lab-env-top-anchor:not(.lab-env-top-anchor--expanded):not(.lab-env-top-anchor--pinned) [class*='-demo-id-banner'],
-html[data-armcom-presenter-config-error] .lab-env-top-anchor .lab-env-toolbar,
-html[data-armcom-presenter-config-error] .lab-env-top-anchor .lab-env-toolbar__actions,
-html[data-armcom-presenter-config-error] .lab-env-top-anchor .lab-env-toolbar button,
-html[data-armcom-presenter-config-error] .lab-env-top-anchor .lab-env-toolbar a,
-html[data-armcom-presenter-config-error] .lab-env-top-anchor .lab-env-toolbar select {
-  pointer-events: auto;
-}
-
-html[data-armcom-presenter-config-error] .lab-env-top-anchor .lab-env-config-btn {
-  display: inline-flex;
-}
-
-/* Compact ECID readout in toolbar during error recovery (overlay profile section stays hidden). */
-.spectrum-env-stat--ecid {
-  display: none;
-}
-
-html[data-armcom-presenter-config-error] .spectrum-env-stat--ecid {
-  display: flex;
-}
-
-.lab-env-chip--ecid {
-  font-variant-numeric: tabular-nums;
-  max-width: min(9rem, 38vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .armcom-demo-site-frame {
   position: fixed;
   inset: 0;
@@ -86,24 +42,6 @@ html[data-armcom-presenter-config-error] .spectrum-env-stat--ecid {
   min-height: 0;
   visibility: hidden;
   pointer-events: none;
-}
-
-/* Top env strip: preload bundle/spectrum/compact in HTML; env-bar.js loads same keys at runtime */
-
-.armcom-demo-top-anchor.lab-env-spectrum-overlay [class*='-demo-id-banner'] {
-  transform: none !important;
-}
-
-.armcom-demo-top-anchor.lab-env-spectrum-overlay:not(.lab-env-top-anchor--expanded):not(.lab-env-top-anchor--pinned):not(.lab-env-top-anchor--profile-only):not(.lab-env-top-anchor--configuring):not(.lab-env-top-anchor--presenter-strip-hidden)
-  .armcom-demo-id-banner {
-  max-height: var(--env-bar-height, 3rem) !important;
-  overflow: hidden !important;
-}
-
-.armcom-demo-top-anchor.lab-env-spectrum-overlay.lab-env-top-anchor--expanded .armcom-demo-id-banner,
-.armcom-demo-top-anchor.lab-env-spectrum-overlay.lab-env-top-anchor--pinned .armcom-demo-id-banner {
-  max-height: none !important;
-  overflow: visible !important;
 }
 
 .armcom-demo-script-preview {

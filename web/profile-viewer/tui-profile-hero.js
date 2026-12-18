@@ -1,7 +1,20 @@
 (function (global) {
   'use strict';
   const doc = document, $ = id => doc.getElementById(id);
-  const model = global.DecisioningDemoModel || global.TuiDecisioning;
+  const presentation = global.DemoProfileDrawer?.getPresentationConfig?.() || {};
+  const model = presentation.model || global.DecisioningDemoModel || global.TuiDecisioning || {
+    brand: { profileLabel: 'Customer profile' },
+    profileKpis: [['propensityScore', 'Propensity'], ['loyaltyStatus', 'Loyalty status'],
+      ['npsScore', 'NPS'], ['churnPrediction', 'Churn prediction']],
+    fields: [{ key: 'consent', group: 'Consent', label: 'Email marketing consent' },
+      { key: 'preferredMarketingChannel', group: 'Consent', label: 'Preferred channel' }],
+  };
+  function getSignals() {
+    if (typeof presentation.getSignals === 'function') return presentation.getSignals();
+    if (typeof global.TuiDecisioningDrawer?.getSignals === 'function') return global.TuiDecisioningDrawer.getSignals();
+    const profile = global.DemoProfileDrawer?.getLastLookedUpProfile();
+    return profile ? { ...profile, consent: profile.marketingConsent } : null;
+  }
   const kpiFields = model.profileKpis || [['score', 'Propensity'], ['points', 'Loyalty points'], ['booking', 'Journey stage'], ['intent', 'Shopping intent']];
   const contactFields = [['Email', 'Email'], ['Phone', 'Phone']];
   if (!model.fields.some(field => field.group === 'Loyalty' && field.key === 'loyaltyId')) {
@@ -19,7 +32,7 @@
   const text = id => {
     const value = $(id)?.textContent?.trim();
     return !value || ['Unknown', '\u2014'].includes(value)
-      ? (global.TuiDecisioningDrawer?.getSignals() ? 'Not set' : 'Not loaded') : value;
+      ? (getSignals() ? 'Not set' : 'Not loaded') : value;
   };
   function el(tag, value, cls) {
     const node = doc.createElement(tag);
@@ -30,7 +43,7 @@
   function render() {
     const hero = $('tuiProfileHero');
     if (!hero) return;
-    const values = global.TuiDecisioningDrawer?.getSignals();
+    const values = getSignals();
     $('tuiPhName').textContent = text('profileDrawerName');
     $('tuiPhMeta').textContent = ['profileDrawerGender', 'profileDrawerAge', 'profileDrawerCity']
       .map(text).filter(value => value !== 'Not loaded').join(' / ');
@@ -82,7 +95,7 @@
     const inner = doc.querySelector('#profileDrawer .aep-profile-drawer-inner');
     if (!inner || $('tuiProfileHero')) return !!inner;
     const hero = el('section', undefined, 'dph dph--compact'); hero.id = 'tuiProfileHero';
-    hero.setAttribute('aria-label', model.brand?.profileLabel || 'Loaded traveller profile');
+    hero.setAttribute('aria-label', model.brand?.profileLabel || 'Customer profile');
     const head = el('div', undefined, 'dph-hero'), avatar = el('img', undefined, 'dph-avatar');
     avatar.id = 'tuiPhAvatar'; avatar.alt = 'Customer profile photo'; avatar.hidden = true;
     const who = el('div', undefined, 'dph-who'), name = el('h2', 'No profile loaded'), meta = el('p');
@@ -107,7 +120,7 @@
       value.id = 'tuiPhKpi-' + key; card.append(el('small', label), value); kpis.append(card);
     }
     const details = el('div', undefined, 'dph-details tui-profile-sections');
-    const tabs = el('div', undefined, 'dph-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', model.brand?.profileLabel || 'Traveller attributes');
+    const tabs = el('div', undefined, 'dph-tabs'); tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', model.brand?.profileLabel || 'Customer attributes');
     details.append(tabs);
     const labels = ['Contact', ...new Set(model.fields.map(f => f.group))];
     const panels = [], buttons = [];
@@ -175,9 +188,12 @@
       observer.observe(block, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['src', 'checked'] }));
     global.addEventListener('tui-profile-changed', schedule);
     global.addEventListener('aep-profile-drawer-loaded', schedule);
+    global.addEventListener('aep-profile-drawer-updated', schedule);
+    global.addEventListener('aep-profile-drawer-cleared', schedule);
     global.addEventListener('loyalty-notification-status-changed', schedule);
     render(); return true;
   }
+  global.AepProfileDrawerHero = { mount, render };
   if (!classic()) {
     if (!mount()) {
       const observer = new MutationObserver(() => { if (mount()) observer.disconnect(); });

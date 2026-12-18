@@ -21,7 +21,14 @@ async function main() {
     let stateFailures = [];
     let restoredTagsFixture = false;
     const restoredTagsReads = [];
-    await context.addInitScript(() => { localStorage.setItem('aepDemoNavOwnerHandle', 'kirkham'); });
+    await context.addInitScript(() => {
+      localStorage.setItem('aepDemoNavOwnerHandle', 'kirkham');
+      for (const sandbox of ['kirkham', 'demo-one', 'demo-two', 'apalmer']) {
+        localStorage.setItem('aepDemoActionsEnabled:' + sandbox, '1');
+      }
+      // This suite exercises the authored story explicitly; live defaults are covered separately.
+      window.LoyaltyDemoConfig = { offerPreviewMode: true, useFallbackOffers: true, usePartnerOffers: true };
+    });
     const demoSchemaChecks = [];
     const fixtureRoute = async route => {
       const request = route.request(), url = new URL(request.url());
@@ -181,8 +188,8 @@ async function main() {
     const restoredPage = await restoredContext.newPage();
     restoredPage.on('pageerror', error => errors.push(error.message));
     await restoredPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
-    await restoredPage.waitForFunction(() => /Demo initialization failed|SDK injection is only needed/.test(
-      document.getElementById('loyaltyStatus')?.textContent || ''));
+    await restoredPage.waitForFunction(() => document.getElementById('loyaltyRetryProfile') ||
+      /Demo initialization failed/.test(document.getElementById('loyaltyStatus')?.textContent || ''));
     assert.doesNotMatch(await restoredPage.locator('#loyaltyStatus').textContent(), /Demo initialization failed/,
       'Saved SDK/ECID restoration must not run readiness callbacks before notification controls are mounted');
     try {
@@ -220,7 +227,7 @@ async function main() {
     const page = await context.newPage();
     const openAdvanced = async targetPage => {
       await targetPage.evaluate(() => {
-        document.getElementById('loyaltyLocationPanel').hidePopover();
+        document.getElementById('aepDemoActionsPanel')?.hidePopover();
         window.EnvBarCompact.undock();
         window.envBar.openOverlay();
       });
@@ -232,13 +239,13 @@ async function main() {
       if (selector === '#queryProfileBtn') await openAdvanced(targetPage);
       else {
         await targetPage.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
-        if (!await targetPage.locator('#loyaltyLocationPanel').isVisible()) {
-          await targetPage.locator('#loyaltyLocationToggle').click();
-        }
       }
-      await targetPage.locator(selector).click();
-      if (selector !== '#queryProfileBtn') await targetPage.evaluate(() =>
-        document.getElementById('loyaltyLocationPanel').hidePopover());
+      if (selector === '#queryProfileBtn') await targetPage.locator(selector).click();
+      else {
+        // These retained compatibility controls exercise event precondition failures as well as success.
+        // The common visible registry and its readiness gating have dedicated browser coverage.
+        await targetPage.locator(selector).dispatchEvent('click');
+      }
     };
     const fillIdentifier = async (targetPage, value) => {
       await openAdvanced(targetPage);
@@ -301,7 +308,7 @@ async function main() {
       'The journey placement is inside the mobile app, not the hero or desktop rail');
     assert.equal(await page.locator('#ContentCardContainerLoyalty article').count(), 0, 'No invented journey content before SDK response');
     assert.equal(await page.locator('main.loyalty-workspace .loyalty-settings').count(), 0, 'No duplicate body configuration panel');
-    assert.equal(await page.locator('#aepDemoEnvSection #loyaltyRegion').count(), 1, 'API options live in the existing top bar');
+    assert.equal(await page.locator('#aepDemoExtensions #loyaltyRegion').count(), 1, 'API options live in the shared extension slot');
     assert.equal(await page.locator('#loyaltyRefresh').textContent(), 'Get task status');
     assert.equal(await page.locator('#loyaltyAbandon').isDisabled(), true, 'Journey events require a loaded profile');
     assert.doesNotMatch(await page.locator('body').textContent(), /Independent lab demonstration\. Not a banking service\./,
@@ -310,10 +317,10 @@ async function main() {
       /Demonstration experience|Web SDK preview · live state, no simulated task completion/,
       'The requested demonstration badge and phone caption stay removed');
     assert.equal(await page.locator('#loyaltyAuto').isChecked(), false, 'Task polling requires explicit opt-in');
-    assert.equal(await page.locator('#loyaltyNotificationControl #lloydsLoyaltyWebPushRetryBtn').count(), 1,
-      'Reuse the shared push button, not another subscription control');
-    assert.equal(await page.locator('#loyaltyProfileActions #queryProfileBtn + #loyaltyCreateProfile + #loyaltyNotificationControl').count(), 1,
-      'Load profile, Create Demo Profile and notifications share the same action row');
+    assert.equal(await page.locator('.spectrum-env-card--notifications #aepDemoRegisterPushBtn').count(), 1,
+      'Notifications use the common action, not the hidden compatibility node');
+    assert.equal(await page.locator('#aepDemoProfileActions #queryProfileBtn').count(), 1,
+      'Shared profile actions retain ownership of lookup');
     assert.equal(await page.locator('#loyaltyDemoBar #loyaltyLocationEntry').count(), 0, 'Arrival no longer appears in the top bar');
     assert.equal(await page.locator('#loyaltyLocationPanel #loyaltyLocationEntry').count(), 1);
     assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false);
@@ -322,7 +329,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('.mod-demo-top-anchor').classList.contains('lab-env-top-anchor--profile-only'));
     assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), false, 'Configured state shows profile lookup only');
     assert.equal(await page.locator('#customerEmail').isVisible(), true);
-    assert.equal(await page.locator('#loyaltyProfileActions').isVisible(), true);
+    assert.equal(await page.locator('#aepDemoProfileActions').isVisible(), true);
     assert.equal(await page.locator('.loyalty-evidence').isVisible(), false, 'Diagnostics do not enlarge profile-only view');
     await page.locator('#aepLabEnvDockToolbarBtn').click();
     assert.equal(await page.locator('#customerEmail').isVisible(), false);
@@ -335,20 +342,20 @@ async function main() {
     await page.locator('#aepLabEnvMinimizeBtn').click();
     assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), true, 'Existing gear and toolbar restore full setup');
     await page.locator('#aepLabEnvMinimizeBtn').click();
-    const toggle = page.locator('#loyaltyLocationToggle'), resting = await toggle.boundingBox();
+    const toggle = page.locator('#aepDemoActionsTrigger'), resting = await toggle.boundingBox();
     await page.mouse.move(resting.x + resting.width / 2, resting.y + resting.height / 2);
     await page.mouse.down();
     const pressed = await toggle.boundingBox();
     assert.ok(Math.abs(pressed.y - resting.y) < 1 && Math.abs(pressed.height - resting.height) < 1,
       'Demo actions keeps its fixed translation while pressed, like the configuration button');
     await page.mouse.up();
-    await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'true');
-    assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), true);
+    await page.waitForFunction(() => document.getElementById('aepDemoActionsTrigger').getAttribute('aria-expanded') === 'true');
+    assert.equal(await page.locator('#aepDemoActionsPanel').isVisible(), true);
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Close demo actions');
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'false');
-    assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false);
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'loyaltyLocationToggle');
+    await page.waitForFunction(() => document.getElementById('aepDemoActionsTrigger').getAttribute('aria-expanded') === 'false');
+    assert.equal(await page.locator('#aepDemoActionsPanel').isVisible(), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'aepDemoActionsTrigger');
     for (const width of [390, 1500]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1100 });
       for (const theme of ['light', 'dark']) {
@@ -356,23 +363,22 @@ async function main() {
         await openAdvanced(page);
         await page.evaluate(() => window.EnvBarCompact.minimizeToProfileLookup());
         const loadGeometry = await page.locator('#queryProfileBtn').boundingBox();
-        const createGeometry = await page.locator('#loyaltyCreateProfile').boundingBox();
-        const enableGeometry = await page.locator('#lloydsLoyaltyWebPushRetryBtn').boundingBox();
+        const createGeometry = await page.locator('#aepDemoCreateProfileBtn').boundingBox();
         assert.ok(Math.abs(loadGeometry.y - createGeometry.y) < 3,
           'Load and create stay beside each other: ' + JSON.stringify({ width, loadGeometry, createGeometry }));
-        assert.ok(width === 390 ? enableGeometry.y >= loadGeometry.y : Math.abs(loadGeometry.y - enableGeometry.y) < 3,
-          'Notifications remain visible in the responsive shared action row');
+        assert.equal(await page.locator('#aepDemoRegisterPushBtn').isVisible(), false,
+          'Common notification settings remain in the full setup view');
         if (process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT) await page.screenshot({
           path: process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT.replace(/\.png$/, '-profile-' + width + '-' + theme + '.png'),
         });
         await page.locator('#aepLabEnvDockToolbarBtn').click();
         await page.waitForFunction(() => document.querySelector('.tui-live-actions').getBoundingClientRect().top < 2);
-        await page.locator('#loyaltyLocationToggle').click();
-        const panelGeometry = await page.locator('#loyaltyLocationPanel').boundingBox();
+        await page.locator('#aepDemoActionsTrigger').click();
+        const panelGeometry = await page.locator('#aepDemoActionsPanel').boundingBox();
         assert.ok(panelGeometry.x >= 0 && panelGeometry.x + panelGeometry.width <= width, 'Popout fits viewport in both themes');
-        for (const id of ['loyaltyRun', 'loyaltyRefresh', 'loyaltyAbandon']) {
-          assert.equal(await page.locator('#' + id).isVisible(), true, 'Demo action is available in the popout');
-          const actionGeometry = await page.locator('#' + id).boundingBox();
+        for (const id of ['refresh-content', 'read-loyalty', 'rewards-interest']) {
+          assert.equal(await page.locator('[data-demo-action="' + id + '"]').isVisible(), true, 'Demo action is available in the popout');
+          const actionGeometry = await page.locator('[data-demo-action="' + id + '"]').boundingBox();
           assert.ok(actionGeometry.x >= panelGeometry.x &&
             actionGeometry.x + actionGeometry.width <= panelGeometry.x + panelGeometry.width,
           'Demo actions fit inside the popout on desktop and mobile');
@@ -385,10 +391,10 @@ async function main() {
       assert.equal(await page.getByText('Browser/profile subscription status only. Marketing consent and AJO delivery are separate.',
         { exact: true }).count(), 0, 'Requested explanatory copy is absent from the Loyalty tab');
     }
-    await page.locator('#loyaltyLocationToggle').click();
+    await page.locator('#aepDemoActionsTrigger').click();
     await page.locator('.lloyds-wordmark').click();
-    await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'false');
-    assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false, 'Outside click dismisses the popout');
+    await page.waitForFunction(() => document.getElementById('aepDemoActionsTrigger').getAttribute('aria-expanded') === 'false');
+    assert.equal(await page.locator('#aepDemoActionsPanel').isVisible(), false, 'Outside click dismisses the popout');
     await page.evaluate(() => document.documentElement.setAttribute('data-aep-theme', 'light'));
     await openAdvanced(page);
     await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
@@ -427,7 +433,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelectorAll('#loyaltyFeaturedOffers [role="listitem"]').length === 6,
       null, { timeout: 10000 });
     assert.equal(await page.locator('#loyaltyFeaturedOffers [role="listitem"]').count(), 6);
-    assert.match(await page.locator('#loyaltyFeaturedStatus').textContent(), /Preview offers/);
+    assert.match(await page.locator('#loyaltyFeaturedStatus').textContent(), /Preview offers.*authored fixtures/);
     assert.equal(await carousel.evaluate(element => element.scrollWidth > element.clientWidth), true, 'Offers swipe horizontally inside the phone');
     await page.locator('#loyaltyNextOffer').click();
     await page.waitForFunction(() => document.querySelectorAll('#loyaltyOfferDots button')[1].getAttribute('aria-current') === 'true');
@@ -476,12 +482,12 @@ async function main() {
       destination: 'https://example.invalid/offer', deepLink: 'app://offer/' + index,
     }));
     await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
-      detail: { offers: [null, {}, { id: 'empty' }, ...offers] },
+      detail: { offers: [null, {}, { id: 'empty' }, ...offers], context: window.LoyaltyDemoFeaturedOffers.getContext() },
     })), ajoOffers);
     assert.deepEqual(await page.locator('.loyalty-featured-body h4').allTextContents(),
       ajoOffers.map(offer => offer.title), 'Filter invalid offers without a count cap and preserve AJO ranking rather than priority sorting');
     assert.deepEqual(await page.locator('.loyalty-featured-body').first().locator('span,h4,p').allTextContents(),
-      ['Waitrose', '15% cashback', 'Channel: Online', 'Expires: 01 Dec 26']);
+      ['Waitrose', '15% cashback', 'Original description', 'Channel: Online', 'Expires: 01 Dec 26']);
     assert.equal(await page.locator('[data-save-preview-offer="ajo-offer-0"]').getAttribute('title'), 'Send demo purchase for Waitrose');
     assert.match(await page.locator('.loyalty-featured-art').first().getAttribute('style'), /https:\/\/example.invalid\/offer.png/);
     assert.equal(await page.locator('.loyalty-featured-art').nth(1).getAttribute('style'), null,
@@ -497,7 +503,9 @@ async function main() {
     const originalAjoCard = await page.locator('.loyalty-featured-offer').first().elementHandle();
     await page.locator('#loyaltyNextOffer').click();
     await page.waitForFunction(() => document.querySelectorAll('#loyaltyOfferDots button')[1].getAttribute('aria-current') === 'true');
-    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers } })), ajoOffers);
+    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
+      detail: { offers, context: window.LoyaltyDemoFeaturedOffers.getContext() },
+    })), ajoOffers);
     assert.equal(await originalAjoCard.evaluate(card => card.isConnected), true, 'Duplicate ID order does not recreate cards');
     assert.equal(await page.locator('#loyaltyOfferDots button').nth(1).getAttribute('aria-current'), 'true');
     await page.locator('[data-save-preview-offer="ajo-offer-1"]').click();
@@ -506,11 +514,15 @@ async function main() {
     assert.equal(await page.locator('#loyaltyDecisionOfferTitle').textContent(), ajoOffers[1].detailTitle);
     assert.match(await page.locator('#loyaltyDecisionOfferSheet').textContent(), /Original subtitle.*Original description/s);
     await page.locator('#loyaltyDecisionOfferSheet').press('Escape');
-    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers } })),
+    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
+      detail: { offers, context: window.LoyaltyDemoFeaturedOffers.getContext() },
+    })),
       [ajoOffers[1], ajoOffers[0]]);
     assert.deepEqual(await page.locator('.loyalty-featured-body h4').allTextContents(), [ajoOffers[1].title, ajoOffers[0].title]);
     assert.equal(await originalAjoCard.evaluate(card => card.isConnected), false, 'Changed ID order rerenders');
-    await page.evaluate(offer => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers: [offer] } })), ajoOffers[0]);
+    await page.evaluate(offer => window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
+      detail: { offers: [offer], context: window.LoyaltyDemoFeaturedOffers.getContext() },
+    })), ajoOffers[0]);
     assert.equal(await page.locator('#loyaltyNextOffer').isDisabled(), true);
     assert.equal(await page.locator('#loyaltyPreviousOffer').isDisabled(), true);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers: [] } })));
@@ -522,7 +534,9 @@ async function main() {
         detailTitle: 'Get 10% cashback at TK Maxx', detailSubtitle: 'Your next shop',
         detailDescription: 'Fixture description', image: 'https://example.invalid/tk.png',
         endDate: '2026-12-14T23:59:59Z', propositionItemId: 'envelope-item' }];
-    await page.evaluate(detail => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail })),
+    await page.evaluate(detail => window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
+      detail: { ...detail, context: window.LoyaltyDemoFeaturedOffers.getContext() },
+    })),
       { ...envelope, offers: envelopeOffers });
     assert.equal(await page.locator('.loyalty-featured-offer').count(), 2, 'One returned item produces one card');
     assert.deepEqual(JSON.parse(await page.locator('#loyaltyReturnedOffers pre').first().textContent()), envelopeOffers[0],
@@ -875,7 +889,9 @@ async function main() {
     assert.equal(await page.locator('.loyalty-progress-count').textContent(), '1 / 2');
     assert.equal(await page.locator('.loyalty-phone-count').textContent(), '1 / 2 tasks complete');
     assert.equal(await page.locator('.loyalty-phone-task[data-complete="true"]').count(), 1);
-    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers } })), ajoOffers);
+    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
+      detail: { offers, context: window.LoyaltyDemoFeaturedOffers.getContext() },
+    })), ajoOffers);
     const originalLiveMount = await page.locator('#ContentCardContainerLoyalty').elementHandle();
     const originalCarousel = await page.locator('#loyaltyOfferCarousel').elementHandle();
     const sdkCallsBeforeSwitch = await page.evaluate(() => window.__sdkCalls.length);
@@ -1238,7 +1254,9 @@ async function main() {
       ['Delivered by the journey', 'Rule card', 'Another consequence', 'Second eligible card'],
       'Descending effective Adobe rank determines the carousel order');
     assert.equal(await page.locator('.loyalty-card-dots button').count(), 4);
-    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers } })), ajoOffers);
+    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
+      detail: { offers, context: window.LoyaltyDemoFeaturedOffers.getContext() },
+    })), ajoOffers);
     const stateBeforeCardNavigation = await page.locator('#loyaltyTasks').innerHTML();
     const featuredBeforeCardNavigation = await page.locator('#loyaltyFeaturedOffers').innerHTML();
     const apiReadsBeforeCardNavigation = reads.length, signupsBeforeCardNavigation = signupRequests.length;
@@ -1726,7 +1744,9 @@ async function main() {
         return set.call(this, key, value);
       };
     });
-    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers } })), purchaseOffers);
+    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
+      detail: { offers, context: window.LoyaltyDemoFeaturedOffers.getContext() },
+    })), purchaseOffers);
     const beforeDetails = (await loyaltySends()).length;
     await page.locator('.loyalty-featured-offer').first().click();
     assert.equal(await page.locator('#loyaltyDecisionOfferTitle').textContent(), purchaseOffers[0].detailTitle);
@@ -1753,7 +1773,7 @@ async function main() {
     const failedPurchase = page.locator('[data-save-preview-offer="purchase-b"]');
     await failedPurchase.click();
     await page.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
-    assert.equal(await failedPurchase.textContent(), '+');
+    assert.equal(await failedPurchase.textContent(), 'Send demo purchase');
     assert.equal(await failedPurchase.isDisabled(), false);
     assert.equal(await failedPurchase.getAttribute('aria-busy'), null);
     assert.equal(await page.locator('#loyaltySavedOffers .loyalty-merchant-logo').count(), 0);
@@ -1764,7 +1784,7 @@ async function main() {
       await button.click();
       await page.waitForFunction(() => !!window.__releasePurchase);
       assert.equal(await button.getAttribute('aria-busy'), 'true');
-      assert.equal(await button.textContent(), '+', 'No green tick before acceptance');
+      assert.equal(await button.textContent(), 'Send demo purchase', 'No success label before acceptance');
       await button.dispatchEvent('click');
       assert.equal((await loyaltySends()).length, before + 1, 'In-flight double click sends one event');
       assert.equal(await page.locator('#loyaltyDecisionOfferSheet').isVisible(), false, '+ must stop the card detail click');
@@ -1783,7 +1803,7 @@ async function main() {
       await page.evaluate(() => { const release = window.__releasePurchase; delete window.__releasePurchase; release(); });
       await page.waitForFunction(id => document.querySelector('[data-save-preview-offer="' + id + '"]').classList.contains('done'), offer.id);
       assert.equal(await button.getAttribute('aria-busy'), null);
-      assert.equal(await button.textContent(), '\u2713');
+      assert.equal(await button.textContent(), 'Demo purchase sent');
       assert.deepEqual(await page.evaluate(() => window.__selectedFeaturedOffer), offer, 'Retain the entire selected decision item after acceptance');
       await button.dispatchEvent('click');
       assert.equal((await loyaltySends()).length, before + 1, 'Accepted purchase button cannot replay the event');
@@ -1972,12 +1992,12 @@ async function main() {
       };
     });
     await earlyPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
-    await earlyPage.waitForFunction(() => document.querySelector('.loyalty-featured-body h4')?.textContent === 'Early ranked offer');
-    assert.equal(await earlyPage.locator('#loyaltyOfferCarousel').getAttribute('aria-busy'), 'false',
-      'An event delivered immediately after listener registration survives asynchronous app initialization');
+    await earlyPage.waitForFunction(() => document.getElementById('loyaltyRetryProfile'));
+    assert.equal(await earlyPage.getByText('Early ranked offer', { exact: true }).count(), 0,
+      'An uncorrelated early integration event cannot be assigned to an unknown profile');
     await earlyPage.waitForTimeout(5500);
-    assert.deepEqual(await earlyPage.locator('.loyalty-featured-body h4').allTextContents(), ['Early ranked offer'],
-      'The five-second fallback cannot overwrite a valid early AJO delivery');
+    assert.equal(await earlyPage.getByText('Early ranked offer', { exact: true }).count(), 0,
+      'Later initialization never promotes uncorrelated creative into the current profile');
     await earlyPage.close();
     const requestPage = await context.newPage();
     const featuredLookup = async identifier => {
@@ -2093,7 +2113,8 @@ async function main() {
       await requestPage.evaluate(() => window.__featuredResult), 'The manual console entry point returns the existing result without duplicating requests');
     assert.equal(await requestPage.evaluate(() => window.__featuredResponses.length), 1,
       'Duplicate requests do not redispatch the cached raw response');
-    await requestPage.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers: [{
+    await requestPage.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
+      context: window.LoyaltyDemoFeaturedOffers.getContext(), offers: [{
       id: 'rule-mapped-offer', merchant: 'Waitrose', title: 'Rule-mapped cashback',
     }] } })));
     assert.deepEqual(await requestPage.locator('.loyalty-featured-body h4').allTextContents(), ['Rule-mapped cashback'],
@@ -2158,7 +2179,8 @@ async function main() {
     await featuredLookup('combined-refresh@example.invalid');
     await requestPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     await requestPage.evaluate(() => {
-      window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers: [{
+      window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
+        context: window.LoyaltyDemoFeaturedOffers.getContext(), offers: [{
         id: 'refresh-preserved', merchant: 'Fixture merchant', title: 'Existing offer',
       }] } }));
       const original = window.alloy;
@@ -2169,6 +2191,13 @@ async function main() {
         }
         return original(command, options);
       };
+      window.__featuredResult = { propositions: [{
+        id: 'refresh-proposition',
+        scope: 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers',
+        scopeDetails: { decisionProvider: 'AJO' },
+        items: [{ id: 'refresh-item', data: { contentType: 'application/json',
+          content: { id: 'refresh-updated', merchant: 'Fixture merchant', title: 'Refreshed offer' } } }],
+      }] };
       window.__holdFeaturedResponse = true; delete window.__releaseFeaturedResponse;
     });
     const beforeRefresh = await requestPage.evaluate(() => window.__featuredCalls.length);
@@ -2191,11 +2220,15 @@ async function main() {
     await requestPage.evaluate(() => window.requestFeaturedOffers());
     assert.equal(await requestPage.evaluate(() => window.__featuredCalls.length), beforeRefresh + 2,
       'Automatic/manual-console requests remain deduplicated after explicit refresh');
+    assert.equal(await retainedOffer.evaluate(card => card.isConnected), false,
+      'Successful refresh replaces the previous response with returned offers');
+    const latestOffer = await requestPage.locator('.loyalty-featured-offer').elementHandle();
+    assert.match(await latestOffer.textContent(), /Refreshed offer/);
     await requestPage.evaluate(() => { window.__rejectFeaturedRequest = true; });
     await clickControl(requestPage, '#loyaltyRun');
     await requestPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.match(await requestPage.locator('#loyaltyStatus').textContent(), /interrupted featured-offers response.*No automatic retry/);
-    assert.equal(await retainedOffer.evaluate(card => card.isConnected), true, 'An unsuccessful refresh retains existing offers');
+    assert.equal(await latestOffer.evaluate(card => card.isConnected), true, 'An unsuccessful refresh retains the latest successful offers');
     await requestPage.evaluate(() => {
       window.__rejectFeaturedRequest = false;
       window.__holdFeaturedResponse = true;
@@ -2404,7 +2437,8 @@ async function main() {
         }
         return { propositions: [] };
       };
-      window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers: [{
+      window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
+        context: window.LoyaltyDemoFeaturedOffers.getContext(), offers: [{
         id: 'spend-preserved-offer', merchant: 'Unchanged merchant', title: 'Unchanged Featured offer',
       }] } }));
     });
@@ -2700,7 +2734,7 @@ async function main() {
         return {};
       };
     });
-    const pushButton = pushPage.locator('#lloydsLoyaltyWebPushRetryBtn');
+    const pushButton = pushPage.locator('#aepDemoRegisterPushBtn');
     const subscribe = async () => {
       await openAdvanced(pushPage);
       await pushButton.click();
@@ -2740,9 +2774,10 @@ async function main() {
       reg.url === '/profile-viewer/alloyServiceWorker.min.js' && reg.options.scope === '/profile-viewer/'));
     assert.match(await pushPage.locator('#loyaltyNotificationStatus').textContent(), /Notifications enabled/);
     await pushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications')?.textContent.includes('Notifications enabled'));
-    assert.equal(await pushButton.isDisabled(), true, 'An accepted subscription is not repeatedly submitted');
-    await pushPage.locator('#loyaltyLocationToggle').click();
-    await pushPage.locator('#loyaltyLocationEntry').click();
+    assert.equal(await pushPage.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), true,
+      'The adapter retains its verified subscription state; common repeated requests do not resubmit it');
+    await pushPage.locator('#aepDemoActionsTrigger').click();
+    await pushPage.locator('[data-demo-action="location-entry"]').click();
     await pushPage.waitForFunction(() => document.getElementById('loyaltyLocationStatus').textContent.includes('Location event sent'));
     const locationCalls = await pushPage.evaluate(() => window.__pushCalls.filter(call => call.payload?.xdm?.eventType === 'location.entry'));
     assert.equal(locationCalls.length, 1, 'One deliberate location event is sent through the real SDK boundary');
@@ -2843,8 +2878,8 @@ async function main() {
     assert.equal(await existingPushPage.evaluate(() => window.AepDemoWebPush.hasCurrentSubscription({
       ecid: '99999999999999999999999999999999999999', datastreamId: 'existing-push-fixture-stream',
     })), false, 'A stored subscription for another SDK visitor is not treated as current');
-    await existingPushPage.locator('#loyaltyLocationToggle').click();
-    await existingPushPage.locator('#loyaltyLocationEntry').click();
+    await existingPushPage.locator('#aepDemoActionsTrigger').click();
+    await existingPushPage.locator('[data-demo-action="location-entry"]').click();
     await existingPushPage.waitForFunction(() => document.getElementById('loyaltyLocationStatus').textContent.includes('not confirmed'));
     assert.equal(await existingPushPage.locator('#loyaltyLocationEntry').isDisabled(), true);
     assert.equal(await existingPushPage.locator('#loyaltyPushNotification').isVisible(), false);

@@ -19,8 +19,12 @@ const shards = {
     ['npm', ['run', 'test:riyadh-air']],
     [process.execPath, ['scripts/test-cp-decisioning-browser.cjs']],
     [process.execPath, ['scripts/test-profile-drawer-identifiers-browser.cjs']],
+    [process.execPath, ['scripts/test-profile-drawer-lifecycle-browser.cjs']],
   ],
   loyalty: [
+    [process.execPath, ['--test', 'scripts/test-demo-actions-browser.cjs',
+      'scripts/test-loyalty-decisioning-browser.cjs', 'scripts/test-shared-decisioning-actions.cjs']],
+    [process.execPath, ['scripts/test-demo-profile-generator-browser.cjs']],
     ['npm', ['run', 'test:lloyds-loyalty']],
     ['npm', ['run', 'test:jet2-loyalty']],
     ['npm', ['run', 'test:loyalty-spend-presentation']],

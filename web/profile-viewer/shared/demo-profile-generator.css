@@ -1,0 +1,28 @@
+.aep-demo-generator {
+  color: var(--dash-text);
+  background: var(--dash-surface);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius-sm);
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 1.5rem;
+}
+.aep-demo-generator::backdrop { background: var(--dash-bg); opacity: .7; }
+.aep-demo-generator label { display: grid; gap: .35rem; margin-block: .8rem; }
+.aep-demo-generator input, .aep-demo-generator select, .aep-demo-generator button {
+  color: var(--dash-text);
+  background: var(--dash-input-bg);
+  border: 1px solid var(--dash-input-border);
+  border-radius: .4rem;
+  padding: .6rem;
+  font: inherit;
+}
+.aep-demo-generator button { cursor: pointer; }
+.aep-demo-generator button:disabled { opacity: .6; cursor: not-allowed; }
+.aep-demo-generator a { color: var(--dash-blue); }
+.aep-demo-generator .aep-demo-generator-check { display: flex; align-items: center; gap: .6rem; }
+.aep-demo-generator-names, .aep-demo-generator-actions { display: flex; gap: .7rem; flex-wrap: wrap; }
+.aep-demo-generator-names label { flex: 1; min-width: 10rem; }
+.aep-demo-generator pre, #aepDemoGenerationPreview { white-space: pre-wrap; overflow-wrap: anywhere; }
+.aep-demo-generator :focus-visible { outline: 2px solid var(--dash-blue); outline-offset: 3px; }

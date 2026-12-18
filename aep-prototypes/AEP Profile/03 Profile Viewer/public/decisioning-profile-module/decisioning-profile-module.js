@@ -1333,8 +1333,9 @@
             : 'Waiting for Web SDK (Alloy)…',
         );
         try {
-          if (typeof profileApi.runContentDecision === 'function') {
-            var result = await profileApi.runContentDecision();
+          var runDecision = opt.onRunContentDecision || profileApi.runContentDecision;
+          if (typeof runDecision === 'function') {
+            var result = await runDecision.call(profileApi);
             var props = (result && (result.propositions || result.decisions)) || [];
             var applied = result && result.appliedMounts;
             var pipelineMsg = formatDecisionPipelineMessage(result, props, applied);

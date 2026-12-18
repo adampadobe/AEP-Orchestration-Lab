@@ -7,6 +7,19 @@ const {
   getLiveActivityPushTokenForConsent,
 } = require('../profileConsentPayload');
 
+test('testProfile reflects only authoritative stored booleans and preserves unknown/conflicting values', () => {
+  for (const [entity, expected] of [
+    [{ testProfile: true }, true],
+    [{ testProfile: false }, false],
+    [{ 'xdm:testProfile': true }, true],
+    [{ testProfile: true, 'xdm:testProfile': false }, null],
+    [{ testProfile: 'true' }, null],
+    [{ identityMap: { ECID: [{ id: '12345678901234567890123456789012345678' }] } }, null],
+  ]) {
+    assert.equal(buildConsentGetPayload('demo@example.com', { profile: { entity } }).testProfile, expected);
+  }
+});
+
 test('getLiveActivityPushTokenForConsent reads liveActivityPushNotificationDetails.0.token', () => {
   const entity = {
     liveActivityPushNotificationDetails: [

@@ -99,5 +99,8 @@
   }
   const api = { details, preview, items, loyalty, kind, contentCard };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.TuiDecisioningAttribution = api;
+  else {
+    root.AepProfileDrawerAttribution = api;
+    root.TuiDecisioningAttribution = api;
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

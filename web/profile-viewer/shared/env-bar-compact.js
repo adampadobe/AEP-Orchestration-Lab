@@ -124,7 +124,8 @@
       /* noop */
     }
     try {
-      return document.documentElement.getAttribute('data-armcom-presenter') === '';
+      return document.documentElement.hasAttribute('data-demo-presenter') ||
+        document.documentElement.getAttribute('data-armcom-presenter') === '';
     } catch (_e1) {
       return false;
     }
@@ -132,7 +133,8 @@
 
   function isPresenterConfigErrorMode() {
     try {
-      return document.documentElement.getAttribute('data-armcom-presenter-config-error') === '';
+      return document.documentElement.hasAttribute('data-demo-presenter-config-error') ||
+        document.documentElement.getAttribute('data-armcom-presenter-config-error') === '';
     } catch (_e) {
       return false;
     }
@@ -1003,7 +1005,8 @@
         });
         if (
           isArmcomPresenterMode() &&
-          document.documentElement.getAttribute('data-armcom-presenter-success') === ''
+          (document.documentElement.hasAttribute('data-demo-presenter-success') ||
+            document.documentElement.getAttribute('data-armcom-presenter-success') === '')
         ) {
           setPresenterStripHidden(anchor, true);
         } else {

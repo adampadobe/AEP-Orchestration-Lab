@@ -58,7 +58,7 @@ async function run(t, changes = {}, options = {}) {
   });
   const res = { set() {}, status(code) { this.statusCode = code; return this; },
     json(data) { this.body = data; }, send() {} };
-  await handleProfileGenerate({ method: 'POST', headers: {}, body: {
+  await require('../loyaltyDemoRegistration').handleRegistration({ method: 'POST', headers: {}, body: {
     registrationMode: 'loyalty-demo', sandbox: options.sandbox || 'kirkham',
     firstName: 'Alex', lastName: 'Demo', email: 'kirkham+13122026-01@adobetest.com',
     customerId: '0012345', loyaltyId: '0056789', propensity: 75, points: 0,
@@ -70,7 +70,7 @@ async function run(t, changes = {}, options = {}) {
   return { res, writes, reads };
 }
 
-test('existing generation endpoint uses the real browser ECID and Operational binding without provisioning', async t => {
+test('preserved Operational binding adapter uses the real browser ECID without provisioning', async t => {
   const { res, writes } = await run(t);
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   assert.equal(writes.length, 1);
@@ -134,6 +134,7 @@ test('read-only capability check cannot call Adobe or create a profile', async (
     setCors() {}, resolveSandboxForProfileBody: req => req.query.sandbox,
     getAdobeAccessToken: async () => assert.fail('Capability check must not call Adobe'),
   });
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body, { supported: true, registrationMode: 'loyalty-demo', sandbox: 'kirkham' });
+  assert.equal(res.statusCode, 410);
+  assert.equal(res.body.supported, false);
+  assert.equal(res.body.submitted, false);
 });

@@ -201,7 +201,7 @@ async function updatePrefs(uid, sandbox, patch) {
  * Atomically reserve a batch from one base-email/date snapshot and advance counterN.
  * @returns {Promise<object>}
  */
-async function reserveEmails(uid, sandbox, count, { expectedBaseEmail } = {}) {
+async function reserveEmails(uid, sandbox, count, { expectedBaseEmail, expectedMobilePhone, intent } = {}) {
   const name = String(sandbox || '').trim();
   if (!name) throw new Error('sandbox is required');
   const userId = String(uid || '').trim().slice(0, 128);
@@ -211,10 +211,17 @@ async function reserveEmails(uid, sandbox, count, { expectedBaseEmail } = {}) {
   }
 
   const ref = getDb().collection(COLLECTION).doc(docId(userId, name));
+  if (intent && (count !== 1 || !/^[a-zA-Z0-9-]{16,80}$/.test(intent.id || ''))) {
+    throw Object.assign(new Error('A valid single-profile creation intent is required.'), { status: 400 });
+  }
+  const intentRef = intent ? ref.collection('demoIntents').doc(intent.id) : null;
   const now = admin.firestore.FieldValue.serverTimestamp();
 
   const result = await getDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    if (intentRef && (await tx.get(intentRef)).exists) {
+      throw Object.assign(new Error('Creation intent already reserved. Recover it with a read; never reserve again.'), { status: 409 });
+    }
     const date = new Date();
     const today = todayYmd(date);
     const prev = snap.exists ? (snap.data() || {}) : {};
@@ -226,6 +233,9 @@ async function reserveEmails(uid, sandbox, count, { expectedBaseEmail } = {}) {
     }
     if (expectedBaseEmail != null && baseEmail !== String(expectedBaseEmail).trim()) {
       throw Object.assign(new Error('Saved base email changed. Refresh email settings before generating.'), { status: 409 });
+    }
+    if (expectedMobilePhone != null && normalized.mobilePhone !== expectedMobilePhone) {
+      throw Object.assign(new Error('Saved mobile changed. Refresh shared settings before generating.'), { status: 409 });
     }
 
     let counterN = normalized.counterN;
@@ -256,7 +266,7 @@ async function reserveEmails(uid, sandbox, count, { expectedBaseEmail } = {}) {
       updatedAt: now,
     }, { merge: true });
 
-    return {
+    const reserved = {
       uid: userId,
       sandbox: name,
       baseEmail,
@@ -270,9 +280,44 @@ async function reserveEmails(uid, sandbox, count, { expectedBaseEmail } = {}) {
       testProfile: normalized.testProfile !== false,
       emailPattern: '<local>+DDMMYYYY-N@<domain>',
     };
+    if (intentRef) tx.set(intentRef, {
+      ...(typeof intent.data === 'function' ? intent.data(reserved) : intent.data),
+      ...reserved, intentId: intent.id, state: 'reserved',
+      createdAt: new Date().toISOString(),
+    });
+    return reserved;
   });
 
   return result;
+}
+
+function intentRef(uid, sandbox, id) {
+  if (!uid || !sandbox || !/^[a-zA-Z0-9-]{16,80}$/.test(id || '')) {
+    throw Object.assign(new Error('Valid identity, sandbox and intent ID required.'), { status: 400 });
+  }
+  return getDb().collection(COLLECTION).doc(docId(uid, sandbox)).collection('demoIntents').doc(id);
+}
+
+async function getDemoIntent(uid, sandbox, id) {
+  const snap = await intentRef(uid, sandbox, id).get();
+  return snap.exists ? snap.data() : null;
+}
+
+async function claimDemoIntent(uid, sandbox, id) {
+  const ref = intentRef(uid, sandbox, id);
+  return getDb().runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.data().state !== 'reserved') {
+      throw Object.assign(new Error('Intent is missing or already submitted. Use read-only recovery.'), { status: 409 });
+    }
+    const record = snap.data();
+    tx.set(ref, { state: 'submitting', submittedAt: new Date().toISOString() }, { merge: true });
+    return record;
+  });
+}
+
+async function updateDemoIntent(uid, sandbox, id, patch) {
+  await intentRef(uid, sandbox, id).set(patch, { merge: true });
 }
 
 async function reserveNextEmail(uid, sandbox, options) {
@@ -293,4 +338,7 @@ module.exports = {
   updatePrefs,
   reserveNextEmail,
   reserveEmails,
+  getDemoIntent,
+  claimDemoIntent,
+  updateDemoIntent,
 };

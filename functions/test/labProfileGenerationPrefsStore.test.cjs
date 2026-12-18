@@ -44,6 +44,14 @@ function storeFixture(initial = {}) {
 }
 
 describe('labProfileGenerationPrefsStore', () => {
+  it('rejects a stale shared mobile snapshot without reserving an identity', async () => {
+    const f = storeFixture({ mobilePhone: '+447700900111' });
+    await assert.rejects(f.store.reserveNextEmail('user', 'sandbox', {
+      expectedBaseEmail: 'demo@example.com', expectedMobilePhone: '+447700900222',
+    }), /mobile changed/);
+    assert.equal(f.writes(), 0);
+    assert.equal(f.data().counterN, 7);
+  });
   it('formats dates in UTC even when the supplied date uses a different timezone', () => {
     const date = new Date('2026-10-16T00:30:00+02:00');
     assert.equal(todayYmd(date), '20261015');

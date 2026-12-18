@@ -9,13 +9,20 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css">
-  <link rel="stylesheet" href="call-center-demo.css?v=20260515-banking-dark-dash-remap">
-  <link rel="stylesheet" href="aep-profile-drawer.css?v=20261129-drawer-identifiers">
+  <link rel="stylesheet" href="call-center-demo.css?v=shared-demo-contract-v2">
+  <link rel="stylesheet" href="aep-profile-drawer.css?v=shared-demo-contract-v2">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css?v=20260601-modal-central">
   <script>if(/\baepSimMobile=1\b/.test(location.search)){document.documentElement.classList.add('aep-sim-mobile');var _as=document.createElement('link');_as.rel='stylesheet';_as.href='aep-sim-mobile.css';document.head.appendChild(_as);}</script>
   <script defer src="aep-sim-mobile.js"></script>
 </head>
 <body class="call-center-demo-page cc-theme-banking-dark home-dashboard-concierge home-dashboard-ajo">
+  <div class="lab-env-top-anchor">
+    <div class="aep-demo-id-inner" data-demo-env-strip-mount="site-clone-shell" data-demo-env-strip-prefix="callCenter" aria-label="Demo environment"
+      data-demo-env-strip-variant="spectrum"
+      data-demo-env-strip-bc-bottom="1"
+      data-demo-env-strip-title="Demo environment"
+      data-demo-env-strip-subtitle="Active Configuration"></div>
+  </div>
 
   <div class="dashboard-shell dashboard-shell--ajo">
     <button
@@ -317,19 +324,8 @@
                 Enter an email to load Real-Time Customer Profile data from your Adobe Experience Platform sandbox (attributes, identity graph, audiences, recent events).
               </p>
             </div>
-            <div class="call-center-sandbox-host" data-demo-env-strip-mount="site-clone-sandbox-only" data-demo-env-strip-prefix="callCenter" aria-label="AEP sandbox"></div>
+
             <div class="call-center-pinned-form">
-              <div class="call-center-pinned-field call-center-pinned-field--email">
-                <label id="ccCustomerEmailLabel" for="customerEmail">Customer email</label>
-                <input
-                  type="email"
-                  id="customerEmail"
-                  placeholder="e.g. customer@example.com"
-                  autocomplete="email"
-                  spellcheck="false"
-                  aria-describedby="ccPinnedLead"
-                >
-              </div>
               <div class="call-center-pinned-field call-center-pinned-field--channel">
                 <label>Contact channel</label>
                 <div class="cc-channel-group" role="group" id="ccChannelGroup" aria-label="Contact channel">
@@ -337,29 +333,6 @@
                   <button type="button" class="cc-channel-btn" data-channel="email" aria-pressed="false">✉️ Email</button>
                   <button type="button" class="cc-channel-btn" data-channel="mobile" aria-pressed="false">📱 Mobile</button>
                 </div>
-              </div>
-              <div class="call-center-pinned-field call-center-pinned-field--target cc-event-dest-field">
-                <label id="ccEventDestFieldLabel" for="ccEventDestToggle">Event destination</label>
-                <span id="ccEventDestSrCurrent" class="visually-hidden" aria-live="polite"></span>
-                <button
-                  type="button"
-                  class="cc-event-dest-toggle"
-                  id="ccEventDestToggle"
-                  aria-expanded="false"
-                  aria-haspopup="true"
-                  aria-controls="ccEventDestPanel"
-                  aria-labelledby="ccEventDestFieldLabel"
-                  aria-describedby="ccEventDestSrCurrent"
-                >
-                  <span class="cc-event-dest-chevron" aria-hidden="true"></span>
-                </button>
-                <div class="cc-event-dest-panel" id="ccEventDestPanel" hidden>
-                  <select id="generatorTarget" aria-labelledby="ccEventDestFieldLabel"></select>
-                </div>
-              </div>
-              <div class="call-center-pinned-actions">
-                <button type="button" id="queryProfileBtn" class="btn-lookup call-center-pinned-submit">Load profile</button>
-                <span class="call-center-ecid call-center-pinned-ecid">ECID: <strong id="infoEcid">—</strong></span>
               </div>
             </div>
             <div id="ccStatus" class="call-center-status call-center-pinned-status" hidden role="status" aria-live="polite"></div>
@@ -898,12 +871,13 @@
   <script src="aep-demo-config-rtdb.js?v=20260614-rtdb-save-api"></script>
   <script src="aep-global-sandbox.js"></script>
   <script src="aep-lab-sandbox-sync.js?v=20261129-lab-auth-fetch"></script>
-  <script src="shared/env-bar.js?v=20261029-customer-evolution"></script>
+  <script src="shared/env-bar.js?v=shared-demo-contract-v2"></script>
   <script>
     window.envBarConfig = {
       prefix: 'callCenter',
-      mode: 'sandbox-only',
-      variant: 'classic',
+      mode: 'shell',
+      tags: { managed: true },
+      variant: 'spectrum',
       features: { webPush: false, bc: false, decisioning: false },
     };
   </script>
@@ -911,7 +885,7 @@
   <script src="email-cache.js"></script>
   <script src="email-engagement-metrics.js"></script>
   <script src="shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
-  <script src="aep-profile-drawer.js?v=20261129-drawer-identifiers"></script>
+  <script src="aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="call-center-demo-apalmer.js?v=20260614-rtdb-customise"></script>
   <script defer src="call-centre-customise.js?v=20260614-rtdb-save-api"></script>
   <script src="recent-access.js"></script>

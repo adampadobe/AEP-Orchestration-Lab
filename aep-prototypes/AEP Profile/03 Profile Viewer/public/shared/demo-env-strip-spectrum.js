@@ -88,13 +88,7 @@
     var armySel = defaultBc === 'army' ? ' selected' : '';
     return (
       '<div class="site-clone-bc-env-strip__legacy-inject-toggles" aria-hidden="true">' +
-      '<div class="form-row aep-demo-web-push-row" role="group" aria-label="Web push">' +
-      '<label class="aep-demo-web-push-label"><input type="checkbox" id="' +
-      esc(prefix) +
-      'WebPushOnInjectToggle"><span>Register web push when injecting Tags</span></label></div>' +
-      '<div class="aep-demo-web-push-retry"><button type="button" id="' +
-      esc(prefix) +
-      'WebPushRetryBtn" class="btn-lookup spectrum-btn spectrum-btn--quiet">Register web push now</button></div>' +
+      '<button type="button" id="' + esc(prefix) + 'WebPushRetryBtn" hidden tabindex="-1">Register web push now</button>' +
       '<div class="form-row aep-bc-toggle-row" role="group" aria-label="Brand Concierge">' +
       '<label class="aep-demo-web-push-label"><input type="checkbox" id="' +
       esc(prefix) +
@@ -155,9 +149,9 @@
     var bcPrefsAttrs = 'data-demo-env-strip-mount="site-clone-bc-prefs" id="siteCloneBcPrefsMount"';
     if (c.includeBottomDock) bcPrefsAttrs += ' data-demo-env-strip-bc-bottom="1"';
     var decisioningSection =
-      c.includeDecisioning !== false
-        ? '<div class="spectrum-env-display-mode lab-env-decisioning-wrap"><span class="spectrum-env-field__label">Decisioning</span><div data-demo-env-strip-mount="site-clone-decisioning-prefs" id="siteCloneDecisioningPrefsMount"></div></div>'
-        : '';
+      '<article class="spectrum-env-card spectrum-env-card--decisioning">' +
+      cardHeader('target', 'Decisioning', 'blue') +
+      '<div class="spectrum-env-card__body lab-env-decisioning-wrap"><div data-demo-env-strip-mount="site-clone-decisioning-prefs" id="siteCloneDecisioningPrefsMount"></div></div></article>';
 
     var overlayFooterParts = [];
     if (c.selectedScriptId) {
@@ -306,8 +300,18 @@
       '<div class="spectrum-env-display-mode lab-env-bc-prefs-wrap"><span class="spectrum-env-field__label">Display mode</span><div ' +
       bcPrefsAttrs +
       '></div></div>' +
+      '</div></article>' +
       decisioningSection +
-      '</div></article></div>' +
+      '<article class="spectrum-env-card spectrum-env-card--notifications">' +
+      cardHeader('send', 'Notifications', 'blue') +
+      '<div class="spectrum-env-card__body"><label class="aep-demo-web-push-label"><input type="checkbox" id="' +
+      esc(prefix) + 'WebPushOnInjectToggle"><span>Register web push when injecting Tags</span></label>' +
+      '<button type="button" id="aepDemoRegisterPushBtn" class="btn-lookup spectrum-btn spectrum-btn--secondary">Register web push now</button>' +
+      '<p id="aepDemoWebPushStatus" class="spectrum-env-field__hint" role="status" aria-live="polite">Notification permission is requested only by an explicit action.</p></div></article>' +
+      '<article class="spectrum-env-card spectrum-env-card--actions">' +
+      cardHeader('settings', 'Demo actions', 'purple') +
+      '<div class="spectrum-env-card__body"><label class="aep-demo-web-push-label"><input type="checkbox" id="aepDemoActionsEnabledToggle"><span>Enable demo actions</span></label>' +
+      '<p class="spectrum-env-field__hint">Optional presenter tools. Enabling or opening them never sends an event.</p></div></article></div>' +
       legacyHiddenToggles(prefix, c.defaultBcStyle || 'miral') +
       '<div class="form-row mod-demo-tags-company-row" hidden><label for="' +
       esc(prefix) +
@@ -325,11 +329,11 @@
       esc(c.nsSelectId || prefix + 'Ns') +
       '" class="sandbox-select spectrum-env-input" aria-label="Identity namespace"><option value="email">Email</option><option value="ecid">ECID</option><option value="crmId">CRM ID</option><option value="loyaltyId">Loyalty ID</option><option value="phone">Phone</option></select></div>' +
       '<div class="form-group form-row spectrum-env-field spectrum-env-field--grow"><label for="customerEmail">Identifier value</label><input type="text" id="customerEmail" class="spectrum-env-input" placeholder="Enter identifier" autocomplete="off" spellcheck="false"></div>' +
-      '<button type="button" id="queryProfileBtn" class="btn-lookup spectrum-btn spectrum-btn--primary spectrum-env-profile-lookup"><span class="spectrum-btn__icon">' +
+      '<div id="aepDemoProfileActions" class="spectrum-env-profile-actions"><button type="button" id="queryProfileBtn" class="btn-lookup spectrum-btn spectrum-btn--primary spectrum-env-profile-lookup"><span class="spectrum-btn__icon">' +
       spectrumIcon('search') +
       '</span>' +
-      esc(c.profileBtnLabel || 'Look up profile') +
-      '</button>' +
+      'Load profile' +
+      '</button></div>' +
       '<div class="spectrum-env-ecid"><span class="spectrum-env-ecid__label">ECID:</span><strong id="infoEcid" class="spectrum-env-ecid__value">—</strong><button type="button" class="spectrum-env-icon-btn" id="aepSpectrumEcidCopy" aria-label="Copy ECID">' +
       spectrumIcon('copy') +
       '</button></div>' +
@@ -337,6 +341,7 @@
         ? global.DemoEnvStrip.labDebugProfileMarkup()
         : '') +
       '</div></div></section>' +
+      '<section id="aepDemoExtensions" class="lab-env-extensions" aria-label="Demo-specific settings"></section>' +
       overlayFooter +
       '</div></div>'
     );
@@ -350,8 +355,20 @@
 
   function mountSpectrumShell(host, shellCfg, deps) {
     if (!host || !shellCfg) return { mounted: false, reason: 'missing-host-or-config' };
+    var existingControls = ['customerEmail', 'queryProfileBtn', 'infoEcid', 'generatorTarget',
+      shellCfg.nsSelectId || shellCfg.prefix + 'Ns', shellCfg.messageId].filter(Boolean).map(function (id) {
+        var element = document.getElementById(id);
+        return element && !host.contains(element) ? element : null;
+      }).filter(Boolean);
     host.classList.add('aep-demo-id-inner', 'aep-demo-id-inner--spectrum');
     host.innerHTML = siteCloneSpectrumFullMarkup(shellCfg);
+    existingControls.forEach(function (element) {
+      var placeholder = host.querySelector('[id="' + element.id + '"]');
+      if (!placeholder) return;
+      element.className = placeholder.className;
+      if (element.id === 'queryProfileBtn') element.innerHTML = placeholder.innerHTML;
+      placeholder.replaceWith(element);
+    });
     host.setAttribute(MOUNTED_ATTR, '1');
 
     var topAnchor = host.closest('[class*="-demo-top-anchor"]');
@@ -377,7 +394,6 @@
       });
     }
     if (
-      shellCfg.includeDecisioning !== false &&
       deps &&
       typeof deps.mountSiteCloneDecisioningPrefs === 'function'
     ) {
