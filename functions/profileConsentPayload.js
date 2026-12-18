@@ -905,6 +905,12 @@ function buildConsentGetPayload(email, response) {
     getProfileEcid(entity) ||
     getProfileEcid(payload);
   const flatRows = flattenEntityToTableRows(entity);
+  const testFlags = flatRows
+    .filter(row => /^(?:attributes\.[^.]+\.)?(?:xdm:)?testProfile$/.test(row.path || ''))
+    .map(row => get(entity, row.path))
+    .filter(value => typeof value === 'boolean');
+  const testProfile = testFlags.length && testFlags.every(value => value === testFlags[0])
+    ? testFlags[0] : null;
   if ((ecid == null || ecid === '') && entity) {
     ecid = getFirstEcidFromRows(flatRows);
   }
@@ -931,6 +937,7 @@ function buildConsentGetPayload(email, response) {
   const profileEmailTrim = profileEmail && String(profileEmail).trim() ? String(profileEmail).trim() : null;
   return {
     found: true,
+    testProfile,
     email: profileEmailTrim,
     firstName: firstName || null,
     lastName: lastName || null,

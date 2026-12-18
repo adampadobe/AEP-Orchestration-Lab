@@ -592,6 +592,30 @@ body.armcom-mobile-demo-page--profile-open .aep-profile-drawer,
   margin-bottom: 0.15rem;
 }
 
+.aep-profile-drawer-event-decision-detail {
+  display: block;
+  color: var(--dash-text-secondary);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  margin-top: 0.15rem;
+  overflow-wrap: anywhere;
+}
+
+.aep-profile-drawer-status {
+  grid-column: 1 / -1;
+  color: var(--dash-text);
+  background: var(--dash-surface-alt);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius-sm);
+  padding: 0.6rem 0.8rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+}
+
+.aep-profile-drawer-status[hidden] {
+  display: none;
+}
+
 .aep-profile-drawer-event-sub {
   display: block;
   color: var(--dash-text-secondary, #bfc3c9);

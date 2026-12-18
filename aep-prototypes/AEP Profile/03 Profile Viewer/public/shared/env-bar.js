@@ -11,27 +11,27 @@
   'use strict';
 
   /** @type {string} */
-  var MODULE_VERSION = '1.1.0';
+  var MODULE_VERSION = '2.0.0';
 
   /** Fallback when env-bar-versions.json cannot be fetched. Keep in sync with JSON file. */
   var DEFAULT_VERSIONS = {
-    manifestVersion: '20261029-customer-evolution',
-    moduleVersion: '1.1.0',
+    manifestVersion: 'shared-demo-contract-v2',
+    moduleVersion: '2.0.0',
     assets: {
       bundleCss: '20261124-reset-recovery',
-      spectrumCss: '20260714-env-bar-config-fileconvert',
-      demoEnvStripSpectrum: '20260721-linkedin-env-bar-fix',
-      demoEnvStrip: '20260714-tags-property-typeahead',
+      spectrumCss: 'shared-demo-contract-v2',
+      demoEnvStripSpectrum: 'shared-demo-contract-v2',
+      demoEnvStrip: 'shared-demo-contract-v2',
       spectrumSync: '20260721-linkedin-env-bar-fix',
       aepLabDebug: '20260616-hide-lab-debug-ui',
       aepLabDebugCss: '20260616-hide-lab-debug-ui',
       aepLabConsole: '20260720-global-lab-console',
-      compactCss: '20261014-shared-env-parity',
-      compactJs: '20261014-shared-env-parity',
+      compactCss: 'shared-demo-contract-v2',
+      compactJs: 'shared-demo-contract-v2',
       bootstrap: '20260720-global-lab-console',
       prefsLocal: '20260721-linkedin-prefs-loop-fix',
       prefsSync: '20260616-tags-incognito-load',
-      tagsInjection: '20261029-page-view-owner',
+      tagsInjection: 'shared-demo-contract-v2',
       aepDemoEnvBar: '20260720-global-lab-console',
       siteCloneBcEnv: '20261122-library-auth',
       siteCloneBcChrome: '20260614-modal-dock-parity',
@@ -52,13 +52,18 @@
       contentDecisionEdgeMounts: '20260615-edge-mounts-syntax',
       decisioningEdgeInject: '20260617-mount-reset',
       decisioningProfileRuntime: '20261117-loyalty-surfaces',
-      decisioningProfileModule: '20260617-reset-icon-toolbar',
+      decisioningProfileModule: 'shared-demo-contract-v2',
       decisioningSurfaceStylesPanel: '20260617-live-preview',
       decisioningProfilePanel: '20260617-panel-editing-guard',
-      siteCloneDecisioningBoot: '20261117-authored-mounts',
+      siteCloneDecisioningBoot: 'shared-demo-contract-v2',
       bcMidrailPanelCss: '20260618-midrail-dynamic-stack',
       bcMidrailPanel: '20260618-midrail-dynamic-stack',
-      bcMidrailBoot: '20260617-sparkle-icon',
+      bcMidrailBoot: 'shared-demo-contract-v2',
+      webPush: 'shared-demo-contract-v2',
+      profileGenerator: 'shared-demo-contract-v2',
+      profileGeneratorCss: 'shared-demo-contract-v2',
+      demoActions: 'shared-demo-contract-v2',
+      demoActionsCss: 'shared-demo-contract-v2',
     },
   };
 
@@ -409,18 +414,13 @@
         if (variantAttr && !merged.variant) merged.variant = variantAttr;
       }
     }
-    if (!merged.variant) merged.variant = 'spectrum';
-    if (merged.mode === 'compact-fnb') merged.mode = 'sandbox-only';
-    if (!merged.mode) merged.mode = 'shell';
+    merged.variant = 'spectrum';
+    merged.legacyMode = merged.legacyMode || merged.mode || 'shell';
+    if (merged.mode !== 'journey') merged.mode = 'shell';
     if (!merged.features || typeof merged.features !== 'object') {
       merged.features = {};
     }
-    if (merged.mode === 'minimal' || merged.mode === 'sandbox-only') {
-      merged.variant = merged.variant === 'spectrum' ? 'classic' : merged.variant || 'classic';
-      merged.features = Object.assign({ webPush: false, bc: false, decisioning: false }, merged.features);
-    } else {
-      merged.features = Object.assign({ webPush: true, bc: true, decisioning: true }, merged.features);
-    }
+    merged.features = Object.assign({ webPush: true, bc: true, decisioning: true }, merged.features);
     if (merged.autoInit === undefined) merged.autoInit = true;
     if (merged.basePath) state.basePath = merged.basePath;
     else if (!state.basePath) state.basePath = detectBasePath();
@@ -437,14 +437,28 @@
       document.querySelector('[data-demo-env-strip-prefix="' + cfg.prefix + '"]') ||
       document.querySelector('[data-demo-env-strip-mount]');
     if (!mount) return;
+    if (cfg.tags && cfg.tags.managed === true) document.body.setAttribute('data-lab-env-shared-page', '');
     if (cfg.disclaimer) mount.setAttribute('data-demo-env-strip-disclaimer', cfg.disclaimer);
-    if (cfg.features && cfg.features.bc === false) mount.setAttribute('data-demo-env-strip-bc-bottom', '0');
-    var htmlDecisioningOn = mount.getAttribute('data-demo-env-strip-decisioning') === '1';
-    var pageDecisioningOn = !!(cfg.features && cfg.features.decisioning === true);
-    var decisioningOn = isDecisioningFeatureEnabled(cfg) || htmlDecisioningOn || pageDecisioningOn;
-    if (decisioningOn) mount.setAttribute('data-demo-env-strip-decisioning', '1');
-    else mount.setAttribute('data-demo-env-strip-decisioning', '0');
-    if (cfg.variant === 'spectrum') mount.setAttribute('data-demo-env-strip-variant', 'spectrum');
+    mount.setAttribute('data-demo-env-strip-bc-bottom', '1');
+    mount.setAttribute('data-demo-env-strip-decisioning', '1');
+    mount.setAttribute('data-demo-env-strip-variant', 'spectrum');
+    mount.setAttribute('data-demo-env-strip-mount', 'site-clone-shell');
+    mount.removeAttribute('data-demo-env-strip-hide-namespace');
+    mount.removeAttribute('data-demo-env-strip-hide-generator-target');
+    if (!mount.closest('.lab-env-top-anchor, .mobile-demo-shell-env-anchor, [class*="-demo-top-anchor"]')) {
+      var anchor = document.createElement('div');
+      anchor.className = 'lab-env-top-anchor';
+      document.body.insertBefore(anchor, document.body.firstChild);
+      anchor.appendChild(mount);
+      mount.className = 'aep-demo-id-inner';
+    }
+    if (!global.SiteCloneBcPage && !document.querySelector('iframe.mod-demo-site-frame, iframe[id$="SiteFrame"]')) {
+      global.SiteCloneBcPage = {
+        demoKey: cfg.prefix,
+        useParentDocument: true,
+        injectedAnchorSelector: 'main, [role="main"], header',
+      };
+    }
   }
 
   /**
@@ -464,7 +478,11 @@
 
   function loadStyles(versions, cfg) {
     var a = versions.assets;
-    var jobs = [linkCss(assetUrl('shared/demo-env-bar.bundle.css', a.bundleCss))];
+    var jobs = [
+      linkCss(assetUrl('shared/demo-env-bar.bundle.css', a.bundleCss)),
+      linkCss(assetUrl('shared/demo-profile-generator.css', a.profileGeneratorCss)),
+      linkCss(assetUrl('shared/demo-actions.css', a.demoActionsCss)),
+    ];
     if (isFullShellMode(cfg)) {
       jobs.push(linkCss(assetUrl('shared/env-bar-compact.css', a.compactCss)));
     }
@@ -504,6 +522,11 @@
       chain.push(assetUrl('demo-tags-injection.js', a.tagsInjection));
     }
     chain.push(assetUrl('aep-demo-env-bar.js', a.aepDemoEnvBar));
+    chain.push(assetUrl('aep-demo-web-push.js', a.webPush));
+    if (!global.AepIdentityPicker) chain.push(assetUrl('identity-picker.js', a.webPush));
+    if (!global.AepDemoGeneratorTargets) chain.push(assetUrl('aep-demo-generator-targets.js', a.webPush));
+    chain.push(assetUrl('shared/demo-profile-generator.js', a.profileGenerator));
+    chain.push(assetUrl('shared/demo-actions.js', a.demoActions));
     if (fullShell) {
       chain.push(assetUrl('shared/env-bar-compact.js', a.compactJs));
     }
@@ -522,7 +545,7 @@
   }
 
   function isDecisioningFeatureEnabled(cfg) {
-    return !(cfg.features && cfg.features.decisioning === false);
+    return isFullShellMode(cfg);
   }
 
   /**
@@ -540,7 +563,7 @@
   }
 
   function isBcFeatureEnabled(cfg) {
-    return !(cfg.features && cfg.features.bc === false);
+    return isFullShellMode(cfg);
   }
 
   /**
@@ -795,10 +818,10 @@
     if (!isDecisioningFeatureEnabled(cfg)) return;
     bootSiteCloneDecisioning(cfg, { force: true });
     window.setTimeout(function () {
-      bootSiteCloneDecisioning(cfg, { force: true });
+      bootSiteCloneDecisioning(cfg);
     }, 0);
     window.setTimeout(function () {
-      bootSiteCloneDecisioning(cfg, { force: true });
+      bootSiteCloneDecisioning(cfg);
     }, 1200);
   }
 
@@ -1029,6 +1052,7 @@
         initSpectrumSync(state.config);
         initCompactDropdown(state.config);
         mountVisitorResetControls();
+        initCommonActions(state.config);
         applyDefaultSandbox(state.config);
         state.initialized = true;
         notifyChange({ type: 'init', config: getConfig(), bootstrap: result });
@@ -1145,6 +1169,188 @@
   function registerTagsInjection(instance) {
     state.tagsInjection = instance || null;
     global.__envBarTagsInjection = instance || null;
+  }
+
+  var commonActions = {};
+  var refreshCommonActions = function () {};
+
+  function registerActions(actions) {
+    ['registerWebPush', 'getWebPushAvailability'].forEach(function (name) {
+      if (actions && typeof actions[name] === 'function') commonActions[name] = actions[name];
+    });
+    refreshCommonActions();
+  }
+
+  function createCommonWebPushGuard() {
+    var drawer = global.DemoProfileDrawer || global.AepProfileDrawer;
+    var context = drawer && typeof drawer.getCurrentProfileContext === 'function'
+      ? drawer.getCurrentProfileContext() : null;
+    if (!context || context.testProfile !== true || !context.ecid) {
+      throw new Error('Load a test profile for this visitor before registering notifications.');
+    }
+    function assertCurrentContext() {
+      var current = drawer.getCurrentProfileContext();
+      var sandbox = global.AepGlobalSandbox && global.AepGlobalSandbox.getSandboxName();
+      if (!current || current.testProfile !== true || current.ecid !== context.ecid ||
+          current.sandbox !== context.sandbox || (sandbox && context.sandbox !== sandbox)) {
+        throw new Error('The selected profile or sandbox changed. Load the current visitor again.');
+      }
+    }
+    assertCurrentContext();
+    return async function (alloy) {
+      assertCurrentContext();
+      var identity = await alloy('getIdentity');
+      assertCurrentContext();
+      if (!identity || !identity.identity || identity.identity.ECID !== context.ecid) {
+        throw new Error('The loaded profile does not match the current SDK visitor. Create or load this visitor first.');
+      }
+    };
+  }
+
+  async function registerCommonWebPush(cfg) {
+    var beforeSend = createCommonWebPushGuard();
+    if (!global.AepDemoWebPush || typeof global.alloy !== 'function') {
+      throw new Error('Inject a Tags environment with Web SDK pushNotifications configured first.');
+    }
+    if (!global.Notification || !global.navigator.serviceWorker) {
+      throw new Error('This browser does not support web push.');
+    }
+    if (global.Notification.permission === 'denied') {
+      throw new Error('Notifications are blocked. Allow them in browser site settings before retrying.');
+    }
+    return global.AepDemoWebPush.promptAndSubscribe({
+      storagePrefix: cfg.prefix,
+      beforeSend: beforeSend,
+    });
+  }
+
+  function initCommonActions(cfg) {
+    if (global.DemoActions && typeof global.DemoActions.init === 'function') {
+      global.DemoActions.init({ prefix: cfg.prefix });
+    }
+    if ((cfg.tags && cfg.tags.managed === true) ||
+        ['compact-fnb', 'sandbox-only', 'minimal'].indexOf(cfg.legacyMode) !== -1) {
+      initSharedTags(cfg);
+    }
+    if (global.DemoProfileGenerator) {
+      global.DemoProfileGenerator.init({
+        prefix: cfg.prefix,
+        actionContainer: document.getElementById('aepDemoProfileActions'),
+      });
+    }
+
+    function initSharedTags(cfg) {
+      if (state.tagsInjection || !global.DemoTagsInjection) return;
+      var prefix = cfg.prefix;
+      var targets = [];
+      var target = document.getElementById('generatorTarget');
+      function setMessage(message) {
+        var element = document.getElementById(prefix + 'Message');
+        if (element) {
+          element.textContent = message;
+          element.hidden = !message;
+        }
+      }
+      if (target && global.AepDemoGeneratorTargets) {
+        global.AepDemoGeneratorTargets.bindGeneratorTargetLifecycle(function () {
+          targets = [];
+          var sandbox = global.AepDemoGeneratorTargets.getSandboxName();
+          return global.AepDemoGeneratorTargets.loadGeneratorTargetsIntoSelect(target, {}).then(function (loaded) {
+            if (sandbox === global.AepDemoGeneratorTargets.getSandboxName()) targets = loaded;
+          }).catch(function (error) {
+            setMessage('Event targets could not be loaded: ' + error.message);
+            labError('event target loading failed', { message: error.message });
+          });
+        });
+      }
+      registerTagsInjection(global.DemoTagsInjection.init({
+        storagePrefix: cfg.tags && cfg.tags.storagePrefix || prefix + 'Demo',
+        labEnvPrefix: prefix,
+        identityEventType: 'demo.identity.stitch',
+        messageSetter: setMessage,
+        infoEcidId: 'infoEcid',
+        tagsCompanyId: prefix + 'TagsCompany',
+        tagsPropertyInputId: prefix + 'TagsProperty',
+        tagsPropertyListId: prefix + 'TagsPropertyList',
+        tagsEnvironmentId: prefix + 'TagsEnvironment',
+        injectButtonId: prefix + 'InjectSdkBtn',
+        selectedScriptId: prefix + 'SelectedScript',
+        configFieldsId: prefix + 'SdkConfigFields',
+        configSummaryId: prefix + 'SdkConfigSummary',
+        configSummaryTextId: prefix + 'SdkConfigSummaryText',
+        changeConfigButtonId: prefix + 'ChangeSdkConfigBtn',
+        hideTagsCompanyUi: true,
+        getEmail: function () {
+          if (global.AepIdentityPicker.getNamespace('customerEmail') === 'email') {
+            return global.AepIdentityPicker.getIdentifier('customerEmail');
+          }
+          var context = global.AepProfileDrawer && global.AepProfileDrawer.getCurrentProfileContext();
+          return context && context.email || '';
+        },
+        getSelectedGeneratorTarget: function () {
+          return target && targets.find(function (item) { return item.id === target.value; }) || null;
+        },
+        iframeIds: cfg.iframeIds || [],
+        webPush: {
+          enabled: true,
+          subscribeAfterInject: function () {
+            var toggle = document.getElementById(prefix + 'WebPushOnInjectToggle');
+            return !!(toggle && toggle.checked);
+          },
+          requestPermissionOnInject: false,
+        },
+      }));
+    }
+    if (global.AepIdentityPicker) {
+      var mount = document.querySelector('[data-demo-env-strip-mount="site-clone-shell"]');
+      global.AepIdentityPicker.init('customerEmail',
+        (mount && mount.getAttribute('data-demo-env-strip-ns-id')) || cfg.prefix + 'Ns');
+    }
+    var button = document.getElementById('aepDemoRegisterPushBtn');
+    if (!button || button.dataset.commonActionBound === '1') return;
+    button.dataset.commonActionBound = '1';
+    var status = document.getElementById('aepDemoWebPushStatus');
+    var registrationPending = false;
+    var permissionBlocked = false;
+    function refreshPushPermission() {
+      var denied = global.Notification && global.Notification.permission === 'denied';
+      var availability = commonActions.getWebPushAvailability
+        ? commonActions.getWebPushAvailability() : { enabled: true };
+      button.disabled = registrationPending || !!denied || availability.enabled !== true;
+      if (!registrationPending && (denied || permissionBlocked)) {
+        status.textContent = denied
+          ? 'Notifications are blocked in this browser. Allow them in site settings before retrying.'
+          : 'Notification permission changed. Register again for the selected visitor.';
+      } else if (!registrationPending && availability.enabled !== true) {
+        status.textContent = availability.reason || 'Notification registration prerequisites are not ready.';
+      }
+      permissionBlocked = !!denied;
+    }
+    refreshCommonActions = refreshPushPermission;
+    global.addEventListener('focus', refreshPushPermission);
+    refreshPushPermission();
+    button.addEventListener('click', async function () {
+      if (registrationPending || button.disabled) return;
+      registrationPending = true;
+      button.disabled = true;
+      status.textContent = 'Checking notification registration prerequisites...';
+      try {
+        var result = await (commonActions.registerWebPush
+          ? commonActions.registerWebPush() : registerCommonWebPush(cfg));
+        if (result === false) {
+          throw new Error('Registration did not complete. Check notification permission, Tags push configuration and the selected visitor.');
+        }
+        status.textContent = result === true
+          ? 'The SDK accepted the push subscription. Notification delivery is not verified.'
+          : 'Registration request finished. Check the demo diagnostics for its result; delivery is not verified.';
+      } catch (error) {
+        status.textContent = error && error.message ? error.message : String(error);
+        labError('notification registration failed', { message: status.textContent });
+      } finally {
+        registrationPending = false;
+        refreshPushPermission();
+      }
+    });
   }
 
   function resetVisitor() {
@@ -1357,6 +1563,11 @@
     getConfig: getConfig,
     onChange: onChange,
     registerTagsInjection: registerTagsInjection,
+    registerActions: registerActions,
+    refreshActions: function () { refreshCommonActions(); },
+    guardWebPushSubscription: function (alloy) {
+      return createCommonWebPushGuard()(alloy);
+    },
     openOverlay: openEnvOverlay,
     closeOverlay: closeEnvOverlay,
     dock: dockEnvBar,

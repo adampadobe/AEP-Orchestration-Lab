@@ -66,6 +66,49 @@ describe('POST /api/profile/generate resolved schema', () => {
     },
   });
 
+  it('guarded browser streams use the exact SDK ECID and signed continuation, never an association to another generated ECID', async t => {
+    const sdkEcid = '22345678901234567890123456789012345678';
+    t.mock.method(genericProfileConnectionStore, 'get', connection);
+    t.mock.method(fsiProfileConnectionStore, 'get', connection);
+    const records = [];
+    t.mock.method(globalThis, 'fetch', async (_url, init) => {
+      records.push(JSON.parse(init.body).body.xdmEntity);
+      return { ok: true, status: 200, text: async () => '{}' };
+    });
+    const context = ctx({ demoBrowserIdentity: sdkEcid });
+    const first = await generate({ email: 'browser@example.com', industry: 'generic',
+      attributes: { 'person.name.firstName': 'Custom' }, issueAppendToken: true }, context);
+    assert.equal(first.statusCode, 200, JSON.stringify(first.body));
+    const second = await generate({ email: 'browser@example.com', industry: 'fsi',
+      attributes: { 'industryFsi.financialProducts.mortgage': false },
+      appendIfExisting: true, appendToken: first.body.appendToken }, context);
+    assert.equal(second.statusCode, 200, JSON.stringify(second.body));
+    assert.equal(records.length, 2);
+    for (const record of records) {
+      assert.equal(record.identityMap.ECID[0].id, sdkEcid);
+      assert.equal(record._demoemea.identification.core.ecid, sdkEcid);
+      assert.equal(record.identityMap.Email[0].id, 'browser@example.com');
+    }
+    assert.equal(records[1]._demoemea.industryFsi.financialProducts.mortgage, false);
+    const mismatch = await generate({ email: 'browser@example.com', industry: 'fsi',
+      appendIfExisting: true, appendToken: first.body.appendToken },
+    ctx({ demoBrowserIdentity: '32345678901234567890123456789012345678' }));
+    assert.equal(mismatch.statusCode, 409);
+    assert.equal(records.length, 2);
+  });
+
+  it('schema dry-run returns expected writable values without a DCS write; client ECID overrides remain ignored', async t => {
+    t.mock.method(genericProfileConnectionStore, 'get', connection);
+    t.mock.method(globalThis, 'fetch', async () => assert.fail('dry-run must not stream'));
+    const result = await generate({
+      email: 'browser@example.com', ecid: '92345678901234567890123456789012345678',
+      industry: 'generic', attributes: { 'person.name.firstName': 'Preview' },
+    }, ctx({ demoDryRun: true, demoBrowserIdentity: '22345678901234567890123456789012345678' }));
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.body.ecid, '22345678901234567890123456789012345678');
+    assert.equal(result.body.persistenceAttributes['person.name.firstName'], 'Preview');
+  });
+
   it('streams canonical consent/language leaves and returns the exact persistence expectations', async (t) => {
     t.mock.method(genericProfileConnectionStore, 'get', connection);
     let wire;

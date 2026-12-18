@@ -115,9 +115,12 @@ async function handleProfileGenerate(req, res, ctx) {
     res.status(204).send('');
     return;
   }
+  if (req.body?.registrationMode === 'shared-demo' || req.query?.registrationMode === 'shared-demo') {
+    return require('./demoProfileGeneration').handleDemoGeneration(req, res, ctx);
+  }
   if (req.method === 'GET' && req.query?.registrationMode === 'loyalty-demo') {
-    res.status(200).json({ supported: true, registrationMode: 'loyalty-demo',
-      sandbox: resolveSandboxForProfileBody(req) });
+    res.status(410).json({ supported: false, submitted: false,
+      error: 'Independent registration is retired. Use the shared profile generator; saved receipts are lookup-only.' });
     return;
   }
   if (req.method !== 'POST') {
@@ -125,7 +128,8 @@ async function handleProfileGenerate(req, res, ctx) {
     return;
   }
   if (req.body?.registrationMode === 'loyalty-demo') {
-    return require('./loyaltyDemoRegistration').handleRegistration(req, res, ctx);
+    res.status(410).json({ submitted: false, error: 'This independent registration path is retired. Use the shared profile generator; saved registrations support lookup only.' });
+    return;
   }
 
   const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -250,7 +254,9 @@ async function handleProfileGenerate(req, res, ctx) {
       industryKey,
     );
     if (getter) {
-      industryConnection = await timePhase('connectionLookup', () => getter(sandbox));
+      industryConnection = ctx.demoConnection
+        ? { streaming: ctx.demoConnection }
+        : await timePhase('connectionLookup', () => getter(sandbox));
     }
   } catch (lookupErr) {
     logFunctionEvent('ERROR', 'profile.generate.connection_lookup_failed', {
@@ -278,6 +284,12 @@ async function handleProfileGenerate(req, res, ctx) {
   const datasetId = String(persistedStreaming.datasetId || '').trim();
   const schemaId = String(persistedStreaming.schemaId || '').trim();
   const xdmKey = String(persistedStreaming.xdmKey || '_demoemea').trim();
+  const resolvedDemoBinding = { flowId, datasetId, schemaId, xdmKey, url: streamUrl };
+  if (ctx.demoExpectedBinding && Object.keys(resolvedDemoBinding)
+    .some(key => resolvedDemoBinding[key] !== ctx.demoExpectedBinding[key])) {
+    res.status(409).json({ error: 'Ingestion binding changed after preparation. Submission stopped; use read-only recovery.' });
+    return;
+  }
 
   if (!streamUrl || !flowId) {
     logFunctionEvent('WARNING', 'profile.generate.not_configured', {
@@ -296,7 +308,14 @@ async function handleProfileGenerate(req, res, ctx) {
   let mergeDiagnostics = null;
   let ecid = generateEcid();
   let ecidSource = 'generated';
-  if (continuationEcid) {
+  if (ctx.demoBrowserIdentity) {
+    if (!isCanonicalEcid(ctx.demoBrowserIdentity) || continuationEcid && continuationEcid !== ctx.demoBrowserIdentity) {
+      res.status(409).json({ error: 'Browser identity does not match the signed continuation.' });
+      return;
+    }
+    ecid = ctx.demoBrowserIdentity;
+    ecidSource = 'verified_browser_intent';
+  } else if (continuationEcid) {
     ecid = continuationEcid;
     ecidSource = 'continuation_token';
   } else if (appendIfExisting) {
@@ -421,8 +440,20 @@ async function handleProfileGenerate(req, res, ctx) {
     });
     return;
   }
+  if (ctx.demoExpectedAttributes && !require('node:util').isDeepStrictEqual(
+    schemaAlignment.persistenceAttributes, ctx.demoExpectedAttributes,
+  )) {
+    res.status(409).json({ error: 'Writable schema projection changed after preparation. Use read-only recovery.' });
+    return;
+  }
   if (useEnvelope) built.payload.body.xdmEntity = schemaAlignment.entity;
   else built.payload = schemaAlignment.entity;
+  if (ctx.demoDryRun === true) {
+    res.status(200).json({ ok: true, email, ecid, industry: industryKey,
+      persistenceAttributes: schemaAlignment.persistenceAttributes,
+      binding: { flowId, datasetId, schemaId, xdmKey, url: streamUrl } });
+    return;
+  }
   if (schemaAlignment.mappedPaths.length || schemaAlignment.omittedPaths.length) {
     logFunctionEvent('INFO', 'profile.generate.schema_aligned', {
       correlationId, industry: industryKey,

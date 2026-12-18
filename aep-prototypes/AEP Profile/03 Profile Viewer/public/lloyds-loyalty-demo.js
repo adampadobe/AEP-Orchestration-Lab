@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id), model = global.LloydsLoyalty;
   const brand = global.LoyaltyDemoConfig || {};
   const prefix = brand.prefix || 'lloydsLoyalty', viewName = brand.viewName || 'Lloyds Loyalty';
-  const campaignOfferPresentation = brand.campaignOfferPresentation === true;
+  const offerPreviewMode = brand.offerPreviewMode === true;
   const currency = brand.currency || 'GBP', spendAmount = 10;
   const singleTransactionSpendAmount = brand.singleTransactionSpendAmount;
   if (singleTransactionSpendAmount !== undefined &&
@@ -24,7 +24,12 @@
     const sku = model.spendPurchaseSku(spend, currency, amount, [challenge, definition]);
     return sku ? { amount, sku } : null;
   };
-  const partnerOffers = brand.usePartnerOffers === false ? [] : model.partnerOffers;
+  const partnerOffers = offerPreviewMode && brand.usePartnerOffers === true ? model.partnerOffers : [];
+  const locationScenario = brand.locationScenario || (prefix === 'lloydsLoyalty' ? {
+    name: 'Black Sheep Coffee', city: 'Edinburgh',
+    poiID: 'BLACK-SHEEP-EDI-001', category: 'Coffee', distanceToPOICenter: 50,
+    locatingType: 'gps', countryCode: 'GB', ianaTimezone: 'Europe/London',
+  } : null);
   // Match the reviewed Kirkham event schema used by TUI / Center Parcs.
   const defaultEventTenant = () => global.AepGlobalSandbox.getSandboxName() === 'kirkham' ? '_demoemea' : '';
   const validEventTenant = value => /^_[A-Za-z][A-Za-z0-9]*$/.test(value) &&
@@ -98,7 +103,19 @@
   let featuredPrimary = 0, featuredDisplayContext = null, featuredDisplayObserver = null;
   let featuredDisplayTimer = null, featuredDisplayFlight = null, featuredDisplayEvidence = null;
   const featuredVisibility = new Map(), featuredDisplayReceipts = new Map(), featuredDisplaySchemas = new Map();
-  const featuredOffersSurface = 'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers';
+  const featuredOffersSurface = global.envBarConfig?.decisioning?.featuredOffersSurface ||
+    'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers';
+  let pendingFeaturedContext = null, featuredSequence = 0, featuredResponseEvidence = null;
+  const featuredContext = () => ({ profileKey: selectedProfileKey, version, surface: featuredOffersSurface,
+    requestId: featuredSequence });
+  const matchesFeaturedContext = value => value && value.profileKey && value.version === version &&
+    value.surface === featuredOffersSurface && value.profileKey === selectedProfileKey &&
+    value.requestId === featuredSequence;
+  global.LoyaltyDemoFeaturedOffers = Object.freeze({
+    getContext: () => selectedProfileKey ? featuredContext() : null,
+    getLastResponse: () => featuredResponseEvidence?.version === version ?
+      structuredClone(featuredResponseEvidence.result) : null,
+  });
   global.LoyaltyDemoFeaturedDisplayDebug = Object.freeze({
     getLatest: () => featuredDisplayEvidence?.token === version ? structuredClone(featuredDisplayEvidence) : null,
   });
@@ -139,49 +156,58 @@
               typeof offer?.title === 'string' && offer.title.trim() &&
               typeof offer?.image === 'string' && typeof offer?.url === 'string' &&
               offer.id == null && offer.merchant == null ?
-            { ...offer, id: item.id, idSource: 'wrapper-item', merchant: 'Adobe offer',
+            { ...offer, id: item.id, idSource: 'wrapper-item',
               title: offer.text, cta: offer.title } : offer),
-          propositionId: offer?.propositionId ?? proposition.id,
-          propositionScope: offer?.propositionScope ?? proposition.scope,
-          propositionScopeDetails: offer?.propositionScopeDetails ?? proposition.scopeDetails,
-          propositionItemId: offer?.propositionItemId ?? item.id,
+          propositionId: proposition.id,
+          propositionScope: proposition.scope,
+          propositionScopeDetails: proposition.scopeDetails,
+          propositionItemId: item.id,
         }));
       });
     }).filter(offer => offer && typeof offer === 'object' && !Array.isArray(offer) &&
-      ['id', 'merchant', 'title'].every(key => typeof offer[key] === 'string' && offer[key].trim()));
+      ['id', 'title'].every(key => typeof offer[key] === 'string' && offer[key].trim()));
   }
   // Keep the event contract for integrations, but render known JSON offers directly from the SDK response.
   global.addEventListener('ajo:featured-offers', event => {
     const detail = event.detail, items = detail?.offers;
-    if (!Array.isArray(items) || !items.length) {
-      console.log('[Rewards App] No valid AJO Featured Offers received'); return;
+    // Legacy integrations must echo the context captured before their asynchronous request.
+    // Uncorrelated events cannot safely be assigned to whichever profile happens to be current.
+    if (!Array.isArray(items) || !detail.context ||
+        (!matchesFeaturedContext(detail.context) && (selectedProfileKey || !detail.context.profileKey ||
+          detail.context.version !== version || detail.context.surface !== featuredOffersSurface ||
+          detail.context.requestId !== featuredSequence))) {
+      diagnose('warn', 'featured-offers-event-discarded', { category: 'uncorrelated-context' }); return;
     }
     const offers = items.filter(item => item && typeof item === 'object' && !Array.isArray(item) &&
-      ['id', 'merchant', 'title'].every(key => typeof item[key] === 'string' && item[key].trim())).map(item => ({
+      ['id', 'title'].every(key => typeof item[key] === 'string' && item[key].trim())).map(item => ({
         ...item,
         ...Object.fromEntries(['propositionId', 'propositionScope', 'propositionScopeDetails']
           .filter(key => item[key] == null && detail[key] != null).map(key => [key, detail[key]])),
       }));
-    if (!offers.length) {
+    if (items.length && !offers.length) {
       console.log('[Rewards App] No valid AJO Featured Offers received'); return;
     }
     console.log('[Rewards App] Rendering AJO Featured Offers', offers);
     clearTimeout(featuredFallbackTimer);
     pendingFeaturedOffers = offers;
+    pendingFeaturedContext = { ...detail.context };
     if (featuredReady) renderAjoFeaturedOffers();
     queueFeaturedDisplay();
   });
   function renderAjoFeaturedOffers() {
+    if (!matchesFeaturedContext(pendingFeaturedContext)) return;
+    $('loyaltyFeaturedStatus').textContent = pendingFeaturedOffers.length ? 'Personalised offers' :
+      'No personalised offers returned for this context.';
+    $('loyaltyFeaturedStatus').dataset.state = pendingFeaturedOffers.length ? 'ready' : 'empty';
     const signature = JSON.stringify(pendingFeaturedOffers.map(offer =>
       ['id', 'idSource', 'key', 'merchant', 'initials', 'title', 'detailTitle', 'detailSubtitle',
         'detailDescription', 'description', 'image', 'logo', 'badge', 'channel', 'expiry', 'endDate',
         'cta', 'url', 'sku', 'priority'].map(key => offer[key])));
-    // Keep the carousel stable for duplicate content, but refresh changed creative for the same item.
-    if (signature === lastAjoSignature) return;
-    renderFeaturedOffers(pendingFeaturedOffers);
     renderReturnedOffers(pendingFeaturedOffers);
+    // Keep the carousel stable for duplicate content, but refresh changed creative for the same item.
+    if (signature === lastAjoSignature) { observeFeaturedDisplay(); return; }
+    renderFeaturedOffers(pendingFeaturedOffers);
     lastAjoSignature = signature;
-    $('loyaltyFeaturedStatus').textContent = 'Personalised offers';
   }
   function waitForFeaturedOffers() {
     clearTimeout(featuredFallbackTimer);
@@ -190,13 +216,19 @@
     $('loyaltyReturnedCount').textContent = 'Waiting for AJO';
     $('loyaltyReturnedOffers').replaceChildren(node('p', 'No personalised offers received for this context.', 'loyalty-empty'));
     $('loyaltyFeaturedStatus').textContent = 'Loading personalised offers\u2026';
+    $('loyaltyFeaturedStatus').dataset.state = 'loading';
     $('loyaltyOfferCarousel').setAttribute('aria-busy', 'true');
-    // Five-second development fallback; a later valid AJO delivery always replaces these previews.
+    // Authored fixtures require an explicit preview mode; absence is never a live decision.
     featuredFallbackTimer = setTimeout(() => {
-      renderFeaturedOffers(brand.useFallbackOffers === false ? [] : decisionItems);
-      $('loyaltyFeaturedStatus').textContent = brand.useFallbackOffers === false ?
-        'No personalised offers received for this context.' :
-        'Preview offers: no personalised offers received after 5 seconds.';
+      if (offerPreviewMode && brand.useFallbackOffers === true) {
+        renderFeaturedOffers(decisionItems);
+        $('loyaltyFeaturedStatus').textContent = 'Preview offers: authored fixtures, not Adobe decisions.';
+        $('loyaltyFeaturedStatus').dataset.state = 'preview';
+      } else {
+        renderFeaturedOffers([]);
+        $('loyaltyFeaturedStatus').textContent = 'No personalised offers received for this context.';
+        $('loyaltyFeaturedStatus').dataset.state = 'waiting';
+      }
     }, 5000);
   }
   function renderFeaturedOffers(items) {
@@ -205,7 +237,7 @@
     const cards = document.createDocumentFragment(), pagination = document.createDocumentFragment();
     currentItems.forEach((offer, index) => {
       const card = node('article', undefined, 'loyalty-featured-offer');
-      const merchant = campaignOfferPresentation && offer.idSource === 'wrapper-item' ? '' : offer.merchant;
+      const merchant = offer.idSource === 'wrapper-item' ? '' : offer.merchant || '';
       const offerLabel = merchant || offer.title;
       card.dataset.art = offer.key || offer.id; card.setAttribute('role', 'listitem');
       card.setAttribute('aria-label', (index + 1) + ' of ' + currentItems.length + ': ' + offerLabel);
@@ -220,8 +252,8 @@
       const image = cssUrl(offer.image);
       if (image) {
         art.classList.add('has-image');
-        art.style.backgroundImage = campaignOfferPresentation ?
-          image + ', linear-gradient(135deg, var(--dash-qatar-burgundy), var(--dash-qatar-rose))' : image;
+        art.style.backgroundImage = image +
+          ', linear-gradient(135deg, var(--dash-loyalty-accent, var(--dash-blue)), var(--dash-loyalty-accent-end, var(--dash-surface-alt)))';
         art.style.backgroundSize = 'cover'; art.style.backgroundPosition = 'center';
       }
       if (offer.badge) art.append(node('span', typeof offer.badge === 'string' ? offer.badge : 'NEW', 'loyalty-featured-badge'));
@@ -236,7 +268,7 @@
         }
       }
       const body = node('div', undefined, 'loyalty-featured-body');
-      if (campaignOfferPresentation) {
+      {
         if (!merchant) card.classList.add('loyalty-featured-no-merchant');
         if (merchant) body.append(node('span', merchant));
         body.append(node('h4', offer.title));
@@ -251,9 +283,6 @@
           link.addEventListener('click', event => event.stopPropagation());
           body.append(link);
         }
-      } else {
-        body.append(node('span', offer.merchant), node('h4', offer.title),
-          node('p', 'Channel: ' + (offer.channel || 'Not specified')), node('p', 'Expires: ' + (offer.expiry || 'Not specified')));
       }
       const save = node('button', '+', 'loyalty-featured-save'); save.type = 'button'; save.dataset.savePreviewOffer = offer.id;
       save.title = 'Send demo purchase for ' + offerLabel;
@@ -471,6 +500,7 @@
     });
     syncSignupButtons();
     syncSpendControls();
+    global.DemoActions?.refresh();
     if (typeof brand.onReadinessChange === 'function') {
       brand.onReadinessChange({
         profileLoaded: !!loaded,
@@ -525,7 +555,7 @@
       profileLookupFailed = false;
       loaded = null; $('loyaltyMember').value = ''; clearResolvedMember();
       featuredRequest = null; pendingFeaturedRequest = false;
-      pendingFeaturedOffers = null; lastAjoSignature = null;
+      pendingFeaturedOffers = null; pendingFeaturedContext = null; lastAjoSignature = null;
       if (featuredReady) waitForFeaturedOffers();
       global.DemoProfileDrawer.clearDrawerVisitorState(); publish();
     }
@@ -544,11 +574,11 @@
       card.dataset.offerId = offer.id;
       const heading = node('div', undefined, 'loyalty-returned-heading');
       heading.append(node('span', 'Decision item ' + (index + 1)));
-      if (!campaignOfferPresentation || offer.idSource !== 'wrapper-item') heading.append(node('b', offer.merchant));
+      if (offer.idSource !== 'wrapper-item' && offer.merchant) heading.append(node('b', offer.merchant));
       card.append(heading);
       const url = safeUrl(offer.image);
       if (url) {
-        const image = node('img'); image.src = url; image.alt = offer.merchant + ' offer'; image.loading = 'lazy';
+        const image = node('img'); image.src = url; image.alt = (offer.merchant || offer.title) + ' offer'; image.loading = 'lazy';
         card.append(image);
       }
       card.append(node('h3', offer.title));
@@ -648,22 +678,22 @@
   function renderSavedOffers() {
     const fragment = document.createDocumentFragment();
     for (const offer of activatedOffers.values()) {
-      const logo = node('span', offer.initials || offer.merchant.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join(''), 'loyalty-merchant-logo');
-      logo.dataset.art = offer.key || offer.id; logo.setAttribute('role', 'img'); logo.setAttribute('aria-label', offer.merchant + ' purchase sent');
+      const logo = node('span', offer.initials || (offer.merchant || offer.title).trim().split(/\s+/).slice(0, 2).map(word => word[0]).join(''), 'loyalty-merchant-logo');
+      logo.dataset.art = offer.key || offer.id; logo.setAttribute('role', 'img'); logo.setAttribute('aria-label', (offer.merchant || offer.title) + ' purchase sent');
       fragment.append(logo);
     }
     if (!activatedOffers.size) fragment.append(node('span', undefined, 'loyalty-saved-empty'),
-      node('span', undefined, 'loyalty-saved-empty'), node('small', campaignOfferPresentation ?
-        'Send a demo purchase from an offer to see it here.' : 'Send a demo purchase with + to see it here.'));
+      node('span', undefined, 'loyalty-saved-empty'), node('small',
+        'Send a demo purchase from an offer to see it here.'));
     $('loyaltySavedOffers').replaceChildren(fragment);
     document.querySelectorAll('[data-save-preview-offer]').forEach(button => {
       const saved = activatedOffers.has(button.dataset.savePreviewOffer);
       button.setAttribute('aria-pressed', String(saved));
-      button.textContent = campaignOfferPresentation ? (saved ? 'Demo purchase sent' : 'Send demo purchase') : (saved ? '\u2713' : '+');
+      button.textContent = saved ? 'Demo purchase sent' : 'Send demo purchase';
       button.classList.toggle('done', saved);
       button.disabled = saved || button.getAttribute('aria-busy') === 'true';
       const offer = currentItems.find(item => item.id === button.dataset.savePreviewOffer);
-      const label = campaignOfferPresentation && offer.idSource === 'wrapper-item' ? offer.title : offer.merchant;
+      const label = offer.idSource === 'wrapper-item' ? offer.title : offer.merchant || offer.title;
       button.setAttribute('aria-label', (saved ? 'Purchase sent for ' : 'Send demo purchase for ') + label);
     });
   }
@@ -1355,12 +1385,12 @@
     const hero = node('div', undefined, 'loyalty-offer-hero');
     const title = node('h3', offer.detailTitle || offer.title); title.id = 'loyaltyDecisionOfferTitle';
     hero.append(close);
-    if (!campaignOfferPresentation || offer.idSource !== 'wrapper-item') hero.append(node('span', offer.merchant, 'loyalty-eyebrow'));
+    if (offer.idSource !== 'wrapper-item' && offer.merchant) hero.append(node('span', offer.merchant, 'loyalty-eyebrow'));
     hero.append(title);
     const body = node('div', undefined, 'loyalty-offer-body');
     const imageUrl = safeUrl(offer.image);
     if (imageUrl) {
-      const image = node('img'); image.src = imageUrl; image.alt = (campaignOfferPresentation && offer.idSource === 'wrapper-item' ? offer.title : offer.merchant) + ' offer';
+      const image = node('img'); image.src = imageUrl; image.alt = (offer.idSource === 'wrapper-item' ? offer.title : offer.merchant || offer.title) + ' offer';
       body.append(image);
     }
     for (const value of [offer.detailSubtitle, offer.detailDescription || offer.description]) {
@@ -1368,15 +1398,14 @@
     }
     if (offer.expiry) body.append(node('p', 'Expires: ' + offer.expiry));
     let ctaLink = null;
-    const destination = campaignOfferPresentation && safeUrl(offer.url);
+    const destination = safeUrl(offer.url);
     if (destination && typeof offer.cta === 'string' && offer.cta.trim()) {
       ctaLink = node('a', offer.cta, 'loyalty-featured-cta');
       ctaLink.href = destination; ctaLink.target = '_blank'; ctaLink.rel = 'noopener noreferrer';
       body.append(ctaLink);
-    } else if (!campaignOfferPresentation && offer.cta) body.append(node('small', offer.cta));
-    body.append(node('p', campaignOfferPresentation ?
-      'Sending a demo purchase is a separate action. Viewing or opening this offer sends no purchase event.' :
-      'Use + on the carousel to send a demo purchase. Viewing this offer sends no purchase event.'));
+    }
+    body.append(node('p',
+      'Sending a demo purchase is a separate action. Viewing or opening this offer sends no purchase event.'));
     sheet.append(hero, body); overlay.replaceChildren(sheet); overlay.hidden = false; close.focus();
     overlay.onclick = event => { if (event.target === overlay) closeOfferDetail(); };
     overlay.onkeydown = event => {
@@ -1651,7 +1680,7 @@
         try {
           closeConfiguration();
           const captured = await prepareProfileEvent(ctx, token, 'commerce.purchases', true);
-          const payload = purchasePayload(captured, offer.sku, offer.merchant + ' Offer', 10);
+          const payload = purchasePayload(captured, offer.sku, (offer.merchant || offer.title) + ' Offer', 10);
           console.log('[Rewards] Sending challenge purchase event', {
             offerId: offer.id, merchant: offer.merchant, sku: offer.sku,
           });
@@ -1660,7 +1689,7 @@
             offerId: offer.id, merchant: offer.merchant, sku: offer.sku, eventType: 'commerce.purchases', result,
           });
           accepted = true; activatedOffers.set(offer.id, offer); renderSavedOffers();
-          phoneToast('Purchase sent for ' + offer.merchant + '. Accepted for processing; challenge progress is not verified.');
+          phoneToast('Purchase sent for ' + (offer.merchant || offer.title) + '. Accepted for processing; challenge progress is not verified.');
           message('Purchase accepted for processing. Get task status to check Adobe Loyalty progress.');
           // Future proposition interaction tracking is separate from this commerce event.
         } catch (error) {
@@ -1838,7 +1867,7 @@
         return featuredRequest.result;
       }
       // Reserve before submission: repeated profile-ready notifications cannot replay an uncertain request.
-      const request = { key, alloy: captured.alloy };
+      const request = { key, alloy: captured.alloy, requestId: ++featuredSequence };
       featuredRequest = request;
       request.display = { ctx, token, captured, propositions: null };
       featuredDisplayContext = request.display;
@@ -1847,7 +1876,7 @@
       try {
         result = await captured.alloy('sendEvent', {
           ...captured.edgeOptions, renderDecisions: false,
-          personalization: { surfaces: ['web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers'] },
+          personalization: { surfaces: [featuredOffersSurface] },
           xdm: { ...captured.eventXdm, identityMap: captured.identityMap,
             web: { webPageDetails: { URL: location.origin + location.pathname, name: viewName, viewName } } },
         });
@@ -1856,13 +1885,20 @@
             JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides()) !== captured.edgeSnapshot) {
           throw new Error('SDK or datastream changed while awaiting Featured Offers. Previous response discarded.');
         }
+        featuredResponseEvidence = { version: token, result: structuredClone(result) };
+        if (!result || (!Array.isArray(result.propositions) && !Array.isArray(result.decisions))) {
+          throw new Error('Adobe returned an unsupported decision response envelope. Inspect the raw response; previous offers may be stale.');
+        }
         if (featuredDisplayContext === request.display && token === version) {
           request.display.propositions = structuredClone(propositionsInFeaturedResult(result));
         }
         offers = extractFeaturedOffers(result);
         const propositions = propositionsInFeaturedResult(result);
+        clearTimeout(featuredFallbackTimer);
+        pendingFeaturedOffers = offers;
+        pendingFeaturedContext = featuredContext();
+        if (featuredReady) renderAjoFeaturedOffers();
         if (offers.length) {
-          window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers } }));
           console.info('[Rewards] Rendered Featured Offers directly from Adobe response', {
             matchingPropositions: propositions.filter(item => item?.scope === featuredOffersSurface).length,
             offerCount: offers.length,
@@ -1873,6 +1909,9 @@
             matchingPropositions: propositions.filter(item => item?.scope === featuredOffersSurface).length,
           });
         }
+        window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
+          detail: { offers, context: featuredContext() },
+        }));
         window.dispatchEvent(
           new CustomEvent("ajo:featured-offers-response", {
             detail: result
@@ -1883,6 +1922,15 @@
           result
         );
       } catch (error) {
+        if (token === version && sameContext(ctx)) {
+          clearTimeout(featuredFallbackTimer);
+          $('loyaltyOfferCarousel').setAttribute('aria-busy', 'false');
+          $('loyaltyFeaturedStatus').textContent = currentItems.length ?
+            'Featured Offers refresh failed. Previous offers are stale; no automatic retry.' :
+            'Featured Offers request failed. No automatic retry.';
+          $('loyaltyFeaturedStatus').dataset.state = 'error';
+          clearFeaturedDisplay();
+        }
         console.error('[Rewards] featured-offers Web SDK request failed', error);
         throw error;
       }
@@ -1893,7 +1941,7 @@
       queueFeaturedDisplay();
       message(offers.length ?
         'Featured Offers rendered from Adobe response.' :
-        'Adobe response received, but no renderable Featured Offers were found. Check the JSON offer fields id, merchant and title.');
+        'Adobe response received; no renderable Featured Offers were returned. Inspect the raw response for unsupported content.');
       return result;
   }
   async function refreshContentAndOffers(ctx, token) {
@@ -1905,7 +1953,8 @@
     const renderedCount = extractFeaturedOffers(result).length;
     message(cardStatus + ' ' + (renderedCount ?
       'Featured Offers response refreshed from Adobe (' + renderedCount + ' returned).' :
-      'Featured Offers response refreshed; no renderable JSON offers were returned (id, merchant, title required).'));
+      'Featured Offers response refreshed; no renderable JSON offers were returned. Inspect the raw response for unsupported content.'));
+    return result;
   }
   global.requestFeaturedOffers = requestFeaturedOffers;
   async function lookup(ctx, token, drawerReady = false, readOnly = false) {
@@ -1989,6 +2038,10 @@
   }
   async function registerWebPush(ctx, token) {
     if (!loaded) throw new Error('Look up the current test profile before registering web push.');
+    if (currentPushContext()) {
+      message('Notifications are already verified for this profile, browser and datastream. No registration resent.');
+      return true;
+    }
     const captured = await prepareProfileEvent(ctx, token, 'web push');
     const checkContext = alloy => {
       same(ctx, token);
@@ -2029,6 +2082,7 @@
     message(accepted ?
       'Web push subscription sent for the current Web SDK visitor and linked profile. AJO delivery is not yet verified.' :
       'Web push did not complete. Allow notifications and check Tags pushNotifications, the service worker and the [AepDemoWebPush] console errors.', !accepted);
+    return accepted;
   }
   function currentPushContext() {
     return pushContext && loaded && pushContext.profile === profileKey() &&
@@ -2094,11 +2148,18 @@
     }
     return 'Notification status not yet verified for this profile.';
   }
+  function webPushAvailability() {
+    return {
+      enabled: !busy && !global.AepDemoVisitorReset?.isBlocked() && !!loaded &&
+        global.Notification?.permission !== 'denied' && !currentPushContext() &&
+        existingPushCheck?.state !== 'checking',
+      reason: notificationStatus(),
+    };
+  }
   function syncDemoControls() {
     const blocked = busy || !!global.AepDemoVisitorReset?.isBlocked();
-    const active = currentPushContext(), denied = global.Notification?.permission === 'denied';
-    $(prefix + 'WebPushRetryBtn').disabled = blocked || !loaded || denied || !!active ||
-      existingPushCheck?.state === 'checking';
+    const active = currentPushContext();
+    $(prefix + 'WebPushRetryBtn').disabled = !webPushAvailability().enabled;
     const label = notificationStatus();
     if ($('loyaltyNotificationStatus').textContent !== label) $('loyaltyNotificationStatus').textContent = label;
     if (lastNotificationLabel !== label) {
@@ -2108,11 +2169,19 @@
     if (locationReceipt && locationReceipt.profile !== profileKey()) locationReceipt = null;
     $('loyaltyLocationEntry').disabled = blocked || !active || !!locationReceipt;
     if (!locationReceipt && !busy) $('loyaltyLocationStatus').textContent = active ? 'Ready' : 'Ready after notifications are enabled.';
+    global.DemoActions?.refresh();
+    global.envBar?.refreshActions?.();
     void restoreExistingPushContext();
   }
   async function sendLocationEntry(ctx, token) {
     console.log('[LloydsDemo] location.entry requested');
     if (!currentPushContext()) throw new Error('Enable notifications for the current profile before simulating location entry.');
+    if (!locationScenario || ['poiID', 'name', 'category', 'locatingType', 'city', 'countryCode', 'ianaTimezone']
+      .some(key => typeof locationScenario[key] !== 'string' || !locationScenario[key].trim()) ||
+      typeof locationScenario.distanceToPOICenter !== 'number' || !Number.isFinite(locationScenario.distanceToPOICenter) ||
+      locationScenario.distanceToPOICenter < 0) {
+      throw new Error('No reviewed location scenario is configured for this demo. No location event sent.');
+    }
     if (locationReceipt) throw new Error('This location submission has already been attempted. Check Advanced / Debug; do not replay an uncertain event.');
     if (ctx.tenant !== '_demoemea') {
       throw new Error('LocationEntry requires the reviewed _demoemea event configuration. No location event sent.');
@@ -2134,9 +2203,10 @@
       xdm: { ...captured.eventXdm, _id: global.crypto.randomUUID(), timestamp: new Date().toISOString(),
         eventType: 'location.entry', identityMap,
         placeContext: { POIinteraction: { poiDetail: {
-          poiID: 'BLACK-SHEEP-EDI-001', name: 'Black Sheep Coffee', category: 'Coffee',
-          distanceToPOICenter: 50, locatingType: 'gps',
-        }, poiEntries: { value: 1 } }, geo: { city: 'Edinburgh', countryCode: 'GB' }, ianaTimezone: 'Europe/London' } } };
+          poiID: locationScenario.poiID, name: locationScenario.name, category: locationScenario.category,
+          distanceToPOICenter: locationScenario.distanceToPOICenter, locatingType: locationScenario.locatingType,
+        }, poiEntries: { value: 1 } }, geo: { city: locationScenario.city, countryCode: locationScenario.countryCode },
+        ianaTimezone: locationScenario.ianaTimezone } } };
     const receipt = locationReceipt = { profile: profileKey(), outcome: 'unknown' };
     try {
       await dispatchProfileEvent(captured, payload, ctx, token);
@@ -2151,21 +2221,12 @@
     }
   }
   function initDemoControls() {
-    const profile = $('aepDemoProfileSection');
-    profile.querySelector('.spectrum-env-card__body').append($('loyaltyProfileControls').content);
-    const loadButton = $('queryProfileBtn');
-    loadButton.before($('loyaltyProfileActions'));
-    $('loyaltyProfileActions').prepend(loadButton);
-    $('loyaltyNotificationControl').append($(prefix + 'WebPushRetryBtn').parentElement);
-    const pushButton = $(prefix + 'WebPushRetryBtn');
-    pushButton.textContent = 'Enable notifications';
-    pushButton.title = 'Enable Rewards notifications for the loaded profile.';
+    $('aepDemoExtensions').append($('loyaltyProfileControls').content);
     $('loyaltyLocationPanel').addEventListener('toggle', event => {
       $('loyaltyLocationToggle').setAttribute('aria-expanded', String(event.newState === 'open'));
     });
     document.querySelector('.loyalty-settings summary').textContent = 'Loyalty integration settings';
     document.querySelector('.loyalty-evidence > summary').textContent = 'Advanced / Debug: event and delivery diagnostics';
-    document.querySelector('#aepLabEnvOverlayPanel [data-env-overlay-footer]').append(document.querySelector('.loyalty-evidence'));
     $('loyaltyLocationEntry').addEventListener('click', () => {
       void work(sendLocationEntry).then(() => {
         if (!locationReceipt && $('loyaltyStatus').dataset.error === 'true') {
@@ -2174,6 +2235,61 @@
       });
     });
     global.addEventListener('focus', () => { existingPushCheck = null; syncDemoControls(); });
+  }
+  function registerDemoActions() {
+    if (!global.DemoActions) return;
+    const availability = sdk => {
+      if (busy) return { enabled: false, reason: 'Wait for the current profile operation.' };
+      if (global.AepDemoVisitorReset?.isBlocked()) return { enabled: false, reason: 'Verify the visitor reset first.' };
+      if (!loaded) return { enabled: false, reason: 'Load the selected profile first.' };
+      if (sdk && !loaded.rows.some(row => /^(xdm:)?testProfile$/.test(row.path) &&
+          global.TuiDecisioningProfile.scalar(row) === true)) {
+        return { enabled: false, reason: 'Only a loaded test profile can send demo events.' };
+      }
+      if (sdk && typeof global.alloy !== 'function') return { enabled: false, reason: 'Inject the reviewed Tags environment first.' };
+      return { enabled: true };
+    };
+    const runAction = operation => async () => {
+      if (busy) throw new Error('A profile operation is already in progress.');
+      await work(operation);
+      if ($('loyaltyStatus').dataset.error === 'true') throw new Error($('loyaltyStatus').textContent);
+      return { message: $('loyaltyStatus').textContent };
+    };
+    global.DemoActions.register({
+      id: prefix, label: brand.demoActionsLabel || 'Loyalty actions',
+      legacyPanelId: 'loyaltyLocationPanel', legacyTriggerId: 'loyaltyLocationToggle',
+      getContextKey: () => JSON.stringify([version, profileKey(), contextKey(context()),
+        global.DemoLabEdgeConfig?.edgeConfigOverrides()]),
+      actions: [
+        { id: 'refresh-content', label: brand.refreshContentLabel || 'Refresh card & offers',
+          description: 'Explicitly request fresh Content Cards and Featured Offers. No purchase or enrollment.',
+          getAvailability: () => availability(true), run: runAction(refreshContentAndOffers) },
+        { id: 'read-loyalty', label: 'Get task status',
+          description: 'Read Adobe Loyalty state. Does not send a customer event.',
+          getAvailability: () => availability(false),
+          run: runAction(async (ctx, token) => {
+            await readTasks(ctx, token); autoBlocked = false; message('Task state refreshed from Adobe.');
+          }) },
+        { id: 'rewards-interest', label: brand.interestActionLabel || 'Show interest in Rewards',
+          description: 'Send rewards.interest for the selected test profile. Audience membership is not verified.',
+          getAvailability: () => availability(true), run: runAction(sendRewardsInterest) },
+      ],
+      ...(locationScenario && demoControlsEnabled() ? { location: {
+        label: 'Location moment', place: { name: locationScenario.name, city: locationScenario.city },
+        action: { id: 'location-entry', label: 'Customer arrives nearby', once: true,
+          description: 'Send a simulated location.entry. Journey entry and push delivery are not verified.',
+          getAvailability: () => {
+            const state = availability(true);
+            if (!state.enabled) return state;
+            if (context().tenant !== '_demoemea') return { enabled: false, reason: 'Configure the reviewed _demoemea event schema first.' };
+            if (locationReceipt) return { enabled: false, reason: $('loyaltyLocationStatus').textContent };
+            return currentPushContext() ? { enabled: true } :
+              { enabled: false, reason: 'Ready after notifications are enabled for this profile and browser.' };
+          },
+          run: runAction(sendLocationEntry),
+        },
+      } } : {}),
+    });
   }
   function initLocationDemo() {
     const notification = $('loyaltyPushNotification'), benefit = $('loyaltyFreeCoffee'),
@@ -2847,10 +2963,14 @@
     return restore;
   }
   async function init() {
+    selectedProfileKey = profileKey();
+    if (pendingFeaturedOffers && !matchesFeaturedContext(pendingFeaturedContext)) {
+      pendingFeaturedOffers = null; pendingFeaturedContext = null;
+    }
     initPhoneApp();
     initPreviewMode();
-    $('aepDemoEnvSection').append($('loyaltyApiOptions').content.cloneNode(true));
-    $('aepLabEnvOverlayPanel').prepend($('aepDemoProfileSection'));
+    $('aepDemoExtensions').append($('loyaltyApiOptions').content.cloneNode(true));
+    $('aepDemoExtensions').append(document.querySelector('.loyalty-evidence'));
     const restoreEventTenant = initEventTenantHistory();
     const restoreRegion = initRegionMemory();
     selectedProfileKey = profileKey();
@@ -2870,12 +2990,18 @@
     const webPushEnabled = global.envBarConfig?.features?.webPush === true;
     if (webPushEnabled) {
       const pushButton = $(prefix + 'WebPushRetryBtn');
-      $('aepDemoEnvSection').querySelector('.loyalty-settings').append(pushButton.parentElement);
       pushButton.title = 'Allow notifications and register web push for the loaded test profile using the current Web SDK.';
       pushButton.addEventListener('click', () => void work(registerWebPush));
     }
+    global.envBar.registerActions({ getWebPushAvailability: webPushAvailability, registerWebPush: async () => {
+      if (busy) throw new Error('A profile operation is already in progress. Wait before registering notifications.');
+      const accepted = await work(registerWebPush);
+      if (accepted !== true) throw new Error($('loyaltyStatus').textContent);
+      return true;
+    } });
     if (demoControlsEnabled()) initDemoControls();
     if (locationDemo()) initLocationDemo();
+    registerDemoActions();
     const tags = global.DemoTagsInjection.init({ storagePrefix: prefix, identityEventType: 'lloyds.loyalty.identity.stitch',
       messageSetter: (text, type) => message(text, type === 'error'), infoEcidId: 'infoEcid',
       tagsCompanyId: prefix + 'TagsCompany', tagsPropertyInputId: prefix + 'TagsProperty', tagsPropertyListId: prefix + 'TagsPropertyList',
@@ -2959,13 +3085,15 @@
     }));
     $('loyaltyRun').addEventListener('click', () => { scrollPhoneSection('loyaltyPromotionTitle'); void work(refreshContentAndOffers); });
     $('loyaltyAbandon').addEventListener('click', () => { closeConfiguration(); void work(sendRewardsInterest); });
-    document.addEventListener('click', event => {
-      if (event.target.closest('#cdMicroProfileRunBtn')) { event.preventDefault(); event.stopImmediatePropagation(); if (loaded) void work(refreshContentAndOffers); }
-    }, true);
+    global.SiteCloneDecisioningBoot.setRunAction(async () => {
+      if (!loaded) throw new Error('Look up a test profile before requesting decisions.');
+      if (busy) throw new Error('A profile operation is already in progress. Wait before running decisions.');
+      const result = await work(refreshContentAndOffers);
+      if (!result) throw new Error($('loyaltyStatus').textContent);
+      return result;
+    });
     const anchor = document.querySelector('.mod-demo-top-anchor'), actions = document.querySelector('.tui-live-actions');
     const layout = () => {
-      const toolbarHeight = anchor.querySelector('.lab-env-toolbar').getBoundingClientRect().height;
-      document.body.style.setProperty('--loyalty-config-chrome', (toolbarHeight + actions.getBoundingClientRect().height + 32) + 'px');
       const hidden = anchor.classList.contains('lab-env-top-anchor--docked-hidden') || anchor.classList.contains('lab-env-top-anchor--presenter-strip-hidden');
       const top = hidden ? 0 : anchor.getBoundingClientRect().bottom;
       document.body.style.setProperty('--tui-toolbar-top', top + 'px');

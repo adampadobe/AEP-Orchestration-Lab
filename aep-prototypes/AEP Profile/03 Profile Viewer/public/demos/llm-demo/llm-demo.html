@@ -10,12 +10,25 @@
   <link rel="stylesheet" href="../../mod-demo.css?v=20260603-llm-demo">
   <link rel="stylesheet" href="llm-demo-frame.css?v=20260603-llm-demo">
   <link rel="stylesheet" href="llm-demo.css?v=20260614c">
-  <link rel="stylesheet" href="../../aep-profile-drawer.css?v=20261129-drawer-identifiers">
+  <link rel="stylesheet" href="../../aep-profile-drawer.css?v=shared-demo-contract-v2">
   <link rel="stylesheet" href="../../shared/profile-viewer-modal.css?v=20260603-modal-central">
   <link rel="stylesheet" href="../../aep-theme.css?v=20260423b-fs-helper">
   <link rel="stylesheet" href="../../aep-theme-palettes.css?v=20260416c">
 </head>
 <body class="mod-demo-page llm-demo-page home-dashboard-concierge">
+  <div class="lab-env-top-anchor">
+    <div
+      class="aep-demo-id-inner"
+      data-demo-env-strip-mount="site-clone-shell"
+      data-demo-env-strip-prefix="llmDemo"
+      data-demo-env-strip-ns-id="llmDemoNs"
+      data-demo-env-strip-message-id="llmDemoMessage"
+
+      data-demo-env-strip-variant="spectrum"
+      data-demo-env-strip-bc-bottom="1"
+      data-demo-env-strip-title="Demo environment"
+      data-demo-env-strip-subtitle="Active Configuration"></div>
+  </div>
   <iframe
     id="llmDemoFrame"
     class="mod-demo-site-frame llm-demo-frame"
@@ -68,19 +81,6 @@
 
   <div id="profileViewerModalMount" data-aep-profile-viewer-modal-mount="1"></div>
 
-  <!-- Env bar bootstrap only (global sandbox via AepGlobalSandbox — no top strip) -->
-  <div class="llm-demo-env-bootstrap visually-hidden" aria-hidden="true">
-    <div
-      class="aep-demo-id-inner"
-      data-demo-env-strip-mount="site-clone-minimal"
-      data-demo-env-strip-prefix="llmDemo"
-      data-demo-env-strip-ns-id="llmDemoNs"
-      data-demo-env-strip-message-id="llmDemoMessage"
-      data-demo-env-strip-hide-generator-target="1"
-    ></div>
-    <p id="llmDemoMessage" class="mod-demo-message" role="status" aria-live="polite" hidden></p>
-  </div>
-
   <script src="../../firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -89,13 +89,14 @@
   <script src="../../email-cache.js"></script>
   <script src="../../identity-picker.js"></script>
   <script src="../../shared/profile-viewer-modal.js?v=20260603-modal-central"></script>
-  <script src="../../aep-profile-drawer.js?v=20261129-drawer-identifiers"></script>
-  <script src="../../shared/env-bar.js?v=20261029-customer-evolution"></script>
+  <script src="../../aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
+  <script src="../../shared/env-bar.js?v=shared-demo-contract-v2"></script>
   <script>
     window.envBarConfig = {
       prefix: 'llmDemo',
-      mode: 'minimal',
-      variant: 'classic',
+      mode: 'shell',
+      tags: { managed: true },
+      variant: 'spectrum',
       basePath: '../../',
       features: { webPush: false, bc: false, decisioning: false },
     };

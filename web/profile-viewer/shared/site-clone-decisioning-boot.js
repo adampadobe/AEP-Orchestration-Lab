@@ -7,6 +7,17 @@
 
   var bootResult = null;
   var syncFn = null;
+  var runAction = null;
+
+  function runContentDecision() {
+    if (!isDecisioningEnabled()) throw new Error('Enable Decisioning before running a decision.');
+    if (runAction) return runAction();
+    var api = bootResult && bootResult.runtimeApi;
+    if (!api || typeof api.runContentDecision !== 'function') {
+      throw new Error('Decisioning runtime not configured.');
+    }
+    return api.runContentDecision();
+  }
 
   /** Prefix → site iframe id when it does not match {prefix}SiteFrame. */
   var IFRAME_ID_BY_PREFIX = {
@@ -303,6 +314,7 @@
           namespaceSelectId: nsSelectId,
           tagsStoragePrefix: prefix,
           profileApi: runtimeApi || {},
+          onRunContentDecision: runContentDecision,
         },
       });
     } else if (global.DecisioningProfilePanel && document.getElementById('dpmPanelMount')) {
@@ -321,6 +333,7 @@
           namespaceSelectId: nsSelectId,
           tagsStoragePrefix: prefix,
           profileApi: runtimeApi || {},
+          onRunContentDecision: runContentDecision,
         });
       }
     }
@@ -389,6 +402,11 @@
     boot: boot,
     resolveWiring: resolveDecisioningWiring,
     syncFromProfileLookup: syncFromProfileLookup,
+    setRunAction: function (action) {
+      if (action !== null && typeof action !== 'function') throw new TypeError('Decisioning Run action must be a function.');
+      runAction = action;
+    },
+    runContentDecision: runContentDecision,
   };
 
   global.addEventListener('aep-demo-env-strip-mounted', function () {

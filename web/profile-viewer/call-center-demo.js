@@ -609,6 +609,10 @@
   }
 
   function getEmail() {
+    if (global.AepIdentityPicker && global.AepIdentityPicker.getNamespace('customerEmail') !== 'email') {
+      const context = global.AepProfileDrawer && global.AepProfileDrawer.getCurrentProfileContext();
+      return context && context.email || '';
+    }
     return (customerEmail && customerEmail.value) || '';
   }
 
@@ -620,7 +624,7 @@
   }
 
   function getSelectedGeneratorTarget() {
-    const id = (generatorTargetSelect && selectEl.value) || '';
+    const id = (generatorTargetSelect && generatorTargetSelect.value) || '';
     return generatorTargets.find((t) => t.id === id) || generatorTargets[0] || null;
   }
 
@@ -721,9 +725,10 @@
 
   queryProfileBtn &&
     queryProfileBtn.addEventListener('click', async () => {
-      const email = getEmail().trim();
-      if (!email) {
-        setStatus('Enter a customer email first.', 'error');
+      const identifier = customerEmail ? customerEmail.value.trim() : '';
+      const namespace = global.AepIdentityPicker ? global.AepIdentityPicker.getNamespace('customerEmail') : 'email';
+      if (!identifier) {
+        setStatus('Enter a profile identifier first.', 'error');
         return;
       }
       if (!window.AepProfileDrawer) {
@@ -737,15 +742,18 @@
       updateSessionTimerEl();
       let profileResult = null;
       try {
-        profileResult = await window.AepProfileDrawer.loadProfileDataForDrawer(email, {
+        profileResult = await window.AepProfileDrawer.loadProfileDataForDrawer(identifier, {
+          namespace,
           onUserMessage: setStatus,
           addEmailOnSuccess: true,
         });
+        const email = getEmail().trim();
         if (profileResult && profileResult.ok && profileResult.found) {
           try {
-            await sendApplicationLoginExperienceEvent(email);
+            if (email) await sendApplicationLoginExperienceEvent(email);
             setStatus(
-              'Profile loaded. Sent ' + demoApplicationLoginEventType() + ' to AEP (with ECID when available).',
+              email ? 'Profile loaded. Sent ' + demoApplicationLoginEventType() + ' to AEP (with ECID when available).'
+                : 'Profile loaded without an email. No login event was sent.',
               'success',
             );
           } catch (loginErr) {
@@ -764,7 +772,7 @@
             activateWorkspaceTab('details');
           });
         } else if (profileResult && profileResult.ok && !profileResult.found) {
-          setStatus('No profile in store for this email. Try another address or seed data in the sandbox.', 'warn');
+          setStatus('No profile found for this identifier. Try another identity or seed data in the sandbox.', 'warn');
           resetIdleAgentUi();
         }
         if (ccScreenPop && ccScreenPopName && profileResult && profileResult.found) {

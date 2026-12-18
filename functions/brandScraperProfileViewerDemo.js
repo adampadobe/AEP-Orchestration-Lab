@@ -151,7 +151,7 @@ function buildShellHtml({ fileSlug, record, snapshotRelPath }) {
   <link rel="stylesheet" href="mod-demo.css?v=20260526-bc-env-grid">
   <link rel="stylesheet" href="site-clone-bc.css?v=20260614-modal-dock-parity">
   <link rel="stylesheet" href="brand-concierge-controls.css?v=20260520-bc-controls">
-  <link rel="stylesheet" href="aep-profile-drawer.css?v=20261129-drawer-identifiers">
+  <link rel="stylesheet" href="aep-profile-drawer.css?v=shared-demo-contract-v2">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css?v=20260601-modal-central">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260416c">
@@ -180,7 +180,7 @@ function buildShellHtml({ fileSlug, record, snapshotRelPath }) {
         data-demo-env-strip-selected-script-id="${prefix}SelectedScript"
         data-demo-env-strip-script-preview-class="mod-demo-script-preview"
         data-demo-env-strip-message-id="${messageId}"
-        data-demo-env-strip-profile-btn-label="Look up profile"
+        data-demo-env-strip-profile-btn-label="Load profile"
         data-demo-env-strip-bc-bottom="1"
         data-demo-env-strip-disclaimer="Brand scrape demo — embedded snapshot from uploaded or scraped brand content.${siteLink} Not affiliated with ${escapeHtml(brand)}."></div>
     </div>
@@ -232,9 +232,9 @@ function buildShellHtml({ fileSlug, record, snapshotRelPath }) {
   <script src="identity-picker.js"></script>
   <script src="email-engagement-metrics.js"></script>
   <script src="shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
-  <script src="aep-profile-drawer.js?v=20261129-drawer-identifiers"></script>
+  <script src="aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="shared/env-bar.js?v=20261029-customer-evolution"></script>
+  <script src="shared/env-bar.js?v=shared-demo-contract-v2"></script>
   <script>
     window.envBarConfig = { prefix: '${prefix}', variant: 'spectrum', features: { webPush: true, bc: true, decisioning: true }, labCoreScript: 'brand-scraper-site-clone-lab-core.js?v=20260701-site-clone-login' };
     window.SiteCloneDemoEnv = {
@@ -294,7 +294,7 @@ function buildMobileShellHtml({ fileSlug, record, snapshotRelPath }) {
   <link rel="stylesheet" href="shared/mobile-demo-shell.css?v=20260622-mobile-env-fs">
   <link rel="stylesheet" href="site-clone-bc.css?v=20260614-modal-dock-parity">
   <link rel="stylesheet" href="brand-concierge-controls.css?v=20260520-bc-controls">
-  <link rel="stylesheet" href="aep-profile-drawer.css?v=20261129-drawer-identifiers">
+  <link rel="stylesheet" href="aep-profile-drawer.css?v=shared-demo-contract-v2">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css?v=20260601-modal-central">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260416c">
@@ -338,7 +338,7 @@ function buildMobileShellHtml({ fileSlug, record, snapshotRelPath }) {
         data-demo-env-strip-selected-script-id="${prefix}SelectedScript"
         data-demo-env-strip-script-preview-class="mod-demo-script-preview"
         data-demo-env-strip-message-id="${messageId}"
-        data-demo-env-strip-profile-btn-label="Look up profile"
+        data-demo-env-strip-profile-btn-label="Load profile"
         data-demo-env-strip-bc-bottom="1"
         data-demo-env-strip-disclaimer="Brand scrape mobile demo — the captured site rendered at phone viewport dimensions.${siteLink} Not affiliated with ${escapeHtml(brand)}."></div>
     </section>
@@ -399,9 +399,9 @@ function buildMobileShellHtml({ fileSlug, record, snapshotRelPath }) {
   <script src="identity-picker.js"></script>
   <script src="email-engagement-metrics.js"></script>
   <script src="shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
-  <script src="aep-profile-drawer.js?v=20261129-drawer-identifiers"></script>
+  <script src="aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="shared/env-bar.js?v=20261029-customer-evolution"></script>
+  <script src="shared/env-bar.js?v=shared-demo-contract-v2"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}', variant: 'spectrum', features: { webPush: true, bc: true, decisioning: true },

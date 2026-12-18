@@ -22,7 +22,8 @@ function htmlFiles(dir) {
   });
 }
 
-const consumers = [...htmlFiles(pv), path.join(root, 'functions/brandScraperProfileViewerDemo.js')];
+const consumers = [...htmlFiles(pv), path.join(root, 'functions/brandScraperProfileViewerDemo.js'),
+  path.join(root, 'scripts/scaffold-site-clone-demo.mjs')];
 const changed = [];
 for (const filename of consumers) {
   const before = fs.readFileSync(filename, 'utf8');
@@ -36,6 +37,13 @@ for (const filename of consumers) {
         const name = prefix.match(/([^/"]+)\.js$/)?.[1];
         return prefix + '?v=' + (manifest.pageAssets?.[name] || manifest.assets.visitorReset) + suffix;
       });
+  }
+  if (before.includes('shared/env-bar.js') || filename.endsWith('scaffold-site-clone-demo.mjs')) {
+    for (const [name, version] of Object.entries(manifest.pageAssets || {})) {
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      after = after.replace(new RegExp('(' + escaped + '\\.(?:js|css))(?:\\?[^"\\\'<>\\s]*)?(?=["\\\'])', 'g'),
+        '$1?v=' + version);
+    }
   }
   if (before === after) continue;
   changed.push(path.relative(root, filename));

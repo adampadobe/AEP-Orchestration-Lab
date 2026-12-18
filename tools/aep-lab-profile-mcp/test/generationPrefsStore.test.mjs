@@ -122,3 +122,10 @@ test('email scaling matches the Profile Viewer plus-addressing convention', () =
     'adam+demo-15042026-2@example.com',
   );
 });
+
+test('MCP uses the same UTC boundary as Portal/Functions even outside UTC', () => {
+  const date = new Date('2026-10-16T00:30:00+02:00');
+  assert.equal(generationPrefsInternals.todayYmd(date), '20261015');
+  assert.equal(generationPrefsInternals.scaleEmail('adam+demo@example.com', 2, date),
+    'adam+demo-15102026-2@example.com');
+});

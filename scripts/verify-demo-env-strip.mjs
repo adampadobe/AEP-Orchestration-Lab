@@ -43,20 +43,6 @@ const ENV_STRIP_EXCEPTION_HTML = [];
 
 const ENV_STRIP_EXCEPTION_BASENAME_RE = [];
 
-const MINIMAL_ENV_BAR_HTML = [
-  'call-center-demo.html',
-  'demos/llm-demo/llm-demo.html',
-];
-
-const SANDBOX_ONLY_ENV_BAR_HTML = [
-  'fnb-demo.html',
-  'fnb-business-banking.html',
-  'fnb-business-accounts.html',
-  'fnb-gold-business-thank-you.html',
-  'fnb-platinum-business-thank-you.html',
-  'call-centre-demo-v1.html',
-];
-
 const SITE_CLONE_DEMO_HTML = [
   'jet2-loyalty-demo.html',
   'lloyds-loyalty-demo.html',
@@ -243,59 +229,22 @@ for (const rel of ENV_STRIP_EXCEPTION_HTML) {
   }
 }
 
-for (const rel of MINIMAL_ENV_BAR_HTML) {
-  const abs = path.join(pv, rel);
-  if (!fs.existsSync(abs)) {
-    fail(`Missing minimal env bar HTML: ${rel}`);
-    continue;
-  }
-  const html = read(rel);
-  const envBarHref = envBarHrefFor(rel);
-  if (!html.includes(envBarHref)) {
-    fail(`${rel}: minimal demo must load ${ENV_BAR_JS}`);
-  }
-  if (!html.includes(`env-bar.js?v=${ENV_BAR_MANIFEST}`)) {
-    fail(`${rel}: env-bar.js cache bust must be ?v=${ENV_BAR_MANIFEST}`);
-  }
-  if (!html.includes('envBarConfig')) {
-    fail(`${rel}: minimal demo must set window.envBarConfig`);
-  }
-  if (!html.includes('data-demo-env-strip-mount="site-clone-minimal"')) {
-    fail(`${rel}: minimal demo must use site-clone-minimal mount`);
-  }
-  if (html.includes('id="aepDemoEnvSection"') && html.includes('data-demo-env-strip-mount="site-clone-minimal"')) {
-    fail(`${rel}: inline aepDemoEnvSection with site-clone-minimal — env bar must be JS-mounted only`);
-  }
-  if (/href="[^"]*\/aep-demo-env-bar\.css/.test(html) || /href="aep-demo-env-bar\.css/.test(html)) {
-    fail(`${rel}: must not load aep-demo-env-bar.css directly — use ${ENV_BAR_JS}`);
-  }
-  if (html.includes('aep-demo-env-bar.js') && !html.includes('shared/env-bar.js')) {
-    fail(`${rel}: must not load aep-demo-env-bar.js directly — use ${ENV_BAR_JS}`);
-  }
-}
-
-for (const rel of SANDBOX_ONLY_ENV_BAR_HTML) {
-  const abs = path.join(pv, rel);
-  if (!fs.existsSync(abs)) {
-    fail(`Missing sandbox-only env bar HTML: ${rel}`);
-    continue;
-  }
-  const html = read(rel);
-  const envBarHref = envBarHrefFor(rel);
-  if (!html.includes(envBarHref)) {
-    fail(`${rel}: sandbox-only demo must load ${ENV_BAR_JS}`);
-  }
-  if (!html.includes('data-demo-env-strip-mount="site-clone-sandbox-only"')) {
-    fail(`${rel}: sandbox-only demo must use site-clone-sandbox-only mount`);
-  }
-  if (/href="[^"]*\/aep-demo-env-bar\.css/.test(html) || /href="aep-demo-env-bar\.css/.test(html)) {
-    fail(`${rel}: must not load aep-demo-env-bar.css directly — use ${ENV_BAR_JS}`);
-  }
-}
-
-for (const rel of walkHtml(pv)) {
+let consumerCount = 0;
+for (const rel of walkHtml(pv, [], new Set(['node_modules']))) {
   const html = read(rel);
   if (/<script[^>]+src=["'][^"']*shared\/env-bar\.js/.test(html)) {
+    consumerCount += 1;
+    if ((html.match(/data-demo-env-strip-mount="site-clone-shell"/g) || []).length !== 1) {
+      fail(`${rel}: every loader consumer must have exactly one common shell mount`);
+    }
+    if (/data-demo-env-strip-mount="site-clone-(?:minimal|sandbox-only)"/.test(html)) {
+      fail(`${rel}: reduced private control inventories are no longer supported`);
+    }
+    if (/(?:tui-decisioning-drawer\.(?:js|css)|id="loyaltyCreateProfile"|id="loyaltyRegistrationForm")/.test(html)) {
+      fail(`${rel}: use the canonical drawer and shared profile generator, not a private fork`);
+    }
+    if (!html.includes('aep-profile-drawer.js')) fail(`${rel}: missing canonical profile drawer`);
+    if (!html.includes('envBarConfig')) fail(`${rel}: missing shared loader configuration`);
     if (!html.includes(`env-bar.js?v=${ENV_BAR_MANIFEST}`)) {
       fail(`${rel}: shared loader version must match ${ENV_BAR_MANIFEST}`);
     }
@@ -306,7 +255,6 @@ for (const rel of walkHtml(pv)) {
     if (forbidden) fail(`${rel}: must not preload ${forbidden} alongside ${ENV_BAR_JS}`);
   }
   if (isEnvStripException(rel) || SITE_CLONE_DEMO_HTML.includes(rel)) continue;
-  if (MINIMAL_ENV_BAR_HTML.includes(rel) || SANDBOX_ONLY_ENV_BAR_HTML.includes(rel)) continue;
   if (/href="[^"]*\/aep-demo-env-bar\.css/.test(html) || /href="aep-demo-env-bar\.css/.test(html)) {
     fail(`${rel}: must not load aep-demo-env-bar.css directly — use shared/env-bar.js`);
   }
@@ -317,6 +265,8 @@ for (const rel of walkHtml(pv)) {
     fail(`${rel}: site-clone-tags mount without site-clone-shell — use centralized env bar`);
   }
 }
+
+if (consumerCount < 58) fail(`Expected at least 58 shared-bar consumers; found ${consumerCount}`);
 
 for (const rel of SITE_CLONE_DEMO_HTML) {
   if (isEnvStripException(rel)) {
@@ -432,9 +382,18 @@ for (const rel of SITE_CLONE_DEMO_JS) {
 for (const cssFile of walkCss(pv)) {
   const rel = path.relative(pv, cssFile).replace(/\\/g, '/');
   if (CSS_DRIFT_ALLOWLIST.has(rel)) continue;
-  const text = fs.readFileSync(cssFile, 'utf8');
+  const text = fs.readFileSync(cssFile, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   for (const { re, label } of FORBIDDEN_CSS_PATTERNS) {
     if (re.test(text)) fail(`${rel}: ${label}`);
+  }
+  if (!rel.includes('/')) {
+    for (const selector of text.match(/[^{}]+(?=\{)/g) || []) {
+      if (selector.includes('~') || selector.includes('+')) continue;
+      if (/(?:\.lab-env-(?:top-anchor|overlay-panel|toolbar)|#aepLabEnvOverlayPanel|#aepDemoEnvSection|\.spectrum-env-profile)/.test(selector)) {
+        fail(`${rel}: private common-bar layout override (change the shared bar instead)`);
+        break;
+      }
+    }
   }
 }
 
@@ -556,5 +515,5 @@ if (failed) {
   process.exit(1);
 }
 console.log(
-  `verify-demo-env-strip: OK (${SITE_CLONE_DEMO_HTML.length} site-clone demos, ${MIGRATED_TO_ENV_BAR_HTML.size} on shared/env-bar.js, ${MINIMAL_ENV_BAR_HTML.length} minimal + ${SANDBOX_ONLY_ENV_BAR_HTML.length} sandbox-only, ${ENV_BAR_REDIRECT_HTML.length} redirect stubs, ${ENV_STRIP_EXCEPTION_HTML.length} legacy exceptions, no env strip drift)`,
+  `verify-demo-env-strip: OK (${consumerCount} common-shell consumers, ${ENV_BAR_REDIRECT_HTML.length} redirect stubs, no env strip drift)`,
 );

@@ -84,16 +84,26 @@ async function main() {
       });
       const page = await context.newPage();
       const clickAction = async id => {
-        await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
-        if (!await page.locator('#loyaltyLocationPanel').isVisible()) await page.locator('#loyaltyLocationToggle').click();
-        await page.locator(id).click();
-        await page.evaluate(() => document.getElementById('loyaltyLocationPanel').hidePopover());
+        await page.evaluate(() => {
+          window.envBar.openOverlay();
+          const toggle = document.getElementById('aepDemoActionsEnabledToggle');
+          if (!toggle.checked) toggle.click();
+          window.EnvBarCompact.closeOverlay({ force: true });
+        });
+        if (!await page.locator('#aepDemoActionsPanel').isVisible()) await page.locator('#aepDemoActionsTrigger').click();
+        await page.locator('[data-demo-action="' + ({ '#loyaltyRefresh': 'read-loyalty', '#loyaltyRun': 'refresh-content' })[id] + '"]').click();
+        await page.evaluate(() => document.getElementById('aepDemoActionsPanel').hidePopover());
       };
       const consoleMessages = [];
       page.on('console', message => consoleMessages.push(message.text()));
       page.on('pageerror', error => errors.push(error.message));
       await page.goto(origin + '/profile-viewer/' + customer + '-loyalty-demo.html');
-      await page.waitForFunction(() => document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
+      await page.waitForFunction(() => document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'))
+        .catch(async error => {
+          console.error('Loyalty fixture initialization failed', { customer, errors,
+            status: await page.locator('#loyaltyStatus').textContent(), console: consoleMessages.slice(-8) });
+          throw error;
+        });
       assert.equal(await page.locator('.loyalty-offer-inspector').evaluate(element => element.open), false);
       await page.locator('.loyalty-offer-inspector > summary').press('Enter');
       assert.equal(await page.locator('#loyaltyReturnedOffers').isVisible(), true);
@@ -358,6 +368,7 @@ async function main() {
           const item = proposition.items[0];
           if (!Array.isArray(item.data.content)) return;
           window.__emitFeatured = () => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
+            context: window.LoyaltyDemoFeaturedOffers.getContext(),
             offers: item.data.content.map(offer => ({ ...offer, propositionId: proposition.id, propositionItemId: item.id,
               propositionScope: proposition.scope, propositionScopeDetails: proposition.scopeDetails })),
           } }));
@@ -431,12 +442,14 @@ async function main() {
       assert.equal(await page.locator('#loyaltyFeaturedOffers').innerHTML(), unchangedCards, 'Same offers preserve the rendered carousel');
       assert.equal(await page.evaluate(() => __featuredDisplays[3].xdm._experience.decisioning.propositions[0].id),
         'new-original-proposition-same-offers', 'Unchanged cards use the latest original attribution');
-      await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers: [{
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
+        context: window.LoyaltyDemoFeaturedOffers.getContext(), offers: [{
         id: 'invented-not-in-adobe-content', merchant: 'Fixture', title: 'Not delivered by Adobe',
         propositionId: __featuredFixture.id, propositionItemId: 'original-wrapper-item',
       }] } })));
       await page.waitForFunction(() => LoyaltyDemoFeaturedDisplayDebug.getLatest()?.error?.includes('not present in original Adobe'));
       await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
+        context: window.LoyaltyDemoFeaturedOffers.getContext(),
         offers: __featuredFixture.items[0].data.content.map(offer => ({ ...offer,
           propositionId: 'stale-proposition', propositionItemId: 'original-wrapper-item' })),
       } })));
@@ -484,6 +497,8 @@ async function main() {
         window.__otherLifecycleCard = __makeLifecycleCard('launch', 'independent-fixture');
         window.__lifecyclePackets = [__makeLifecycleCard('launch'), __otherLifecycleCard];
         document.querySelector('.loyalty-phone-nav [data-phone-view="rewards"]').click();
+        const enabled = document.getElementById('siteCloneDecisioningEnabledToggle');
+        enabled.checked = true; enabled.dispatchEvent(new Event('change', { bubbles: true }));
         document.getElementById('cdMicroProfileRunBtn').click();
       });
       const lifecycleCard = page.locator('#ContentCardContainerLoyalty article').first();

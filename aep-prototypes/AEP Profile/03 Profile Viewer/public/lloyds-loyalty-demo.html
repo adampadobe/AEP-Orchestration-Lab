@@ -8,11 +8,11 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css?v=20261119-loyalty-palette">
   <link rel="stylesheet" href="mod-demo.css">
-  <link rel="stylesheet" href="tui-decisioning-drawer.css?v=20261129-drawer-identifiers">
+  <link rel="stylesheet" href="aep-profile-drawer.css?v=shared-demo-contract-v2">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css">
   <link rel="stylesheet" href="decisioning-profile-hero.css?v=20261129-drawer-identifiers">
-  <link rel="stylesheet" href="tui-decisioning-demo.css?v=20261028-single-row-tabs">
-  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=20261213-registration">
+  <link rel="stylesheet" href="tui-decisioning-demo.css?v=shared-demo-contract-v2">
+  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=shared-demo-contract-v2">
   <link rel="stylesheet" href="aep-theme.css?v=20261119-loyalty-palette">
 </head>
 <body class="mod-demo-page home-dashboard-concierge tui-demo-shell lloyds-loyalty-page loyalty-demo-controls lloyds-location-demo">
@@ -34,41 +34,6 @@
       <p id="loyaltyNotificationStatus" role="status" aria-live="polite">Load a profile to enable notifications.</p>
     </div>
   </template>
-  <button id="loyaltyCreateProfile" class="spectrum-btn spectrum-btn--secondary" type="button">+ Create Demo Profile</button>
-  <div id="loyaltyRegistrationPanel" class="loyalty-registration-panel">
-    <p id="loyaltyRegistrationStatus" role="status" aria-live="polite"></p>
-    <p id="loyaltyRegistrationReadiness">Profile: not verified. Loyalty: not verified. Journey: not verified.</p>
-    <div id="loyaltyRegistrationRecovery" hidden>
-      <button id="loyaltyRegistrationWait" type="button">Keep waiting</button>
-      <button id="loyaltyRegistrationRetry" type="button">Retry lookup</button>
-      <button id="loyaltyRegistrationCopy" type="button">Copy details</button>
-    </div>
-    <pre id="loyaltyRegistrationDetails"></pre>
-  </div>
-  <dialog id="loyaltyRegistrationDialog" class="loyalty-registration-dialog" aria-labelledby="loyaltyRegistrationTitle">
-    <header><h2 id="loyaltyRegistrationTitle">Create Demo Profile</h2>
-      <button id="loyaltyRegistrationClose" type="button" aria-label="Close registration">&times;</button></header>
-    <form id="loyaltyRegistrationForm">
-      <p id="loyaltyRegistrationFormStatus" role="alert"></p>
-      <div class="loyalty-registration-fields">
-        <label>First name<input id="loyaltyRegistrationFirstName" required maxlength="100" autocomplete="given-name"></label>
-        <label>Last name<input id="loyaltyRegistrationLastName" required maxlength="100" autocomplete="family-name"></label>
-        <label>Email<input id="loyaltyRegistrationEmail" type="email" required maxlength="254"></label>
-        <label>Customer ID<input id="loyaltyRegistrationCustomerId" required maxlength="100"></label>
-        <label>Propensity (0–100)<input id="loyaltyRegistrationPropensity" type="number" min="0" max="100" step="any" value="50" required></label>
-        <label>Loyalty points<input id="loyaltyRegistrationPoints" type="number" min="0" step="1" value="0" required></label>
-        <label>Loyalty ID<input id="loyaltyRegistrationLoyaltyId" required maxlength="100"></label>
-      </div>
-      <details><summary>Test email convention for this sandbox</summary>
-        <label>Prefix<input id="loyaltyRegistrationEmailPrefix"></label>
-        <label>Domain<input id="loyaltyRegistrationEmailDomain"></label>
-        <button id="loyaltyRegistrationEmailConvention" type="button">Generate identifiers</button>
-      </details>
-      <label><input type="checkbox" required> Consent yes to all data collection, sharing, personalisation and marketing channels for this test profile.</label>
-      <p>Creates a genuine AEP test profile. Resets Adobe identity for this organization on this origin; other open demos are invalidated. Existing profiles are not deleted. Does not enroll in Loyalty or enter a journey automatically.</p>
-      <button id="loyaltyRegistrationSubmit" type="submit">Create Profile</button>
-    </form>
-  </dialog>
   <header class="tui-live-actions" aria-label="Loyalty demo controls">
     <div class="tui-lab-brand"><strong class="lloyds-wordmark">LLOYDS</strong><span>Loyalty lab</span></div>
     <div class="tui-action-controls">
@@ -357,25 +322,25 @@
   <script src="identity-picker.js"></script>
   <script src="email-engagement-metrics.js"></script>
   <script src="shared/profile-viewer-modal.js"></script>
-  <script src="tui-decisioning-attribution.js?v=20261207-content-card-labels"></script>
-  <script src="tui-decisioning-drawer.js?v=20261207-content-card-labels"></script>
+  <script src="tui-decisioning-attribution.js?v=shared-demo-contract-v2"></script>
+  <script src="aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="aep-demo-generator-targets.js"></script>
   <script src="lloyds-loyalty-model.js?v=20261129-spend-guard"></script>
   <script src="schema-viewer-demo-check.js?v=20261130-demo-schema-check"></script>
   <script src="tui-decisioning-profile.js?v=20261109-hospitality"></script>
-  <script src="tui-profile-hero.js?v=20261207-shared-controls"></script>
+  <script src="tui-profile-hero.js?v=shared-demo-contract-v2"></script>
   <script src="aep-demo-web-push.js?v=20261128-location-moment"></script>
-  <script src="lloyds-demo-registration.js?v=20261213-registration"></script>
+  <script src="lloyds-demo-registration.js?v=shared-demo-contract-v2"></script>
   <script>
     window.envBarConfig = {
       prefix: 'lloydsLoyalty', variant: 'spectrum', localOverride: true, firestoreListen: false,
       features: { webPush: true, bc: false, target: false, decisioning: true },
       decisioning: { useParentDocument: true, manageMounts: false, mountLayoutPreset: 'generic',
-        runtimeScript: 'tui-decisioning-runtime.js', autoRunDecisioning: false, viewName: 'Lloyds Loyalty' },
-      labCoreScript: 'lloyds-loyalty-demo.js?v=20261213-registration'
+        runtimeScript: 'tui-decisioning-runtime.js?v=shared-demo-contract-v2', autoRunDecisioning: false, viewName: 'Lloyds Loyalty' },
+      labCoreScript: 'lloyds-loyalty-demo.js?v=shared-demo-contract-v2'
     };
   </script>
-  <script src="shared/env-bar.js?v=20261029-customer-evolution"></script>
+  <script src="shared/env-bar.js?v=shared-demo-contract-v2"></script>
   <script src="aep-lab-nav.js?v=20261123-qatar-loyalty"></script>
   <script src="aep-theme.js" defer></script>
 </body>

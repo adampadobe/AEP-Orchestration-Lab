@@ -6,6 +6,36 @@
  * @see docs/demo-env-strip-standard.md
  */
 
+body[data-lab-env-shared-page] {
+  padding-block-start: var(--env-bar-height, 3rem);
+}
+
+html:is([data-demo-presenter], [data-armcom-presenter]) .lab-env-top-anchor:not(.lab-env-top-anchor--expanded):not(.lab-env-top-anchor--pinned) .lab-env-overlay-panel {
+  display: none !important;
+}
+
+html:is([data-demo-presenter-success], [data-armcom-presenter-success]) .env-bar-dock-btn {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+html:is([data-demo-presenter-config-error], [data-armcom-presenter-config-error]) .lab-env-top-anchor :is(.lab-env-id-banner, [class*='-demo-id-banner'], .lab-env-toolbar, .lab-env-toolbar__actions, button, a, select) {
+  pointer-events: auto;
+}
+
+html:is([data-demo-presenter-config-error], [data-armcom-presenter-config-error]) .lab-env-config-btn {
+  display: inline-flex;
+}
+
+.lab-env-chip--ecid {
+  font-variant-numeric: tabular-nums;
+  max-width: min(9rem, 38vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mod-demo-top-anchor,
 [class*='-demo-top-anchor'],
 .mobile-demo-shell-env-anchor,
@@ -547,7 +577,9 @@ body[data-lab-menu-button-only][data-lab-menu-user-open] .dashboard-sidebar {
 }
 
 .lab-env-top-anchor--profile-only .lab-env-overlay-panel #aepDemoEnvSection,
-.lab-env-top-anchor--profile-only .lab-env-overlay-panel .aep-demo-env-section {
+.lab-env-top-anchor--profile-only .lab-env-overlay-panel .aep-demo-env-section,
+.lab-env-top-anchor--profile-only .lab-env-overlay-panel #aepDemoExtensions,
+.lab-env-overlay-panel--profile-only #aepDemoExtensions {
   display: none !important;
 }
 

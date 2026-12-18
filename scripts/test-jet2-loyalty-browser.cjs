@@ -144,17 +144,32 @@ async function main() {
     await restoredContext.close();
     restoredTagsFixture = false;
     const page = await context.newPage();
+    const clickDemoAction = async id => {
+      await page.evaluate(() => {
+        window.envBar.openOverlay();
+        const toggle = document.getElementById('aepDemoActionsEnabledToggle');
+        if (!toggle.checked) toggle.click();
+        window.EnvBarCompact.closeOverlay({ force: true });
+      });
+      if (!await page.locator('#aepDemoActionsPanel').isVisible()) await page.locator('#aepDemoActionsTrigger').click();
+      await page.locator('[data-demo-action="' + id + '"]').click();
+      await page.evaluate(() => document.getElementById('aepDemoActionsPanel').hidePopover());
+    };
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(origin + '/profile-viewer/jet2-loyalty-demo.html');
     await page.waitForFunction(() => document.getElementById('loyaltyRetryProfile'));
     assert.equal(await page.locator('.tui-live-actions #loyaltyRun, .tui-live-actions #loyaltyRefresh, .tui-live-actions #loyaltyAbandon').count(), 0);
     assert.equal(await page.locator('#loyaltyLocationPanel #loyaltyRun, #loyaltyLocationPanel #loyaltyRefresh, #loyaltyLocationPanel #loyaltyAbandon').count(), 3);
     assert.equal(await page.locator('#loyaltyLocationPanel #loyaltyLocationEntry').count(), 1);
-    assert.equal(await page.locator('#loyaltyProfileActions #queryProfileBtn + #loyaltyNotificationControl #jet2LoyaltyWebPushRetryBtn').count(), 1,
-      'Load profile and the existing shared notification button are adjacent');
+    assert.equal(await page.locator('#aepDemoActionsPanel [data-demo-action="location-entry"]').count(), 0,
+      'Jet2 does not inherit the Lloyds coffee-location scenario');
+    assert.equal(await page.locator('#aepDemoProfileActions #queryProfileBtn').count(), 1);
+    assert.equal(await page.locator('.spectrum-env-card--notifications #aepDemoRegisterPushBtn').count(), 1,
+      'Notifications use the common settings action, not a private loyalty wrapper');
     assert.equal(await page.locator('#loyaltyPushNotification, #loyaltyFreeCoffee').count(), 0,
       'Jet2 control parity does not copy the Lloyds coffee redemption experience');
-    assert.equal(await page.locator('#aepLabEnvOverlayPanel [data-env-overlay-footer] .loyalty-evidence').count(), 1);
+    assert.equal(await page.locator('#aepDemoExtensions .loyalty-evidence').count(), 1);
+    await page.evaluate(() => document.getElementById('aepDemoActionsEnabledToggle').click());
     assert.equal(await page.title(), 'Jet2holidays | Loyalty');
     assert.equal(await page.locator('#jet2LoyaltyNs').count(), 1);
     assert.equal(await page.locator('#lloydsLoyaltyNs').count(), 0, 'Jet2 owns independent environment/identity controls');
@@ -255,11 +270,17 @@ async function main() {
       title: 'Independent Decisioning fixture ' + index, propositionId: 'jet2-featured-proposition-' + index,
       propositionItemId: 'jet2-featured-item-' + index,
     }));
-    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers } })), featuredOffers);
+    await page.evaluate(offers => window.dispatchEvent(new CustomEvent('ajo:featured-offers', {
+      detail: { offers, context: window.LoyaltyDemoFeaturedOffers.getContext() },
+    })), featuredOffers);
     assert.deepEqual(await page.locator('.loyalty-featured-body h4').allTextContents(),
       featuredOffers.map(offer => offer.title), 'All returned offers retain Adobe order without a count cap');
     assert.deepEqual(await page.locator('#loyaltyReturnedOffers pre').evaluateAll(elements =>
       elements.map(element => JSON.parse(element.textContent))), featuredOffers, 'All items retain individual attribution in Profile offers');
+    await page.evaluate(() => {
+      const toggle = document.getElementById('aepDemoActionsEnabledToggle');
+      if (!toggle.checked) toggle.click();
+    });
     const featured = await page.locator('#loyaltyFeaturedOffers').innerHTML();
     for (const width of [1500, 390]) {
       await page.setViewportSize({ width, height: 1100 });
@@ -275,30 +296,30 @@ async function main() {
         assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), false);
         assert.equal(await page.locator('#customerEmail').isVisible(), true);
         assert.equal(await page.locator('.loyalty-evidence').isVisible(), false);
-        const load = await page.locator('#queryProfileBtn').boundingBox();
-        const enable = await page.locator('#jet2LoyaltyWebPushRetryBtn').boundingBox();
-        assert.ok(Math.abs(load.y - enable.y) < 3, 'Profile and notification actions share a row in ' + width + '/' + theme);
+        assert.equal(await page.locator('#aepDemoProfileActions #queryProfileBtn').isVisible(), true);
+        assert.equal(await page.locator('#aepDemoRegisterPushBtn').isVisible(), false,
+          'Common notification settings remain in the full setup view in ' + width + '/' + theme);
         if (process.env.AEP_JET2_SCREENSHOTS) await page.screenshot({
           path: path.join(process.env.AEP_JET2_SCREENSHOTS, `jet2-profile-controls-${width}-${theme}.png`),
         });
         await page.locator('#aepLabEnvDockToolbarBtn').click();
         await page.waitForFunction(() => document.querySelector('.tui-live-actions').getBoundingClientRect().top < 1);
-        const toggle = page.locator('#loyaltyLocationToggle'), before = await toggle.boundingBox();
+        const toggle = page.locator('#aepDemoActionsTrigger'), before = await toggle.boundingBox();
         await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
         await page.mouse.down();
         const pressed = await toggle.boundingBox();
         assert.ok(Math.abs(pressed.y - before.y) < 1 && Math.abs(pressed.x - before.x) < 1,
           'Demo actions stays fixed while pressed in ' + width + '/' + theme);
         await page.mouse.up();
-        await page.waitForFunction(() => document.getElementById('loyaltyLocationToggle').getAttribute('aria-expanded') === 'true');
-        const panel = await page.locator('#loyaltyLocationPanel').boundingBox();
+        await page.waitForFunction(() => document.getElementById('aepDemoActionsTrigger').getAttribute('aria-expanded') === 'true');
+        const panel = await page.locator('#aepDemoActionsPanel').boundingBox();
         assert.ok(panel.x >= 0 && panel.x + panel.width <= width && panel.y >= 0 && panel.y + panel.height <= 1100,
           'Demo actions fits the viewport in ' + width + '/' + theme);
         if (process.env.AEP_JET2_SCREENSHOTS) await page.screenshot({
           path: path.join(process.env.AEP_JET2_SCREENSHOTS, `jet2-demo-actions-${width}-${theme}.png`),
         });
         await page.keyboard.press('Escape');
-        assert.equal(await page.evaluate(() => document.activeElement.id), 'loyaltyLocationToggle',
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'aepDemoActionsTrigger',
           'Dismissing Demo actions restores focus to its side button');
         await page.mouse.move(0, 0);
         await page.locator('#profileHoverZone').dispatchEvent('mouseleave');
@@ -520,6 +541,7 @@ async function main() {
     assert.ok(failureDiagnostics.some(entry => entry.event === 'operation-failed'));
     assert.equal(JSON.stringify(failureDiagnostics).includes('qatar-fixture@example.invalid'), false);
     assert.equal(JSON.stringify(failureDiagnostics).includes('identifier='), false);
+    await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
     await page.locator('#loyaltyRetryProfile').click();
     await page.waitForFunction(() => !document.getElementById('loyaltyRetryProfile').disabled);
     assert.equal(await page.locator('#loyaltyRetryProfile').isVisible(), true, 'Failed explicit retry remains recoverable');
@@ -540,10 +562,10 @@ async function main() {
     assert.deepEqual(await page.evaluate(() => window.__qatarSdkEvents), [], 'Lookup retry never sends SDK events');
     assert.ok(profileReads.slice(-3).every(read => read.identifier === 'qatar-fixture@example.invalid'),
       'Read retries preserve the selected identity');
-    await page.locator('#loyaltyRun').click();
+    await clickDemoAction('refresh-content');
     await page.waitForFunction(() => document.querySelectorAll('#ContentCardContainerLoyalty article').length === 2 &&
       !document.getElementById('queryProfileBtn').disabled);
-    await page.locator('#loyaltyRefresh').click();
+    await clickDemoAction('read-loyalty');
     await page.waitForFunction(() => document.querySelector('#loyaltyTasks [data-spend-purchase]') &&
       !document.getElementById('queryProfileBtn').disabled);
     assert.equal(stateReads.at(-1).profile_id, 'jet2-member-fixture');
@@ -585,6 +607,11 @@ async function main() {
       toggle.checked = true;
       toggle.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    await page.locator('#dpmPanelTrigger').waitFor({ state: 'visible' });
+    const mountedApply = await page.locator('#cdMicroProfileApply').elementHandle();
+    await page.waitForTimeout(1300);
+    assert.equal(await mountedApply.evaluate(button => button.isConnected), true,
+      'Delayed boot retries cannot replace the mounted editor or discard its in-flight state');
     for (const width of [1500, 390]) {
       await page.setViewportSize({ width, height: 1100 });
       for (const theme of ['light', 'dark']) {
@@ -649,10 +676,21 @@ async function main() {
       toggle.dispatchEvent(new Event('change', { bubbles: true }));
     });
     assert.equal(await page.locator('#dpmPanelTrigger').isVisible(), false, 'The Enable control still hides the editor');
+    await page.locator('.loyalty-phone-nav [data-phone-view="rewards"]').click();
     for (const theme of ['light', 'dark']) {
       await page.setViewportSize({ width: 390, height: 1100 });
       await page.evaluate(value => document.documentElement.setAttribute('data-aep-theme', value), theme);
-      assert.equal(await featuredCard.locator('.loyalty-featured-cta').isVisible(), true);
+      assert.equal(await featuredCard.locator('.loyalty-featured-cta').isVisible(), true,
+        await featuredCard.locator('.loyalty-featured-cta').evaluate(element => {
+          const hidden = [];
+          for (let node = element; node; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            if (node.hidden || style.display === 'none' || style.visibility === 'hidden') {
+              hidden.push({ id: node.id, className: node.className, display: style.display, hidden: node.hidden });
+            }
+          }
+          return 'Returned offer CTA has hidden ancestors: ' + JSON.stringify(hidden);
+        }));
       assert.equal(await featuredCard.evaluate(element => element.scrollWidth <= element.clientWidth), true,
         'Featured creative fits the mobile card in ' + theme + ' mode');
     }
@@ -674,14 +712,16 @@ async function main() {
     assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('loyalty-featured-cta')), true,
       'The dialog CTA is keyboard accessible');
     await page.locator('#loyaltyDecisionOfferSheet [aria-label="Close offer"]').click();
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers: [{
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
+      context: window.LoyaltyDemoFeaturedOffers.getContext(), offers: [{
       id: 'unsafe-fixture', merchant: 'Fixture', title: 'Unsafe fixture', cta: 'Open',
       url: 'javascript:alert(1)', image: 'javascript:alert(1)',
     }] } })));
     assert.equal(await page.locator('#loyaltyFeaturedOffers .loyalty-featured-cta').count(), 0);
     assert.equal(await page.locator('#loyaltyFeaturedOffers .loyalty-featured-art').evaluate(element => element.style.backgroundImage), '',
       'Unsafe image and CTA URLs are not rendered');
-    await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: { offers:
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('ajo:featured-offers', { detail: {
+      context: window.LoyaltyDemoFeaturedOffers.getContext(), offers:
       Array.from({ length: 9 }, (_, index) => ({ id: 'travel-' + index, merchant: 'Travel', title: 'Offer ' + index })),
     } })));
     assert.equal(await page.locator('#loyaltyFeaturedOffers .loyalty-featured-offer').count(), 9);
@@ -715,7 +755,7 @@ async function main() {
       null, { timeout: 45000 });
     const refreshQatarState = async () => {
       const before = stateReads.length;
-      await page.locator('#loyaltyRefresh').click();
+      await clickDemoAction('read-loyalty');
       await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Task state refreshed from Adobe.') &&
         !document.getElementById('queryProfileBtn').disabled);
       assert.ok(stateReads.length > before);
@@ -796,7 +836,7 @@ async function main() {
       input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     const beforeClearedRead = stateReads.length;
-    await page.locator('#loyaltyRefresh').click();
+    await clickDemoAction('read-loyalty');
     while (stateReads.length === beforeClearedRead) await page.waitForTimeout(50);
     await page.waitForFunction(() => /^Read /.test(document.getElementById('loyaltyUpdated').textContent) &&
       !document.getElementById('queryProfileBtn').disabled);
@@ -808,14 +848,14 @@ async function main() {
     });
     assert.equal(await page.locator('#loyaltyMember').getAttribute('data-resolved'), null, 'Typing turns the value into a manual override');
     const beforeManualRead = stateReads.length;
-    await page.locator('#loyaltyRefresh').click();
+    await clickDemoAction('read-loyalty');
     while (stateReads.length === beforeManualRead) await page.waitForTimeout(50);
     await page.waitForFunction(() => /^Read /.test(document.getElementById('loyaltyUpdated').textContent) &&
       !document.getElementById('queryProfileBtn').disabled);
     assert.equal(stateReads.at(-1).profile_id, 'manual-member-fixture', 'A typed member identifier overrides the resolved one');
     assert.equal(await page.locator('#loyaltyMember').inputValue(), 'manual-member-fixture');
     qatarStateFail = true;
-    await page.locator('#loyaltyRefresh').click();
+    await clickDemoAction('read-loyalty');
     await page.waitForFunction(() => document.getElementById('qatarReadinessError').textContent.includes('Offline Loyalty state unavailable'));
     assert.equal(await page.locator('#qatarStateReadiness').textContent(), 'Last read unavailable or may be stale');
     assert.equal(await page.locator('#qatarJoinReadiness').textContent(), 'Participation not yet read');

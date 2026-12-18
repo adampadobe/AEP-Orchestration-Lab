@@ -165,8 +165,15 @@ test('catalog plan is schema-verified and contains visual rules and tag collecti
 test('CP customer content is live-only while retaining explicit Apply and profile safeguards', () => {
   const html = fs.readFileSync(path.join(root, 'cp-decisioning-demo.html'), 'utf8');
   assert.match(html, /data-demo-env-strip-prefix="cpDecisioning"/);
-  assert.match(html, /tui-decisioning-attribution\.js\?v=20261111-selected-offer/);
-  assert.match(html, /tui-decisioning-drawer\.js\?v=20261129-drawer-identifiers/);
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'shared', 'env-bar-versions.json'), 'utf8'));
+  const attributionVersion = manifest.pageAssets['tui-decisioning-attribution'];
+  assert.equal(typeof attributionVersion, 'string');
+  assert.ok(attributionVersion.trim(), 'Attribution must retain a managed cache version');
+  assert.ok(html.includes(`src="tui-decisioning-attribution.js?v=${attributionVersion}"`),
+    'CP must load attribution at its exact manifest-managed version');
+  assert.ok(html.includes(`src="aep-profile-drawer.js?v=${manifest.pageAssets['aep-profile-drawer']}"`),
+    'CP must load the canonical drawer at its exact manifest-managed version');
+  assert.doesNotMatch(html, /src="tui-decisioning-drawer\.js/);
   assert.match(html, /tui-profile-hero\.js/);
   assert.match(html, /autoRunDecisioning: false/);
   assert.match(html, /class="tui-lab-brand"><img class="cp-logo"/);

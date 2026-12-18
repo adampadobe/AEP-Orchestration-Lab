@@ -1,5 +1,5 @@
 /**
- * Structured console logging for lab env bar, profile drawer, and Tags inject.
+ * Canonical shared drawer and structured logging for lab env bar and Tags inject.
  * Always on for internal demos; set window.__AEP_LAB_DEBUG__ = false to silence.
  */
 (function attachAepLabConsole(global) {
@@ -104,6 +104,8 @@
  */
 (function (global) {
   'use strict';
+
+  if (global.DemoProfileDrawer && global.DemoProfileDrawer === global.AepProfileDrawer) return;
 
   /** @type {Record<string, unknown>} */
   let _config = {};
@@ -264,6 +266,17 @@
     return 'email';
   }
 
+  function getDrawerNamespaceSelection() {
+    return typeof global.AepIdentityPicker?.getNamespace === 'function'
+      ? global.AepIdentityPicker.getNamespace(_config.emailInputId || 'customerEmail') : null;
+  }
+
+  function resolveLookupNamespace(identifier, options) {
+    const explicit = options && options.namespace;
+    return explicit != null && String(explicit).trim()
+      ? String(explicit).trim().toLowerCase() : getNamespaceForDrawer(identifier);
+  }
+
   function cacheDomRefs() {
     profileHoverZone = document.getElementById('profileHoverZone');
     profileDrawer = document.getElementById('profileDrawer');
@@ -331,6 +344,38 @@ function aepProfileImageCssUrl(filename) {
 
 /** @type {Record<string, unknown> | null} */
 let lastLookedUpProfile = null;
+let profileContextVersion = 0;
+let profileRequestContext = null;
+let loadedProfileContext = null;
+const drawerRefreshErrors = new Map();
+
+function isCurrentDrawerContext(version) {
+  if (version === profileContextVersion &&
+      (!profileRequestContext || (profileRequestContext.sandbox === getSandboxParam() &&
+        profileRequestContext.namespaceSelection === getDrawerNamespaceSelection())) &&
+      !isVisitorResetBlocked()) return true;
+  labLog('info', 'discarding drawer response for a superseded identity or environment', {});
+  return false;
+}
+
+function setDrawerRefreshError(section, error) {
+  if (error) drawerRefreshErrors.set(section, String(error.message || error));
+  else drawerRefreshErrors.delete(section);
+  const drawer = document.getElementById('profileDrawer');
+  if (!drawer) return;
+  let status = document.getElementById('profileDrawerStatus');
+  if (!status) {
+    status = document.createElement('p');
+    status.id = 'profileDrawerStatus';
+    status.className = 'aep-profile-drawer-status';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    (drawer.querySelector('.aep-profile-drawer-inner') || drawer).prepend(status);
+  }
+  status.hidden = drawerRefreshErrors.size === 0;
+  status.textContent = Array.from(drawerRefreshErrors, ([name, message]) =>
+    `${name} refresh failed: ${message}. ${lastLookedUpProfile ? 'Last successful data is retained where available.' : 'Data is unavailable.'}`).join(' ');
+}
 
 /** Last identifier (email or ECID) used to load the drawer — used by the refresh button */
 let _lastLoadedIdentifier = null;
@@ -339,13 +384,21 @@ let _lastLoadedIdentifier = null;
 let _lastEventsPollIdentifier = null;
 let _lastEventsPollNamespace = null;
 
-/** Auto-poll handle — polls events every 1 s while a profile is loaded */
+/** Common cadence; explicit realtime demos retain the faster activity cadence. */
 let _eventsPollInterval = null;
-const EVENTS_POLL_MS = 1000;
+let eventsRefreshInFlight = null;
+let eventsResumeBound = false;
+const EVENTS_POLL_MS = 5000;
+/** Audience reads cost one UPS lookup plus one name lookup per audience, so poll less often than events. */
+const AUDIENCES_POLL_MS = 30000;
+let audiencesRefreshInFlight = null;
+let audiencesLastRefreshAt = 0;
 
 function startEventsPoll() {
   stopEventsPoll();
+  if (document.hidden || !lastLookedUpProfile || !isCurrentDrawerContext(profileContextVersion)) return;
   _eventsPollInterval = setInterval(function () {
+    if (document.hidden || !isCurrentDrawerContext(profileContextVersion)) { stopEventsPoll(); return; }
     const id = _lastEventsPollIdentifier || _lastLoadedIdentifier || '';
     if (!id) return;
     const ns =
@@ -353,7 +406,10 @@ function startEventsPoll() {
         ? String(_lastEventsPollNamespace).trim().toLowerCase()
         : getNamespaceForDrawer(id);
     void refreshDrawerEventsForIdentity(id, ns);
-  }, EVENTS_POLL_MS);
+    if (Date.now() - audiencesLastRefreshAt >= (_config.realtimeEvents ? 5000 : AUDIENCES_POLL_MS)) {
+      void refreshDrawerAudiencesForIdentity(id, ns);
+    }
+  }, _config.realtimeEvents ? 1000 : EVENTS_POLL_MS);
 }
 
 function stopEventsPoll() {
@@ -637,8 +693,16 @@ async function handleProfileDrawerEcidResetClick(btn) {
 }
 
 function clearDrawerVisitorState() {
+  profileContextVersion++;
+  profileRequestContext = null;
+  loadedProfileContext = null;
+  drawerRefreshErrors.clear();
+  setDrawerRefreshError('Profile', null);
   ++drawerVisitorRevision;
   stopEventsPoll();
+  closeProfileDrawerEventsStoryModal();
+  closeIdentityGraphModal();
+  closeAudiencesModal();
   lastLookedUpProfile = null;
   _lastLoadedIdentifier = null;
   _lastEventsPollIdentifier = null;
@@ -884,6 +948,7 @@ function updateProfileDrawer(profile) {
   renderIdentityGraph(source);
   updateProfileDrawerIdentityGraphModalBadgeCount();
   syncProfileDrawerCopyButtons();
+  global.dispatchEvent(new CustomEvent(source ? 'aep-profile-drawer-updated' : 'aep-profile-drawer-cleared'));
 }
 
 const IDENTITY_GRAPH_PALETTE = [
@@ -1886,23 +1951,63 @@ function renderAudienceList(audiences) {
   });
 }
 
-async function fetchAudienceMembership(email) {
+async function fetchAudienceMembership(email, namespaceOverride) {
   if (!email) return null;
-  const ns = getNamespaceForDrawer(email);
-  try {
-    const res = await fetch(
+  const ns =
+    namespaceOverride != null && String(namespaceOverride).trim()
+      ? String(namespaceOverride).trim().toLowerCase()
+      : getNamespaceForDrawer(email);
+  const res = await fetch(
       '/api/profile/audiences?identifier=' +
         encodeURIComponent(email) +
         '&namespace=' +
         encodeURIComponent(ns) +
         getSandboxParam(),
+      { cache: 'no-store' },
     );
-    if (!res.ok) return null;
-    const data = await res.json().catch(() => ({}));
-    return data && typeof data === 'object' ? data : null;
-  } catch {
-    return null;
+  if (!res.ok) throw new Error('Audience lookup failed (HTTP ' + res.status + ')');
+  const data = await res.json();
+  if (!data || (!Array.isArray(data.realized) && !Array.isArray(data.exited))) {
+    throw new Error('Audience lookup returned an invalid membership list');
   }
+  return data;
+}
+
+function audienceMembershipSignature(audiences) {
+  const { current, exited } = audienceSlicesFromPayload(audiences);
+  const ids = rows => rows.map(row => [row && row.segmentId, row && row.name, row && row.lastQualificationTime].join('~'));
+  return JSON.stringify([ids(current), ids(exited)]);
+}
+
+/** Refresh audience membership for the loaded identity; failures retain the last successful list. */
+function refreshDrawerAudiencesForIdentity(identifier, namespaceOverride) {
+  const id = String(identifier || '').trim();
+  if (!id || !isCurrentDrawerContext(profileContextVersion)) return Promise.resolve(false);
+  const ns = namespaceOverride ? String(namespaceOverride).trim().toLowerCase() : getNamespaceForDrawer(id);
+  if (!canRefreshDrawerIdentity(id, ns)) return Promise.resolve(false);
+  const key = [profileContextVersion, id, ns, getSandboxParam()].join('|');
+  if (audiencesRefreshInFlight && audiencesRefreshInFlight.key === key) return audiencesRefreshInFlight.promise;
+  audiencesLastRefreshAt = Date.now();
+  const version = profileContextVersion;
+  const operation = { key, promise: null };
+  operation.promise = fetchAudienceMembership(id, ns)
+    .then(audiences => {
+      if (!isCurrentDrawerContext(version)) return;
+      setDrawerRefreshError('Audiences', null);
+      const previous = lastLookedUpProfile && lastLookedUpProfile.audiences;
+      if (audienceMembershipSignature(previous) === audienceMembershipSignature(audiences)) return;
+      patchLastProfileOrUpdate({ audiences });
+      if (audiencesModalOpen) renderAudiencesModalContent();
+    })
+    .catch(error => {
+      if (!isCurrentDrawerContext(version)) return false;
+      setDrawerRefreshError('Audiences', error);
+      labLog('warn', 'audience refresh failed; retaining last successful membership', { message: error.message });
+      return false;
+    })
+    .finally(() => { if (audiencesRefreshInFlight === operation) audiencesRefreshInFlight = null; });
+  audiencesRefreshInFlight = operation;
+  return operation.promise;
 }
 
 function normalizeEventName(name) {
@@ -2240,6 +2345,17 @@ function drawerEventTitleFallback(ev) {
 function formatExperienceEventDisplayTitle(ev) {
   try {
     const eventType = String(ev?.eventType || ev?.eventName || '').trim().toLowerCase();
+    const kind = drawerAttribution()?.kind?.(ev);
+    if (kind) {
+      const card = drawerAttribution()?.contentCard?.(ev);
+      if (kind === 'send') return 'Proposition delivery';
+      if (kind === 'display') return card ? 'Content Card viewed' : 'Proposition viewed';
+      if (kind === 'interact' && (card || !ev.eventName ||
+          String(ev.eventName).trim().toLowerCase() === eventType)) {
+        return card ? 'Content Card clicked' : 'Proposition clicked';
+      }
+      if (kind === 'dismiss') return card ? 'Content Card dismissed' : 'Proposition dismissed';
+    }
     if (eventType === 'pushtracking.applicationopened') return 'Web Push Received & Opened';
     if (eventType === 'message.feedback' && aepProfileDrawerMessageChannelKind(ev) === 'web-push') {
       return 'Web Push Delivery Feedback';
@@ -2290,6 +2406,8 @@ function formatEventTimelineDate(value) {
 
 /** Inline SVG snippets for timeline thumbs (hospitality / hotel journey lab). */
 const AEP_EVENT_THUMB_SVG = {
+  mailCheck:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m16 19 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   hotelSearch:
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="m21 21-4.35-4.35" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   hotelAvailability:
@@ -2394,6 +2512,17 @@ function eventThumbForEvent(ev) {
   const key = primary.toLowerCase().replace(/\s+/g, '');
   const blob = `${eventType} ${eventName}`.toLowerCase();
 
+  if (blob.includes('decisioning')) {
+    return {
+      variant: 'decisioning',
+      svg: '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z" stroke="currentColor" stroke-width="1.5"/></svg>',
+    };
+  }
+
+  if (key === 'abandoned.search' || key === 'abandonedsearch') {
+    return { variant: 'search-abandon', svg: AEP_EVENT_THUMB_SVG.hotelAbandon };
+  }
+
   if (blob.includes('hotel') || key.includes('hotel')) {
     return hotelEventThumbFromBlob(blob);
   }
@@ -2406,7 +2535,7 @@ function eventThumbForEvent(ev) {
     return { url: aepProfileImageCssUrl('message-feedback-icon.png'), variant: 'message-feedback' };
   }
   if (key.includes('message.tracking') || key === 'messagetracking') {
-    return { url: aepProfileImageCssUrl('Smock_LocationBasedEvent_18_N.svg'), variant: 'message-tracking' };
+    return { variant: 'message-tracking', svg: AEP_EVENT_THUMB_SVG.mailCheck };
   }
   if (
     key === 'application.launch' ||
@@ -2491,6 +2620,15 @@ function aepProfileDrawerMessageChannelKind(ev) {
 
 /** Human-readable channel for journey modal (aligned with drawer sub-line logic). */
 function formatDrawerEventChannelDisplay(ev) {
+  const rows = Array.isArray(ev && ev.rows) ? ev.rows : [];
+  const isDecisionRequest = _config.viewName && ((ev && ev.eventName) === _config.viewName ||
+    rows.some(row => /^(?:xdm\.)?web\.webPageDetails\.(name|viewName)$/.test(row.path || '') && row.value === _config.viewName));
+  if (isDecisionRequest) {
+    const channelRow = rows.find(row => /^(?:xdm\.)?(?:_[^.]+\.)?interactionDetails\.core\.channel$/.test(row.path || ''));
+    const channel = String((channelRow && channelRow.value) || (ev && ev.channel) || '').toLowerCase();
+    if (channel === 'email') return 'Email';
+    if (channel === 'web') return 'Web';
+  }
   const msgKind = aepProfileDrawerMessageChannelKind(ev);
   if (msgKind === 'web-push' || String(ev?.eventType || ev?.eventName || '').toLowerCase().startsWith('pushtracking.')) return 'Web Push';
   if (msgKind === 'email') return 'Email';
@@ -2688,7 +2826,7 @@ function getProfileDrawerEventsHeadingRow() {
         ? _config.emailGetter()
         : (() => { const el = document.getElementById(_config.emailInputId || 'customerEmail'); return el ? el.value : ''; })();
       const profileEcid = lastLookedUpProfile && lastLookedUpProfile.ecid ? String(lastLookedUpProfile.ecid) : '';
-      const id = String(fromInput || profileEcid || _lastLoadedIdentifier || '').trim();
+      const id = String(_lastLoadedIdentifier || fromInput || profileEcid || '').trim();
       if (!id) return;
       refreshBtn.classList.add('aep-profile-drawer-refresh-btn--spinning');
       const spinTimeout = setTimeout(function () {
@@ -2699,12 +2837,8 @@ function getProfileDrawerEventsHeadingRow() {
         refreshBtn.classList.remove('aep-profile-drawer-refresh-btn--spinning');
         refreshBtn.removeEventListener('animationend', onEnd);
       });
-      // If id is an ECID (all digits), look up by ecid namespace; otherwise full profile reload by email
-      if (/^\d{10,}$/.test(id)) {
-        void refreshDrawerEventsForIdentity(id, 'ecid');
-      } else {
-        void loadProfileDataForDrawer(id, { updateMessage: false });
-      }
+      void loadProfileDataForDrawer(id, { updateMessage: false, sendApplicationLogin: false,
+        namespace: id === _lastLoadedIdentifier ? _lastEventsPollNamespace : undefined });
     });
 
     // Theme toggle button
@@ -3285,7 +3419,6 @@ function renderProfileDrawerEventsStoryModalContent() {
   ensureProfileDrawerEventsStoryModal();
   ensureProfileDrawerJourneyFilterRow();
   if (!eventsStoryModalTrack || !eventsStoryModalSummary) return;
-  eventsStoryModalTrack.innerHTML = '';
   appendPersonaSummaryDom(eventsStoryModalSummary);
 
   const src =
@@ -3298,6 +3431,33 @@ function renderProfileDrawerEventsStoryModalContent() {
   const win = getJourneyStoryWindowBoundsFromUi();
   const storyEvents = win.active ? filterEventsByJourneyWindow(ordered, win.startMs, win.endMs) : ordered;
 
+  if (typeof journeyModalRenderer === 'function') {
+    setDrawerRefreshError('Journey', null);
+    try {
+      if (journeyModalRenderer({
+        panel: eventsStoryModalPanel, track: eventsStoryModalTrack, summary: eventsStoryModalSummary,
+        events: storyEvents, allEvents: ordered, windowActive: !!win.active,
+        profile: lastLookedUpProfile, helpers: journeyRendererHelpers,
+      }) === true) {
+        journeyModalGroups = [];
+        journeyModalStep = 0;
+        if (eventsStoryModalControlsWrap) eventsStoryModalControlsWrap.hidden = true;
+        if (eventsStoryModalStepMeta) eventsStoryModalStepMeta.textContent = '';
+        return;
+      }
+    } catch (err) {
+      labLog('error', 'journey renderer failed', { message: err.message });
+      setDrawerRefreshError('Journey', err);
+      eventsStoryModalTrack.replaceChildren();
+      const error = document.createElement('p');
+      error.textContent = 'Journey presentation is unavailable. Close and reopen to retry.';
+      eventsStoryModalTrack.appendChild(error);
+      if (eventsStoryModalControlsWrap) eventsStoryModalControlsWrap.hidden = true;
+      return;
+    }
+  }
+
+  eventsStoryModalTrack.innerHTML = '';
   if (!ordered.length) {
     const empty = document.createElement('p');
     empty.className = 'aep-profile-drawer-events-story-empty';
@@ -3487,6 +3647,19 @@ function onProfileDrawerEventsStoryKeydown(e) {
   }
 }
 
+function decisioningDisplayCardFields(ev) {
+  const sandbox = getSandboxParam();
+  return (drawerAttribution()?.items(ev) || []).flatMap(item => {
+    const offer = item.offer || tuiDecisionNames.get(sandbox + '|offer-items|' + item.offerId)?.name;
+    const strategy = item.strategy || tuiDecisionNames.get(sandbox + '|selection-strategies|' + item.strategyId)?.name;
+    return [...(offer ? [['Offer', offer]] : []), ...(strategy ? [['Strategy', strategy]] : [])];
+  });
+}
+
+function drawerAttribution() {
+  return _config.eventAttribution || global.AepProfileDrawerAttribution || global.TuiDecisioningAttribution;
+}
+
 function appendDrawerEventTimelineItem(ev) {
   const item = document.createElement('article');
   item.className = 'aep-profile-drawer-event-item';
@@ -3503,6 +3676,7 @@ function appendDrawerEventTimelineItem(ev) {
   titleEl.className = 'aep-profile-drawer-event-title';
   const titleText = formatExperienceEventDisplayTitle(ev);
   titleEl.textContent = titleText && String(titleText).trim() ? titleText : drawerEventTitleFallback(ev);
+  const contentCard = drawerAttribution()?.contentCard?.(ev);
 
   const subEl = document.createElement('span');
   subEl.className = 'aep-profile-drawer-event-sub';
@@ -3515,12 +3689,21 @@ function appendDrawerEventTimelineItem(ev) {
       subEl.classList.add('aep-profile-drawer-event-sub--armcom-main');
     }
   }
-  const subText = formatDrawerEventChannelDisplay(ev);
+  const subText = contentCard ? 'Content Card' : formatDrawerEventChannelDisplay(ev);
   subEl.textContent = subText && String(subText).trim() ? subText : 'Digital touchpoint';
 
   textWrap.appendChild(timeEl);
   textWrap.appendChild(titleEl);
-  textWrap.appendChild(subEl);
+  decisioningDisplayCardFields(ev).forEach(([label, value]) => {
+    const detailEl = document.createElement('span');
+    detailEl.className = 'aep-profile-drawer-event-decision-detail';
+    detailEl.textContent = `${label}: ${value}`;
+    textWrap.appendChild(detailEl);
+  });
+  appendLoyaltyEventContext(textWrap, ev);
+  if (contentCard || String((ev && ev.eventType) || (ev && ev.eventName) || '').trim().toLowerCase() !== 'decisioning.propositiondisplay') {
+    textWrap.appendChild(subEl);
+  }
   item.appendChild(thumb);
   item.appendChild(textWrap);
   profileDrawerEvents.appendChild(item);
@@ -3529,6 +3712,10 @@ function appendDrawerEventTimelineItem(ev) {
 function renderEventTimeline(events) {
   if (!profileDrawerEvents) return;
   ensureProfileDrawerEventsHeadingRow();
+  if (_config.eventTimeline === 'compact' && document.body.classList.contains('decisioning-profile-hero')) {
+    renderCompactEventTimeline(events);
+    return;
+  }
   profileDrawerEvents.innerHTML = '';
   // Profile `events` are already filtered in load/poll — do not re-run dedupe here (double-filter can zero the list while count badge was set from stored length).
   const list = Array.isArray(events) ? events.slice(0, 5) : [];
@@ -3540,6 +3727,212 @@ function renderEventTimeline(events) {
     return;
   }
 
+  renderClassicEventItems(list);
+}
+
+const tuiCampaignNames = new Map();
+const tuiDecisionNames = new Map();
+
+function resolveTuiDecisionName(entityType, id, sandbox) {
+  const key = sandbox + '|' + entityType + '|' + id;
+  let entry = tuiDecisionNames.get(key);
+  if (!entry || entry.expires < Date.now()) {
+    entry = { expires: Date.now() + 60000 };
+    entry.promise = fetch('/api/decisioning/catalog/get?entity_type=' + encodeURIComponent(entityType) +
+      '&id=' + encodeURIComponent(id) + sandbox)
+      .then(async response => {
+        if (!response.ok) throw new Error('Decision name lookup failed (HTTP ' + response.status + ')');
+        const data = await response.json();
+        if (!data.ok || data.id !== id || !data.item?.name || data.item.name === '(unnamed)' || data.item.name === id) {
+          throw new Error('Decision name unavailable for ' + id);
+        }
+        entry.name = String(data.item.name);
+        return entry.name;
+      })
+      .catch(error => {
+        labLog('warn', 'TUI decision attribution lookup failed', { message: error.message });
+        return null;
+      });
+    tuiDecisionNames.set(key, entry);
+  }
+  return entry.promise;
+}
+
+function appendTuiDecisionItems(text, title, ev) {
+  const items = drawerAttribution()?.items(ev) || [];
+  const append = value => {
+    const line = document.createElement('span');
+    line.className = 'aep-profile-drawer-event-decision-detail';
+    line.textContent = value;
+    text.appendChild(line);
+    return line;
+  };
+  const updateTitle = () => {
+    title.textContent = items.length ? items.map(item => item.offer || (item.offerId ? 'Resolving offer name' : 'Offer name unavailable')).join(' / ')
+      : 'Decision displayed / offer not returned on event';
+    title.title = items.map(item => [item.offer, item.offerId].filter(Boolean).join('\n')).join('\n');
+  };
+  updateTitle();
+  const strategies = new Map();
+  for (const item of items) {
+    if (item.strategy || item.strategyId) strategies.set(item.strategyId || item.strategy, item);
+  }
+  if (!strategies.size) append('Strategy: not returned on event');
+  const sandbox = getSandboxParam();
+  for (const item of items) {
+    if (!item.offer && item.offerId) {
+      resolveTuiDecisionName('offer-items', item.offerId, sandbox).then(name => {
+        if (!title.isConnected || sandbox !== getSandboxParam()) return;
+        item.offer = name || 'Offer name unavailable';
+        updateTitle();
+      });
+    }
+  }
+  for (const item of strategies.values()) {
+    const strategy = append(item.strategy ? 'Won via ' + item.strategy : 'Resolving strategy name');
+    strategy.title = [item.strategy, item.strategyId].filter(Boolean).join('\n');
+    if (!item.strategy && item.strategyId) {
+      resolveTuiDecisionName('selection-strategies', item.strategyId, sandbox).then(name => {
+        if (!strategy.isConnected || sandbox !== getSandboxParam()) return;
+        strategy.textContent = name ? 'Won via ' + name : 'Strategy name unavailable';
+        strategy.title = [name, item.strategyId].filter(Boolean).join('\n');
+      });
+    }
+  }
+}
+
+function appendTuiAttribution(text, ev) {
+  const attribution = drawerAttribution();
+  if (!attribution) return;
+  const append = value => {
+    const line = document.createElement('span');
+    line.className = 'aep-profile-drawer-event-decision-detail';
+    line.textContent = value;
+    text.appendChild(line);
+    return line;
+  };
+  const details = attribution.details(ev);
+  if (!details.some(detail => detail.campaignName || detail.campaignId)) append('Campaign: attribution unavailable');
+  const deliveries = new Set();
+  const campaigns = new Map();
+  for (const detail of details) {
+    if (detail.delivery && !deliveries.has(detail.delivery)) {
+      append('Delivery: ' + detail.delivery);
+      deliveries.add(detail.delivery);
+    }
+    if (!detail.campaignId && !detail.campaignName) continue;
+    const key = detail.campaignId || 'name:' + detail.campaignName;
+    if (!campaigns.has(key) || detail.campaignName) campaigns.set(key, detail);
+  }
+  for (const detail of campaigns.values()) {
+    if (detail.campaignName) {
+      append('Campaign: ' + detail.campaignName);
+    } else if (detail.campaignId) {
+      const line = append('Campaign: resolving… (' + detail.campaignId + ')');
+      const sandbox = getSandboxParam();
+      const key = sandbox + '|' + detail.campaignId;
+      let entry = tuiCampaignNames.get(key);
+      if (!entry || entry.expires < Date.now()) {
+        entry = { expires: Date.now() + 60000 };
+        entry.promise = fetch('/api/campaign-name?id=' + encodeURIComponent(detail.campaignId) + sandbox)
+          .then(async response => {
+            if (!response.ok) throw new Error('Campaign lookup failed (HTTP ' + response.status + ')');
+            const data = await response.json();
+            if (!data.name) throw new Error('Campaign name unavailable for ' + detail.campaignId);
+            return String(data.name);
+          })
+          .catch(error => {
+            labLog('warn', 'TUI campaign attribution lookup failed', { message: error.message });
+            return null;
+          });
+        tuiCampaignNames.set(key, entry);
+      }
+      entry.promise.then(name => {
+        if (line.isConnected && sandbox === getSandboxParam()) {
+          line.textContent = name ? 'Campaign: ' + name : 'Campaign: name unavailable (' + detail.campaignId + ')';
+        }
+      });
+    }
+  }
+  const preview = attribution.preview(ev);
+  if (preview) append('Preview: ' + preview);
+}
+
+function appendLoyaltyEventContext(text, ev) {
+  const challenge = drawerAttribution()?.loyalty?.(ev);
+  if (!challenge) return;
+  const append = value => {
+    const line = document.createElement('span');
+    line.className = 'aep-profile-drawer-event-decision-detail';
+    line.textContent = value;
+    text.appendChild(line);
+    return line;
+  };
+  append('Loyalty challenge: ' + (challenge.name || challenge.id)).title = challenge.id;
+  const metadata = challenge.metadata;
+  if (metadata.taskId) append('Task: ' + (metadata.taskName || metadata.taskId)).title = metadata.taskId;
+  if (metadata.cardTitle) append('Content Card: ' + metadata.cardTitle);
+  if (metadata.consequenceId) append('Consequence: ' + metadata.consequenceId);
+  if (metadata.interactId) append('Action: ' + metadata.interactId);
+  if (metadata.signupOutcome) append('Signup API: ' + metadata.signupOutcome);
+  if (metadata.contextType === 'spendDemoPurchase') append('Demo purchase context; qualification not confirmed by this event.');
+  const rows = Array.isArray(ev.rows) ? ev.rows : [];
+  for (const field of ['id', 'items.0.id', 'scopeDetails.activity.id', 'scopeDetails.activity.name']) {
+    const row = rows.find(row => new RegExp('^(?:xdm\\.)?_experience\\.decisioning\\.propositions?\\.0\\.' +
+      field.replace(/\./g, '\\.') + '$').test(row.path || ''));
+    if (row?.value) append(({ id: 'Proposition', 'items.0.id': 'Item',
+      'scopeDetails.activity.id': 'Adobe activity ID', 'scopeDetails.activity.name': 'Adobe activity' })[field] + ': ' + row.value);
+  }
+}
+function renderCompactEventTimeline(events) {
+  const heading = getProfileDrawerEventsHeadingRow();
+  heading.querySelector('h2').textContent = 'Last Events';
+  const story = lastLookedUpProfile && lastLookedUpProfile.eventsStory;
+  const all = Array.isArray(story) && story.length ? story : Array.isArray(events) ? events : [];
+  const list = all.slice(0, 5);
+  profileDrawerEvents.replaceChildren();
+  for (const [index, ev] of list.entries()) {
+    appendDrawerEventTimelineItem(ev);
+    const card = profileDrawerEvents.lastElementChild;
+    const decisionKind = drawerAttribution()?.kind?.(ev);
+    const isDisplay = decisionKind === 'display' ||
+      String(ev.eventType || ev.eventName || '').toLowerCase() === 'decisioning.propositiondisplay';
+    if (isDisplay) card.classList.add('aep-event-decision');
+    if (index === 0) card.classList.add('aep-event-latest');
+    const text = card.lastElementChild;
+    const time = text.querySelector('.aep-profile-drawer-event-time');
+    const fullDate = time.textContent;
+    time.title = fullDate;
+    time.textContent = fullDate.includes(', ') ? fullDate.split(', ')[1] : fullDate;
+    const title = text.querySelector('.aep-profile-drawer-event-title');
+    title.title = title.textContent;
+    text.querySelectorAll('.aep-profile-drawer-event-decision-detail').forEach(node => node.remove());
+    const contentCard = drawerAttribution()?.contentCard?.(ev);
+    if (isDisplay && !contentCard || ['send', 'interact'].includes(decisionKind) &&
+        drawerAttribution()?.items(ev).some(item => item.wrapperItemId || String(item.offerId).startsWith('dps:'))) {
+      appendTuiDecisionItems(text, title, ev);
+      appendTuiAttribution(text, ev);
+    }
+    appendLoyaltyEventContext(text, ev);
+    const sub = text.querySelector('.aep-profile-drawer-event-sub') || document.createElement('span');
+    sub.className = 'aep-profile-drawer-event-sub';
+    const eventType = ({ display: 'PropositionDisplay', send: 'PropositionDelivery (send)',
+      interact: 'PropositionInteract', dismiss: 'PropositionDismiss' })[decisionKind] ||
+      (isDisplay ? 'PropositionDisplay' : String(ev.eventType || ev.eventName || 'Experience event'));
+    sub.textContent = (contentCard ? 'Content Card' : formatDrawerEventChannelDisplay(ev)) +
+      ' · ' + eventType + ' · ' + fullDate.split(', ')[0];
+    sub.title = sub.textContent;
+    text.appendChild(sub);
+  }
+  if (!list.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'No events found for this profile';
+    profileDrawerEvents.appendChild(empty);
+  }
+  updateProfileDrawerEventsStoryBadgeCount(list.length);
+}
+
+function renderClassicEventItems(list) {
   let renderedCount = 0;
   list.forEach((ev) => {
     if (!ev || typeof ev !== 'object') return;
@@ -3826,19 +4219,23 @@ async function fetchProfileEventsList(email, namespaceOverride) {
         encodeURIComponent(email) +
         '&namespace=' +
         encodeURIComponent(ns) +
-        getSandboxParam(),
+        getSandboxParam() +
+        (_config.realtimeEvents ? '&realtime=true' : ''),
+      { cache: 'no-store' },
     );
-    if (!res.ok) return [];
-    const data = await res.json().catch(() => ({}));
-    const events = Array.isArray(data.events) ? data.events : [];
+    if (!res.ok) throw new Error('Events lookup failed (HTTP ' + res.status + ')');
+    const data = await res.json();
+    if (!Array.isArray(data.events)) throw new Error('Events lookup returned an invalid event list');
+    const events = data.events;
     events.sort((a, b) => {
       const at = a && a.timestamp != null ? Number(a.timestamp) : 0;
       const bt = b && b.timestamp != null ? Number(b.timestamp) : 0;
       return bt - at;
     });
     return events;
-  } catch {
-    return [];
+  } catch (error) {
+    labLog('error', 'events lookup failed', { message: error.message, namespace: ns });
+    throw error;
   }
 }
 
@@ -3897,6 +4294,40 @@ function sendApplicationLoginExperienceEvent(email, getSelectedGeneratorTarget) 
   });
 }
 
+let profileLookupInFlight = null;
+
+function loadProfileDataForDrawer(email, options) {
+  const opts = options || {};
+  const identifier = String(email || '').trim();
+  if (!identifier || isVisitorResetBlocked()) return loadProfileDataForDrawerInner(email, opts);
+  const key = JSON.stringify([identifier, resolveLookupNamespace(identifier, opts), getDrawerNamespaceSelection(),
+    getSandboxParam(), drawerVisitorRevision]);
+  if (profileLookupInFlight && profileLookupInFlight.key === key &&
+      profileLookupInFlight.version === profileContextVersion) {
+    labLog('info', 'joining pending profile lookup', { namespace: getNamespaceForDrawer(identifier) });
+    profileLookupInFlight.callers.push(opts);
+    return profileLookupInFlight.promise;
+  }
+  const operation = { key, callers: [opts], version: null, promise: null };
+  const promise = loadProfileDataForDrawerInner(email, {
+    ...opts,
+    onUserMessage: (text, type) => {
+      const notified = new Set();
+      for (const caller of operation.callers) {
+        const notify = typeof caller.onUserMessage === 'function' ? caller.onUserMessage
+          : caller.updateMessage && typeof _config.messageSetter === 'function' ? _config.messageSetter : null;
+        if (notify && !notified.has(notify)) { notified.add(notify); notify(text, type); }
+      }
+    },
+  });
+  operation.version = profileContextVersion;
+  operation.promise = promise.finally(() => {
+    if (profileLookupInFlight === operation) profileLookupInFlight = null;
+  });
+  profileLookupInFlight = operation;
+  return operation.promise;
+}
+
 /**
  * Load consent + audiences + events and refresh the bottom drawer (and ECID hint).
  * @param {string} email
@@ -3904,10 +4335,11 @@ function sendApplicationLoginExperienceEvent(email, getSelectedGeneratorTarget) 
  *   onUserMessage?: (text: string, type?: string) => void,
  *   addEmailOnSuccess?: boolean,
  *   updateMessage?: boolean,
+ *   namespace?: string,
  * }} [options]
  * @returns {Promise<boolean>} Resolves true after a successful consent response (demo pages).
  */
-async function loadProfileDataForDrawer(email, options) {
+async function loadProfileDataForDrawerInner(email, options) {
   const opts = options || {};
   if (isVisitorResetBlocked()) {
     const message = 'Visitor identity is being reset or has changed. Reload or finish reset before profile lookup.';
@@ -3923,7 +4355,25 @@ async function loadProfileDataForDrawer(email, options) {
     return false;
   }
 
-  const ns = getNamespaceForDrawer(emailTrim);
+  const ns = resolveLookupNamespace(emailTrim, opts);
+  const sandbox = getSandboxParam();
+  const sameProfile = profileRequestContext && profileRequestContext.identifier === emailTrim &&
+    profileRequestContext.namespace === ns && profileRequestContext.sandbox === sandbox;
+  const version = ++profileContextVersion;
+  profileRequestContext = { identifier: emailTrim, namespace: ns, sandbox,
+    namespaceSelection: getDrawerNamespaceSelection() };
+  loadedProfileContext = null;
+  stopEventsPoll();
+  if (!sameProfile) {
+    closeProfileDrawerEventsStoryModal();
+    closeIdentityGraphModal();
+    closeAudiencesModal();
+    lastLookedUpProfile = null;
+    drawerRefreshErrors.clear();
+    cacheDomRefs();
+    updateProfileDrawer(null);
+  }
+  setDrawerRefreshError('Profile', null);
   labLog('info', 'profile lookup start', { namespace: ns, identifierLength: emailTrim.length });
 
   _lastLoadedIdentifier = emailTrim;
@@ -3947,11 +4397,14 @@ async function loadProfileDataForDrawer(email, options) {
         encodeURIComponent(emailTrim) +
         '&namespace=' +
         encodeURIComponent(ns) +
-        getSandboxParam(),
+        sandbox,
+      { cache: 'no-store' },
     );
     const data = await res.json();
+    if (!isCurrentDrawerContext(version)) return false;
     if (visitorRevision !== drawerVisitorRevision || isVisitorResetBlocked()) return false;
     if (!res.ok) {
+      setDrawerRefreshError('Profile', data.message || data.error || 'Profile request failed (HTTP ' + res.status + ')');
       if (notifyUser) {
         let errMsg = String(data.message || data.error || 'Profile request failed.');
         const raw = String(errMsg || '');
@@ -3966,6 +4419,7 @@ async function loadProfileDataForDrawer(email, options) {
         status: res.status,
         message: String(data.message || data.error || 'Profile request failed.'),
       });
+      if (sameProfile && lastLookedUpProfile) startEventsPoll();
       return false;
     }
     if (data.found && (opts.addEmailOnSuccess || opts.updateMessage)) {
@@ -3990,7 +4444,7 @@ async function loadProfileDataForDrawer(email, options) {
       prevHintForSession.length >= 10;
     const sessionEcid = sessionEcidValid ? prevHintForSession : '';
     const lookupIsEcidNs = ns === 'ecid' && digitsOnly(emailTrim).length >= 10;
-    const lookupByEmail = !lookupIsEcidNs;
+    const lookupByEmail = ns === 'email';
 
     if (infoEcid) {
       const prevHint = prevHintForSession;
@@ -4013,25 +4467,34 @@ async function loadProfileDataForDrawer(email, options) {
       }
     }
 
-    const [audiences, eventsAll] = await Promise.all([
-      fetchAudienceMembership(emailTrim),
+    audiencesLastRefreshAt = Date.now();
+    const [audienceResult, eventsResult] = await Promise.allSettled([
+      fetchAudienceMembership(emailTrim, ns),
       fetchProfileEventsList(emailTrim, ns),
     ]);
+    if (!isCurrentDrawerContext(version)) return false;
     if (visitorRevision !== drawerVisitorRevision || isVisitorResetBlocked()) return false;
-    const eventsForTimeline = filterDrawerEventsForTimeline(eventsAll);
-    const events = visibleDrawerEventsForPanel(eventsAll, 5);
-    const eventsStory = eventsForTimeline.slice(0, DRAWER_EVENTS_STORY_MAX);
+    const previousActivity = lastLookedUpProfile || {};
+    const audiences = audienceResult.status === 'fulfilled' ? audienceResult.value : previousActivity.audiences;
+    const eventsAll = eventsResult.status === 'fulfilled' ? eventsResult.value : null;
+    const events = eventsAll ? visibleDrawerEventsForPanel(eventsAll, 5) : previousActivity.events;
+    const eventsStory = eventsAll
+      ? filterDrawerEventsForTimeline(eventsAll).slice(0, DRAWER_EVENTS_STORY_MAX) : previousActivity.eventsStory;
+    setDrawerRefreshError('Audiences', audienceResult.status === 'rejected' ? audienceResult.reason : null);
+    setDrawerRefreshError('Events', eventsResult.status === 'rejected' ? eventsResult.reason : null);
     const engagementH = resolveEngagementMetricsHoursBack(opts);
     let emailSendsLast24h;
     let pushSendsLast24h;
     if (typeof window.EmailEngagementMetrics !== 'undefined') {
       if (window.EmailEngagementMetrics.getEmailSendsLastHours) {
-        emailSendsLast24h = window.EmailEngagementMetrics.getEmailSendsLastHours(eventsAll, engagementH);
+        emailSendsLast24h = eventsAll ? window.EmailEngagementMetrics.getEmailSendsLastHours(eventsAll, engagementH)
+          : previousActivity.emailSendsLast24h;
       } else {
         emailSendsLast24h = undefined;
       }
       if (window.EmailEngagementMetrics.getPushSendsLastHours) {
-        pushSendsLast24h = window.EmailEngagementMetrics.getPushSendsLastHours(eventsAll, engagementH);
+        pushSendsLast24h = eventsAll ? window.EmailEngagementMetrics.getPushSendsLastHours(eventsAll, engagementH)
+          : previousActivity.pushSendsLast24h;
       } else {
         pushSendsLast24h = undefined;
       }
@@ -4042,11 +4505,11 @@ async function loadProfileDataForDrawer(email, options) {
 
     const profileEmailForGraph =
       data.email != null && String(data.email).trim() ? String(data.email).trim() : '';
-    const prev = lastLookedUpProfile || {};
+    const prev = sameProfile ? lastLookedUpProfile || {} : {};
     const ecidMerged =
       incomingEcid ||
       (ecidVal && String(ecidVal).length >= 10 ? String(ecidVal) : '') ||
-      (lookupByEmail && sessionEcid ? sessionEcid : '') ||
+      (!data.found && lookupByEmail && sessionEcid ? sessionEcid : '') ||
       (prev.ecid != null && String(prev.ecid).length >= 10 ? String(prev.ecid) : '') ||
       null;
     const ecidForGraph = ecidMerged || '';
@@ -4094,6 +4557,12 @@ async function loadProfileDataForDrawer(email, options) {
       engagementMetricsHoursBack: engagementH,
     };
 
+    loadedProfileContext = data.found ? {
+      version, identifier: emailTrim, namespace: ns, sandbox: resolveSandboxName(),
+      email: data.email != null && String(data.email).trim() ? String(data.email).trim() : null,
+      ecid: incomingEcid || (lookupIsEcidNs ? emailTrim : null),
+      testProfile: data.testProfile === true ? true : data.testProfile === false ? false : null,
+    } : null;
     updateProfileDrawer(lastLookedUpProfile);
     startEventsPoll();
 
@@ -4111,7 +4580,7 @@ async function loadProfileDataForDrawer(email, options) {
       sendApplicationLoginExperienceEvent(emailTrim, _config.getSelectedGeneratorTarget).catch(() => {});
     }
 
-    if (notifyUser) {
+    if (notifyUser && audienceResult.status === 'fulfilled' && eventsResult.status === 'fulfilled') {
       notifyUser(
         data.found
           ? 'Profile found. ECID will be sent with the event if valid.'
@@ -4129,11 +4598,14 @@ async function loadProfileDataForDrawer(email, options) {
     });
     return true;
   } catch (err) {
+    if (!isCurrentDrawerContext(version)) return false;
+    setDrawerRefreshError('Profile', err);
     if (notifyUser) notifyUser(err.message || 'Network error', 'error');
     labLog('error', 'profile lookup failed — network or parse error', {
       namespace: ns,
       message: err && err.message ? err.message : String(err),
     });
+    if (sameProfile && lastLookedUpProfile) startEventsPoll();
     return false;
   }
 }
@@ -4154,17 +4626,49 @@ function patchLastProfileOrUpdate(partial) {
  * @param {string} identifier
  * @param {string} [namespaceOverride] - e.g. 'ecid'
  */
-async function refreshDrawerEventsForIdentity(identifier, namespaceOverride) {
+function refreshDrawerEventsForIdentity(identifier, namespaceOverride) {
+  const id = String(identifier || '').trim();
+  const ns = namespaceOverride ? String(namespaceOverride).trim().toLowerCase() : getNamespaceForDrawer(id);
+  if (!id || !isCurrentDrawerContext(profileContextVersion) || !canRefreshDrawerIdentity(id, ns)) {
+    return Promise.resolve(false);
+  }
+  const version = profileContextVersion;
+  const key = [version, id, ns, getSandboxParam()].join('|');
+  if (eventsRefreshInFlight && eventsRefreshInFlight.key === key) return eventsRefreshInFlight.promise;
+  const operation = { key, promise: null };
+  operation.promise = updateDrawerEventsForIdentity(id, ns)
+    .catch(error => {
+      if (!isCurrentDrawerContext(version)) return false;
+      setDrawerRefreshError('Events', error);
+      labLog('error', 'events refresh failed; retaining last successful activity', { message: error.message });
+      return false;
+    })
+    .finally(() => { if (eventsRefreshInFlight === operation) eventsRefreshInFlight = null; });
+  eventsRefreshInFlight = operation;
+  return operation.promise;
+}
+
+function canRefreshDrawerIdentity(identifier, namespace) {
+  if (!profileRequestContext) return true;
+  if (identifier === profileRequestContext.identifier && namespace === profileRequestContext.namespace) return true;
+  const profile = lastLookedUpProfile;
+  return !!profile && ((namespace === 'ecid' && identifier === String(profile.ecid || '')) ||
+    (namespace === 'email' && identifier === String(profile.email || '')));
+}
+
+async function updateDrawerEventsForIdentity(identifier, namespaceOverride) {
   if (isVisitorResetBlocked()) return;
   const visitorRevision = drawerVisitorRevision;
   const id = String(identifier || '').trim();
   if (!id) return;
   cacheDomRefs();
+  const version = profileContextVersion;
   const ns =
     namespaceOverride != null && String(namespaceOverride).trim()
       ? String(namespaceOverride).trim().toLowerCase()
       : getNamespaceForDrawer(id);
   let eventsAll = await fetchProfileEventsList(id, ns);
+  if (!isCurrentDrawerContext(version)) return;
   if (visitorRevision !== drawerVisitorRevision || isVisitorResetBlocked()) return;
   if (
     !eventsAll.length &&
@@ -4181,6 +4685,7 @@ async function refreshDrawerEventsForIdentity(identifier, namespaceOverride) {
     const altNs = altId && altId.indexOf('@') !== -1 ? 'email' : altId ? 'ecid' : '';
     if (altId && altNs && (altId !== id || altNs !== ns)) {
       const retry = await fetchProfileEventsList(altId, altNs);
+      if (!isCurrentDrawerContext(version)) return;
       if (visitorRevision !== drawerVisitorRevision || isVisitorResetBlocked()) return;
       if (retry.length) eventsAll = retry;
     }
@@ -4188,7 +4693,18 @@ async function refreshDrawerEventsForIdentity(identifier, namespaceOverride) {
   const eventsForTimeline = filterDrawerEventsForTimeline(eventsAll);
   const events = visibleDrawerEventsForPanel(eventsAll, 5);
   const eventsStory = eventsForTimeline.slice(0, DRAWER_EVENTS_STORY_MAX);
-  patchLastProfileOrUpdate({ events, eventsStory });
+  setDrawerRefreshError('Events', null);
+  const engagementH = resolveEngagementMetricsHoursBack(lastLookedUpProfile);
+  const metrics = window.EmailEngagementMetrics;
+  patchLastProfileOrUpdate({
+    events, eventsStory,
+    emailSendsLast24h: metrics && metrics.getEmailSendsLastHours
+      ? metrics.getEmailSendsLastHours(eventsAll, engagementH) : undefined,
+    pushSendsLast24h: metrics && metrics.getPushSendsLastHours
+      ? metrics.getPushSendsLastHours(eventsAll, engagementH) : undefined,
+    engagementMetricsHoursBack: engagementH,
+  });
+  return true;
 }
 
 /** Re-fetch events using the same identity as the last profile load (avoids ECID/email poll drift). */
@@ -4427,6 +4943,7 @@ function setBrowserEcidDisplay(ecid) {
     toolbarNode.title = digits;
     toolbarNode.classList.add('lab-env-url-truncate');
   }
+  if (_lastLoadedIdentifier && profileContextVersion > 0) return;
   const drawerNode = document.getElementById('profileDrawerDesktopId');
   if (drawerNode) {
     const cur = String(drawerNode.textContent || '').trim();
@@ -4454,6 +4971,7 @@ function applyBrowserEcidResolved(ecid, options) {
   if (!digits) return false;
   persistResolvedLabEcid(digits);
   setBrowserEcidDisplay(digits);
+  if (_lastLoadedIdentifier && profileContextVersion > 0) return true;
   const patch = {
     ecid: digits,
     identities: [{ namespace: 'ECID', value: digits }],
@@ -4584,14 +5102,12 @@ function initAepProfileDrawerHover() {
       const email = String(drawerGetEmail() || '').trim();
       if (email) {
         if (email === _lastLoadedIdentifier && lastLookedUpProfile) {
-          const ecid =
-            lastLookedUpProfile.ecid != null && String(lastLookedUpProfile.ecid).length >= 10
-              ? String(lastLookedUpProfile.ecid)
-              : '';
-          if (ecid) void refreshDrawerEventsForIdentity(ecid, 'ecid');
-          else void refreshDrawerEventsForIdentity(email);
+          void refreshDrawerEventsForLoadedProfile();
+          void refreshDrawerAudiencesForIdentity(email, _lastEventsPollNamespace);
+          startEventsPoll();
         } else {
-          void loadProfileDataForDrawer(email, { updateMessage: false, sendApplicationLogin: false });
+          void loadProfileDataForDrawer(email, { updateMessage: false, sendApplicationLogin: false,
+            namespace: email === _lastLoadedIdentifier ? _lastEventsPollNamespace : undefined });
         }
       }
     }
@@ -4640,6 +5156,20 @@ function init(config) {
   ensureProfileDrawerIdentityGraphHeadingRow();
   ensureProfileDrawerShellReady();
   window.addEventListener('beforeunload', stopEventsPoll, { once: true });
+  if (!eventsResumeBound) {
+    eventsResumeBound = true;
+    const resume = () => {
+      if (document.hidden) { stopEventsPoll(); return; }
+      if (!_lastLoadedIdentifier || !lastLookedUpProfile || !isCurrentDrawerContext(profileContextVersion)) return;
+      void refreshDrawerEventsForLoadedProfile();
+      const id = _lastEventsPollIdentifier || _lastLoadedIdentifier;
+      const ns = _lastEventsPollNamespace ? String(_lastEventsPollNamespace).trim().toLowerCase() : getNamespaceForDrawer(id);
+      void refreshDrawerAudiencesForIdentity(id, ns);
+      if (document.body.classList.contains(_config.profileOpenClass || 'aep-profile-drawer-open')) startEventsPoll();
+    };
+    window.addEventListener('focus', resume);
+    document.addEventListener('visibilitychange', resume);
+  }
 
   if (!eventsStoryModalKeydownBound) {
     eventsStoryModalKeydownBound = true;
@@ -4677,6 +5207,19 @@ async function openDrawerAndLoad(email) {
   if (email) await loadProfileDataForDrawer(email, { updateMessage: false });
 }
 
+let journeyModalRenderer = null;
+const journeyRendererHelpers = {
+  title: formatExperienceEventDisplayTitle,
+  fallbackTitle: drawerEventTitleFallback,
+  thumb: eventThumbForEvent,
+  channel: formatDrawerEventChannelDisplay,
+  messageChannelKind: aepProfileDrawerMessageChannelKind,
+  decisionFields: decisioningDisplayCardFields,
+  timestampMs: eventTimestampMsForDrawer,
+  formatDate: formatEventTimelineDate,
+  isWebPageview: isAdobeWebPageViewExperienceEvent,
+};
+
 const api = {
   init,
   attachIdentifierCopy,
@@ -4685,9 +5228,20 @@ const api = {
   updateProfileDrawer,
   getLastLookedUpProfile: () => lastLookedUpProfile,
   getLastProfile: () => lastLookedUpProfile,
+  getPresentationConfig: () => _config.presentation || {},
+  getCurrentProfileContext() {
+    if (!loadedProfileContext || !isCurrentDrawerContext(loadedProfileContext.version)) return null;
+    const { version, ...context } = loadedProfileContext;
+    return { ...context };
+  },
+  setJourneyModalRenderer(fn) {
+    journeyModalRenderer = typeof fn === 'function' ? fn : null;
+  },
+  closeJourneyModal: () => closeProfileDrawerEventsStoryModal(),
   patchLastProfileOrUpdate,
   refreshDrawerEventsForIdentity,
   refreshDrawerEventsForLoadedProfile,
+  refreshDrawerAudiencesForIdentity,
   clearDrawerVisitorState,
   refreshBrowserEcidFromAlloy,
   ensureProfileDrawerShellReady,
@@ -4699,6 +5253,7 @@ global.DemoProfileDrawer = api;
 global.addEventListener('aep-demo-visitor-reset-ready', ensureProfileDrawerEcidResetButton);
 global.addEventListener('aep-demo-visitor-reset-start', clearDrawerVisitorState);
 global.addEventListener('aep-demo-visitor-invalidated', clearDrawerVisitorState);
+global.addEventListener('aep-global-sandbox-change', clearDrawerVisitorState);
 
 global.addEventListener('pageshow', function (ev) {
   if (!ev || !ev.persisted) return;

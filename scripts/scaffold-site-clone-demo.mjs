@@ -29,13 +29,13 @@
  *   --iframe-id       iframe element id (default: "{prefix}SiteFrame" or "{prefix}DemoSiteFrame").
  *   --lab-core        Path to demo lab-core JS (relative to profile-viewer/).
  *   --storage-prefix  SiteCloneDemoEnv storage prefix (default: "{prefix}Demo").
- *   --no-decisioning  Omit decisioning feature flag.
+ *   --no-decisioning  Legacy flag; use the shared Enable toggle instead.
  *   --decisioning-view-name  viewName for parent-doc decisioning config (default: --title).
- *   --no-bc-bottom    Omit BC bottom dock mount flag.
+ *   --no-bc-bottom    Legacy flag; common dock capability is always available.
  *   --dry-run         Print HTML to stdout instead of writing.
  *
  * @see CONTRIBUTING.md § Greenfield scaffold
- * @see .cursor/skills/profile-viewer-lab-demo-strip/SKILL.md
+ * @see .agents/skills/profile-viewer-lab-demo-strip/SKILL.md
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -51,8 +51,9 @@ function parseArgs(argv) {
   const out = { mode: 'iframe', decisioning: true, bcBottom: true, dryRun: false };
   for (let i = 2; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--no-decisioning') out.decisioning = false;
-    else if (arg === '--no-bc-bottom') out.bcBottom = false;
+    if (arg === '--no-decisioning' || arg === '--no-bc-bottom') {
+      console.warn(`${arg} no longer removes shared controls. Use the common Enable toggle at runtime.`);
+    }
     else if (arg === '--dry-run') out.dryRun = true;
     else if (arg.startsWith('--')) {
       const key = arg.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -113,7 +114,7 @@ function buildIframeHtml(opts) {
   <link rel="stylesheet" href="${base}mod-demo.css">
   <link rel="stylesheet" href="${base}site-clone-bc.css?v=20260527-site-clone-bc">
   <link rel="stylesheet" href="${base}brand-concierge-controls.css?v=20260520-bc-controls">
-  <link rel="stylesheet" href="${base}aep-profile-drawer.css?v=20261129-drawer-identifiers">
+  <link rel="stylesheet" href="${base}aep-profile-drawer.css?v=shared-demo-contract-v2">
   <link rel="stylesheet" href="${base}shared/profile-viewer-modal.css?v=20260601-modal-central">
   <link rel="stylesheet" href="${base}aep-theme.css?v=20260423b-fs-helper">
   <script>
@@ -135,7 +136,7 @@ function buildIframeHtml(opts) {
         data-demo-env-strip-prefix="${prefix}"
         data-demo-env-strip-selected-script-id="${selectedScriptId}"
         data-demo-env-strip-message-id="${messageId}"
-        data-demo-env-strip-profile-btn-label="Look up profile"${bcBottomAttr}></div>
+        data-demo-env-strip-profile-btn-label="Load profile"${bcBottomAttr}></div>
     </div>
   </div>
 
@@ -162,9 +163,9 @@ function buildIframeHtml(opts) {
   <script src="${base}email-cache.js"></script>
   <script src="${base}identity-picker.js"></script>
   <script src="${base}shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
-  <script src="${base}aep-profile-drawer.js?v=20261129-drawer-identifiers"></script>
+  <script src="${base}aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="${base}aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="${base}shared/env-bar.js?v=${ENV_BAR_MANIFEST}"></script>
+  <script src="${base}shared/env-bar.js?v=shared-demo-contract-v2"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}',
@@ -229,7 +230,7 @@ function buildParentDocHtml(opts) {
   <link rel="stylesheet" href="${base}site-clone-bc.css?v=20260527-site-clone-bc">
   <link rel="stylesheet" href="${base}${brand}-demo.css?v=scaffold">
   <link rel="stylesheet" href="${base}brand-concierge-controls.css?v=20260520-bc-controls">
-  <link rel="stylesheet" href="${base}aep-profile-drawer.css?v=20261129-drawer-identifiers">
+  <link rel="stylesheet" href="${base}aep-profile-drawer.css?v=shared-demo-contract-v2">
   <link rel="stylesheet" href="${base}shared/profile-viewer-modal.css?v=20260601-modal-central">
   <link rel="stylesheet" href="${base}aep-theme.css?v=20260423b-fs-helper">
 </head>
@@ -244,7 +245,7 @@ function buildParentDocHtml(opts) {
         data-demo-env-strip-prefix="${prefix}"
         data-demo-env-strip-selected-script-id="${selectedScriptId}"
         data-demo-env-strip-message-id="${messageId}"
-        data-demo-env-strip-profile-btn-label="Look up profile"${bcBottomAttr}></div>
+        data-demo-env-strip-profile-btn-label="Load profile"${bcBottomAttr}></div>
     </section>
   </div>
 
@@ -266,9 +267,9 @@ function buildParentDocHtml(opts) {
   <script src="${base}email-cache.js"></script>
   <script src="${base}identity-picker.js"></script>
   <script src="${base}shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
-  <script src="${base}aep-profile-drawer.js?v=20261129-drawer-identifiers"></script>
+  <script src="${base}aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="${base}aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="${base}shared/env-bar.js?v=${ENV_BAR_MANIFEST}"></script>
+  <script src="${base}shared/env-bar.js?v=shared-demo-contract-v2"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}',

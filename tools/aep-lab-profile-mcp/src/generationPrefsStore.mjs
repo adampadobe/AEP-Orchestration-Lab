@@ -16,9 +16,9 @@ function docId(uid, sandbox) {
 }
 
 function todayYmd(date = new Date()) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
   return `${year}${month}${day}`;
 }
 
@@ -28,9 +28,9 @@ function scaleEmail(base, counterN, date = new Date()) {
   if (at <= 0 || at === email.length - 1) return '';
   const local = email.slice(0, at);
   const domain = email.slice(at + 1);
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const suffix = `${day}${month}${date.getFullYear()}-${counterN}`;
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const suffix = `${day}${month}${date.getUTCFullYear()}-${counterN}`;
   return local.includes('+')
     ? `${local}-${suffix}@${domain}`
     : `${local}+${suffix}@${domain}`;

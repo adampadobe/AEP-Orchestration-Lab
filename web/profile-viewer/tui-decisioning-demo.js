@@ -218,8 +218,11 @@
         (pending ? 'Run checks pending readback; do not resend. ' : '') + error.message, true);
     } finally { busy = false; message($('tuiLiveStatus').textContent, $('tuiLiveStatus').dataset.error === 'true'); }
   }
-  async function run() {
-    if (busy) return;
+  async function run(options = {}) {
+    if (busy) {
+      if (options.throwOnError) throw new Error('A profile operation is already in progress. Wait before running decisions.');
+      return;
+    }
     const ctx = context(), token = version, changedAt = revision; busy = true;
     let committed = false;
     message('Checking profile and consent before live decision...');
@@ -308,7 +311,11 @@
       await global.DemoProfileDrawer.refreshDrawerEventsForLoadedProfile();
       if (brand.requiredSandbox) await adopt(await table(ctx, token), ctx, token);
       same(ctx, token); message('Live hero displayed across all three views.');
-    } catch (error) { if (token === version) message((committed ? 'Live decision succeeded; follow-up failed: ' : '') + error.message + ' No automatic retry.', true); }
+      return result;
+    } catch (error) {
+      if (token === version) message((committed ? 'Live decision succeeded; follow-up failed: ' : '') + error.message + ' No automatic retry.', true);
+      if (options.throwOnError) throw error;
+    }
     finally { busy = false; message($('tuiLiveStatus').textContent, $('tuiLiveStatus').dataset.error === 'true'); }
   }
   global.TuiDecisioningDrawer = { getSignals: () => loaded ? profile.signals(loaded.rows) : null };
@@ -357,9 +364,7 @@
     email.addEventListener('input', invalidate); $(prefix + 'Ns').addEventListener('change', invalidate);
     global.addEventListener('aep-global-sandbox-change', invalidate);
     $('tuiApplyProfile').addEventListener('click', () => void apply()); $('tuiRunDecision').addEventListener('click', () => void run());
-    document.addEventListener('click', event => {
-      if (event.target.closest('#cdMicroProfileRunBtn')) { event.preventDefault(); event.stopImmediatePropagation(); void run(); }
-    }, true);
+    global.SiteCloneDecisioningBoot.setRunAction(() => run({ throwOnError: true }));
     frame.addEventListener('load', wire); wire();
     const anchor = document.querySelector('.mod-demo-top-anchor'), actions = document.querySelector('.tui-live-actions');
     function layout() {
