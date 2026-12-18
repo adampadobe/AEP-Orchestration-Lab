@@ -151,8 +151,12 @@
     toggleId = options.enabledToggleId || toggleId;
     toggle = $(toggleId);
     if (!toggle) throw new Error('The shared Demo actions enable checkbox is not mounted.');
-    trigger = node('button', 'Demo actions', 'aep-demo-actions-trigger');
+    trigger = node('button', '', 'aep-demo-actions-trigger');
     trigger.id = 'aepDemoActionsTrigger'; trigger.type = 'button'; trigger.hidden = true;
+    trigger.setAttribute('aria-label', 'Demo actions'); trigger.title = 'Demo actions';
+    var icon = node('span', '', 'aep-demo-actions-trigger-icon');
+    icon.dataset.spectrumIcon = 'RocketQuickActions'; icon.setAttribute('aria-hidden', 'true');
+    trigger.append(icon);
     trigger.setAttribute('aria-controls', 'aepDemoActionsPanel');
     trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-expanded', 'false');
     panel = node('section', '', 'aep-demo-actions-panel'); panel.id = 'aepDemoActionsPanel';

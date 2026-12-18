@@ -1477,6 +1477,7 @@
 }
 
 .aep-demo-env-bar--spectrum .spectrum-env-enable-pill {
+  flex: 0 0 auto;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;

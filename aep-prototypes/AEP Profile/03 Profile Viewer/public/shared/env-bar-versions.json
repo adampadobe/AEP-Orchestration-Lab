@@ -19,7 +19,7 @@
   },
   "assets": {
     "bundleCss": "20261124-reset-recovery",
-    "spectrumCss": "shared-demo-sdk-details-v4",
+    "spectrumCss": "shared-demo-enable-pill-v5",
     "demoEnvStripSpectrum": "shared-demo-sdk-details-v4",
     "demoEnvStrip": "shared-demo-layout-v3",
     "spectrumSync": "shared-demo-sdk-details-v4",
@@ -62,7 +62,7 @@
     "webPush": "shared-demo-contract-v2",
     "profileGenerator": "shared-demo-contract-v2",
     "profileGeneratorCss": "shared-demo-contract-v2",
-    "demoActions": "shared-demo-contract-v2",
-    "demoActionsCss": "shared-demo-layout-v3"
+    "demoActions": "shared-demo-actions-icon-v5",
+    "demoActionsCss": "shared-demo-actions-icon-v5"
   }
 }
