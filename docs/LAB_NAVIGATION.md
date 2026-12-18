@@ -19,13 +19,18 @@ links open `demo-discovery.html?collection=...`:
 | `reusable-experiences` | iPad, Call Centre, Brand Visibility and Social. Owner preferences do not remove shared experiences; experimental and access gates still apply. |
 | `demo-recipes` | Canonical `loyalty.v1` and `decisioning.v1` descriptions with permitted reference previews and links to the existing branding/build path. Not customer instances or proof of activation. |
 
-The four discovery/create links use distinct existing Spectrum 2 artwork from
+The three discovery links use distinct existing Spectrum 2 artwork from
 the Architecture picker's vendored icon set: **Buildings** for Customer demos,
-**Device Multiscreen** for Reusable experiences, **Template** for Demo recipes
-and **Project Create** for Create a demo. The contract embeds their original
+**Device Multiscreen** for Reusable experiences and **Template** for Demo recipes.
+The contract embeds their original
 geometry in the existing 16px inline SVG/currentColor pattern; accessible link
 names remain text, with decorative, unfocusable icons. Attribution remains in
 `web/profile-viewer/vendor/spectrum-workflow-icons/LICENSE.txt` (Apache-2.0).
+
+Creation stays on each recipe card's **Create from recipe** action rather than a
+duplicate sidebar entry. The former `?collection=demo-recipes&create=1` deep link,
+its `create-demo` identity and saved visibility preference remain supported; that
+URL selects the retained **Demo recipes** sidebar entry.
 The shared mobile menu keeps its existing label-only treatment.
 Inline navigation artwork uses `data-nav-spectrum-icon`; `data-spectrum-icon`
 is reserved for the shared CSS-mask icon contract.

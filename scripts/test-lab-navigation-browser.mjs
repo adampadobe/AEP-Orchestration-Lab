@@ -274,7 +274,7 @@ try {
       }
       const iconNames = [];
       for (const [id, label] of [['customer-demos', 'Customer demos'], ['reusable-experiences', 'Reusable experiences'],
-        ['demo-recipes', 'Demo recipes'], ['create-demo', 'Create a demo']]) {
+        ['demo-recipes', 'Demo recipes']]) {
         const link = page.getByRole('link', { name: label, exact: true });
         assert.equal(await link.getAttribute('data-aep-destination-id'), id);
         const icon = await link.locator('svg').evaluate((svg) => ({
@@ -289,7 +289,9 @@ try {
         assert.equal(icon.focusable, 'false');
         iconNames.push(icon.name);
       }
-      assert.equal(new Set(iconNames).size, 4, 'four distinct collection icons');
+      assert.equal(new Set(iconNames).size, 3, 'three distinct collection icons');
+      assert.equal(await page.locator('.dashboard-sidebar').getByRole('link', { name: 'Create a demo', exact: true }).count(), 0,
+        'redundant standalone creation entry is absent in every menu layout');
       if (process.env.NAVIGATION_FOLLOWUP_SCREENSHOTS) {
         await mkdir(process.env.NAVIGATION_FOLLOWUP_SCREENSHOTS, { recursive: true });
         await page.locator('[data-group="demos"]').screenshot({
@@ -602,6 +604,23 @@ try {
       }
     }
   }
+  await page.goto('http://nav.test/profile-viewer/demo-discovery.html?collection=demo-recipes&create=1');
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  assert.equal(await page.locator('.demo-discovery-card').count(), 2, 'old creation deep link still opens the recipes');
+  assert.equal(await page.getByRole('link', { name: 'Create from recipe', exact: true }).count(), 2,
+    'creation remains available on each recipe card');
+  assert.equal(await page.evaluate(() => window.AepLabNav.findDestination(location.pathname + location.search).id), 'create-demo',
+    'legacy destination identity and its saved visibility preference remain intact');
+  assert.equal(await page.locator('.dashboard-sidebar a[data-aep-destination-id="demo-recipes"][aria-current="page"]').count(), 1,
+    'old creation deep link selects the retained Demo recipes entry');
+  await page.evaluate(() => localStorage.setItem('aepNavShow_create-demo', '0'));
+  await page.reload();
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  assert.equal(await page.evaluate(() => window.AepLabNav.getDestinations().some((record) => record.id === 'create-demo')), false,
+    'legacy visibility preference still applies to the destination inventory');
+  assert.equal(await page.getByRole('link', { name: 'Create from recipe', exact: true }).count(), 2,
+    'hiding the old shortcut does not remove either recipe creation action');
+  await page.evaluate(() => localStorage.removeItem('aepNavShow_create-demo'));
   await page.goto('http://nav.test/profile-viewer/demo-discovery.html?collection=reusable-experiences');
   await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
   assert.ok(await page.locator('.demo-discovery-card').count() >= 3);

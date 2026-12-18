@@ -1577,6 +1577,7 @@
       var current = navigationContract.find(allDestinations(), window.location.pathname + window.location.search + window.location.hash);
       var target = navigationContract.find(allDestinations(), defHref);
       return !!(current && target && (current.id === target.id || current.collection === target.id ||
+        current.id === 'create-demo' && target.id === 'demo-recipes' ||
         current.hubHref === target.href && navigationContract.eligible(current, navigationContext())));
     }
     if (!defHref) return false;
@@ -2050,7 +2051,7 @@
     });
     navigationContract.groups.forEach(function (group) {
       var items = destinations.filter(function (record) {
-        return record.groupId === group.id && !record.collection && !record.hubHref;
+        return record.groupId === group.id && !record.collection && !record.hubHref && record.id !== 'create-demo';
       });
       var grp = buildGroup({ id: group.id, group: group.group, items: items }, filename, gStates);
       if (grp) nav.appendChild(grp);
@@ -2556,7 +2557,7 @@
   }
 
   var contractScript = document.createElement('script');
-  contractScript.src = new URL('aep-lab-nav-data.js?v=20261218-gmail-tools', navScriptUrl).href;
+  contractScript.src = new URL('aep-lab-nav-data.js?v=20261218-gmail-recipes', navScriptUrl).href;
   contractScript.onload = function () {
     navigationContract = window.AepLabNavData;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });

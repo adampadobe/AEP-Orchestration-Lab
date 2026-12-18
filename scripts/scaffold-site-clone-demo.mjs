@@ -192,7 +192,7 @@ function buildIframeHtml(opts) {
   <script src="${base}site-clone-bc.js?v=scaffold"></script>
   <script src="${base}brand-concierge-controls.js?v=20260520-bc-controls"></script>
   <script defer src="${base}aep-theme.js?v=20260421-fs-helper"></script>
-  <script defer src="${base}aep-lab-nav.js?v=20261218-gmail-tools"></script>
+  <script defer src="${base}aep-lab-nav.js?v=20261218-gmail-recipes"></script>
 </body>
 </html>
 `;
@@ -295,7 +295,7 @@ function buildParentDocHtml(opts) {
   <script src="${base}${labCore}?v=scaffold"></script>
   <script src="${base}site-clone-bc.js?v=scaffold"></script>
   <script defer src="${base}aep-theme.js?v=20260421-fs-helper"></script>
-  <script defer src="${base}aep-lab-nav.js?v=20261218-gmail-tools"></script>
+  <script defer src="${base}aep-lab-nav.js?v=20261218-gmail-recipes"></script>
 </body>
 </html>
 `;
