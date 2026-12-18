@@ -47,6 +47,12 @@ test('optional shared actions are inert until explicitly invoked and isolate san
     assert.deepEqual(await page.evaluate(() => window.calls), [], 'Loading/registering does not read, submit, enroll, request permission or geolocate');
     await page.locator('#aepDemoActionsEnabledToggle').check();
     assert.deepEqual(await page.evaluate(() => window.calls), [], 'Enabling changes local UI only');
+    assert.equal(await page.getByRole('button', { name: 'Demo actions', exact: true }).count(), 1,
+      'Icon-only launcher retains its accessible name');
+    assert.equal(await page.locator('#aepDemoActionsTrigger').textContent(), '',
+      'Launcher uses an icon rather than a wrapping text label');
+    assert.equal(await page.locator('#aepDemoActionsTrigger [data-spectrum-icon="RocketQuickActions"][aria-hidden="true"]').count(), 1,
+      'Launcher uses the bundled Spectrum quick-actions icon');
     await page.locator('#aepDemoActionsTrigger').click();
     assert.equal(await page.locator('#aepDemoActionsPanel').isVisible(), true);
     assert.equal(await page.locator('[data-demo-action="blocked"]').isDisabled(), true);

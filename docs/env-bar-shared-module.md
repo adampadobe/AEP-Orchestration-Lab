@@ -9,9 +9,14 @@ in that order; hidden controls reserve no slot. Visibility changes, late mounts
 and viewport/control resizing recalculate the stack without moving control DOM
 or animating launchers through one another. Keep new launcher types in that
 shared registry, not in customer-specific offset rules.
+Demo actions uses the bundled Spectrum 2 `RocketQuickActions` icon in the same
+compact circular launcher size as Decisioning, with an accessible name and hover
+title. Customer adapters do not replace the launcher or its icon.
 
 Shared enable pills retain their native checkbox IDs, focus and saved state;
-each capability has an accessible description. Enabling Notifications opts into
+each capability has an accessible description. Pills keep their content height
+inside equal-height cards rather than stretching into unused vertical space.
+Enabling Notifications opts into
 registration on explicit Tags injection, not an immediate permission prompt.
 The SDK summary shows a compact status, with its full configuration string in
 the info icon's tooltip (hover, keyboard focus or click). The tooltip uses the

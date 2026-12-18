@@ -1,8 +1,20 @@
 .aep-demo-actions-trigger {
   position: fixed; top: calc(50% - var(--lab-env-midrail-pair-step, 18px) - var(--lab-env-midrail-slot, 41px));
-  right: var(--lab-env-midrail-right, .85rem); z-index: 7152; max-width: 7rem; padding: 8px 10px;
-  border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); background: var(--dash-surface);
+  right: var(--lab-env-midrail-right, .85rem); z-index: 7152;
+  width: var(--lab-env-midrail-btn-size, 2rem); height: var(--lab-env-midrail-btn-size, 2rem); padding: 0;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font: inherit;
+  border: 1px solid var(--dash-border); border-radius: 999px; background: var(--dash-surface);
   color: var(--dash-blue); box-shadow: var(--dash-shadow); transform: translateY(-50%); cursor: pointer;
+}
+.aep-demo-actions-trigger-icon {
+  display: block; width: 1.05rem; height: 1.05rem; flex-shrink: 0;
+  background: currentColor;
+  mask: url('../vendor/spectrum-workflow-icons/S2_Icon_RocketQuickActions_20_N.svg') center / contain no-repeat;
+}
+.aep-demo-actions-trigger:hover { background: var(--dash-hover); }
+.aep-demo-actions-trigger[aria-expanded='true'] {
+  border-color: var(--dash-blue);
+  box-shadow: var(--dash-shadow), 0 0 0 2px color-mix(in srgb, var(--dash-blue) 22%, transparent);
 }
 .aep-demo-actions-trigger[hidden] { display: none; }
 .aep-demo-actions-trigger:active { transform: translateY(-50%); }

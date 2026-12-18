@@ -55,6 +55,16 @@ async function sharedLayout(page, config, relative) {
           window.EnvBarCompact.closeOverlay({ force: true });
           window.EnvBarCompact.dock();
         }, theme);
+        const launcherSizes = await page.evaluate(() =>
+          ['.aep-demo-actions-trigger', '.dpm-panel-trigger'].map((selector) => {
+            const element = document.querySelector(selector);
+            const box = element.getBoundingClientRect();
+            return { width: box.width, height: box.height, radius: getComputedStyle(element).borderRadius };
+          }));
+        assert(launcherSizes[0].width > 0 && launcherSizes[0].width === launcherSizes[0].height,
+          relative + ': Demo actions uses a circular icon launcher');
+        assert.deepEqual(launcherSizes[0], launcherSizes[1],
+          relative + ': Demo actions matches the Decisioning launcher size in ' + theme + ' ' + viewport.width + 'px');
         for (const mask of [0, 1, 2, 3, 4, 5, 6, 7, 0, 7]) {
           await features(mask);
           const controls = await page.evaluate(() => Array.from(document.querySelectorAll('[data-lab-midrail-item]'))
@@ -401,6 +411,12 @@ async function main() {
         assert(config.prefix, relative + ': retained demo prefix');
         assert.equal(await page.evaluate(() => window.envBar.MANIFEST_VERSION), manifest.manifestVersion, relative);
         assert.equal(await page.locator('script[src*="shared/env-bar.js"]').count(), 1, relative + ': one loader');
+        assert.equal(await page.locator('#aepDemoActionsTrigger').getAttribute('aria-label'), 'Demo actions',
+          relative + ': shared icon launcher has an accessible name');
+        assert.equal(await page.locator('#aepDemoActionsTrigger').textContent(), '',
+          relative + ': no customer-specific text launcher');
+        assert.equal(await page.locator('#aepDemoActionsTrigger [data-spectrum-icon="RocketQuickActions"]').count(), 1,
+          relative + ': same Spectrum quick-actions icon');
         const mode = config.mode;
         assert(['shell', 'journey'].includes(mode), relative + ': no reduced control inventory');
         assert.equal(config.variant, 'spectrum', relative + ': one canonical layout');
@@ -508,6 +524,17 @@ async function main() {
                   window.EnvBarCompact.openOverlay({ force: true });
                   document.querySelector('.lab-env-overlay-panel').scrollTop = 0;
                 });
+                const enablePills = await page.evaluate((prefix) =>
+                  ['siteCloneDecisioningEnabledToggle', prefix + 'WebPushOnInjectToggle', 'aepDemoActionsEnabledToggle']
+                    .map((id) => ({
+                      id,
+                      height: document.getElementById(id).closest('label').getBoundingClientRect().height,
+                    })), config.prefix);
+                for (const pill of enablePills.slice(1)) {
+                  assert(Math.abs(pill.height - enablePills[0].height) < 1,
+                    relative + ': ' + pill.id + ' matches Decisioning pill height in ' + theme + ' ' + width +
+                    'px panel: ' + JSON.stringify(enablePills));
+                }
                 for (const id of ['customerEmail', 'queryProfileBtn', 'aepDemoCreateProfileBtn', 'aepDemoRegisterPushBtn']) {
                   const control = page.locator('#' + id);
                   await control.waitFor({ state: 'visible' });
@@ -548,7 +575,7 @@ async function main() {
             }
           }
         }
-        if (relative === 'lloyds-loyalty-demo.html' || relative === 'vuse-italia-demo.html') {
+        if (relative === 'lloyds-loyalty-demo.html' || relative === 'qatar-loyalty-demo.html' || relative === 'vuse-italia-demo.html') {
           await sharedLayout(page, config, relative);
         }
         if (relative === 'vuse-italia-demo.html') {
