@@ -634,6 +634,21 @@ tokens). If you work on anything in `web/profile-viewer/`, follow the
    `scripts/lab-navigation.test.mjs` and verify their real shared styles in both
    themes at desktop and small viewport sizes. Discovery's fixture browser
    acceptance demonstrates this without running customer scripts or Adobe calls.
+   Discovery keeps its collection tabs, filters, visibility disclosure, view
+   switch and inventory status in a separate `demo-discovery-controls` card;
+   the shared title banner and results remain outside it. Its appearance uses
+   `aep-head-sync.js`, `aep-theme-palettes.css` and `aep-theme-prefs.js` so saved
+   menu/background choices survive navigation and refresh, with `aep-theme.css`
+   still the final stylesheet.
+   The reusable Social presenter mocks share one card while retaining separate
+   eligible destination links, experimental disclosures and launch-variant counts.
+   Discovery reuses the local Simple Icons brand silhouettes from
+   `images/ecosystem-vendor-logos/` for Social and the vendored Spectrum 2
+   DeviceTablet/CallCenter artwork for reusable device/contact-centre entries.
+   Brand marks retain their source geometry/colours on a neutral light badge;
+   Spectrum marks inherit theme tokens. Visible entry names remain the
+   accessible labels. Tiles/List reuses Image hosting's grid/list SVG geometry
+   without replacing the visible labels or pressed-state behavior.
 
 6. **Load shared scripts at the end of `<body>`:**
 

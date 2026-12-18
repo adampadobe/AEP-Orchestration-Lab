@@ -52,6 +52,33 @@
     parent.appendChild(link);
   }
 
+  function entryHeading(tag, label, record) {
+    var icons = {
+      '/profile-viewer/social/facebook.html': 'facebook',
+      '/profile-viewer/social/linkedin.html': 'linkedin',
+      '/profile-viewer/social/tiktok.html': 'tiktok',
+      '/profile-viewer/ipad-demo.html': 'tablet',
+      '/profile-viewer/call-centre-demo-v1.html': 'contact-centre',
+    };
+    var icon = record && icons[record.route];
+    if (!icon) return node(tag, label);
+    var heading = node(tag, '', 'demo-discovery-entry-heading');
+    var badge = node('span', '', 'demo-discovery-entry-icon');
+    badge.setAttribute('aria-hidden', 'true');
+    if (['facebook', 'linkedin', 'tiktok'].indexOf(icon) !== -1) {
+      badge.classList.add('demo-discovery-entry-icon--brand');
+      var image = node('img', '', 'demo-discovery-entry-brand');
+      image.src = 'images/ecosystem-vendor-logos/' + icon + '.svg';
+      image.alt = '';
+      badge.appendChild(image);
+    } else {
+      badge.appendChild(node('span', '', 'demo-discovery-entry-mark demo-discovery-entry-mark--' + icon));
+    }
+    heading.appendChild(badge);
+    heading.appendChild(node('span', label));
+    return heading;
+  }
+
   function applyView() {
     results.dataset.view = view;
     viewButtons.forEach(function (button) {
@@ -90,24 +117,34 @@
         (!sandboxOnly.checked || (sandbox && (meta.sandboxes || []).indexOf(sandbox) !== -1));
     });
     results.replaceChildren();
+    var socialGroup;
     var groups = collection === 'customer-demos' ? window.AepLabNavData.customerGroups(records)
-      : records.map(function (record) { return { label: record.label, records: [record] }; });
+      : records.map(function (record) {
+        if (collection === 'reusable-experiences' && record.familyId === 'demoSocial') {
+          if (!socialGroup) socialGroup = { label: 'Social', records: [], grouped: true };
+          socialGroup.records.push(record);
+          return socialGroup.records.length === 1 ? socialGroup : null;
+        }
+        return { label: record.label, records: [record] };
+      }).filter(Boolean);
     groups.forEach(function (group) {
+      var grouped = collection === 'customer-demos' || group.grouped;
       var card = node('article', '', 'demo-discovery-card');
-      card.appendChild(node('h3', group.label));
-      if (collection === 'customer-demos') {
+      card.appendChild(entryHeading('h3', group.label, grouped ? null : group.records[0]));
+      if (grouped) {
         card.appendChild(node('p', group.records.length + ' matching launch variant' + (group.records.length === 1 ? '' : 's'), 'demo-discovery-count'));
       }
       group.records.forEach(function (record) {
+        var label = record.familyId === 'demoSocial' ? record.label.replace(/^Social - /, '') : record.label;
         var destination = node('section', '', 'demo-discovery-destination');
-        if (collection === 'customer-demos') destination.appendChild(node('h4', record.label));
+        if (grouped) destination.appendChild(entryHeading('h4', label, record));
         destination.appendChild(node('p', record.purpose));
         var details = [record.subtype, record.channel, record.provider, record.recipeId];
         if (record.demoMeta && record.demoMeta.owners) details.push('Owner: ' + record.demoMeta.owners.join(', '));
         if (record.inDevelopment) details.push('Experimental');
         destination.appendChild(node('small', details.filter(Boolean).join(' / ')));
         var links = node('nav');
-        links.setAttribute('aria-label', record.label + ' actions');
+        links.setAttribute('aria-label', label + ' actions');
         if (record.subtype === 'recipe') {
           destination.appendChild(node('p', record.recipeId === 'loyalty.v1'
             ? 'Real member state, explicit signup and Spend purchases; Journey Content Cards and Featured Offers remain independent.'
@@ -119,7 +156,7 @@
           appendLink(links, 'brand-scraper.html?recipe=' + encodeURIComponent(record.recipeId), 'Create from recipe');
           destination.appendChild(node('small', 'Sandbox bindings, content publication and runtime acceptance are separate steps. No preview sends automatically.'));
         } else {
-          appendLink(links, record.href, 'Open ' + record.label + ' (' + (record.channel || 'demo') + ')');
+          appendLink(links, record.href, 'Open ' + label + ' (' + (record.channel || 'demo') + ')');
           if (record.recipeId) appendLink(links, '?collection=demo-recipes&recipe=' + encodeURIComponent(record.recipeId), 'About this recipe');
         }
         destination.appendChild(links);

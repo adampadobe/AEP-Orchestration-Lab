@@ -11,7 +11,12 @@ const ui = new URL('../web/profile-viewer/', import.meta.url);
 const ledger = JSON.parse(await readFile(new URL('../docs/lab-navigation-hosts.json', import.meta.url), 'utf8'));
 const assets = new Map(await Promise.all(
   ['aep-lab-nav.js', 'aep-lab-nav-data.js', 'aep-theme.js', 'style.css', 'home.css',
-    'aep-theme.css', 'recent-access.js', 'demo-discovery.js', 'demo-discovery.css',
+    'aep-theme.css', 'aep-head-sync.js', 'aep-theme-prefs.js', 'aep-theme-palettes.css',
+    'recent-access.js', 'demo-discovery.js', 'demo-discovery.css',
+    'images/ecosystem-vendor-logos/facebook.svg', 'images/ecosystem-vendor-logos/linkedin.svg',
+    'images/ecosystem-vendor-logos/tiktok.svg',
+    'vendor/spectrum-workflow-icons/S2_Icon_DeviceTablet_20_N.svg',
+    'vendor/spectrum-workflow-icons/S2_Icon_CallCenter_20_N.svg',
     'gmail-engagement.js', 'gmail-engagement.css'].map(async (name) => [name, await readFile(new URL(name, ui), 'utf8')]),
 ));
 const logo = await readFile(new URL('images/adobe-brand-mark.png', ui));
@@ -72,7 +77,11 @@ try {
     if (url.pathname === '/profile-viewer/images/adobe-brand-mark.png') {
       return route.fulfill({ contentType: 'image/png', body: logo });
     }
-    if (assets.has(name)) return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: assets.get(name) });
+    const asset = assets.has(name) ? name : url.pathname.replace(/^\/profile-viewer\//, '');
+    if (assets.has(asset)) return route.fulfill({
+      contentType: asset.endsWith('.svg') ? 'image/svg+xml' : asset.endsWith('.css') ? 'text/css' : 'text/javascript',
+      body: assets.get(asset),
+    });
     if (url.pathname.startsWith('/api/')) unexpectedApi.push(url.pathname);
     return route.abort('blockedbyclient');
   });
@@ -293,9 +302,10 @@ try {
   manifestFails = false;
   await page.evaluate(() => window.AepLabNav.refreshInventory());
   assert.equal(await page.evaluate(() => window.AepLabNav.getInventoryState().status), 'ready');
+  const appearanceScripts = ['aep-lab-nav.js', 'aep-theme.js', 'aep-head-sync.js', 'aep-theme-prefs.js'];
   const discoverySource = (await readFile(new URL('demo-discovery.html', ui), 'utf8'))
     .replace(/<script\b[^>]*src="([^"]*)"[^>]*><\/script>/g, (tag, src) =>
-      ['aep-lab-nav.js', 'aep-theme.js', 'demo-discovery.js'].some((name) => src.split('?')[0] === name) ? tag : '');
+      [...appearanceScripts, 'demo-discovery.js'].includes(src.split('?')[0]) ? tag : '');
   const discoveryUrl = 'http://nav.test/profile-viewer/demo-discovery.html?collection=customer-demos';
   await page.route('http://nav.test/profile-viewer/demo-discovery.html*',
     (route) => route.fulfill({ contentType: 'text/html', body: discoverySource }));
@@ -305,6 +315,78 @@ try {
   assert.equal(await banner.count(), 1);
   assert.equal(await banner.locator('.dashboard-hero-inner > .dashboard-hero-header > h2.dashboard-hero-title').textContent(), 'Discover a demo');
   assert.equal(await banner.locator('.dashboard-hero-subtitle').count(), 1);
+  const controls = page.getByRole('region', { name: 'Discovery controls', exact: true });
+  assert.equal(await controls.count(), 1);
+  const imageHostingSource = await readFile(new URL('image-hosting.html', ui), 'utf8');
+  for (const [view, imageHostingId] of [['Tiles', 'ihGridView'], ['List', 'ihListView']]) {
+    const sourceSvg = new RegExp('id="' + imageHostingId + '"[^>]*>\\s*(<svg[^>]*>)([\\s\\S]*?)</svg>').exec(imageHostingSource);
+    const button = page.getByRole('button', { name: view, exact: true });
+    assert.equal(await button.locator('svg').getAttribute('aria-hidden'), 'true');
+    assert.equal(await button.locator('svg').getAttribute('focusable'), 'false');
+    const expected = await page.evaluate((svg) => new DOMParser().parseFromString(svg, 'text/html')
+      .querySelector('svg').innerHTML, sourceSvg[1] + sourceSvg[2] + '</svg>');
+    assert.equal(await button.locator('svg').innerHTML(), expected, view + ': exact Image hosting geometry');
+  }
+  for (const selector of ['.demo-discovery-tabs', '#demoDiscoveryFilters', '.demo-discovery-advanced',
+    '.demo-discovery-view', '#demoDiscoveryPreferenceError', '#demoDiscoveryStatus',
+    '#demoDiscoveryInventoryError', '#demoDiscoveryRetry']) {
+    assert.equal(await controls.locator(selector).count(), 1, selector + ': belongs to the controls card');
+  }
+  assert.equal(await controls.locator('.dashboard-hero, #demoDiscoveryResults').count(), 0, 'hero and results remain outside controls');
+  await page.locator('#demoDiscoverySearch').focus();
+  for (const id of ['demoDiscoveryOwner', 'demoDiscoveryChannel', 'demoDiscoveryRecipe', 'demoDiscoverySandbox']) {
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), id, 'filter keyboard order');
+  }
+  const settingsSource = (await readFile(new URL('global-settings.html', ui), 'utf8'))
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, (tag) => {
+      const src = /\bsrc="([^"]*)"/.exec(tag)?.[1];
+      return src && appearanceScripts.includes(src.split('?')[0]) ? tag : '';
+    });
+  await page.route('http://nav.test/profile-viewer/global-settings.html*',
+    (route) => route.fulfill({ contentType: 'text/html', body: settingsSource }));
+  const appearance = () => page.evaluate(() => {
+    const body = getComputedStyle(document.body);
+    return {
+      palette: document.documentElement.getAttribute('data-aep-menu-palette'),
+      background: document.documentElement.getAttribute('data-aep-bg-preset'),
+      tokens: ['--dash-bg', '--dash-surface', '--menu-bg', '--menu-fg', '--menu-nav-active-bg']
+        .map((name) => body.getPropertyValue(name).trim()),
+      sidebar: getComputedStyle(document.querySelector('.dashboard-sidebar')).backgroundColor,
+    };
+  });
+  for (const theme of ['light', 'dark']) {
+    for (const palette of ['slate', 'ocean']) {
+      await page.goto('http://nav.test/profile-viewer/global-settings.html');
+      await page.waitForFunction(() => window.AepLabNav && window.AepThemePrefs);
+      await page.evaluate(({ theme, palette }) => {
+        window.AepTheme.setMode(theme);
+        window.AepThemePrefs.setMenuPalette(palette);
+        window.AepThemePrefs.setBgPreset('warm');
+      }, { theme, palette });
+      const expected = await appearance();
+      assert.equal(expected.palette, palette);
+      assert.equal(expected.background, 'warm');
+      await page.getByRole('link', { name: 'Customer demos', exact: true }).click();
+      await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+      assert.deepEqual(await appearance(), expected, 'saved appearance follows settings to Discovery');
+      await page.reload();
+      await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+      assert.deepEqual(await appearance(), expected, 'saved appearance survives Discovery refresh');
+      assert.match(await page.locator('head link[rel="stylesheet"]').last().getAttribute('href'),
+        /^aep-theme\.css(?:\?|$)/, 'shared theme remains the final stylesheet');
+      const surface = await controls.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const probe = document.createElement('span');
+        probe.style.background = 'var(--dash-surface)';
+        element.append(probe);
+        const tokenColor = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return { actual: style.backgroundColor, tokenColor };
+      });
+      assert.equal(surface.actual, surface.tokenColor, 'controls use the selected shared surface');
+    }
+  }
   assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'tiles');
   assert.equal(await page.getByRole('button', { name: 'Tiles', exact: true }).getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#demoDiscoveryOwner option[value="restricted-fixture-owner"]').count(), 0);
@@ -375,12 +457,36 @@ try {
   await page.evaluate(() => localStorage.removeItem('aepNavHideInDev_bsDemo_vuse_italia'));
   await page.locator('#demoDiscoverySearch').fill('Qatar');
   const bannerBackgrounds = new Map();
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1800 : 1000 });
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => window.AepTheme.setMode(value), theme);
       for (const view of ['Tiles', 'List']) {
         await page.getByRole('button', { name: view, exact: true }).click();
+        for (const expanded of [true, false]) {
+          await controls.locator('details').evaluate((element, open) => { element.open = open; }, expanded);
+          const card = await controls.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return {
+              left: box.left, right: box.right, scroll: element.scrollWidth, client: element.clientWidth,
+              radius: parseFloat(style.borderTopLeftRadius), border: parseFloat(style.borderTopWidth),
+              shadow: style.boxShadow,
+              contained: [...element.querySelectorAll('a, input, select, button, summary, p')]
+                .filter((child) => child.getClientRects().length).every((child) => {
+                  const rect = child.getBoundingClientRect();
+                  return rect.left >= box.left && rect.right <= box.right + 1;
+                }),
+              documentFits: document.documentElement.scrollWidth <= window.innerWidth,
+              heroBefore: document.querySelector('.dashboard-hero').getBoundingClientRect().bottom <= box.top,
+              resultsAfter: document.getElementById('demoDiscoveryResults').getBoundingClientRect().top >= box.bottom,
+            };
+          });
+          assert.ok(card.left >= 0 && card.right <= width && card.scroll <= card.client + 1 && card.contained && card.documentFits,
+            `${width}/${theme}/${view}/${expanded}: controls and page fit without overflow`);
+          assert.ok(card.radius > 0 && card.border > 0 && card.shadow !== 'none', 'shared rounded controls surface');
+          assert.ok(card.heroBefore && card.resultsAfter, 'controls surface sits between hero and results');
+        }
         const header = await banner.locator('.dashboard-hero-inner').evaluate((element) => {
           const style = getComputedStyle(element);
           const box = element.getBoundingClientRect();
@@ -410,7 +516,7 @@ try {
         assert.equal(await page.locator('.demo-discovery-destination').count(), 3);
         if (process.env.DEMO_DISCOVERY_SCREENSHOTS) {
           await mkdir(process.env.DEMO_DISCOVERY_SCREENSHOTS, { recursive: true });
-          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS, `discovery-${width}-${theme}-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
+          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS, `discovery-${width}-${theme}-ocean-warm-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
         }
       }
     }
@@ -441,6 +547,117 @@ try {
   assert.ok(await page.locator('.demo-discovery-card').count() >= 3);
   assert.equal(await page.locator('.demo-discovery-card h3').filter({ hasText: 'Qatar' }).count(), 0);
   assert.doesNotMatch(await page.locator('#demoDiscoveryStatus').textContent(), /customer groups/);
+  const socialCard = page.locator('.demo-discovery-card').filter({
+    has: page.getByRole('heading', { name: 'Social', exact: true, level: 3 }),
+  });
+  const socialHrefs = ['social/facebook.html', 'social/linkedin.html', 'social/tiktok.html'];
+  const socialLabels = ['Facebook', 'LinkedIn', 'TikTok — Profile'];
+  const socialRecords = await page.evaluate(() => window.AepLabNav.getDestinations()
+    .filter((record) => record.familyId === 'demoSocial'));
+  assert.deepEqual(socialRecords.map((record) => record.href), socialHrefs);
+  const reusableVariants = await page.locator('.demo-discovery-destination').count();
+  assert.equal(await page.locator('.demo-discovery-card').count(), reusableVariants - 2,
+    'only the three Social destinations consolidate; other reusable cards are unchanged');
+  for (const [href, icon] of [['ipad-demo.html', 'DeviceTablet'], ['call-centre-demo-v1.html', 'CallCenter']]) {
+    const card = page.locator('.demo-discovery-card').filter({ has: page.locator('a[href="' + href + '"]') });
+    const mark = card.locator('h3 .demo-discovery-entry-mark');
+    assert.equal(await mark.count(), 1, 'one distinct Spectrum entry icon for ' + href);
+    assert.match(await mark.evaluate((element) => getComputedStyle(element).maskImage),
+      new RegExp('S2_Icon_' + icon + '_20_N\\.svg'));
+    assert.equal(await card.locator('.demo-discovery-entry-icon').getAttribute('aria-hidden'), 'true');
+  }
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1800 : 1000 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => window.AepTheme.setMode(value), theme);
+      for (const view of ['Tiles', 'List']) {
+        await page.getByRole('button', { name: view, exact: true }).click();
+        if (process.env.DEMO_DISCOVERY_SCREENSHOTS) {
+          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS, `reusable-icons-${width}-${theme}-ocean-warm-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
+        }
+      }
+    }
+  }
+  await page.locator('#demoDiscoverySearch').fill('Social');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1800 : 1000 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => window.AepTheme.setMode(value), theme);
+      for (const view of ['Tiles', 'List']) {
+        await page.getByRole('button', { name: view, exact: true }).click();
+        assert.equal(await page.locator('.demo-discovery-card').count(), 1, 'one Social card in ' + view);
+        assert.deepEqual(await socialCard.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), socialHrefs);
+        assert.deepEqual(await socialCard.locator('h4').allTextContents(), socialLabels);
+        for (const [index, label] of socialLabels.entries()) {
+          assert.equal(await socialCard.getByRole('link', { name: 'Open ' + label + ' (Web)', exact: true })
+            .getAttribute('href'), socialHrefs[index], 'platform-only launch link keeps its accessible name and URL');
+          assert.equal(await socialCard.getByRole('navigation', { name: label + ' actions', exact: true }).count(), 1);
+        }
+        assert.match(await socialCard.locator('.demo-discovery-count').textContent(), /^3 matching launch variants$/);
+        assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /3 matching permitted launch variants\./);
+        for (const destination of await socialCard.locator('.demo-discovery-destination').all()) {
+          assert.match(await destination.locator('p').textContent(), /Presenter mock.*real social activation are not established/);
+          assert.match(await destination.locator('small').textContent(), /Experimental/);
+          const image = destination.locator('.demo-discovery-entry-brand');
+          await image.evaluate((element) => element.decode());
+          assert.equal(await image.getAttribute('alt'), '');
+          assert.equal(await image.locator('..').getAttribute('aria-hidden'), 'true');
+          assert.deepEqual(await image.evaluate((element) => ({
+            loaded: element.complete && element.naturalWidth > 0,
+            filter: getComputedStyle(element).filter,
+            width: element.getBoundingClientRect().width >= 16,
+          })), { loaded: true, filter: 'none', width: true }, 'source-colour brand mark is decorative, loaded and legible');
+        }
+        assert.deepEqual(await socialCard.locator('.demo-discovery-entry-brand').evaluateAll((images) =>
+          images.map((image) => image.getAttribute('src'))),
+        ['facebook', 'linkedin', 'tiktok'].map((brand) => 'images/ecosystem-vendor-logos/' + brand + '.svg'));
+        assert.equal(await socialCard.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth && element.scrollWidth <= element.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= innerWidth;
+        }), true, `${width}/${theme}/${view}: Social fits the shared layout`);
+        if (process.env.DEMO_DISCOVERY_SCREENSHOTS) {
+          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS, `social-${width}-${theme}-ocean-warm-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
+        }
+      }
+    }
+  }
+  for (const [index, query] of ['Facebook', 'LinkedIn', 'TikTok'].entries()) {
+    for (const term of [query, socialRecords[index].label]) {
+      await page.locator('#demoDiscoverySearch').fill(term);
+      assert.equal(await socialCard.count(), 1, 'filtered Social keeps its family label for ' + term);
+      assert.deepEqual(await socialCard.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), [socialHrefs[index]]);
+      assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /1 matching permitted launch variant\./);
+    }
+  }
+  await page.locator('#demoDiscoverySearch').fill('Social');
+  await page.locator('#demoDiscoveryChannel').selectOption('Web');
+  await page.locator('#demoDiscoveryOwner').selectOption('apalmer');
+  assert.equal(await socialCard.locator('a').count(), 3, 'per-entry owner/channel filters retain matching Social variants');
+  await page.locator('#demoDiscoverySandbox').check();
+  assert.equal(await socialCard.count(), 0, 'Social does not invent declared sandbox compatibility');
+  await page.locator('#demoDiscoverySandbox').uncheck();
+  for (const record of socialRecords) {
+    await page.evaluate((key) => {
+      localStorage.setItem(key, '1');
+      window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    }, 'aepNavHideInDev_' + record.navHideKey);
+    assert.deepEqual(await socialCard.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+      socialHrefs.filter((href) => href !== record.href), 'individual hidden Social variants stay hidden');
+    await page.evaluate((key) => {
+      localStorage.removeItem(key);
+      window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    }, 'aepNavHideInDev_' + record.navHideKey);
+  }
+  await controls.locator('summary').click();
+  await page.locator('#demoDiscoveryExperimental').uncheck();
+  assert.equal(await socialCard.count(), 0, 'no empty Social card when experimental entries are ineligible');
+  await page.locator('#demoDiscoveryExperimental').check();
+  assert.equal(await socialCard.locator('a').count(), 3);
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await page.waitForFunction(() => document.getElementById('demoDiscoverySearch').value === '' &&
+    document.querySelectorAll('.demo-discovery-card').length > 1);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const inboxLink = page.locator('#demoDiscoveryResults a[href="gmail-engagement.html"]');
   for (const view of ['Tiles', 'List']) {
     await page.getByRole('button', { name: view, exact: true }).click();
