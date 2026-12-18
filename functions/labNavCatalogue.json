@@ -140,8 +140,8 @@
     {
       "route": "/profile-viewer/gmail-engagement.html",
       "label": "Demo inbox engagement",
-      "navGroup": "Journeys & events",
-      "navGroupId": "journeys",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
       "subgroup": null,
       "inNav": true,
       "tracked": true,

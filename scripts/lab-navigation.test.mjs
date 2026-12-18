@@ -13,6 +13,26 @@ const nav = parseNav(readFileSync(new URL('../web/profile-viewer/aep-lab-nav.js'
 const records = data.create(nav, []);
 const baseline = JSON.parse(readFileSync(new URL('./fixtures/lab-navigation-baseline.json', import.meta.url), 'utf8'));
 
+test('new standalone Lab workflow pages retain the shared accessible page banner', () => {
+  const workflowPages = ['demo-discovery.html'];
+  for (const page of workflowPages) {
+    const html = readFileSync(new URL('../web/profile-viewer/' + page, import.meta.url), 'utf8');
+    const banners = html.match(/<section\b[^>]*class="[^"]*\bdashboard-hero--page-banner\b[^"]*"[^>]*>[\s\S]*?<\/section>/g) || [];
+    assert.equal(banners.length, 1, page);
+    const banner = banners[0];
+    const headingId = banner.match(/aria-labelledby="([^"]+)"/)?.[1];
+    assert.ok(headingId, page + ': named banner');
+    assert.ok(banner.includes('id="' + headingId + '" class="dashboard-hero-title"'), page + ': linked title');
+    for (const markup of ['<div class="dashboard-hero-inner">', '<header class="dashboard-hero-header">',
+      '<p class="dashboard-hero-subtitle">']) assert.ok(banner.includes(markup), page + ': ' + markup);
+    assert.match(html, /href="home\.css\?[^"]+"/);
+    assert.match(html, /href="aep-theme\.css\?[^"]+"/);
+    assert.ok(html.indexOf('home.css?') < html.indexOf('aep-theme.css?'), page + ': shared theme stylesheet order');
+  }
+  assert.doesNotMatch(readFileSync(new URL('../web/profile-viewer/demo-discovery.css', import.meta.url), 'utf8'),
+    /\.dashboard-hero/, 'discovery must not duplicate or override the shared banner styles');
+});
+
 test('one traversal retains every legacy URL, nested channel and meaningful variant', () => {
   const flattened = flattenNav(nav);
   assert.deepEqual(flattened.map((page) => page.href), baseline.launchHrefs);
@@ -37,6 +57,29 @@ test('direct items, nested groups and arbitrary channel nesting share traversal'
     subgroups: [{ channels: [{ items: [{ href: 'two.html' }] }] }] }],
   (item) => seen.push(item.href));
   assert.deepEqual(seen, ['home.html', 'one.html', 'two.html']);
+});
+
+test('four collection links embed distinct existing Spectrum 2 artwork with inherited theme color', () => {
+  const expected = {
+    'customer-demos': 'S2_Icon_Buildings_20_N.svg',
+    'reusable-experiences': 'S2_Icon_DeviceMultiscreen_20_N.svg',
+    'demo-recipes': 'S2_Icon_Template_20_N.svg',
+    'create-demo': 'S2_Icon_ProjectCreate_20_N.svg',
+  };
+  const shapes = (svg) => (svg.match(/<(?:path|circle)\b[^>]*\/>/g) || [])
+    .map((shape) => shape.replace(/\sfill="[^"]*"/g, ''));
+  const icons = [];
+  for (const [id, file] of Object.entries(expected)) {
+    const record = records.find((item) => item.id === id);
+    const source = readFileSync(new URL('../web/profile-viewer/vendor/spectrum-workflow-icons/' + file, import.meta.url), 'utf8');
+    assert.deepEqual(shapes(record.ico), shapes(source), id + ': exact vendored geometry');
+    assert.match(record.ico, /width="16" height="16" viewBox="0 0 20 20" fill="currentColor"/);
+    assert.match(record.ico, /aria-hidden="true" focusable="false"/);
+    assert.ok(record.ico.includes('data-spectrum-icon="' + file + '"'));
+    assert.doesNotMatch(record.ico, /<image|<use|#222/);
+    icons.push(record.ico);
+  }
+  assert.equal(new Set(icons).size, 4);
 });
 
 test('generated legacy and recipe entries preserve actual paired output variants', () => {
@@ -67,8 +110,78 @@ test('invalid/colliding generated records fail visibly instead of truncating inv
     [{ href: '../outside.html' }],
     [{ href: 'demo.html', collection: 'unknown' }],
     [{ href: 'demo.html', demoMeta: { owners: 'invalid' } }],
+    [{ href: 'demo.html', variants: [{ href: 'demo.html', channel: 'Web' }, { href: 'demo.html?v=old', channel: 'Mobile' }] }],
+    [{ href: 'vuse-italia-demo.html', customerName: 'Unrelated customer' }],
+    [{ href: 'vuse-italia-demo.html', customerName: 'Vuse Italia', demoMeta: { owners: ['another-owner'] } }],
+    [{ href: 'vuse-italia-demo.html', customerName: 'Vuse Italia' },
+      { href: '/profile-viewer/vuse-italia-demo.html', customerName: 'Vuse Italia' }],
     [{}],
   ]) assert.throws(() => data.create(nav, entries));
+});
+
+test('legacy static/generated overlaps reconcile exact destinations and retain both visibility keys', () => {
+  const output = data.create(nav, [
+    { id: 'demoScrapeVuseItalia', label: 'Vuse Italia', fileSlug: 'vuse-italia',
+      href: 'vuse-italia-demo.html', customerName: 'Vuse Italia', inDevelopment: false,
+      demoMeta: { owners: ['apalmer'], source: 'brand_scraper', sandboxes: ['apalmer'] } },
+    { id: 'demoScrapeSkyNews', label: 'Sky News', fileSlug: 'sky-news',
+      href: 'sky-news-demo.html', customerName: 'Sky News', inDevelopment: false,
+      demoMeta: { owners: ['kirkham'], source: 'brand_scraper', sandboxes: ['kirkham'] } },
+  ]);
+  const vuse = data.find(output, 'vuse-italia-demo.html');
+  assert.equal(output.filter((record) => record.route === vuse.route).length, 1);
+  assert.equal(vuse.id, data.find(records, 'vuse-italia-demo.html').id);
+  assert.equal(vuse.familyId, 'demoVuseItalia');
+  assert.deepEqual(vuse.demoMeta, { owners: ['apalmer'], source: 'brand_scraper', sandboxes: ['apalmer'] });
+  for (const key of ['vuseItaliaWebDemo', 'bsDemo_vuse_italia']) {
+    assert.equal(data.eligible(vuse, { experimental: true, hidden: (record) => record.navHideKey === key }), false);
+  }
+  assert.equal(data.eligible(vuse, { experimental: true,
+    hidden: (record) => record.id === 'generated:/profile-viewer/vuse-italia-demo.html' }), false);
+  const sky = data.find(output, 'sky-news-demo.html');
+  assert.equal(sky.brand, 'Sky');
+  assert.equal(sky.inDevelopment, true, 'generated false cannot remove the static opt-in gate');
+  assert.equal(data.eligible(sky, { experimental: false }, { ignorePreferences: false }), false);
+  assert.deepEqual(sky.demoMeta.owners, ['kirkham']);
+});
+
+test('reconciled variants retain restrictions and join their declared static customer family', () => {
+  const href = 'vuse-italia-demo.html';
+  const localNav = [{ group: 'Demos', id: 'demos', subgroups: [{ id: 'vuse', label: 'Vuse Italia',
+    items: [{ href, label: 'Vuse Italia', onlyUserEmails: ['permitted@example.test'],
+      onlySandboxContains: ['approved'], demoMeta: { owners: ['apalmer'] } }] }] }];
+  const output = data.create(localNav, [{ id: 'generated-vuse', href, customerName: 'Vuse Italia',
+    allowWorkspace: true, variants: [{ href: 'vuse-italia-mobile-demo.html', channel: 'Mobile' },
+      { href: 'vuse-italia-demo.html?frame=email/index.html', channel: 'Email' }] }]);
+  const merged = data.find(output, href);
+  assert.equal(data.eligible(merged, { emails: [], sandbox: 'approved' }, { ignorePreferences: true }), false);
+  assert.equal(data.eligible(merged, { emails: ['permitted@example.test'], sandbox: 'other' }, { ignorePreferences: true }), false);
+  assert.equal(data.eligible(merged, { emails: ['permitted@example.test'], sandbox: 'approved', workspace: true }), false);
+  const mobile = data.find(output, 'vuse-italia-mobile-demo.html');
+  assert.equal(data.eligible(mobile, { emails: [], sandbox: 'approved' }, { ignorePreferences: true }), false);
+  assert.equal(data.eligible(mobile, { emails: ['permitted@example.test'], sandbox: 'approved' }), true);
+  assert.equal(data.customerGroups(output.filter((record) => record.collection === 'customer-demos')).length, 1);
+  assert.ok(data.find(output, 'vuse-italia-demo.html?frame=email/index.html'));
+  assert.throws(() => data.create(localNav, [{ href, customerName: 'Vuse Italia', onlyUserEmails: ['other@example.test'] }]),
+    /Conflicting navigation onlyUserEmails/);
+});
+
+test('customer grouping uses declared brand, preserves query variants, and accepts only prefiltered results', () => {
+  const customerRecords = records.filter((record) => record.collection === 'customer-demos');
+  const groups = data.customerGroups(customerRecords);
+  const arm = groups.find((group) => group.label === 'Arm');
+  const qatar = groups.find((group) => group.label === 'Qatar Airways');
+  assert.equal(qatar.records.length, 3);
+  assert.ok(arm.records.some((record) => record.href === 'armcom-demo.html'));
+  assert.ok(arm.records.some((record) => record.href === 'armcom-demo.html?frame=developer/index.html'));
+  assert.ok(arm.records.some((record) => record.href === 'armcom-demo.html?frame=resources/email-nurture.html'));
+  assert.equal(groups.flatMap((group) => group.records).length, customerRecords.length);
+  const permitted = customerRecords.filter((record) => data.eligible(record, {
+    visibility: 'mine', owner: 'apalmer', sandbox: 'apalmer', experimental: false,
+  }));
+  const filtered = data.customerGroups(permitted.filter((record) => record.channel === 'Mobile'));
+  assert.deepEqual(filtered.flatMap((group) => group.records), permitted.filter((record) => record.channel === 'Mobile'));
+  assert.ok(groups.every((group) => group.records.every((record) => record.collection === 'customer-demos')));
 });
 
 test('access gates cannot be cleared with owner/visibility controls', () => {
@@ -83,12 +196,43 @@ test('access gates cannot be cleared with owner/visibility controls', () => {
   assert.equal(data.eligible(sandboxRecord, { sandbox: 'approved-demo' }), true);
 });
 
+test('demo inbox joins reusable experiences without changing identity, gates or diagnostics placement', () => {
+  const inbox = data.find(records, 'gmail-engagement.html');
+  const diagnostics = data.find(records, 'gmail-diagnostics.html');
+  assert.equal(inbox.id, 'nav:/profile-viewer/gmail-engagement.html');
+  assert.equal(inbox.href, 'gmail-engagement.html');
+  assert.equal(inbox.groupId, 'demos');
+  assert.equal(inbox.collection, 'reusable-experiences');
+  assert.equal(inbox.brand, '');
+  assert.equal(inbox.channel, 'Email');
+  assert.equal(inbox.subtype, 'demo');
+  assert.match(inbox.purpose, /Gmail/);
+  assert.doesNotMatch(inbox.purpose, /RTDB/);
+  assert.ok(inbox.aliases.includes('Gmail engagement'));
+  for (const [record, key] of [[inbox, 'gmailEngagement'], [diagnostics, 'gmailDiagnostics']]) {
+    assert.equal(record.navHideKey, key);
+    assert.equal(record.inDevelopment, true);
+    assert.equal(data.eligible(record, { experimental: false }), false);
+    assert.equal(data.eligible(record, { experimental: true }), true);
+    assert.equal(data.eligible(record, { workspace: true, experimental: true }), false);
+    assert.equal(data.eligible(record, { experimental: true, hidden: (item) => item.navHideKey === key }), false);
+    assert.equal(data.eligible(record, { experimental: true, hidden: (item) => item.id === record.id }), false);
+  }
+  assert.equal(data.eligible(inbox, { experimental: true, hidden: (item) => item.navHideKey === 'demos' }), false);
+  assert.equal(diagnostics.groupId, 'settings');
+  assert.equal(diagnostics.collection, '');
+  assert.equal(diagnostics.id, 'nav:/profile-viewer/gmail-diagnostics.html');
+  const catalogue = buildCatalogue(root).pages;
+  assert.equal(catalogue.find((page) => page.route === inbox.route).navGroupId, 'demos');
+  assert.equal(catalogue.find((page) => page.route === diagnostics.route).navGroupId, 'settings');
+});
+
 test('unknown owner is not apalmer and shared reusable experiences do not need an owner match', () => {
   const customer = records.find((record) => record.href === 'vuse-italia-demo.html');
   assert.equal(data.eligible(customer, { visibility: 'mine', owner: '', experimental: true }), false);
   assert.equal(data.eligible(customer, { visibility: 'all', owner: '', experimental: true }), true);
   assert.equal(data.eligible(customer, { visibility: 'mine', owner: 'apalmer', experimental: true }), true);
-  for (const href of ['ipad-demo.html', 'call-centre-demo-v1.html', 'social/facebook.html']) {
+  for (const href of ['ipad-demo.html', 'call-centre-demo-v1.html', 'social/facebook.html', 'gmail-engagement.html']) {
     const shared = data.find(records, href);
     assert.equal(shared.collection, 'reusable-experiences');
     assert.equal(data.eligible(shared, { visibility: 'mine', owner: 'unknown', experimental: true }), true);

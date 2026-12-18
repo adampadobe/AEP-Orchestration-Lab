@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Demo discovery - AEP Orchestration Lab</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="demo-discovery.css">
+  <link rel="stylesheet" href="demo-discovery.css?v=20261218-grouped">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme.css?v=20261218-navigation">
 </head>
@@ -16,9 +16,13 @@
     <div class="dashboard-main-wrap">
       <header class="dashboard-topbar"><h1 class="dashboard-topbar-title">AEP Orchestration Lab</h1></header>
       <main class="dashboard-main">
-        <section class="dashboard-hero">
-          <h2>Discover a demo</h2>
-          <p>Customer instances, reusable presenters and canonical recipes are different things. Browsing does not provision resources, switch shared branding or send events.</p>
+        <section class="dashboard-hero dashboard-hero--page-banner" aria-labelledby="demoDiscoveryHeading">
+          <div class="dashboard-hero-inner">
+            <header class="dashboard-hero-header">
+              <h2 id="demoDiscoveryHeading" class="dashboard-hero-title">Discover a demo</h2>
+              <p class="dashboard-hero-subtitle">Customer instances, reusable presenters and canonical recipes are different things. Browsing does not provision resources, switch shared branding or send events.</p>
+            </header>
+          </div>
         </section>
         <nav class="demo-discovery-tabs" aria-label="Demo collections">
           <a href="?collection=customer-demos" data-collection="customer-demos">Customer demos</a>
@@ -38,6 +42,11 @@
           <label><input type="checkbox" id="demoDiscoveryExperimental"> Show experimental capabilities for this sandbox</label>
           <p>Owner and hidden-page preferences are managed in <a href="global-settings.html#aepDemoNavFilterSection">Lab settings</a>. Browse permitted demos temporarily ignores those personal filters here, not access restrictions.</p>
         </details>
+        <div class="demo-discovery-view" role="group" aria-label="Results view">
+          <button type="button" class="dashboard-btn-outline" data-discovery-view="tiles" aria-pressed="true" aria-controls="demoDiscoveryResults">Tiles</button>
+          <button type="button" class="dashboard-btn-outline" data-discovery-view="list" aria-pressed="false" aria-controls="demoDiscoveryResults">List</button>
+        </div>
+        <p id="demoDiscoveryPreferenceError" role="status" hidden></p>
         <p id="demoDiscoveryStatus" role="status" aria-live="polite">Loading shared navigation...</p>
         <p id="demoDiscoveryInventoryError" role="alert" hidden></p>
         <button id="demoDiscoveryRetry" type="button" class="dashboard-btn-outline" hidden>Retry generated inventory</button>
@@ -54,7 +63,7 @@
   <script src="aep-lab-sandbox-sync.js?v=20261129-lab-auth-fetch"></script>
   <script src="aep-access-onboarding.js?v=20261129-sandbox-grants"></script>
   <script defer src="aep-theme.js?v=20260421-fs-helper"></script>
-  <script defer src="aep-lab-nav.js?v=canonical-demo-recipes-v1"></script>
-  <script defer src="demo-discovery.js"></script>
+  <script defer src="aep-lab-nav.js?v=20261218-nav-continuity"></script>
+  <script defer src="demo-discovery.js?v=20261218-grouped"></script>
 </body>
 </html>

@@ -27,6 +27,9 @@
 
   var LS_COLLAPSED = 'aepSidebarCollapsed';
   var LS_GROUPS    = 'aepNavGroups';
+  var NAV_SCROLL_KEY = 'aepLabNavScroll_v1';
+  var sidebarScrollStates = new WeakMap();
+  var sidebarScrollStorageFailed = false;
   /** Same key as aep-global-sandbox.js — selected sandbox technical name */
   var LS_SANDBOX   = 'aepGlobalSandboxName';
   /** Access mode selector from aep-access-scope.js (sandbox | workspace). */
@@ -423,7 +426,7 @@
     {
       group: 'Tools', id: 'tools',
       items: [
-        { label: 'Gmail engagement', href: 'gmail-engagement.html', inDevelopment: true, navHideKey: 'gmailEngagement', ico: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="16" height="12" rx="2"/><path d="M3 5l7 6 7-6"/><path d="M15 12v5m-2.5-2.5h5"/></svg>' },
+        { label: 'Gmail engagement', href: 'gmail-engagement.html', collection: 'reusable-experiences', channel: 'Email', inDevelopment: true, navHideKey: 'gmailEngagement', ico: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="16" height="12" rx="2"/><path d="M3 5l7 6 7-6"/><path d="M15 12v5m-2.5-2.5h5"/></svg>' },
         { label: 'Gmail diagnostics', href: 'gmail-diagnostics.html', inDevelopment: true, navHideKey: 'gmailDiagnostics', ico: '<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="16" height="12" rx="2"/><path d="M3 5l7 6 7-6"/></svg>' },
         { label: 'Journeys', href: 'journeys.html', ico: '<svg width="16" height="16" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M14.5,14c-1.933,0-3.5-.6265-3.5-1.4v-2c0,.773,1.567,1.533,3.5,1.533S18,11.373,18,10.6v2C18,13.3735,16.433,14,14.5,14ZM18,16.5895v-2.579c0,.773-1.567,1.4-3.5,1.4s-3.5-.6265-3.5-1.4V16.59c0,.773,1.567,1.4,3.5,1.4S18,17.363,18,16.5895Zm0-7.534c0-.773-1.5975-1.313-3.5305-1.313S11,8.2825,11,9.0555s1.567,1.4,3.5,1.4S18,9.829,18,9.0555Z"/><path fill="currentColor" d="M10,14a1,1,0,0,1-1-1V5a1,1,0,0,1,1-1h2.05a2.5,2.5,0,1,0,0-1H10A2,2,0,0,0,8,5V8H5.95a2.5,2.5,0,1,0,0,1H8v4a2,2,0,0,0,2,2ZM14.5,2A1.5,1.5,0,1,1,13,3.5,1.5,1.5,0,0,1,14.5,2Zm-11,8A1.5,1.5,0,1,1,5,8.5,1.5,1.5,0,0,1,3.5,10Z"/></svg>' },
         { label: 'Event tool', href: 'event-tool.html', ico: '<svg width="16" height="16" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M16.3075,14.0675A.23049.23049,0,0,1,16.079,14.3h-.002l-4.3845.0075-3.3,3.6245A.226.226,0,0,1,8.231,18,.2305.2305,0,0,1,8,17.77V6.231A.2305.2305,0,0,1,8.23,6H8.2325a.226.226,0,0,1,.1615.068l7.8455,7.838A.22552.22552,0,0,1,16.3075,14.0675Zm-10.8145.796,1.436-2.504a.2285.2285,0,0,0-.094-.3085l-.5905-.3385a.228.228,0,0,0-.3135.075l-1.4355,2.504a.2285.2285,0,0,0,.094.3085l.59.3385A.228.228,0,0,0,5.493,14.8635ZM12.226,3.945l1.4355-2.504a.228.228,0,0,0-.0935-.3085L12.9775.794a.228.228,0,0,0-.3135.075L11.2285,3.373a.228.228,0,0,0,.0935.3085l.5905.3385A.228.228,0,0,0,12.226,3.945ZM1.9865,11.6615,4.62,10.479a.2285.2285,0,0,0,.1055-.3045l-.279-.621a.228.228,0,0,0-.2974-.12458L4.1465,9.43l-2.631,1.182a.2285.2285,0,0,0-.1055.3045l.279.621A.228.228,0,0,0,1.9865,11.6615ZM13.8535,6.557,16.487,5.375a.2285.2285,0,0,0,.1055-.3045l-.279-.6205a.228.228,0,0,0-.2974-.12458l-.0026.00108L13.38,5.5085a.2285.2285,0,0,0-.1055.3045l.279.621a.22749.22749,0,0,0,.29672.12437Zm-12.62.2855,2.825.5915A.228.228,0,0,0,4.323,7.24957V7.2495l.1395-.666a.2285.2285,0,0,0-.168-.275L1.469,5.717a.228.228,0,0,0-.26449.18443V5.9015l-.1395.666A.2285.2285,0,0,0,1.2335,6.8425ZM13.803,9.6785l2.8255.5915a.2285.2285,0,0,0,.2645-.1845l.139-.666a.22751.22751,0,0,0-.16728-.27483L16.864,9.1445,14.039,8.553a.228.228,0,0,0-.26449.18443V8.7375l-.1395.666A.2285.2285,0,0,0,13.803,9.6785ZM3.462,2.3165,5.4,4.4555a.2285.2285,0,0,0,.3225.0065l.504-.457a.229.229,0,0,0,.026-.3215l-1.938-2.139A.2285.2285,0,0,0,3.992,1.538l-.5045.457A.2285.2285,0,0,0,3.462,2.3165ZM7.7745.3195l.3105,2.87a.228.228,0,0,0,.257.194l.6765-.073a.22751.22751,0,0,0,.20957-.24412L9.228,3.0655,8.9175.196a.228.228,0,0,0-.25592-.19615L8.6605,0,7.984.0745a.22751.22751,0,0,0-.20957.24412Z"/></svg>' },
@@ -1433,6 +1436,97 @@
 
   function saveGroupStates(s) { lsSet(LS_GROUPS, JSON.stringify(s)); }
 
+  function sidebarScrollStorage(value, fallback) {
+    var defaultTop = typeof fallback === 'number' ? fallback : 0;
+    if (sidebarScrollStorageFailed) return defaultTop;
+    try {
+      if (typeof value === 'number') {
+        sessionStorage.setItem(NAV_SCROLL_KEY, String(value));
+        return value;
+      }
+      var stored = sessionStorage.getItem(NAV_SCROLL_KEY);
+      var top = stored === null ? defaultTop : Number(stored);
+      if (!Number.isFinite(top) || top < 0) {
+        console.warn('[lab-nav] Ignoring invalid sidebar scroll position.');
+        return defaultTop;
+      }
+      return top;
+    } catch (error) {
+      sidebarScrollStorageFailed = true;
+      console.warn('[lab-nav] Sidebar scroll continuity is unavailable in this tab.');
+      return defaultTop;
+    }
+  }
+
+  function hasSidebarScrollBox(nav) {
+    return nav && nav.clientHeight > 0 && /^(auto|scroll)$/.test(getComputedStyle(nav).overflowY);
+  }
+
+  function restoreSidebarScroll(sidebar) {
+    var state = sidebarScrollStates.get(sidebar);
+    var nav = sidebar.querySelector('.dashboard-sidebar-nav');
+    // Hidden/off-canvas mounts wait for their own layout; mobile's wrapping menu is not a scroll box.
+    if (!state || !state.pending) return;
+    if (!hasSidebarScrollBox(nav)) {
+      if (nav && !state.observer) {
+        state.observer = new ResizeObserver(function () { restoreSidebarScroll(sidebar); });
+        state.observer.observe(nav);
+      }
+      return;
+    }
+    nav.scrollTop = state.top;
+    state.top = nav.scrollTop;
+    state.pending = false;
+    if (state.observer) {
+      state.observer.disconnect();
+      state.observer = null;
+    }
+  }
+
+  function bindSidebarScroll(sidebar, nav, state) {
+    function remember() {
+      if (state.pending || sidebar.querySelector('.dashboard-sidebar-nav') !== nav || !hasSidebarScrollBox(nav)) return;
+      state.top = nav.scrollTop;
+    }
+    nav.addEventListener('scroll', remember, { passive: true });
+    nav.addEventListener('click', function () {
+      remember();
+      if (!state.pending && hasSidebarScrollBox(nav)) sidebarScrollStorage(state.top);
+    });
+    function userScroll() {
+      if (!hasSidebarScrollBox(nav)) return;
+      state.pending = false;
+      remember();
+      if (state.observer) {
+        state.observer.disconnect();
+        state.observer = null;
+      }
+    }
+    nav.addEventListener('wheel', userScroll, { passive: true });
+    nav.addEventListener('touchstart', userScroll, { passive: true });
+    nav.addEventListener('keydown', function (event) {
+      if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].indexOf(event.key) !== -1) userScroll();
+    });
+    restoreSidebarScroll(sidebar);
+  }
+
+  window.addEventListener('pagehide', function () {
+    document.querySelectorAll('.dashboard-sidebar').forEach(function (sidebar) {
+      var state = sidebarScrollStates.get(sidebar);
+      var nav = sidebar.querySelector('.dashboard-sidebar-nav');
+      if (state && !state.pending && hasSidebarScrollBox(nav)) sidebarScrollStorage(nav.scrollTop);
+    });
+  });
+  window.addEventListener('pageshow', function () {
+    document.querySelectorAll('.dashboard-sidebar').forEach(function (sidebar) {
+      var state = sidebarScrollStates.get(sidebar);
+      if (!state) return;
+      state.top = sidebarScrollStorage(undefined, state.top);
+      state.pending = true;
+      restoreSidebarScroll(sidebar);
+    });
+  });
+
   /* ── Helpers ── */
 
   function currentFile() {
@@ -1888,7 +1982,19 @@
     var accountMenuOpen = !!sidebar.querySelector('.aep-lab-account-menu:not([hidden])');
     var focusedAccountItem = activeElement && activeElement.closest('.aep-lab-account')
       ? Array.from(sidebar.querySelectorAll('.aep-lab-account button')).indexOf(activeElement) : -1;
-    var scrollTop = sidebar.querySelector('nav') ? sidebar.querySelector('nav').scrollTop : 0;
+    var previousNav = sidebar.querySelector('.dashboard-sidebar-nav');
+    var scrollState = sidebarScrollStates.get(sidebar);
+    if (!scrollState) {
+      scrollState = { top: sidebarScrollStorage(), pending: true, observer: null };
+      sidebarScrollStates.set(sidebar, scrollState);
+    } else if (!scrollState.pending && hasSidebarScrollBox(previousNav)) {
+      scrollState.top = previousNav.scrollTop;
+    }
+    if (scrollState.observer) {
+      scrollState.observer.disconnect();
+      scrollState.observer = null;
+    }
+    scrollState.pending = true;
     applyOwnerOnlyElementVisibility();
     var collapsed = isCollapsed();
     var gStates  = getGroupStates();
@@ -1998,7 +2104,7 @@
       accountMenu.hidden = false;
       sidebar.querySelector('.aep-lab-account-btn').setAttribute('aria-expanded', 'true');
     }
-    nav.scrollTop = scrollTop;
+    bindSidebarScroll(sidebar, nav, scrollState);
     var restored = focusId && Array.from(sidebar.querySelectorAll('[data-aep-destination-id]')).find(function (element) {
       return element.getAttribute('data-aep-destination-id') === focusId;
     });
@@ -2448,7 +2554,7 @@
   }
 
   var contractScript = document.createElement('script');
-  contractScript.src = new URL('aep-lab-nav-data.js?v=canonical-demo-recipes-v1', navScriptUrl).href;
+  contractScript.src = new URL('aep-lab-nav-data.js?v=20261218-nav-continuity', navScriptUrl).href;
   contractScript.onload = function () {
     navigationContract = window.AepLabNavData;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });

@@ -240,7 +240,7 @@
       })
       .then(function () {
         var nav = document.createElement('script');
-        nav.src = PV + 'aep-lab-nav.js?v=canonical-demo-recipes-v1';
+        nav.src = PV + 'aep-lab-nav.js?v=20261218-nav-continuity';
         nav.defer = true;
         document.body.appendChild(nav);
       })

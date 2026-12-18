@@ -16,12 +16,52 @@ links open `demo-discovery.html?collection=...`:
 | Collection | Meaning |
 |---|---|
 | `customer-demos` | Brand-specific launch variants. Concepts and stories remain labelled as such. A recipe annotation is not a readiness result. |
-| `reusable-experiences` | iPad, Call Centre, Brand Visibility and Social presenters. Owner preferences do not remove shared presenters; experimental and access gates still apply. |
+| `reusable-experiences` | iPad, Call Centre, Brand Visibility, Social and Demo inbox engagement. Owner preferences do not remove shared experiences; experimental and access gates still apply. |
 | `demo-recipes` | Canonical `loyalty.v1` and `decisioning.v1` descriptions with permitted reference previews and links to the existing branding/build path. Not customer instances or proof of activation. |
+
+The four discovery/create links use distinct existing Spectrum 2 artwork from
+the Architecture picker's vendored icon set: **Buildings** for Customer demos,
+**Device Multiscreen** for Reusable experiences, **Template** for Demo recipes
+and **Project Create** for Create a demo. The contract embeds their original
+geometry in the existing 16px inline SVG/currentColor pattern; accessible link
+names remain text, with decorative, unfocusable icons. Attribution remains in
+`web/profile-viewer/vendor/spectrum-workflow-icons/LICENSE.txt` (Apache-2.0).
+The shared mobile menu keeps its existing label-only treatment.
 
 Social's shared RTDB branding is **not established**. Discovery makes no real
 social-network activation or common-branding claim. No customer site navigation,
 simulated contact-centre tabs or standalone preview frames receive copied menus.
+
+Customer demos are grouped by their declared brand (trimmed, case-insensitive),
+falling back to the existing family/destination identity only when no brand is
+declared. No customer is guessed from a URL or partial name. Search, owner,
+channel, recipe, sandbox and access/visibility filters run before grouping;
+group counts and matching launch-variant counts describe only those results.
+Each matching demo/channel retains its own launch link, including query variants.
+Reusable experiences and recipes remain separate collections.
+
+**Demo inbox engagement** lives in **Demos & assets → Reusable experiences**,
+not Journeys & events or a customer-specific group. Its existing
+`gmail-engagement.html` URL, destination identity, `gmailEngagement` visibility
+key and in-development/sandbox-access requirements stay intact. **Gmail diagnostics**
+remains in **Settings & connections**, with its independent `gmailDiagnostics`
+visibility key. The engagement page's diagnostics shortcut is hidden until the
+shared navigation contract confirms that diagnostics is currently eligible;
+auth, access-mode and preference rebuilds re-evaluate it. Navigation placement
+does not authorize Gmail access or change the server's owner checks.
+
+The **Tiles / List** buttons change only layout, defaulting to Tiles. The local
+`aepDemoDiscoveryView` preference accepts only `tiles` or `list`; unavailable
+storage is reported without blocking browsing. Clearing filters does not reset
+the view, change access or send events.
+
+Discovery uses the same accessible `dashboard-hero--page-banner` title/introduction
+bar as the Profile Viewer, with `dashboard-hero-inner`, `dashboard-hero-header`,
+`dashboard-hero-title` and `dashboard-hero-subtitle`. Shared `home.css` and
+`aep-theme.css` own its rounded surface, centered text and theme treatment; there
+is no discovery-specific header CSS. New standalone Lab workflow pages follow
+the [dashboard page pattern](../CONTRIBUTING.md#profile-viewer-dashboard-page-most-common).
+Customer previews and embedded setup panels are deliberately excluded.
 
 ## Destination and generated-record contract
 
@@ -68,8 +108,16 @@ The additive form is:
 Only list files actually emitted by the generator. Primary `href` remains
 required; repeating it in variants is deduplicated while retaining that variant's
 label/channel metadata. Top-level `id` identifies the family; optional variant
-`id` identifies a destination. Different families claiming
-one URL, duplicate destination IDs, unsupported collections and unsafe/outside-Lab
+`id` identifies a destination. An exact static/generated customer URL overlap is
+one destination only when the generated customer matches a declared static
+brand, label or alias and owner/sandbox/instance/access metadata does not conflict.
+The static identity, launch URL, family, presentation labels and opt-in gates
+remain authoritative; generated metadata supplements them and both hide keys
+apply. Additional generated channels join that static family and inherit its
+access restrictions. This supports legacy Vuse Italia and Sky News entries
+without collapsing meaningful query/hash variants. Conflicting metadata,
+different generated families claiming one URL, duplicate destination IDs,
+ambiguous repeated variant metadata, unsupported collections and unsafe/outside-Lab
 URLs are explicit manifest errors. A malformed or failed refresh leaves static
 and in-memory last-known generated inventory intact. The gallery distinguishes
 load failure from a successfully empty collection and offers Retry. There is no
@@ -109,6 +157,19 @@ history or diagnostics. Hidden history is not deleted from storage.
 
 Rebuilds retain group state, focused navigation destination and nav scroll,
 without duplicating tooltips. Account/theme footer behavior remains shared.
+The sidebar also retains its latest shared scroll position across same-origin
+Lab document navigation and Back/Forward, in the tab-local
+`sessionStorage.aepLabNavScroll_v1` numeric preference. Section expansion still
+uses `aepNavGroups`; selected links are resolved for the new document, not copied.
+The first menu build restores synchronously before paint, clamped to currently
+eligible content. A hidden/deferred menu waits for its own measurable scroll box;
+that one-shot restoration stops after layout or user scroll input. Async
+inventory/access rebuilds use the current menu position rather than replaying
+the arrival preference. Position writes occur on menu activation/page exit, not
+every scroll frame. The wrapping mobile menu never restores desktop position
+into the document or main content. No smooth-scroll override, new animation,
+auth-state snapshot, history-state rewrite or main-content restoration is added;
+unavailable session storage logs a bounded warning without breaking navigation.
 The seven static-menu migrations remove only Lab-menu copies. Contact-centre
 outer `ccSidebar`, its original close-button node, backdrop/open hooks,
 `aria-hidden` and legacy Escape handlers are preserved. Social adds a keyboard/
