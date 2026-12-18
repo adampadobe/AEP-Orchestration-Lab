@@ -529,6 +529,77 @@ try {
   assert.ok(await page.locator('.demo-discovery-card').count() >= 3);
   assert.equal(await page.locator('.demo-discovery-card h3').filter({ hasText: 'Qatar' }).count(), 0);
   assert.doesNotMatch(await page.locator('#demoDiscoveryStatus').textContent(), /customer groups/);
+  const socialCard = page.locator('.demo-discovery-card').filter({
+    has: page.getByRole('heading', { name: 'Social', exact: true, level: 3 }),
+  });
+  const socialHrefs = ['social/facebook.html', 'social/linkedin.html', 'social/tiktok.html'];
+  const socialRecords = await page.evaluate(() => window.AepLabNav.getDestinations()
+    .filter((record) => record.familyId === 'demoSocial'));
+  assert.deepEqual(socialRecords.map((record) => record.href), socialHrefs);
+  const reusableVariants = await page.locator('.demo-discovery-destination').count();
+  assert.equal(await page.locator('.demo-discovery-card').count(), reusableVariants - 2,
+    'only the three Social destinations consolidate; other reusable cards are unchanged');
+  await page.locator('#demoDiscoverySearch').fill('Social');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1800 : 1000 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => window.AepTheme.setMode(value), theme);
+      for (const view of ['Tiles', 'List']) {
+        await page.getByRole('button', { name: view, exact: true }).click();
+        assert.equal(await page.locator('.demo-discovery-card').count(), 1, 'one Social card in ' + view);
+        assert.deepEqual(await socialCard.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), socialHrefs);
+        assert.deepEqual(await socialCard.locator('h4').allTextContents(), socialRecords.map((record) => record.label));
+        assert.match(await socialCard.locator('.demo-discovery-count').textContent(), /^3 matching launch variants$/);
+        assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /3 matching permitted launch variants\./);
+        for (const destination of await socialCard.locator('.demo-discovery-destination').all()) {
+          assert.match(await destination.locator('p').textContent(), /Presenter mock.*real social activation are not established/);
+          assert.match(await destination.locator('small').textContent(), /Experimental/);
+        }
+        assert.equal(await socialCard.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth && element.scrollWidth <= element.clientWidth + 1 &&
+            document.documentElement.scrollWidth <= innerWidth;
+        }), true, `${width}/${theme}/${view}: Social fits the shared layout`);
+        if (process.env.DEMO_DISCOVERY_SCREENSHOTS) {
+          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS, `social-${width}-${theme}-ocean-warm-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
+        }
+      }
+    }
+  }
+  for (const [index, query] of ['Facebook', 'LinkedIn', 'TikTok'].entries()) {
+    await page.locator('#demoDiscoverySearch').fill(query);
+    assert.equal(await socialCard.count(), 1, 'filtered Social keeps its family label');
+    assert.deepEqual(await socialCard.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), [socialHrefs[index]]);
+    assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /1 matching permitted launch variant\./);
+  }
+  await page.locator('#demoDiscoverySearch').fill('Social');
+  await page.locator('#demoDiscoveryChannel').selectOption('Web');
+  await page.locator('#demoDiscoveryOwner').selectOption('apalmer');
+  assert.equal(await socialCard.locator('a').count(), 3, 'per-entry owner/channel filters retain matching Social variants');
+  await page.locator('#demoDiscoverySandbox').check();
+  assert.equal(await socialCard.count(), 0, 'Social does not invent declared sandbox compatibility');
+  await page.locator('#demoDiscoverySandbox').uncheck();
+  for (const record of socialRecords) {
+    await page.evaluate((key) => {
+      localStorage.setItem(key, '1');
+      window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    }, 'aepNavHideInDev_' + record.navHideKey);
+    assert.deepEqual(await socialCard.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+      socialHrefs.filter((href) => href !== record.href), 'individual hidden Social variants stay hidden');
+    await page.evaluate((key) => {
+      localStorage.removeItem(key);
+      window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    }, 'aepNavHideInDev_' + record.navHideKey);
+  }
+  await controls.locator('summary').click();
+  await page.locator('#demoDiscoveryExperimental').uncheck();
+  assert.equal(await socialCard.count(), 0, 'no empty Social card when experimental entries are ineligible');
+  await page.locator('#demoDiscoveryExperimental').check();
+  assert.equal(await socialCard.locator('a').count(), 3);
+  await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  await page.waitForFunction(() => document.getElementById('demoDiscoverySearch').value === '' &&
+    document.querySelectorAll('.demo-discovery-card').length > 1);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const inboxLink = page.locator('#demoDiscoveryResults a[href="gmail-engagement.html"]');
   for (const view of ['Tiles', 'List']) {
     await page.getByRole('button', { name: view, exact: true }).click();

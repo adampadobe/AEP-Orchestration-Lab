@@ -640,6 +640,8 @@ tokens). If you work on anything in `web/profile-viewer/`, follow the
    `aep-head-sync.js`, `aep-theme-palettes.css` and `aep-theme-prefs.js` so saved
    menu/background choices survive navigation and refresh, with `aep-theme.css`
    still the final stylesheet.
+   The reusable Social presenter mocks share one card while retaining separate
+   eligible destination links, experimental disclosures and launch-variant counts.
 
 6. **Load shared scripts at the end of `<body>`:**
 

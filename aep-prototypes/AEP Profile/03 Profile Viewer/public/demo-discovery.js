@@ -90,17 +90,26 @@
         (!sandboxOnly.checked || (sandbox && (meta.sandboxes || []).indexOf(sandbox) !== -1));
     });
     results.replaceChildren();
+    var socialGroup;
     var groups = collection === 'customer-demos' ? window.AepLabNavData.customerGroups(records)
-      : records.map(function (record) { return { label: record.label, records: [record] }; });
+      : records.map(function (record) {
+        if (collection === 'reusable-experiences' && record.familyId === 'demoSocial') {
+          if (!socialGroup) socialGroup = { label: 'Social', records: [], grouped: true };
+          socialGroup.records.push(record);
+          return socialGroup.records.length === 1 ? socialGroup : null;
+        }
+        return { label: record.label, records: [record] };
+      }).filter(Boolean);
     groups.forEach(function (group) {
+      var grouped = collection === 'customer-demos' || group.grouped;
       var card = node('article', '', 'demo-discovery-card');
       card.appendChild(node('h3', group.label));
-      if (collection === 'customer-demos') {
+      if (grouped) {
         card.appendChild(node('p', group.records.length + ' matching launch variant' + (group.records.length === 1 ? '' : 's'), 'demo-discovery-count'));
       }
       group.records.forEach(function (record) {
         var destination = node('section', '', 'demo-discovery-destination');
-        if (collection === 'customer-demos') destination.appendChild(node('h4', record.label));
+        if (grouped) destination.appendChild(node('h4', record.label));
         destination.appendChild(node('p', record.purpose));
         var details = [record.subtype, record.channel, record.provider, record.recipeId];
         if (record.demoMeta && record.demoMeta.owners) details.push('Owner: ' + record.demoMeta.owners.join(', '));
