@@ -163,8 +163,8 @@ async function fixture(browser, options = {}) {
 async function assertSandboxCards(page) {
   await page.locator('.home-paths').waitFor();
   await page.waitForFunction(() => document.querySelectorAll('[data-home-sandbox-path]:not([hidden])').length === 3);
-  assert.ok(await page.getByRole('link', { name: 'Generate profile' }).isVisible());
-  assert.ok(await page.getByRole('link', { name: 'Open brand scraper' }).isVisible());
+  assert.ok(await page.locator('.home-paths').getByRole('link', { name: 'Generate profiles', exact: true }).isVisible());
+  assert.ok(await page.locator('.home-paths a[href="brand-scraper.html"]').isVisible());
 }
 
 async function main() {
@@ -212,7 +212,7 @@ async function main() {
         assert.equal(await page.locator('#aepAccessOnbStepSignIn:visible').count(), 0, 'restored approved session skips the gate');
         await Promise.all([
           page.waitForURL('**/profile-viewer/profile-generation.html'),
-          page.getByRole('link', { name: 'Generate profile' }).click(),
+          page.locator('.home-paths').getByRole('link', { name: 'Generate profiles', exact: true }).click(),
         ]);
         await page.goBack();
         await assertSandboxCards(page);
@@ -231,12 +231,12 @@ async function main() {
         await page.locator('#homePathsSandboxHint:visible').waitFor();
         await page.waitForFunction(() => document.querySelector('#aepAccessToggleWorkspace').getAttribute('aria-pressed') === 'true');
         assert.equal(await page.locator('[data-home-sandbox-path]:visible').count(), 0);
-        assert.ok(await page.getByRole('link', { name: 'Open brand scraper' }).isVisible());
+        assert.ok(await page.locator('.home-paths a[href="brand-scraper.html"]').isVisible());
         assert.ok(requests.some(r => r.path === '/api/lab/workspace-profile' && r.method === 'POST'));
         await page.reload();
         await page.locator('#homePathsSandboxHint:visible').waitFor();
         assert.equal(await page.locator('[data-home-sandbox-path]:visible').count(), 0, 'restored workspace keeps sandbox workflows hidden');
-        assert.ok(await page.getByRole('link', { name: 'Open visualiser' }).isVisible());
+        assert.ok(await page.locator('.home-paths a[href="demo-discovery.html?collection=reusable-experiences"]').isVisible());
         await page.locator('#aepAccessToggleSandbox').click();
         await assertSandboxCards(page);
         await page.locator('#aepAccessToggleWorkspace').click();

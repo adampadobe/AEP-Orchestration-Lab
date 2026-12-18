@@ -42,6 +42,13 @@ Never include credentials, private customer identities or production tokens.
 
 ## Create a customer page without duplicating logic
 
+For a new config-only brand, prefer the supported `loyalty.v1` recipe through
+Brand Scraper or `scripts/scaffold-site-clone-demo.mjs --recipe ...`.
+Read `docs/CANONICAL_DEMO_RECIPES.md`. Keep presentation separate from exact
+private instance/revision bindings. No binding means a branded browser preview,
+not a working live integration. The steps below describe compatibility shells
+and exceptional bespoke presentation, not a requirement to copy another brand.
+
 1. Copy the Jet2 or Lloyds HTML to `<customer>-loyalty-demo.html`.
    Retain the complete functional DOM contract: `loyaltyTasks`, `loyaltyAvailable`,
    `loyaltyPhoneTasks`, `loyaltyPhoneAvailable`, preview mounts, action controls,

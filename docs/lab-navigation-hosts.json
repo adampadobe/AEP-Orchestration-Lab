@@ -1,0 +1,1459 @@
+{
+  "sourceBase": "85155f26a605e19b1c83c46418bc6581d8cf6408",
+  "scope": "Every observed shared-loader reference and Lab sidebar under web/profile-viewer. Structural source evidence only, not a live runtime pass.",
+  "hosts": [
+    {
+      "path": "_archive/firebase-hosting-legacy/firebase-hosting.html",
+      "mode": "excluded-archive",
+      "reason": "Archived duplicate, not a discovery destination. Legacy ../ asset references are unresolved at its current depth; no live shared-menu claim.",
+      "loaders": 1,
+      "mounts": 1
+    },
+    {
+      "path": "admiral-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "aep-architecture-apps.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "aep-demo-use-case-assets-v1.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "agentic-ai.html",
+      "mode": "migrated-static",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "ajo-journey-events.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "architecture.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "arm-journey.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "armcom-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "armcom-mobile-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "audience-membership.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "audit-events.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "aviva-target-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "brand-scraper.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "british-airways-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "british-airways-mobile-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "british-airways-test-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "british-airways-test-mobile-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "call-center-demo.html",
+      "mode": "contact-centre-offcanvas",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "call-centre-demo-v1.html",
+      "mode": "contact-centre-offcanvas",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "claude-skills.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "client-journey-asset-v2.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "consent.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "content-decision-live-edge.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "cp-decisioning-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "customers/adobe/account-intelligence.html",
+      "mode": "nested",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "customers/index.html",
+      "mode": "nested",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "decisioning-catalog.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "decisioning-visualiser.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "demo-asset-library.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "demo-discovery.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": true
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "demo-flows.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "demo-studio.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "demo-use-case-asset.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "demos/llm-demo/llm-demo.html",
+      "mode": "nested",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "donate-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "eds-quickstart.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "etihad-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "etihad-mobile-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "event-generator.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "event-tool.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "events-trigger.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "experience-decisioning.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "experimentation-accelerator-email-campaign.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "experimentation-accelerator-email-properties.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "experimentation-accelerator-email-template.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "experimentation-accelerator-experiment.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "experimentation-accelerator.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "ferrari-world-abu-dhabi/booking.html",
+      "mode": "nested",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "ferrari-world-abu-dhabi/index.html",
+      "mode": "nested",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "firebase-database.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "firebase-hosting.html",
+      "mode": "migrated-static",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "global-settings.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "gmail-diagnostics.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "gmail-engagement.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "hm-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "home-new.html",
+      "mode": "deferred",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": true
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "home.html",
+      "mode": "deferred",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": true
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "image-hosting.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "index.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "ipad-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "jet2-loyalty-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "jlr-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "journey-arbitration-v3.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "journeys.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "ksia-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "ksia-mobile-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "live-activities.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "lloyds-loyalty-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "loyalty-reward-provider.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "mcp-servers.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": true
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "mod-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "my-data-flows.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": true
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "navigator-global-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "oldmutual-demo.html",
+      "mode": "excluded-customer-site",
+      "reason": "Customer website has a loader reference but no Lab sidebar mount. Do not copy Lab navigation into its branded site menu.",
+      "loaders": 1,
+      "mounts": 0
+    },
+    {
+      "path": "orchestrated-campaign-trigger.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "pdf-personalisation.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "premier-inn-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "profile-generation-snowflake.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "profile-generation.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "profile.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "qatar-loyalty-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "qia-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "race-for-life-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "reporting.html",
+      "mode": "migrated-static",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": false,
+        "accessScope": true,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "riyadh-air-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "rocco-forte-booking.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "rocco-forte-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "rocco-forte-hotels.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "saga-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "sainsburys-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "schema-viewer.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "search-by-attribute.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "search.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "seaworld-abu-dhabi/index.html",
+      "mode": "nested",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "sky-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "sky-mobile-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "sky-news-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "social/facebook.html",
+      "mode": "social-flyout",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "social/linkedin.html",
+      "mode": "social-flyout",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "social/tiktok.html",
+      "mode": "social-flyout",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "starbucks-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "starbucks-mobile-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "tags.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "tui-decisioning-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "tui-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "tui-mobile-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "usage-statistics.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": true
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "vuse-italia-demo.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "wb-world-abu-dhabi/index.html",
+      "mode": "nested",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
+      "path": "webhooks.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": false,
+        "accessOnboarding": false
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    }
+  ],
+  "otherSurfaces": [
+    {
+      "path": "functions/brandScraperProfileViewerDemo.js",
+      "mode": "generator-template",
+      "treatment": "Recipe lane owns emitted common-loader shell and generated record registration; integration owner checks actual output."
+    },
+    {
+      "path": "scripts/scaffold-site-clone-demo.mjs",
+      "mode": "generator-template",
+      "treatment": "Common loader shell only; integration owner checks actual recipe scaffold output."
+    },
+    {
+      "path": "aep-prototypes/AEP Profile/03 Profile Viewer/public",
+      "mode": "express-mirror",
+      "treatment": "Integration owner runs canonical sync and parity gate once after applying all lanes; no reverse writes."
+    },
+    {
+      "path": "redirects, branded website menus and standalone preview frames",
+      "mode": "excluded-no-lab-menu",
+      "treatment": "No Lab chrome injected. Legacy aliases retain destinations; preserved routes checked separately."
+    }
+  ]
+}

@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 
 async function main() {
   const { createPreviewServer } = await import('./preview-cp-decisioning.mjs');
-  const server = createPreviewServer();
+  const server = createPreviewServer({ fixtureOnly: true });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   let browser;
@@ -557,8 +557,8 @@ async function main() {
       }
       await page.evaluate(() => document.documentElement.removeAttribute('data-aep-theme'));
     }
-    await page.locator('[data-subgroup="demoLloyds"]').waitFor();
-    assert.equal(await page.locator('[data-subgroup="demoLloyds"] a[href="lloyds-loyalty-demo.html"]').count(), 1);
+    await page.waitForFunction(() => window.AepLabNav?.findDestination('lloyds-loyalty-demo.html'));
+    assert.equal(await page.locator('.dashboard-sidebar a[href="demo-discovery.html?collection=customer-demos"]').count(), 1);
     await openConfiguration();
     for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);

@@ -7,7 +7,9 @@ description: Integrate or improve the common Profile Viewer demo bar, profile dr
 
 1. Read `CONTRIBUTING.md`, `docs/demo-env-strip-standard.md` and
    `docs/env-bar-shared-module.md`. For a new consumer use
-   `scripts/scaffold-site-clone-demo.mjs`.
+   `scripts/scaffold-site-clone-demo.mjs`. For config-only Loyalty/Decisioning
+   brands use its `--recipe` / `--recipe-config` path and read
+   `docs/CANONICAL_DEMO_RECIPES.md`; do not copy business engines or private bindings.
 2. Keep one `site-clone-shell` mount, canonical `aep-profile-drawer.js/.css`,
    `shared/env-bar.js` and `envBarConfig`. Never preload loader-owned modules.
    Wait for `envBar.ready()` before capturing common elements.

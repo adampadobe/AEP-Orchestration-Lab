@@ -11,12 +11,17 @@ const reads = new Set(['/api/profile/table', '/api/profile/consent', '/api/profi
   '/api/tags/reactor', '/api/events/datastreams', '/api/image-hosting/library']);
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
   '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
-export function createPreviewServer() {
+export function createPreviewServer({ fixtureOnly = false } = {}) {
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
       if (url.pathname === '/') { res.writeHead(302, { Location: '/profile-viewer/cp-decisioning-demo.html' }).end(); return; }
       if (url.pathname.startsWith('/api/')) {
+        if (fixtureOnly) {
+          res.writeHead(403, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+            ok: false, error: 'Fixture-only preview: intercept API requests in the browser test. No upstream request sent.' }));
+          return;
+        }
         let body;
         let allowed = req.method === 'GET' && reads.has(url.pathname);
         if (req.method === 'POST' && ['/api/aep', '/api/tags/reactor', '/api/lab/user-sandbox-data'].includes(url.pathname)) {

@@ -3,7 +3,11 @@
   const model = typeof module !== 'undefined' && module.exports
     ? require('./tui-decisioning-model.js') : (root.DecisioningDemoModel || root.TuiDecisioning);
   const relative = path => String(path).replace(/^_[A-Za-z0-9]+\./, '');
-  const industry = field => /^(consents\.|_[^.]+\.(scoring|loyaltyDetails|complaint)\.)/.test(field.path) ? 'generic' : 'travel';
+  const industry = field => {
+    const owner = knownOwner(field.path);
+    if (!owner) throw new Error('No supported profile-write adapter for ' + field.path);
+    return owner;
+  };
   function knownOwner(path) {
     const value = relative(path);
     if (/^(airlineCustomer|travelReservations|travelPreferences|industryTravel|hotel)\./.test(value) ||

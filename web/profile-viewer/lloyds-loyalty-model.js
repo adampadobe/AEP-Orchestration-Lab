@@ -47,7 +47,7 @@
     };
   }
   // A challenge-level singleTrans can restrict Spend even when the task variable is false.
-  function spendPurchaseSku(spend, currency = 'GBP', amount = 10, challenges = []) {
+  function spendPurchaseSku(spend, currency = 'GBP', amount = 10, challenges = [], products) {
     const singleTrans = spend?.variables.singleTrans === true ||
       challenges.some(challenge => challenge?.singleTrans === true);
     if (!spend || spend.currency !== currency || !spend.goal ||
@@ -58,9 +58,10 @@
     const included = spend.variables.include == null ? ['*'] : values(spend.variables.include);
     const excluded = values(spend.variables.exclude);
     if (excluded.some(value => value.includes('*') && value !== '*')) return null;
-    const candidates = included.includes('*') ? ['LOYALTY-SPEND-DEMO-10', ...included] : included;
+    const configured = Array.isArray(products) ? products.map(product => product.sku).filter(Boolean) : null;
+    const candidates = configured || (included.includes('*') ? ['LOYALTY-SPEND-DEMO-10', ...included] : included);
     return candidates.find(sku => typeof sku === 'string' && sku.trim() && !sku.includes('*') &&
-      !excluded.includes('*') && !excluded.includes(sku))?.trim() || null;
+      (included.includes('*') || included.includes(sku)) && !excluded.includes('*') && !excluded.includes(sku))?.trim() || null;
   }
   function spendPresentation(spend) {
     if (!spend?.goal || spend.value === null) return null;

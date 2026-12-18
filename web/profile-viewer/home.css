@@ -2481,3 +2481,31 @@ body.search-tool-page.home-dashboard-concierge .search-legacy-inner .lookup {
   margin-left: 0;
   border-left: 2px solid var(--dash-border);
 }
+
+.aep-nav-filter-notice {
+  padding: .75rem;
+  font-size: .8rem;
+  color: var(--dash-text-secondary);
+}
+.aep-nav-filter-notice a { color: var(--dash-blue); }
+.aep-lab-nav-launcher {
+  position: fixed;
+  top: .5rem;
+  left: .5rem;
+  z-index: 7001;
+  padding: .5rem .75rem;
+  background: var(--dash-surface);
+  color: var(--dash-text);
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius-sm);
+  cursor: pointer;
+}
+.aep-lab-nav-launcher:focus-visible { outline: 2px solid var(--dash-blue); outline-offset: 2px; }
+body.aep-lab-nav-pinned .dashboard-sidebar {
+  display: flex;
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(280px, calc(100vw - 3rem));
+  z-index: 7000;
+  transform: translateX(0);
+}

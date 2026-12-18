@@ -36,7 +36,7 @@ function registerAjoCampaignDraftRoutes(deps) {
     if (req.method === 'OPTIONS') return res.status(204).send('');
     if (!['GET', 'POST'].includes(req.method)) return res.status(405).json({ ok: false, error: 'Method not allowed.' });
     try {
-      const principal = await resolveMcpAudiencePrincipal(req, mcpApiKeyStore, deps);
+      const principal = await (deps.resolvePrincipal || resolveMcpAudiencePrincipal)(req, mcpApiKeyStore, deps);
       if (!principal.ok) return res.status(principal.status).json(principal.body);
       const input = req.method === 'GET' ? (req.query || {}) : (req.body || {});
       const sandbox = String(input.sandbox || principal.sandbox).trim().toLowerCase();
@@ -134,4 +134,4 @@ function registerAjoCampaignDraftRoutes(deps) {
   return { ajoCampaignDraftProxy };
 }
 
-module.exports = { buildDraft, registerAjoCampaignDraftRoutes };
+module.exports = { buildDraft, matchesDraft, registerAjoCampaignDraftRoutes };

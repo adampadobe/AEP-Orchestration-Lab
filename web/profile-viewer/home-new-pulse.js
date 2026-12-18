@@ -65,6 +65,13 @@
     return r.indexOf('/profile-viewer/') === 0 ? r.slice('/profile-viewer/'.length) : r;
   }
 
+  function visiblePage(page) {
+    var record = global.AepLabNav && global.AepLabNav.findDestination(page.route);
+    return record && global.AepLabNav.isEligible(record) ? Object.assign({}, page, {
+      label: record.label, navGroup: record.group, route: record.href,
+    }) : null;
+  }
+
   function setActive(buttons, attr, value) {
     buttons.forEach(function (b) {
       var on = b.getAttribute(attr) === value;
@@ -91,6 +98,8 @@
         .map(function (it) {
           var kind = it.kind === 'new' ? 'new' : 'updated';
           var pages = (it.pages || [])
+            .map(visiblePage)
+            .filter(Boolean)
             .slice(0, 3)
             .map(function (p) {
               return '<a class="home-wn-chip" href="' + esc(pageHref(p.route)) + '">' + esc(p.label || p.route) + '</a>';
@@ -189,13 +198,15 @@
 
   var hmWindow = '7d';
   var hmSeq = 0;
+  var hmCache = null;
 
   function hmMessage(grid, text) {
     grid.innerHTML = '<p class="home-pulse__empty" role="status">' + esc(text) + '</p>';
   }
 
   function renderHeatmap(grid, data) {
-    var items = (data && Array.isArray(data.items) ? data.items : []).slice(0, HM_LIMIT);
+    hmCache = data;
+    var items = (data && Array.isArray(data.items) ? data.items : []).map(visiblePage).filter(Boolean).slice(0, HM_LIMIT);
     if (!data || data.collectionEnabled === false) {
       hmMessage(grid, 'Usage collection is not switched on yet. The heat map appears once page views are recorded.');
       return;
@@ -495,6 +506,13 @@
   }
 
   global.HomeNewPulse = { init: init, formatDate: formatDate };
+  global.addEventListener('aep-lab-nav-updated', function () {
+    var grid = document.getElementById('homeHeatmapGrid');
+    if (grid && hmCache) renderHeatmap(grid, hmCache);
+    var list = document.getElementById('homeWhatsNewList');
+    var meta = document.getElementById('homeWhatsNewMeta');
+    if (list && meta && currentWnView === 'shipped' && wnCache.shipped) renderShipped(list, meta, wnCache.shipped);
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);

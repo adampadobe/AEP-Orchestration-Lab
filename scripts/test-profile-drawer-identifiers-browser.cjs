@@ -4,7 +4,7 @@ const { buildConsentGetPayload } = require('../functions/profileConsentPayload.j
 
 async function main() {
   const { createPreviewServer } = await import('./preview-cp-decisioning.mjs');
-  const server = createPreviewServer();
+  const server = createPreviewServer({ fixtureOnly: true });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   let browser;

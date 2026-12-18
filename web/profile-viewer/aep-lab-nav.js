@@ -7,6 +7,12 @@
 (function () {
   'use strict';
 
+  var navScriptUrl = document.currentScript.src;
+  var navigationContract = null;
+  var contractLoadError = false;
+  var inventoryState = { status: 'loading', error: '', updatedAt: null };
+  var inventoryRequest = null;
+
   if (window.top === window.self && !document.getElementById('aepLabUsageTelemetryScript')) {
     window.addEventListener('aep-lab-sign-in-success', function (event) {
       window.__aepUsageSignIn = event.detail;
@@ -29,6 +35,7 @@
   var LS_HIDE_EDP  = 'aepHideDataViewerDecisioningPlayground';
   /** Per–in-development nav item: localStorage key = LS_NAV_HIDE_PREFIX + navHideKey → "1" hides from sidebar when in-dev is enabled. Nav entry: skipNavVisibilityOption: true → omit from Global values hide checklist (no per-item toggle). */
   var LS_NAV_HIDE_PREFIX = 'aepNavHideInDev_';
+  var LS_NAV_SHOW_PREFIX = 'aepNavShow_';
   /** Master switch per sandbox: aepShowInDevCapabilities_<slug> === '1' shows all in-development nav (subject to per-item hides). Missing key = off. */
   var LS_SHOW_INDEV_PREFIX = 'aepShowInDevCapabilities_';
   /** When no sandbox is selected (Global values / fresh incognito), in-dev toggle is stored under this slug and applies as fallback. */
@@ -45,7 +52,7 @@
     socialLinkedinArmDemo: true,
     socialTiktokDemo: true,
   };
-  /** Demos sidebar: GitHub-style handle (lowercase). Unset key defaults to apalmer for first-time browsers; explicit empty string narrows Mine to no owner match. */
+  /** Explicit owner preference; otherwise resolve the signed-in email handle. */
   var LS_DEMO_NAV_OWNER_HANDLE = 'aepDemoNavOwnerHandle';
   /** Demos sidebar: mine | mine_sandbox | all */
   var LS_DEMO_NAV_VISIBILITY = 'aepDemoNavVisibility';
@@ -166,20 +173,7 @@
 
   /** Released demos remain visible without enabling in-development capabilities. */
   function isDemosNavVisible() {
-    if (isNavInDevHidden('demos')) return false;
-    if (isInDevCapabilitiesEnabled()) return true;
-    var released = [];
-    (NAV || []).forEach(function (group) {
-      if (group.id !== 'demos') return;
-      released = released.concat(group.items || []);
-      (group.subgroups || []).forEach(function (subgroup) {
-        released = released.concat(subgroup.items || []);
-        (subgroup.channels || []).forEach(function (channel) {
-          released = released.concat(channel.items || []);
-        });
-      });
-    });
-    return released.some(function (item) { return !item.inDevelopment && shouldShowNavItem(item); });
+    return permittedDestinations().some(function (record) { return !!record.collection; });
   }
 
   function legacyHideKeysForNavHideKey(navHideKey) {
@@ -215,6 +209,9 @@
         localStorage.removeItem(LS_NAV_HIDE_PREFIX + key);
       });
       if (navHideKey === 'decisioningOverview') localStorage.removeItem(LS_HIDE_EDP);
+      allDestinations().forEach(function (record) {
+        if (navHideKeyForItem(record) === navHideKey) localStorage.setItem(LS_NAV_SHOW_PREFIX + record.id, '1');
+      });
     } catch (e) {}
   }
 
@@ -223,6 +220,9 @@
     try {
       localStorage.setItem(LS_NAV_HIDE_PREFIX + navHideKey, '1');
       if (navHideKey === 'decisioningOverview') localStorage.setItem(LS_HIDE_EDP, '1');
+      allDestinations().forEach(function (record) {
+        if (navHideKeyForItem(record) === navHideKey) localStorage.setItem(LS_NAV_SHOW_PREFIX + record.id, '0');
+      });
     } catch (e) {}
   }
 
@@ -266,18 +266,21 @@
       var v = String(localStorage.getItem(LS_DEMO_NAV_VISIBILITY) || '').trim().toLowerCase();
       if (v === 'mine' || v === 'mine_sandbox' || v === 'all') return v;
     } catch (e) {}
-    return 'mine';
+    return getDemoNavOwnerHandle() ? 'mine' : 'all';
   }
 
   /**
-   * Unset localStorage key defaults to apalmer (primary lab owner). Explicit empty string = no handle (Mine shows no owned demos).
+   * Never impersonate a lab owner when a browser has no signed-in identity.
    */
   function getDemoNavOwnerHandle() {
     try {
-      if (localStorage.getItem(LS_DEMO_NAV_OWNER_HANDLE) === null) return 'apalmer';
+      if (localStorage.getItem(LS_DEMO_NAV_OWNER_HANDLE) === null) {
+        var emails = currentPortalUserEmails();
+        return emails.length ? emails[0].split('@')[0] : '';
+      }
       return String(localStorage.getItem(LS_DEMO_NAV_OWNER_HANDLE) || '').trim().toLowerCase();
     } catch (e2) {
-      return 'apalmer';
+      return '';
     }
   }
 
@@ -339,6 +342,9 @@
 
   /** Sidebar: respect per-item hide (Global values); in-development items also need the per-sandbox master toggle */
   function shouldShowNavItem(item) {
+    if (navigationContract && item.route) {
+      return navigationContract.eligible(item, navigationContext());
+    }
     if (!isUserAllowedForNavItem(item)) return false;
     if (!isAccessModeAllowedForNavItem(item)) return false;
     if (!isSandboxAllowedForNavItem(item)) return false;
@@ -1352,6 +1358,55 @@
     },
   ];
 
+  function navigationContext() {
+    return {
+      emails: currentPortalUserEmails(),
+      workspace: isWorkspaceMode(),
+      sandbox: getCurrentSandboxNameForDemoNav(),
+      owner: getDemoNavOwnerHandle(),
+      visibility: getDemoNavVisibility(),
+      experimental: isInDevCapabilitiesEnabled(),
+      hidden: function (record) {
+        return (record.id && lsGet(LS_NAV_SHOW_PREFIX + record.id, '') === '0') ||
+          isNavInDevHidden(navHideKeyForItem(record));
+      },
+    };
+  }
+
+  function allDestinations() {
+    return navigationContract ? navigationContract.create(NAV, brandScraperDemoNavEntries || []) : [];
+  }
+
+  function permittedDestinations(options) {
+    var opts = options || {};
+    return allDestinations().filter(function (record) {
+      return navigationContract.eligible(record, navigationContext(), { ignorePreferences: !!opts.includeFiltered });
+    });
+  }
+
+  function notifyNavigationChanged() {
+    window.dispatchEvent(new CustomEvent('aep-lab-nav-updated'));
+  }
+
+  function rebuildNavigation() {
+    if (!navigationContract) return;
+    document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
+    notifyNavigationChanged();
+  }
+
+  function migrateGroupPreferences() {
+    if (lsGet('aepNavTaskGroups_v1', '') === '1') return;
+    var states = getGroupStates();
+    ['journeys', 'settings'].forEach(function (id) {
+      if (typeof states[id] === 'undefined' && typeof states.tools === 'boolean') states[id] = states.tools;
+    });
+    saveGroupStates(states);
+    allDestinations().forEach(function (record) {
+      if (isNavInDevHidden(navHideKeyForItem(record))) lsSet(LS_NAV_SHOW_PREFIX + record.id, '0');
+    });
+    lsSet('aepNavTaskGroups_v1', '1');
+  }
+
   /* ── localStorage helpers ── */
 
   function lsGet(key, fallback) {
@@ -1423,6 +1478,11 @@
 
   /** Match nav href to current page; supports same file + hash when href includes #fragment. */
   function navItemActive(defHref, filename) {
+    if (navigationContract) {
+      var current = navigationContract.find(allDestinations(), window.location.pathname + window.location.search + window.location.hash);
+      var target = navigationContract.find(allDestinations(), defHref);
+      return !!(current && target && (current.id === target.id || current.collection === target.id));
+    }
     if (!defHref) return false;
     var parts = defHref.split('#');
     var base = (parts[0] || '').split('?')[0];
@@ -1474,54 +1534,21 @@
 
   /** Flat list for Global values visibility controls (all sidebar items). */
   function getMenuVisibilityOptions() {
-    var out = [];
-    var seen = {};
-    function pushOption(item, groupName) {
-      if (!item) return;
-      if (!isUserAllowedForNavItem(item)) return;
-      var key = navHideKeyForItem(item);
-      if (!key || seen[key]) return;
-      seen[key] = true;
-      out.push({
-        navHideKey: key,
-        group: groupName || 'General',
-        label: stripDemoSuffix(stripInDevelopmentSuffix(item.label || key)) || key,
-        inDevelopment: item.inDevelopment === true,
-        href: item.href || '',
-      });
-    }
-
-    NAV.forEach(function (entry) {
-      if (!entry) return;
-      if (entry.group) {
-        var groupName = entry.group || 'General';
-        (entry.items || []).forEach(function (item) { pushOption(item, groupName); });
-        (entry.subgroups || []).forEach(function (sg) {
-          if (sg.demoCustomer && sg.channels && sg.channels.length) {
-            sg.channels.forEach(function (ch) {
-              (ch.items || []).forEach(function (item) { pushOption(item, groupName); });
-            });
-          } else {
-            (sg.items || []).forEach(function (item) { pushOption(item, groupName); });
-          }
-        });
-      } else {
-        pushOption(entry, 'General');
-      }
-    });
-    // Demos group visibility toggle is not a concrete NAV item, but is
-    // controlled with the same hide-key mechanism.
-    if (!seen.demos) {
-      out.push({
-        navHideKey: 'demos',
-        group: 'Demos',
-        label: 'Demos group',
-        inDevelopment: true,
-        href: '',
-      });
-    }
-    brandScraperVisibilityOptions(seen).forEach(function (opt) { out.push(opt); });
-    return out;
+    if (!navigationContract) return [];
+    var keys = {};
+    return permittedDestinations({ includeFiltered: true }).filter(function (record) {
+      var key = navHideKeyForItem(record);
+      if (!key || keys[key] || record.subtype === 'recipe') return false;
+      keys[key] = true;
+      return true;
+    }).map(function (record) {
+      return {
+        id: record.id, navHideKey: navHideKeyForItem(record), groupId: record.groupId,
+        group: record.group, label: record.label, collection: record.collection,
+        inDevelopment: record.inDevelopment === true, href: record.href,
+      };
+    }).concat([{ id: 'legacy-demo-visibility', navHideKey: 'demos', groupId: 'demos',
+      group: 'Demos & assets', label: 'Demo collections (legacy preference)', inDevelopment: true, href: '' }]);
   }
 
   /* ── Builders ── */
@@ -1574,6 +1601,9 @@
       href: itemHref,
       'data-tooltip': tooltipText,
     });
+    if (def.id) a.setAttribute('data-aep-destination-id', def.id);
+    if (active) a.setAttribute('aria-current', 'page');
+    if (def.purpose) a.title = def.purpose;
     var ico = mk('span', 'dashboard-nav-ico', { 'aria-hidden': 'true' });
     if (def.ico && def.ico.charAt(0) === '<') { ico.innerHTML = def.ico; } else { ico.textContent = def.ico; }
     var lbl = mk('span', 'dashboard-nav-label');
@@ -1813,137 +1843,60 @@
 
   /* ── Brand-scraper demo nav (dynamic) ── */
 
-  function collectStaticDemoHrefs(def) {
-    var hrefs = {};
-    function addItem(item) {
-      if (item && item.href) hrefs[String(item.href).split('?')[0].split('#')[0]] = true;
-    }
-    (def.items || []).forEach(addItem);
-    (def.subgroups || []).forEach(function (sg) {
-      (sg.items || []).forEach(addItem);
-      (sg.channels || []).forEach(function (ch) {
-        (ch.items || []).forEach(addItem);
-      });
-    });
-    return hrefs;
-  }
-
-  function brandScraperNavHideKey(fileSlug) {
-    var slug = String(fileSlug || 'brand').trim();
-    return 'bsDemo_' + slug.replace(/[^a-z0-9]+/gi, '_');
-  }
-
-  function brandScraperSubgroupId(entry) {
-    if (entry && entry.id) return entry.id;
-    var slug = String(entry.fileSlug || 'brand').trim();
-    return 'demoScrape' + slug.replace(/(^|-)([a-z])/g, function (_m, _p, c) { return c.toUpperCase(); }).replace(/-/g, '');
-  }
-
-  var BRAND_SCRAPER_NAV_ICO =
-    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="M4 7h16M4 12h10M4 17h14"/><circle cx="18" cy="12" r="2.5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>';
-
-  function brandScraperNavItemFromEntry(entry) {
-    var label = String(entry.label || entry.customerName || entry.fileSlug || 'Brand').trim();
-    return {
-      label: label + ' (brand scrape demo)',
-      href: entry.href,
-      inDevelopment: false,
-      navHideKey: brandScraperNavHideKey(entry.fileSlug),
-      demoMeta: entry.demoMeta || { source: 'brand_scraper' },
-      ico: BRAND_SCRAPER_NAV_ICO,
-    };
-  }
-
-  /** Global values: brand-scraper demos listed under Demos (owner filter is via Mine + demoMeta.owners). */
-  function brandScraperVisibilityOptions(seen) {
-    if (!brandScraperDemoNavEntries || !brandScraperDemoNavEntries.length) return [];
-    var dedupe = seen || {};
-    var out = [];
-    brandScraperDemoNavEntries.forEach(function (entry) {
-      if (!entry || !entry.href) return;
-      var key = brandScraperNavHideKey(entry.fileSlug);
-      if (dedupe[key]) return;
-      dedupe[key] = true;
-      var label = String(entry.label || entry.customerName || entry.fileSlug || 'Brand').trim();
-      out.push({
-        navHideKey: key,
-        group: 'Demos',
-        label: label + ' (brand scrape demo)',
-        inDevelopment: false,
-        href: entry.href,
-      });
-    });
-    return out;
-  }
-
-  function brandScraperDemoSubgroups(demosDef) {
-    if (!brandScraperDemoNavEntries || !brandScraperDemoNavEntries.length) return [];
-    var staticHrefs = collectStaticDemoHrefs(demosDef || {});
-    return brandScraperDemoNavEntries
-      .filter(function (entry) {
-        return entry && entry.href && !staticHrefs[entry.href];
-      })
-      .map(function (entry) {
-        var label = String(entry.label || entry.customerName || entry.fileSlug || 'Brand').trim();
-        var sgId = brandScraperSubgroupId(entry);
-        return {
-          id: sgId,
-          label: label,
-          demoCustomer: true,
-          channels: [
-            {
-              id: sgId + 'Web',
-              label: 'Web',
-              items: [brandScraperNavItemFromEntry(entry)],
-            },
-          ],
-        };
-      })
-      .sort(function (a, b) {
-        return String(a.label).localeCompare(String(b.label));
-      });
-  }
-
-  function navEntryForBuild(entry) {
-    if (entry.id !== 'demos') return entry;
-    var scraperSubs = brandScraperDemoSubgroups(entry);
-    if (!scraperSubs.length) return entry;
-    return {
-      group: entry.group,
-      id: entry.id,
-      items: entry.items || [],
-      subgroups: (entry.subgroups || []).concat(scraperSubs),
-    };
-  }
-
   function fetchBrandScraperDemoNav(done) {
-    if (brandScraperDemoNavEntries !== null) {
-      done();
-      return;
+    if (!navigationContract) {
+      if (done) window.addEventListener('aep-lab-nav-updated', function () { fetchBrandScraperDemoNav(done); }, { once: true });
+      return Promise.resolve();
     }
-    var url = navHrefPrefix() + 'brand-scraper-demo-nav.json';
-    fetch(url, { cache: 'no-store', credentials: 'same-origin' })
-      .then(function (r) { return r.ok ? r.json() : { entries: [] }; })
-      .then(function (data) {
-        brandScraperDemoNavEntries = Array.isArray(data.entries) ? data.entries : [];
-        done();
+    if (inventoryRequest) return inventoryRequest.then(function () { if (done) done(); });
+    if (inventoryState.status === 'ready') {
+      if (done) done();
+      return Promise.resolve();
+    }
+    inventoryState = { status: 'loading', error: '', updatedAt: inventoryState.updatedAt };
+    var url = new URL('brand-scraper-demo-nav.json', navScriptUrl).href;
+    inventoryRequest = fetch(url, { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('Generated inventory request failed (HTTP ' + r.status + ').');
+        return r.json();
       })
-      .catch(function () {
-        brandScraperDemoNavEntries = [];
-        done();
+      .then(function (data) {
+        if (!data || !Array.isArray(data.entries)) throw new Error('Generated inventory has no entries array.');
+        navigationContract.create(NAV, data.entries);
+        brandScraperDemoNavEntries = data.entries;
+        inventoryState = { status: 'ready', error: '', updatedAt: new Date().toISOString() };
+      })
+      .catch(function (error) {
+        inventoryState = { status: 'error', error: error.message, updatedAt: inventoryState.updatedAt };
+        console.warn('[lab-nav] ' + error.message + ' Static and last-known navigation remain available.');
+      }).then(function () {
+        inventoryRequest = null;
+        rebuildNavigation();
+        if (done) done();
       });
+    return inventoryRequest;
   }
 
   /* ── Main build ── */
 
   function buildSidebar(sidebar) {
+    if (!navigationContract) return;
+    var activeElement = sidebar.contains(document.activeElement) ? document.activeElement : null;
+    var focusId = activeElement && activeElement.getAttribute('data-aep-destination-id');
+    var focusGroup = activeElement && activeElement.closest('[data-group]');
+    var focusWasGroup = activeElement && activeElement.classList.contains('dashboard-nav-group-toggle');
+    var accountMenuOpen = !!sidebar.querySelector('.aep-lab-account-menu:not([hidden])');
+    var focusedAccountItem = activeElement && activeElement.closest('.aep-lab-account')
+      ? Array.from(sidebar.querySelectorAll('.aep-lab-account button')).indexOf(activeElement) : -1;
+    var scrollTop = sidebar.querySelector('nav') ? sidebar.querySelector('nav').scrollTop : 0;
     applyOwnerOnlyElementVisibility();
     var collapsed = isCollapsed();
     var gStates  = getGroupStates();
     var filename = currentFile();
 
+    var closeButton = sidebar.querySelector('#ccNavCloseBtn');
     sidebar.innerHTML = '';
-    if (collapsed) sidebar.classList.add('dashboard-sidebar--collapsed');
+    sidebar.classList.toggle('dashboard-sidebar--collapsed', collapsed);
 
     /* Header: brand + hamburger toggle */
     var header = mk('div', 'dashboard-sidebar-header');
@@ -1958,7 +1911,7 @@
     var nameEl = mk('span', 'dashboard-sidebar-name');
     nameEl.textContent = 'AEP';
     var subEl = mk('span', 'dashboard-sidebar-sub');
-    subEl.textContent = 'Profile Viewer';
+    subEl.textContent = 'Orchestration Lab';
     titles.appendChild(nameEl);
     titles.appendChild(subEl);
     brand.appendChild(markEl);
@@ -1978,22 +1931,32 @@
 
     header.appendChild(brand);
     header.appendChild(toggleBtn);
+    if (closeButton) header.appendChild(closeButton);
     sidebar.appendChild(header);
 
     /* Navigation */
     var nav = mk('nav', 'dashboard-sidebar-nav');
-    NAV.forEach(function (entry) {
-      if (!entry.group && (!isUserAllowedForNavItem(entry) || !isAccessModeAllowedForNavItem(entry))) return;
-      if (entry.id === 'demos' && !isDemosNavVisible()) return;
-      var navEntry = navEntryForBuild(entry);
-      if (navEntry.group) {
-        var grp = buildGroup(navEntry, filename, gStates);
-        if (grp) nav.appendChild(grp);
-      } else {
-        nav.appendChild(buildItem(navEntry, filename));
-      }
+    var destinations = permittedDestinations();
+    destinations.filter(function (record) { return record.groupId === 'home'; }).forEach(function (record) {
+      nav.appendChild(buildItem(record, filename));
+    });
+    navigationContract.groups.forEach(function (group) {
+      var items = destinations.filter(function (record) {
+        return record.groupId === group.id && !record.collection;
+      });
+      var grp = buildGroup({ id: group.id, group: group.group, items: items }, filename, gStates);
+      if (grp) nav.appendChild(grp);
     });
     sidebar.appendChild(nav);
+    var current = navigationContract.find(allDestinations(), window.location.pathname + window.location.search + window.location.hash);
+    if (current && navigationContract.eligible(current, navigationContext(), { ignorePreferences: true }) && !shouldShowNavItem(current)) {
+      var notice = mk('p', 'aep-nav-filter-notice');
+      notice.textContent = 'This page is hidden by your personal navigation filters. ';
+      var recovery = mk('a', '', { href: navHrefPrefix() + 'global-settings.html#aepNavInDevSection' });
+      recovery.textContent = 'Review visibility';
+      notice.appendChild(recovery);
+      nav.appendChild(notice);
+    }
 
     /* Account menu owns appearance; visitors without an account keep a fallback. */
     var footer = mk('div', 'aep-theme-sidebar-footer', { 'data-aep-theme-slot': '1' });
@@ -2025,8 +1988,28 @@
     });
 
     /* Tooltips */
-    setupTooltips(sidebar);
+    if (!sidebar.dataset.aepTooltipBound) {
+      setupTooltips(sidebar);
+      sidebar.dataset.aepTooltipBound = '1';
+    }
     refreshAccountPanels();
+    if (accountMenuOpen && accountCurrentUser()) {
+      var accountMenu = sidebar.querySelector('.aep-lab-account-menu');
+      accountMenu.hidden = false;
+      sidebar.querySelector('.aep-lab-account-btn').setAttribute('aria-expanded', 'true');
+    }
+    nav.scrollTop = scrollTop;
+    var restored = focusId && Array.from(sidebar.querySelectorAll('[data-aep-destination-id]')).find(function (element) {
+      return element.getAttribute('data-aep-destination-id') === focusId;
+    });
+    if (!restored && focusWasGroup && focusGroup) {
+      restored = sidebar.querySelector('[data-group="' + focusGroup.getAttribute('data-group') + '"] > button');
+    }
+    if (!restored && focusedAccountItem >= 0 && accountCurrentUser()) {
+      restored = sidebar.querySelectorAll('.aep-lab-account button')[focusedAccountItem];
+    }
+    if (!restored && activeElement === closeButton) restored = closeButton;
+    if (activeElement) (restored || toggleBtn).focus({ preventScroll: true });
   }
 
   /* ── Account panel (sidebar footer): name, email, edit name, sign out ── */
@@ -2386,6 +2369,12 @@
   /* ── Init ── */
 
   function init() {
+    setupAccessibleFlyout();
+    if (!navigationContract) {
+      if (contractLoadError) showNavigationFallback();
+      return;
+    }
+    migrateGroupPreferences();
     applyOwnerOnlyElementVisibility();
     if (!ownerVisibilityAuthBound) {
       try {
@@ -2393,52 +2382,131 @@
           ownerVisibilityAuthBound = true;
           window.firebase.auth().onAuthStateChanged(function () {
             applyOwnerOnlyElementVisibility();
-            document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
+            rebuildNavigation();
           });
         }
       } catch (e) {}
     }
-    fetchBrandScraperDemoNav(function () {
-      document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
+    rebuildNavigation();
+    fetchBrandScraperDemoNav();
+  }
+
+  function showNavigationFallback() {
+    document.querySelectorAll('.dashboard-sidebar').forEach(function (sidebar) {
+      if (sidebar.querySelector('[data-aep-nav-error]')) return;
+      var closeButton = sidebar.querySelector('#ccNavCloseBtn');
+      sidebar.replaceChildren();
+      if (closeButton) sidebar.appendChild(closeButton);
+      var message = mk('p', 'aep-nav-filter-notice', { role: 'alert', 'data-aep-nav-error': '1' });
+      message.textContent = 'Navigation metadata could not load. Reload this page to retry. ';
+      var link = mk('a', '', { href: navHrefPrefix() + 'global-settings.html' });
+      link.textContent = 'Open Lab settings';
+      message.appendChild(link);
+      sidebar.appendChild(message);
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
+  function setupAccessibleFlyout() {
+    var sidebar = document.querySelector('.dashboard-sidebar');
+    if (!sidebar || document.getElementById('aepLabNavLauncher')) return;
+    var socialClass = ['social-facebook-home-page', 'social-facebook-demo-page', 'social-linkedin-page', 'social-tiktok-page']
+      .find(function (name) { return document.body.classList.contains(name); });
+    if (!socialClass) return;
+    if (!sidebar.id) sidebar.id = 'aepLabFlyout';
+    var launcher = mk('button', 'aep-lab-nav-launcher', {
+      id: 'aepLabNavLauncher', type: 'button', 'aria-controls': sidebar.id, 'aria-expanded': 'false',
+    });
+    launcher.textContent = 'Lab menu';
+    document.body.appendChild(launcher);
+    function setPinned(open) {
+      document.body.classList.toggle('aep-lab-nav-pinned', open);
+      document.body.classList.toggle(socialClass + '--nav-open', open);
+      launcher.setAttribute('aria-expanded', String(open));
+      if (open) {
+        var first = sidebar.querySelector('button, a');
+        if (first) first.focus();
+      } else launcher.focus();
+    }
+    launcher.addEventListener('click', function () {
+      setPinned(!document.body.classList.contains('aep-lab-nav-pinned'));
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && (sidebar.contains(document.activeElement) ||
+          document.body.classList.contains('aep-lab-nav-pinned'))) {
+        event.preventDefault();
+        setPinned(false);
+      }
+    });
+    document.addEventListener('pointerdown', function (event) {
+      if (document.body.classList.contains('aep-lab-nav-pinned') &&
+          !sidebar.contains(event.target) && !launcher.contains(event.target)) setPinned(false);
+    });
+    new MutationObserver(function () {
+      launcher.setAttribute('aria-expanded', String(document.body.classList.contains('aep-lab-nav-pinned') ||
+        document.body.classList.contains(socialClass + '--nav-open')));
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   }
+
+  var contractScript = document.createElement('script');
+  contractScript.src = new URL('aep-lab-nav-data.js?v=canonical-demo-recipes-v1', navScriptUrl).href;
+  contractScript.onload = function () {
+    navigationContract = window.AepLabNavData;
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
+    else init();
+  };
+  contractScript.onerror = function () {
+    contractLoadError = true;
+    inventoryState = { status: 'error', error: 'Navigation metadata could not load. Reload this page to retry.', updatedAt: null };
+    console.error('[lab-nav] Navigation metadata could not load.');
+    setupAccessibleFlyout();
+    showNavigationFallback();
+    notifyNavigationChanged();
+  };
+  document.head.appendChild(contractScript);
+
+  window.AepLabNav = {
+    getDestinations: permittedDestinations,
+    findDestination: function (href) {
+      var record = navigationContract && navigationContract.find(allDestinations(), href);
+      return record && navigationContract.eligible(record, navigationContext(), { ignorePreferences: true }) ? record : null;
+    },
+    isEligible: function (record, options) {
+      return !!(navigationContract && navigationContract.eligible(record, navigationContext(), options));
+    },
+    getInventoryState: function () { return Object.assign({}, inventoryState); },
+    refreshInventory: function () {
+      inventoryState.status = 'loading';
+      return fetchBrandScraperDemoNav();
+    },
+  };
 
   try {
     window.addEventListener('aep-deferred-dashboard-mounted', init);
   } catch (e3) {}
 
   window.addEventListener('aep-global-sandbox-change', function () {
-    document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
+    rebuildNavigation();
   });
 
   window.addEventListener('aep-access-scope-change', function () {
-    document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
+    rebuildNavigation();
   });
 
   window.addEventListener('aep-edp-visibility-change', function () {
-    document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
+    rebuildNavigation();
   });
 
   window.addEventListener('aep-nav-indev-visibility-change', function () {
     ensureDemosNavExpandedForInDev();
-    document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
+    rebuildNavigation();
   });
 
   window.addEventListener('aep-demo-nav-filter-change', function () {
-    document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
+    rebuildNavigation();
   });
 
   window.addEventListener('aep-brand-scraper-demo-nav-changed', function () {
-    brandScraperDemoNavEntries = null;
-    fetchBrandScraperDemoNav(function () {
-      document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
-    });
+    window.AepLabNav.refreshInventory();
   });
 
   try {
@@ -2446,6 +2514,7 @@
       if (!e.key) return;
       if (
         e.key.indexOf(LS_NAV_HIDE_PREFIX) === 0 ||
+        e.key.indexOf(LS_NAV_SHOW_PREFIX) === 0 ||
         e.key.indexOf(LS_SHOW_INDEV_PREFIX) === 0 ||
         e.key === LS_HIDE_EDP ||
         e.key === LS_SANDBOX ||
@@ -2455,25 +2524,13 @@
         e.key.indexOf('firebase:authUser:') === 0
       ) {
         applyOwnerOnlyElementVisibility();
-        document.querySelectorAll('.dashboard-sidebar').forEach(buildSidebar);
+        rebuildNavigation();
       }
     });
   } catch (e2) {}
 
   function collectSocialPresenterNavItems() {
-    var out = [];
-    NAV.forEach(function (entry) {
-      if (entry.id !== 'demos') return;
-      (entry.subgroups || []).forEach(function (sg) {
-        if (sg.id !== 'demoSocial') return;
-        (sg.channels || []).forEach(function (ch) {
-          (ch.items || []).forEach(function (item) {
-            if (isSocialPresenterNavItem(item)) out.push(item);
-          });
-        });
-      });
-    });
-    return out;
+    return permittedDestinations({ includeFiltered: true }).filter(isSocialPresenterNavItem);
   }
 
   /** Global values debug: why Social sidebar links are visible or hidden (this browser). */

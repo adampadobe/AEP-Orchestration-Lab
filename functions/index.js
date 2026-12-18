@@ -112,6 +112,7 @@ const { registerAjoOcDatasetRoutes } = require('./ajoOcDatasetRoutes');
 const { registerAjoChannelConfigRoutes } = require('./ajoChannelConfigRoutes');
 const { registerAjoCampaignDraftRoutes } = require('./ajoCampaignDraftRoutes');
 const { registerAjoCampaignAttachmentRoutes } = require('./ajoCampaignAttachmentRoutes');
+const { registerDemoSetupRoutes } = require('./demoSetupRoutes');
 const { createAjoLoyaltyHandler } = require('./ajoLoyaltyRoutes');
 const { createAjoLoyaltyService } = require('./ajoLoyaltyService');
 const { registerAepIngestionDiagnosticsRoutes } = require('./aepIngestionDiagnosticsRoutes');
@@ -1505,6 +1506,19 @@ Object.assign(
     sandboxGrantGuard, onRequest, profileFnOpts, setCors, getAdobeAccessToken,
     ADOBE_CLIENT_ID, ADOBE_IMS_ORG, mcpApiKeyStore,
     ajoCampaignDraftService: createAjoCampaignDraftService(),
+    ajoCampaignAttachmentStore: require('./ajoChannelConfigStore').createAjoChannelConfigStore({ collection: 'ajoCampaignAttachmentOperations' }),
+  })
+);
+
+Object.assign(
+  exports,
+  registerDemoSetupRoutes({
+    sandboxGrantGuard, onRequest, profileFnOpts, setCors, getAdobeAccessToken,
+    ADOBE_CLIENT_ID, ADOBE_IMS_ORG, mcpApiKeyStore, labWorkspaceAuthService,
+    labUserSandboxStore, labRtdbProvisionService,
+    ajoChannelConfigService: createAjoChannelConfigService(), ajoChannelConfigStore,
+    ajoCampaignDraftService: createAjoCampaignDraftService(),
+    ajoCampaignDraftStore: require('./ajoChannelConfigStore').createAjoChannelConfigStore({ collection: 'ajoCampaignDraftOperations' }),
     ajoCampaignAttachmentStore: require('./ajoChannelConfigStore').createAjoChannelConfigStore({ collection: 'ajoCampaignAttachmentOperations' }),
   })
 );

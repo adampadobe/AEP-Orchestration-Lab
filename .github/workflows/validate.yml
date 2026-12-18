@@ -44,6 +44,14 @@ jobs:
       - name: Verify Profile Viewer decisioning routes (journey-arbitration redirects, v3, eds-quickstart)
         run: npm run verify:profile-viewer-routes
 
+      - name: Verify navigation and canonical recipe contracts (offline)
+        run: |
+          npm run verify:lab-navigation
+          npm run test:lab-navigation
+          npm run verify:demo-recipe-templates
+          npm run test:demo-recipes
+          npm run test:demo-setup
+
       - name: Verify Architecture walkthrough story data
         run: node --test scripts/architecture-story.test.mjs
 
@@ -102,6 +110,9 @@ jobs:
 
       - name: Verify MCP Lab API route and redirect boundaries (offline)
         run: node --test tools/aep-lab-profile-mcp/test/labApiRoutes.test.mjs
+
+      - name: Verify governed recipe setup MCP contracts (offline)
+        run: node --experimental-test-module-mocks --test tools/aep-lab-profile-mcp/test/demoSetupTools.test.mjs
 
       - name: Verify MCP Firestore initialization diagnostics (offline)
         run: node --experimental-test-module-mocks --test tools/aep-lab-profile-mcp/test/firestoreAdmin.test.mjs

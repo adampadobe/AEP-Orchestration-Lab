@@ -42,6 +42,8 @@ test('initial tools/list exposes focused change workflows equally for IMS and ke
     for (const [id, register, required] of [
       ['aep-lab-profiles', registerFocusedProfileTools, ['lab_generate_profile', 'lab_generate_profiles_batch', 'lab_batch_job_status']],
       ['aep-lab-demo-prep', registerFocusedDemoPrepTools, [
+        'lab_demo_recipe_list', 'lab_demo_instance_save', 'lab_demo_instance_get',
+        'lab_demo_readiness', 'lab_demo_setup_preview', 'lab_demo_setup_apply', 'lab_demo_setup_status',
         'lab_image_library_list', 'lab_image_backup_create', 'lab_image_backup_list',
         'lab_image_backup_status', 'lab_image_backup_browse',
         'lab_image_folder_create', 'lab_image_publish_batch_preview', 'lab_image_publish_batch_apply',
@@ -55,6 +57,8 @@ test('initial tools/list exposes focused change workflows equally for IMS and ke
       ]],
       ['aep-lab-commerce-optimizer', registerFocusedCommerceOptimizerTools, optimizerChanges],
       ['aep-lab-general', registerProfileTools, [
+        'lab_demo_recipe_list', 'lab_demo_instance_save', 'lab_demo_instance_get',
+        'lab_demo_readiness', 'lab_demo_setup_preview', 'lab_demo_setup_apply', 'lab_demo_setup_status',
         'lab_image_library_list', 'lab_image_backup_create', 'lab_image_backup_list',
         'lab_image_backup_status', 'lab_image_backup_browse',
         'lab_image_backup_restore', 'lab_image_upload', 'lab_image_publish',
@@ -183,10 +187,14 @@ test('loading profile and decisioning in either order registers shared batch pol
   }
 });
 
-test('focused demo-prep endpoint contains scrape, stable assets, RTDB and orchestration only', () => {
+test('focused demo-prep endpoint contains governed setup, scrape, stable assets, RTDB and orchestration only', () => {
   const focused = registrationRecorder();
   registerFocusedDemoPrepTools(focused.server);
-  assert.equal(focused.names.length, 38);
+  assert.equal(focused.names.length, 45);
+  assert.deepEqual(focused.names.slice(1, 8), [
+    'lab_demo_recipe_list', 'lab_demo_instance_get', 'lab_demo_instance_save',
+    'lab_demo_readiness', 'lab_demo_setup_preview', 'lab_demo_setup_apply', 'lab_demo_setup_status',
+  ]);
   for (const name of ['lab_image_library_list', 'lab_image_backup_create', 'lab_image_backup_list',
     'lab_image_backup_status', 'lab_image_backup_browse', 'lab_image_folder_create',
     'lab_image_publish_batch_preview', 'lab_image_publish_batch_apply']) assert.ok(focused.names.includes(name));
@@ -208,7 +216,7 @@ test('focused demo-prep endpoint contains scrape, stable assets, RTDB and orches
 
   const full = registrationRecorder();
   registerProfileTools(full.server);
-  assert.equal(full.names.length, 275);
+  assert.equal(full.names.length, 282);
   assert.equal(full.names.some((name) => name.startsWith('lab_command_centre_')), false);
   assert.equal(full.names.includes('lab_profile_seed_schedule_diagnose'), true);
   assert.equal(full.names.includes('lab_profile_seed_schedule_skip_preview'), true);

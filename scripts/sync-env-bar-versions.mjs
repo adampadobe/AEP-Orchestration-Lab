@@ -23,6 +23,7 @@ function htmlFiles(dir) {
 }
 
 const consumers = [...htmlFiles(pv), path.join(root, 'functions/brandScraperProfileViewerDemo.js'),
+  path.join(root, 'functions/brandScraperDemoFromUpload.js'),
   path.join(root, 'scripts/scaffold-site-clone-demo.mjs')];
 const changed = [];
 for (const filename of consumers) {

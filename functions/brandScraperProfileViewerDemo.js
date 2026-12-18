@@ -15,7 +15,8 @@ const NAV_MANIFEST_PATH = `${PV_DEMO_GCS_PREFIX}/brand-scraper-demo-nav.json`;
 const RESERVED_DEMO_SLUGS = new Set([
   'sky', 'mod', 'fnb', 'oldmutual', 'old-mutual', 'etihad', 'ksia', 'starbucks',
   'alshaya', 'race-for-life', 'raceforlife', 'rocco-forte', 'roccoforte', 'jlr',
-  'navigator', 'aviva', 'premier-inn', 'premierinn', 'tui',
+  'navigator', 'aviva', 'premier-inn', 'premierinn', 'tui', 'tui-decisioning',
+  'cp-decisioning', 'lloyds-loyalty', 'jet2-loyalty',
 ]);
 
 /** Matches Global values → Demos sidebar lab owner presets. */
@@ -147,7 +148,7 @@ function buildShellHtml({ fileSlug, record, snapshotRelPath }) {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="home.css?v=20260514-customer-demos-nav">
+  <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="mod-demo.css?v=20260526-bc-env-grid">
   <link rel="stylesheet" href="site-clone-bc.css?v=20260614-modal-dock-parity">
   <link rel="stylesheet" href="brand-concierge-controls.css?v=20260520-bc-controls">
@@ -234,7 +235,7 @@ function buildShellHtml({ fileSlug, record, snapshotRelPath }) {
   <script src="shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
   <script src="aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="shared/env-bar.js?v=shared-demo-sdk-details-v4"></script>
+  <script src="shared/env-bar.js?v=canonical-demo-recipes-v1"></script>
   <script>
     window.envBarConfig = { prefix: '${prefix}', variant: 'spectrum', features: { webPush: true, bc: true, decisioning: true }, labCoreScript: 'brand-scraper-site-clone-lab-core.js?v=20260701-site-clone-login' };
     window.SiteCloneDemoEnv = {
@@ -258,7 +259,7 @@ function buildShellHtml({ fileSlug, record, snapshotRelPath }) {
   <script src="brand-concierge-controls.js?v=20260520-bc-controls"></script>
   <script defer src="aep-theme.js?v=20260421-fs-helper"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
-  <script defer src="aep-lab-nav.js?v=20260527-sky-demo"></script>
+  <script defer src="aep-lab-nav.js?v=canonical-demo-recipes-v1"></script>
 </body>
 </html>`;
 }
@@ -288,7 +289,7 @@ function buildMobileShellHtml({ fileSlug, record, snapshotRelPath }) {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="home.css?v=20260514-customer-demos-nav">
+  <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="mod-demo.css?v=20260526-bc-env-grid">
   <link rel="stylesheet" href="mobile-demo.css?v=20260614-no-browser-fs">
   <link rel="stylesheet" href="shared/mobile-demo-shell.css?v=20260622-mobile-env-fs">
@@ -401,7 +402,7 @@ function buildMobileShellHtml({ fileSlug, record, snapshotRelPath }) {
   <script src="shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
   <script src="aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="shared/env-bar.js?v=shared-demo-sdk-details-v4"></script>
+  <script src="shared/env-bar.js?v=canonical-demo-recipes-v1"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}', variant: 'spectrum', features: { webPush: true, bc: true, decisioning: true },
@@ -431,12 +432,12 @@ function buildMobileShellHtml({ fileSlug, record, snapshotRelPath }) {
   <script src="brand-concierge-controls.js?v=20260520-bc-controls"></script>
   <script defer src="aep-theme.js?v=20260614-no-browser-fs"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
-  <script defer src="aep-lab-nav.js?v=20260806-pdf-nav-global"></script>
+  <script defer src="aep-lab-nav.js?v=canonical-demo-recipes-v1"></script>
 </body>
 </html>`;
 }
 
-function buildNavEntry({ fileSlug, record, sandbox, scrapeId, labOwnerHandle }) {
+function buildNavEntry({ fileSlug, record, sandbox, scrapeId, labOwnerHandle, recipe }) {
   const brand = displayBrandName(record, fileSlug);
   const navId = `demoScrape${fileSlug.replace(/(^|-)([a-z])/g, (_, __, c) => c.toUpperCase()).replace(/-/g, '')}`;
   const owner = resolveDemoNavOwnerHandle({ labOwnerHandle, sandbox });
@@ -446,7 +447,7 @@ function buildNavEntry({ fileSlug, record, sandbox, scrapeId, labOwnerHandle }) 
     source: 'brand_scraper',
   };
   if (sb) demoMeta.sandboxes = [sb];
-  return {
+  const entry = {
     id: navId,
     label: brand,
     fileSlug,
@@ -458,6 +459,21 @@ function buildNavEntry({ fileSlug, record, sandbox, scrapeId, labOwnerHandle }) 
     demoMeta,
     updatedAt: new Date().toISOString(),
   };
+  if (recipe) {
+    entry.collection = 'customer-demos';
+    entry.brand = recipe.presentation.brand.name;
+    entry.recipeId = recipe.presentation.recipeId;
+    entry.recipeVersion = 1;
+    if (recipe.instanceId) {
+      entry.instanceId = recipe.instanceId;
+      entry.revision = recipe.revision;
+    }
+    entry.variants = [
+      { id: navId + '-web', href: demoHtmlName(fileSlug), label: brand + ' (web)', channel: 'web' },
+      { id: navId + '-mobile', href: mobileDemoHtmlName(fileSlug), label: brand + ' (mobile preview)', channel: 'mobile' },
+    ];
+  }
+  return entry;
 }
 
 async function readNavManifest() {

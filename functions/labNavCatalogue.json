@@ -5,416 +5,1327 @@
     {
       "route": "/profile-viewer/home-new.html",
       "label": "Home",
-      "navGroup": null,
-      "navGroupId": null,
+      "navGroup": "Home",
+      "navGroupId": "home",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "home-new.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/home-new.html"
+      ]
     },
     {
       "route": "/profile-viewer/global-settings.html",
-      "label": "Global values",
-      "navGroup": null,
-      "navGroupId": null,
+      "label": "Lab settings",
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "global-settings.html?v=20260512-demo-nav"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/global-settings.html"
+      ]
     },
     {
       "route": "/profile-viewer/usage-statistics.html",
       "label": "Usage statistics",
-      "navGroup": null,
-      "navGroupId": null,
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "usage-statistics.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/usage-statistics.html"
+      ]
     },
     {
       "route": "/profile-viewer/index.html",
-      "label": "Profile Viewer",
-      "navGroup": "Profiles",
+      "label": "Find a profile",
+      "navGroup": "Profiles & data",
       "navGroupId": "profiles",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "index.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/index.html"
+      ]
     },
     {
       "route": "/profile-viewer/schema-viewer.html",
-      "label": "Data viewer",
-      "navGroup": "Profiles",
+      "label": "Schemas & datasets",
+      "navGroup": "Profiles & data",
       "navGroupId": "profiles",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "schema-viewer.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/schema-viewer.html"
+      ]
     },
     {
       "route": "/profile-viewer/audience-membership.html",
-      "label": "Audience",
-      "navGroup": "Profiles",
+      "label": "Audience membership",
+      "navGroup": "Profiles & data",
       "navGroupId": "profiles",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "audience-membership.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/audience-membership.html"
+      ]
     },
     {
       "route": "/profile-viewer/profile-generation.html",
-      "label": "Profile generation",
-      "navGroup": "Profiles",
+      "label": "Generate profiles",
+      "navGroup": "Profiles & data",
       "navGroupId": "profiles",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "profile-generation.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/profile-generation.html"
+      ]
     },
     {
       "route": "/profile-viewer/profile-generation-snowflake.html",
-      "label": "Profile generation – Snowflake",
-      "navGroup": "Profiles",
+      "label": "Snowflake profiles",
+      "navGroup": "Profiles & data",
       "navGroupId": "profiles",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "profile-generation-snowflake.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/profile-generation-snowflake.html"
+      ]
     },
     {
       "route": "/profile-viewer/consent.html",
       "label": "Consent",
-      "navGroup": "Profiles",
+      "navGroup": "Profiles & data",
       "navGroupId": "profiles",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "consent.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/consent.html"
+      ]
     },
     {
       "route": "/profile-viewer/gmail-engagement.html",
-      "label": "Gmail engagement",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "Demo inbox engagement",
+      "navGroup": "Journeys & events",
+      "navGroupId": "journeys",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "gmail-engagement.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/gmail-engagement.html"
+      ]
     },
     {
       "route": "/profile-viewer/gmail-diagnostics.html",
       "label": "Gmail diagnostics",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "gmail-diagnostics.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/gmail-diagnostics.html"
+      ]
     },
     {
       "route": "/profile-viewer/journeys.html",
-      "label": "Journeys",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "AJO Journeys",
+      "navGroup": "Journeys & events",
+      "navGroupId": "journeys",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "journeys.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/journeys.html"
+      ]
     },
     {
       "route": "/profile-viewer/event-tool.html",
-      "label": "Event tool",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "Send events",
+      "navGroup": "Journeys & events",
+      "navGroupId": "journeys",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "event-tool.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/event-tool.html"
+      ]
     },
     {
       "route": "/profile-viewer/orchestrated-campaign-trigger.html",
-      "label": "Orchestrated campaign triggers",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "Campaign triggers",
+      "navGroup": "Journeys & events",
+      "navGroupId": "journeys",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "orchestrated-campaign-trigger.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/orchestrated-campaign-trigger.html"
+      ]
     },
     {
       "route": "/profile-viewer/webhooks.html",
-      "label": "Webhooks",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "Webhook inbox",
+      "navGroup": "Journeys & events",
+      "navGroupId": "journeys",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "webhooks.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/webhooks.html"
+      ]
     },
     {
       "route": "/profile-viewer/live-activities.html",
-      "label": "Live activities",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "Live Activities",
+      "navGroup": "Journeys & events",
+      "navGroupId": "journeys",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "live-activities.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/live-activities.html"
+      ]
     },
     {
       "route": "/profile-viewer/brand-scraper.html",
-      "label": "Brand scraper",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "Brand Scraper",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "brand-scraper.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/brand-scraper.html"
+      ]
     },
     {
       "route": "/profile-viewer/image-hosting.html",
       "label": "Image hosting",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "image-hosting.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/image-hosting.html"
+      ]
     },
     {
       "route": "/profile-viewer/demo-asset-library.html",
-      "label": "Demo asset library",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "HTML asset library",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "demo-asset-library.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/demo-asset-library.html"
+      ]
     },
     {
       "route": "/profile-viewer/demo-studio.html",
       "label": "Demo Studio",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "demo-studio.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/demo-studio.html"
+      ]
     },
     {
       "route": "/profile-viewer/demo-flows.html",
-      "label": "Demo flows",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "Presentation flows",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "demo-flows.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/demo-flows.html"
+      ]
     },
     {
       "route": "/profile-viewer/pdf-personalisation.html",
-      "label": "PDF conversion",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "PDF templates & conversion",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "pdf-personalisation.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/pdf-personalisation.html"
+      ]
     },
     {
       "route": "/profile-viewer/firebase-database.html",
-      "label": "Real-time database",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "Demo data (RTDB)",
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "firebase-database.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/firebase-database.html"
+      ]
     },
     {
       "route": "/profile-viewer/loyalty-reward-provider.html",
       "label": "Loyalty reward provider",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
       "subgroup": null,
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "loyalty-reward-provider.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/loyalty-reward-provider.html"
+      ]
     },
     {
       "route": "/profile-viewer/audit-events.html",
-      "label": "Audit events",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "Adobe audit events",
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "audit-events.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/audit-events.html"
+      ]
     },
     {
       "route": "/profile-viewer/mcp-servers.html",
-      "label": "MCP servers",
-      "navGroup": "Tools",
-      "navGroupId": "tools",
+      "label": "MCP connections",
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "mcp-servers.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/mcp-servers.html"
+      ]
     },
     {
       "route": "/profile-viewer/content-decision-live-edge.html",
-      "label": "Decisioning lab (Edge)",
+      "label": "Live Edge lab",
       "navGroup": "Decisioning",
       "navGroupId": "decisioning",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "content-decision-live-edge.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/content-decision-live-edge.html"
+      ]
     },
     {
       "route": "/profile-viewer/decisioning-catalog.html",
-      "label": "Decisioning catalog",
+      "label": "Catalogue",
       "navGroup": "Decisioning",
       "navGroupId": "decisioning",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "decisioning-catalog.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/decisioning-catalog.html"
+      ]
     },
     {
       "route": "/profile-viewer/decisioning-visualiser.html",
-      "label": "Decisioning visualiser",
+      "label": "Ranking visualiser",
       "navGroup": "Decisioning",
       "navGroupId": "decisioning",
       "subgroup": null,
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "decisioning-visualiser.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/decisioning-visualiser.html"
+      ]
     },
     {
       "route": "/profile-viewer/experience-decisioning.html",
-      "label": "Decisioning overview",
+      "label": "Overview walkthrough",
       "navGroup": "Decisioning",
       "navGroupId": "decisioning",
       "subgroup": null,
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "experience-decisioning.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/experience-decisioning.html"
+      ]
     },
     {
       "route": "/profile-viewer/journey-arbitration-v3.html",
-      "label": "Journey arbitration",
+      "label": "Journey arbitration walkthrough",
       "navGroup": "Decisioning",
       "navGroupId": "decisioning",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "journey-arbitration-v3.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/journey-arbitration-v3.html"
+      ]
     },
     {
       "route": "/profile-viewer/tags.html",
-      "label": "Tags",
-      "navGroup": "Data Collection",
-      "navGroupId": "dataCollection",
+      "label": "Tags (Data Collection)",
+      "navGroup": "Profiles & data",
+      "navGroupId": "profiles",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "tags.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/tags.html"
+      ]
     },
     {
       "route": "/profile-viewer/architecture.html",
-      "label": "Architecture",
+      "label": "Whiteboard",
       "navGroup": "Architecture",
       "navGroupId": "architecture",
       "subgroup": null,
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "architecture.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/architecture.html"
+      ]
     },
     {
       "route": "/profile-viewer/my-data-flows.html",
-      "label": "My data flows",
-      "navGroup": "Architecture",
-      "navGroupId": "architecture",
+      "label": "Data flows & health",
+      "navGroup": "Profiles & data",
+      "navGroupId": "profiles",
       "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "my-data-flows.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/my-data-flows.html"
+      ]
     },
     {
       "route": "/profile-viewer/aep-architecture-apps.html",
-      "label": "AEP & Apps",
+      "label": "AEP & Apps reference",
       "navGroup": "Architecture",
       "navGroupId": "architecture",
       "subgroup": null,
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "aep-architecture-apps.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/aep-architecture-apps.html"
+      ]
     },
     {
       "route": "/profile-viewer/eds-quickstart.html",
-      "label": "EDS Demo Creator",
-      "navGroup": "AEM",
-      "navGroupId": "aem",
+      "label": "EDS site creator",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
       "subgroup": null,
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "eds-quickstart.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/eds-quickstart.html"
+      ]
     },
     {
       "route": "/profile-viewer/demos/llm-demo/llm-demo.html",
       "label": "Brand Visibility Demo",
-      "navGroup": "Demos",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
-      "subgroup": "Brand Visibility",
+      "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "demos/llm-demo/llm-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/demos/llm-demo/llm-demo.html"
+      ]
     },
     {
       "route": "/profile-viewer/ipad-demo.html",
       "label": "iPad",
-      "navGroup": "Demos",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
-      "subgroup": "iPad",
+      "subgroup": null,
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "ipad-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/ipad-demo.html"
+      ]
     },
     {
       "route": "/profile-viewer/call-centre-demo-v1.html",
-      "label": "Call Centre – Contact centre",
-      "navGroup": "Demos",
+      "label": "Call Centre - Contact centre",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
-      "subgroup": "Call Centre",
+      "subgroup": null,
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "call-centre-demo-v1.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/call-centre-demo-v1.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/british-airways-test-demo.html",
+      "label": "British Airways Test journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "British Airways Test",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "british-airways-test-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/british-airways-test-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/british-airways-test-mobile-demo.html",
+      "label": "British Airways Test mobile journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "British Airways Test",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "british-airways-test-mobile-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/british-airways-test-mobile-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/vuse-italia-demo.html",
+      "label": "Vuse Italia (web)",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Vuse Italia",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "vuse-italia-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/vuse-italia-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/hm-demo.html",
+      "label": "H&M UAE website",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "H&M UAE",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "hm-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/hm-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/riyadh-air-demo.html",
+      "label": "Riyadh Air website",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Riyadh Air",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "riyadh-air-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/riyadh-air-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/etihad-demo.html",
+      "label": "Etihad journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Etihad",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "etihad-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/etihad-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/etihad-mobile-demo.html",
+      "label": "Etihad mobile journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Etihad",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "etihad-mobile-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/etihad-mobile-demo.html"
+      ]
     },
     {
       "route": "/profile-viewer/cp-decisioning-demo.html",
-      "label": "Center Parcs – Decisioning",
-      "navGroup": "Demos",
+      "label": "Center Parcs - Decisioning",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
       "subgroup": "Center Parcs",
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "cp-decisioning-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/cp-decisioning-demo.html"
+      ]
     },
     {
       "route": "/profile-viewer/qatar-loyalty-demo.html",
-      "label": "Qatar Airways – Loyalty",
-      "navGroup": "Demos",
+      "label": "Qatar Airways - Loyalty",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
       "subgroup": "Qatar Airways",
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "qatar-loyalty-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/qatar-loyalty-demo.html"
+      ]
     },
     {
       "route": "/profile-viewer/qatar-loyalty-concept/index.html",
-      "label": "Qatar Airways – Loyalty concept",
-      "navGroup": "Demos",
+      "label": "Qatar Airways - Loyalty concept",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
       "subgroup": "Qatar Airways",
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "qatar-loyalty-concept/index.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/qatar-loyalty-concept/index.html"
+      ]
     },
     {
       "route": "/profile-viewer/qatar-loyalty-concept/qatar-airways-coworker.html",
       "label": "Qatar Airways - Coworker",
-      "navGroup": "Demos",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
       "subgroup": "Qatar Airways",
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "qatar-loyalty-concept/qatar-airways-coworker.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/qatar-loyalty-concept/qatar-airways-coworker.html"
+      ]
     },
     {
       "route": "/profile-viewer/gitex-airline-coworker/index.html",
-      "label": "Gitex · Airline – Airline - Coworker",
-      "navGroup": "Demos",
+      "label": "Gitex · Airline - Airline - Coworker",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
       "subgroup": "Gitex · Airline",
       "inNav": true,
-      "tracked": false
+      "tracked": false,
+      "launchHrefs": [
+        "gitex-airline-coworker/index.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/gitex-airline-coworker/index.html"
+      ]
+    },
+    {
+      "route": "/atlantis",
+      "label": "BP - Content Analysis",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "BP",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "/atlantis"
+      ],
+      "destinationIds": [
+        "nav:/atlantis"
+      ],
+      "sourceFiles": [
+        "web/atlantis.html",
+        "web/assets/atlantis/"
+      ]
     },
     {
       "route": "/profile-viewer/jet2-loyalty-demo.html",
-      "label": "Jet2 – Loyalty",
-      "navGroup": "Demos",
+      "label": "Jet2 - Loyalty",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
       "subgroup": "Jet2",
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "jet2-loyalty-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/jet2-loyalty-demo.html"
+      ]
     },
     {
       "route": "/profile-viewer/lloyds-loyalty-demo.html",
-      "label": "Lloyds – Loyalty",
-      "navGroup": "Demos",
+      "label": "Lloyds - Loyalty",
+      "navGroup": "Demos & assets",
       "navGroupId": "demos",
       "subgroup": "Lloyds",
       "inNav": true,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "lloyds-loyalty-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/lloyds-loyalty-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/tui-demo.html",
+      "label": "TUI journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "TUI",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "tui-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/tui-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/tui-decisioning-demo.html",
+      "label": "TUI Decisioning",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "TUI",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "tui-decisioning-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/tui-decisioning-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/tui-mobile-demo.html",
+      "label": "TUI mobile journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "TUI",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "tui-mobile-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/tui-mobile-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/ksia-demo.html",
+      "label": "KSIA airport journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "KSIA",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "ksia-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/ksia-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/ksia-mobile-demo.html",
+      "label": "KSIA AIVC mobile app",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "KSIA",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "ksia-mobile-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/ksia-mobile-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/arm-journey.html",
+      "label": "Arm - Client Journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Arm",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "arm-journey.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/arm-journey.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/armcom-demo.html",
+      "label": "Arm",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Arm",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "armcom-demo.html",
+        "armcom-demo.html?frame=developer/index.html",
+        "armcom-demo.html?frame=resources/email-nurture.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/armcom-demo.html",
+        "nav:/profile-viewer/armcom-demo.html?frame=developer%2Findex.html",
+        "nav:/profile-viewer/armcom-demo.html?frame=resources%2Femail-nurture.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/armcom-mobile-demo.html",
+      "label": "Arm Developer",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Arm",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "armcom-mobile-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/armcom-mobile-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/starbucks-demo.html",
+      "label": "Alshaya - Starbucks",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Alshaya",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "starbucks-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/starbucks-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/starbucks-mobile-demo.html",
+      "label": "Alshaya - Starbucks mobile",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Alshaya",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "starbucks-mobile-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/starbucks-mobile-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/fnb-demo.html",
+      "label": "FNB journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "FNB",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "fnb-demo.html",
+        "fnb-demo.html?aepSimMobile=1"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/fnb-demo.html",
+        "nav:/profile-viewer/fnb-demo.html?aepSimMobile=1"
+      ]
+    },
+    {
+      "route": "/profile-viewer/oldmutual-demo.html",
+      "label": "Old Mutual journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Old Mutual",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "oldmutual-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/oldmutual-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/admiral-demo.html",
+      "label": "Admiral journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Admiral",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "admiral-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/admiral-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/aviva-target-demo.html",
+      "label": "Aviva - Car insurance journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Aviva",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "/profile-viewer/aviva-target-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/aviva-target-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/qia-demo.html",
+      "label": "QIA - Campaign and subscriber journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "QIA",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "qia-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/qia-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/premier-inn-demo.html",
+      "label": "Premier Inn",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Premier Inn",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "premier-inn-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/premier-inn-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/saga-demo.html",
+      "label": "Saga Cruises",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Saga",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "saga-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/saga-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/ferrari-world-abu-dhabi/index.html",
+      "label": "Miral - Ferrari World Yas Island",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Miral",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "ferrari-world-abu-dhabi/index.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/ferrari-world-abu-dhabi/index.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/wb-world-abu-dhabi/index.html",
+      "label": "Miral - WB World Yas Island",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Miral",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "wb-world-abu-dhabi/index.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/wb-world-abu-dhabi/index.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/seaworld-abu-dhabi/index.html",
+      "label": "Miral - SeaWorld Yas Island",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Miral",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "seaworld-abu-dhabi/index.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/seaworld-abu-dhabi/index.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/donate-demo.html",
+      "label": "Donate",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Donate",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "donate-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/donate-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/race-for-life-demo.html",
+      "label": "Race for Life",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Race for Life",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "race-for-life-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/race-for-life-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/mod-demo.html",
+      "label": "British Army",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "British Army",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "mod-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/mod-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/sky-demo.html",
+      "label": "Sky",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Sky",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "sky-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/sky-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/sky-news-demo.html",
+      "label": "Sky News",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Sky",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "sky-news-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/sky-news-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/sky-mobile-demo.html",
+      "label": "Sky mobile journey",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Sky",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "sky-mobile-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/sky-mobile-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/rocco-forte-demo.html",
+      "label": "Rocco Forte Hotels",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Rocco Forte Hotels",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "rocco-forte-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/rocco-forte-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/jlr-demo.html",
+      "label": "JLR",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "JLR",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "jlr-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/jlr-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/navigator-global-demo.html",
+      "label": "Navigator Global",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": "Navigator Global",
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "navigator-global-demo.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/navigator-global-demo.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/social/facebook.html",
+      "label": "Social - Facebook",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": null,
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "social/facebook.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/social/facebook.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/social/linkedin.html",
+      "label": "Social - LinkedIn",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": null,
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "social/linkedin.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/social/linkedin.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/social/tiktok.html",
+      "label": "Social - TikTok — Profile",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": null,
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "social/tiktok.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/social/tiktok.html"
+      ]
+    },
+    {
+      "route": "/profile-viewer/demo-discovery.html",
+      "label": "Demo discovery",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
+      "subgroup": null,
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "demo-discovery.html?collection=customer-demos",
+        "demo-discovery.html?collection=reusable-experiences",
+        "demo-discovery.html?collection=demo-recipes",
+        "demo-discovery.html?collection=demo-recipes&create=1",
+        "demo-discovery.html?collection=demo-recipes&recipe=loyalty.v1",
+        "demo-discovery.html?collection=demo-recipes&recipe=decisioning.v1"
+      ],
+      "destinationIds": [
+        "customer-demos",
+        "reusable-experiences",
+        "demo-recipes",
+        "create-demo",
+        "recipe:loyalty.v1",
+        "recipe:decisioning.v1"
+      ]
     },
     {
       "route": "/profile-viewer/home.html",
@@ -423,7 +1334,11 @@
       "navGroupId": null,
       "subgroup": null,
       "inNav": false,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "home.html"
+      ],
+      "destinationIds": []
     },
     {
       "route": "/profile-viewer/profile.html",
@@ -432,7 +1347,11 @@
       "navGroupId": null,
       "subgroup": null,
       "inNav": false,
-      "tracked": true
+      "tracked": true,
+      "launchHrefs": [
+        "profile.html"
+      ],
+      "destinationIds": []
     }
   ]
 }

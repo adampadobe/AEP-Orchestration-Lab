@@ -325,6 +325,35 @@
   const uploadOnlyCb = document.getElementById('brandScraperUploadOnly');
   const regenerateDemoCb = document.getElementById('brandScraperRegenerateDemo');
   const regenerateDemoRow = document.getElementById('brandScraperRegenerateDemoRow');
+  const recipeSelect = document.getElementById('brandScraperRecipe');
+  const requestedRecipe = new URLSearchParams(location.search).get('recipe');
+  if (recipeSelect && ['loyalty.v1', 'decisioning.v1'].includes(requestedRecipe)) {
+    recipeSelect.value = requestedRecipe;
+    document.getElementById('brandScraperRecipePanel').open = true;
+    runOptions.demoWebsite = true;
+  }
+  function recipeInput(customerName) {
+    if (!recipeSelect?.value) return null;
+    const value = id => document.getElementById(id).value.trim();
+    const name = customerName || customerNameInput?.value.trim();
+    if (!name) throw new Error('Enter a customer name for the recipe presentation.');
+    const industry = value('brandScraperRecipeIndustry'), adapter = value('brandScraperRecipeAdapter');
+    if (adapter !== 'none' && (industry !== 'travel' || recipeSelect.value !== 'decisioning.v1')) {
+      throw new Error('Travel scenario adapters require the Decisioning recipe and an explicit Travel industry.');
+    }
+    const input = { presentation: { contractVersion: 1, recipeId: recipeSelect.value,
+      brand: { name, locale: value('brandScraperRecipeLocale'),
+        ...(value('brandScraperRecipeLogo') ? { logoUrl: value('brandScraperRecipeLogo') } : {}) },
+      scenario: { industry, currency: value('brandScraperRecipeCurrency'),
+        ...(recipeSelect.value === 'decisioning.v1' ? { adapter } : {}),
+        ...(value('brandScraperRecipeProducts') ? { products: JSON.parse(value('brandScraperRecipeProducts')) } : {}) } } };
+    const instanceId = value('brandScraperRecipeInstance'), revision = value('brandScraperRecipeRevision');
+    if (instanceId || revision) {
+      if (!instanceId || !/^[1-9]\d*$/.test(revision)) throw new Error('Provide both private instance ID and positive exact revision.');
+      input.reference = { instanceId, revision: Number(revision) };
+    }
+    return input;
+  }
   const offlineDropZone = document.getElementById('brandScraperOfflineDropZone');
   const offlineDropInput = document.getElementById('brandScraperOfflineDropInput');
   const offlineUploadMeta = document.getElementById('brandScraperOfflineUploadMeta');
@@ -3080,6 +3109,7 @@
           regenerateDemoWebsite: true,
           overwriteDemoWebsite: true,
           customerName: detail.customerName || detail.brandName || '',
+          recipe: recipeInput(detail.customerName || detail.brandName),
           sandbox: detail.sandbox || (getScope().scopeType === 'sandbox' ? getScope().scopeId : ''),
           labOwnerHandle: getLabOwnerHandle(),
         }),
@@ -3627,6 +3657,7 @@
           uploadOnly: !!(uploadOnlyCb && uploadOnlyCb.checked),
           uploadedHtml: uploadedHtml,
           customerName: (customerNameInput && customerNameInput.value.trim()) || '',
+          recipe: recipeInput(),
           regenerateDemoWebsite: !!(runOptions.demoWebsite && regenerateDemoCb && regenerateDemoCb.checked),
           overwriteDemoWebsite: !!(runOptions.demoWebsite && regenerateDemoCb && regenerateDemoCb.checked),
           labOwnerHandle: getLabOwnerHandle(),

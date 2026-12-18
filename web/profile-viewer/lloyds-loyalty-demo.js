@@ -4,14 +4,17 @@
   const brand = global.LoyaltyDemoConfig || {};
   const prefix = brand.prefix || 'lloydsLoyalty', viewName = brand.viewName || 'Lloyds Loyalty';
   const offerPreviewMode = brand.offerPreviewMode === true;
-  const currency = brand.currency || 'GBP', spendAmount = 10;
+  const currency = brand.currency || 'GBP', spendAmount = brand.spendAmount ?? 10;
+  if (typeof spendAmount !== 'number' || !Number.isFinite(spendAmount) || spendAmount <= 0) {
+    throw new Error('spendAmount must be a positive number.');
+  }
   const singleTransactionSpendAmount = brand.singleTransactionSpendAmount;
   if (singleTransactionSpendAmount !== undefined &&
       (typeof singleTransactionSpendAmount !== 'number' || !Number.isFinite(singleTransactionSpendAmount) ||
         singleTransactionSpendAmount <= 0)) {
     throw new Error('singleTransactionSpendAmount must be a positive number.');
   }
-  const spendAmountFormatter = new Intl.NumberFormat('en-GB', {
+  const spendAmountFormatter = new Intl.NumberFormat(brand.locale || 'en-GB', {
     style: 'currency', currency, maximumFractionDigits: 2, minimumFractionDigits: 0,
   });
   const spendAmountLabel = amount => spendAmountFormatter.format(amount);
@@ -21,7 +24,7 @@
       [challenge, definition].some(item => item?.singleTrans === true);
     const amount = singleTrans && spend?.goal > spendAmount && singleTransactionSpendAmount !== undefined
       ? singleTransactionSpendAmount : spendAmount;
-    const sku = model.spendPurchaseSku(spend, currency, amount, [challenge, definition]);
+    const sku = model.spendPurchaseSku(spend, currency, amount, [challenge, definition], brand.products);
     return sku ? { amount, sku } : null;
   };
   const partnerOffers = offerPreviewMode && brand.usePartnerOffers === true ? model.partnerOffers : [];
@@ -31,11 +34,13 @@
     locatingType: 'gps', countryCode: 'GB', ianaTimezone: 'Europe/London',
   } : null);
   // Match the reviewed Kirkham event schema used by TUI / Center Parcs.
-  const defaultEventTenant = () => global.AepGlobalSandbox.getSandboxName() === 'kirkham' ? '_demoemea' : '';
+  const defaultEventTenant = () => brand.recipeId ? (global.envBarConfig?.decisioning?.eventTenantNamespace || '') :
+    global.AepGlobalSandbox.getSandboxName() === 'kirkham' ? '_demoemea' : '';
   const validEventTenant = value => /^_[A-Za-z][A-Za-z0-9]*$/.test(value) &&
     !['_id', '_repo', '_experience', '_links'].includes(value);
   const cardMount = () => $('ContentCardContainerLoyalty');
   const defaultCardSurface = () => {
+    if (brand.contentCardSurface) return brand.contentCardSurface;
     const page = brand.contentCardSurfacePage === 'current' ? new URL(location.href) :
       new URL('content-decision-live-edge.html', location.href);
     return 'web://' + page.host + page.pathname + '#ContentCardContainerLoyalty';
@@ -104,7 +109,8 @@
   let featuredDisplayTimer = null, featuredDisplayFlight = null, featuredDisplayEvidence = null;
   const featuredVisibility = new Map(), featuredDisplayReceipts = new Map(), featuredDisplaySchemas = new Map();
   const featuredOffersSurface = global.envBarConfig?.decisioning?.featuredOffersSurface ||
-    'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers';
+    (brand.recipeId ? 'web://' + location.host + location.pathname + '#featured-offers' :
+      'web://aep-orchestration-lab.web.app/profile-viewer/content-decision-live-edge.html#featured-offers');
   let pendingFeaturedContext = null, featuredSequence = 0, featuredResponseEvidence = null;
   const featuredContext = () => ({ profileKey: selectedProfileKey, version, surface: featuredOffersSurface,
     requestId: featuredSequence });
@@ -561,6 +567,7 @@
     }
     message(clearProfile ? 'Context changed. Look up the selected profile.' : 'Configuration changed. Refresh tasks or request a new card.');
   }
+  global.addEventListener('aep-demo-recipe-invalidated', () => invalidate(true));
   function node(tag, value, cls) {
     const element = document.createElement(tag);
     if (value !== undefined) element.textContent = String(value);
@@ -916,6 +923,7 @@
     syncSignupButtons();
   }
   async function submitSignup(ctx, token, challengeId, member) {
+    if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext({ browser: false, challengeId });
     const headers = await loyaltyAuthHeaders(ctx);
     same(ctx, token);
     const key = signupKey(ctx, member, challengeId);
@@ -1044,6 +1052,7 @@
   async function readTasks(ctx, token, resolvedMember = false) {
     if (ctx.participation === 'complete' && ctx.test) throw new Error('Adobe\'s completed-challenges endpoint does not support State API test mode. Turn test mode off or select Active.');
     const config = await loyalty(ctx, { action: 'config' }); same(ctx, token);
+    if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertLoyaltyNamespace(config.namespace);
     const field = $('loyaltyMember');
     if (ctx.member && ctx.member === field.dataset.resolved && field.dataset.resolvedNamespace !== config.namespace) {
       // A filled member is only valid for the namespace it was resolved from; never send it as a guess.
@@ -1996,6 +2005,7 @@
     return lookup(ctx, token, false, true);
   }
   async function prepareProfileEvent(ctx, token, eventType, requireLoyaltyId = false) {
+    if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext();
     if (!loaded.rows.some(row => /^(xdm:)?testProfile$/.test(row.path) && global.TuiDecisioningProfile.scalar(row) === true)) {
       throw new Error('Only AEP test profiles can send ' + eventType + ', matching the TUI / Center Parcs demo.');
     }
@@ -2351,6 +2361,7 @@
     }
   }
   async function dispatchProfileEvent(captured, payload, ctx, token) {
+    if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext();
     same(ctx, token);
     if (JSON.stringify(global.DemoLabEdgeConfig.edgeConfigOverrides()) !== captured.edgeSnapshot) {
       throw new Error('Event datastream changed while preparing ' + payload.xdm.eventType + '. No event sent.');
@@ -2759,6 +2770,7 @@
     }
   }
   async function run(ctx, token, expected) {
+    if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext();
     closeConfiguration();
     if (!/^_[A-Za-z][A-Za-z0-9]*$/.test(ctx.tenant) || ['_id', '_repo', '_experience', '_links'].includes(ctx.tenant)) {
       throw new Error('Configure the reviewed event tenant namespace before requesting a content card.');
@@ -2805,6 +2817,7 @@
     if (!current()) throw new Error('Event datastream changed while preparing the card. No request sent.');
     const subscriptionUpdates = cardSubscription.updates;
     message('Requesting journey content from Adobe...');
+    if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext();
     const result = await alloy('sendEvent', { ...captured.edgeOptions, renderDecisions: true,
       personalization: { surfaces: [ctx.surface], sendDisplayEvent: false },
       xdm: { ...captured.eventXdm, identityMap, web: { webPageDetails: {

@@ -895,6 +895,10 @@ export function registerBrandScrapeTools(mcpServer) {
           .optional()
           .describe('When true (default), overwrite existing demo folder (Portal Regenerate demo)'),
         customer_name: z.string().optional().describe('Customer/brand label for demo nav (defaults to scrape brandName)'),
+        recipe: z.object({
+          presentation: z.record(z.string(), z.unknown()).describe('Canonical demoRecipeContract presentation; validated by the Lab, never include bindings or credentials.'),
+          reference: z.object({ instanceId: z.string().uuid(), revision: z.number().int().positive() }).optional(),
+        }).strict().optional().describe('Generate a config-only loyalty.v1 or decisioning.v1 browser recipe instead of a site clone. No Adobe resources or live acceptance data are created.'),
         wait_for_complete: z
           .boolean()
           .optional()
@@ -908,7 +912,7 @@ export function registerBrandScrapeTools(mcpServer) {
           .describe('Max wait when wait_for_complete (default 600s — demo build can take several minutes)'),
       },
     },
-    async ({ sandbox, scrape_id, regenerate, customer_name, wait_for_complete, poll_timeout_sec }) => {
+    async ({ sandbox, scrape_id, regenerate, customer_name, recipe, wait_for_complete, poll_timeout_sec }) => {
       const started = Date.now();
       const allowed = assertSandboxAllowed(sandbox);
       if (!allowed.ok) {
@@ -934,6 +938,7 @@ export function registerBrandScrapeTools(mcpServer) {
         regenerate: shouldRegenerate,
         overwrite: shouldRegenerate,
         customer_name,
+        recipe,
       });
 
       if (!buildResult.ok) {

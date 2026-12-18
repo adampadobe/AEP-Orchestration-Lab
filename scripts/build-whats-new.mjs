@@ -60,7 +60,9 @@ export function parseSubject(subject) {
 
 function pageIndex(catalogue) {
   return catalogue.pages.map((page) => {
-    const rel = page.route.slice(ROUTE_PREFIX.length);
+    const rel = page.route.startsWith(ROUTE_PREFIX) ? page.route.slice(ROUTE_PREFIX.length) : null;
+    if (rel === null) return { route: page.route, label: page.label, rel: null, dir: null,
+      stem: null, sourceFiles: page.sourceFiles || [] };
     const slash = rel.lastIndexOf('/');
     return {
       route: page.route,
@@ -68,13 +70,18 @@ function pageIndex(catalogue) {
       rel,
       dir: slash === -1 ? '' : rel.slice(0, slash),
       stem: rel.slice(slash + 1).replace(/\.html$/, ''),
+      sourceFiles: page.sourceFiles || [],
     };
   });
 }
 
 /** Map one repository path to catalogue pages (may be empty). */
 export function pagesForFile(path, pages) {
+  const mappedSources = pages.filter((page) => (page.sourceFiles || []).some((source) =>
+    source.endsWith('/') ? path.startsWith(source) : path === source));
+  if (mappedSources.length) return mappedSources;
   if (!path.startsWith(WEB_PREFIX)) return [];
+  pages = pages.filter((page) => page.rel !== null);
   const rel = path.slice(WEB_PREFIX.length);
   const exact = pages.filter((page) => page.rel === rel);
   if (exact.length) return exact;

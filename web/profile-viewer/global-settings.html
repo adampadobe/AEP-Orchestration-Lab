@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="home.css?v=20260515-rtdb-lab-disclosure">
+  <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260416c">
 </head>
@@ -101,9 +101,9 @@
               </p>
             </div>
             <div id="aepDemoNavFilterSection" style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--dash-border);">
-              <label class="schema-aep-sandbox-label" style="display:block;margin-bottom:8px;font-weight:600;">Demos sidebar</label>
+              <label class="schema-aep-sandbox-label" style="display:block;margin-bottom:8px;font-weight:600;">Customer demo discovery</label>
               <p class="dashboard-hero-subtitle" style="margin: 0 0 12px; font-size: 13px;">
-                Filter the <strong>Demos</strong> group in the sidebar. Owner lists are defined on each demo in <code>aep-lab-nav.js</code> (<code>demoMeta.owners</code>). Optional <code>demoMeta.sandboxes</code> uses the same technical sandbox name as Global values / the env strip (<code>aepGlobalSandboxName</code>, exact match).
+                Filter <strong>Customer demos</strong> across discovery and recent access. Reusable experiences remain shared. Owner and sandbox labels describe compatibility, not authorization or verified setup. Existing browser preferences are preserved.
               </p>
               <label for="aepDemoNavHandlePreset" class="schema-aep-sandbox-label" style="display:block;margin-bottom:6px;font-weight:600;">Lab owner handle</label>
               <select id="aepDemoNavHandlePreset" class="sandbox-select schema-aep-sandbox-select" style="max-width:100%;width:100%;margin-bottom:8px;" aria-label="Lab owner handle preset">
@@ -142,16 +142,16 @@
                 <input type="checkbox" id="aepShowInDevCapabilitiesToggle" style="margin-top:3px;" />
                 <span><strong>Show in development capabilities</strong> — reveal menus and paths tagged “in development” for the <strong>active sandbox</strong> (off by default until you enable).</span>
               </label>
-              <label class="schema-aep-sandbox-label" style="display:block;margin-bottom:8px;font-weight:600;">Hide specific in-development pages (sidebar &amp; home)</label>
+              <label class="schema-aep-sandbox-label" style="display:block;margin-bottom:8px;font-weight:600;">Show specific in-development pages</label>
               <p class="dashboard-hero-subtitle" style="margin: 0 0 12px; font-size: 13px;">
-                When <strong>Show in development capabilities</strong> is on, check a row to <strong>hide</strong> that page. Keys match <code>aep-lab-nav.js</code> entries with <code>inDevelopment: true</code> (this browser only).
+                When experimental capabilities are enabled, check a row to <strong>show</strong> that page. Unchecking preserves the existing hidden-page preference in this browser.
               </p>
               <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; align-items:center;">
                 <button type="button" class="dashboard-btn-outline" id="aepNavInDevHideAll">Hide all in-development</button>
                 <button type="button" class="dashboard-btn-outline" id="aepNavInDevShowAll">Show all in-development</button>
               </div>
               <div id="aepNavInDevChecklist" class="aep-nav-indev-checklist" style="display: flex; flex-direction: column; gap: 10px;"></div>
-              <label class="schema-aep-sandbox-label" style="display:block;margin-bottom:8px;margin-top:20px;font-weight:600;">Hide released sidebar &amp; home items</label>
+              <label class="schema-aep-sandbox-label" style="display:block;margin-bottom:8px;margin-top:20px;font-weight:600;">Show released sidebar &amp; Home items</label>
               <p class="dashboard-hero-subtitle" style="margin: 0 0 12px; font-size: 13px;">
                 Released items only (non in-development). This list is auto-derived from <code>aep-lab-nav.js</code> and excludes anything flagged <code>inDevelopment: true</code>.
               </p>
@@ -160,14 +160,15 @@
                 <button type="button" class="dashboard-btn-outline" id="aepNavSidebarShowAll">Show all below</button>
               </div>
               <div id="aepNavSidebarChecklist" class="aep-nav-sidebar-checklist" style="display: flex; flex-direction: column; gap: 10px;"></div>
-              <div id="aepSocialNavDebugSection" style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--dash-border);">
+              <details id="aepSocialNavDebugSection" style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--dash-border);">
+                <summary>Advanced navigation diagnostics</summary>
                 <label class="schema-aep-sandbox-label" style="display:block;margin-bottom:8px;font-weight:600;">Social nav status (debug)</label>
                 <p class="dashboard-hero-subtitle" style="margin: 0 0 10px; font-size: 13px;">
                   Live readout for Facebook, LinkedIn, and TikTok sidebar links in this browser. Updates when sandbox, in-development toggle, hide checklist, or Demos filter changes.
                 </p>
                 <p id="aepSocialNavDebugSummary" class="dashboard-hero-subtitle" style="margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--dash-text);"></p>
                 <ul id="aepSocialNavDebugList" style="margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.5; color: var(--dash-text-secondary);"></ul>
-              </div>
+              </details>
             </div>
           </div>
         </section>
@@ -289,7 +290,7 @@
     })();
   </script>
   <!-- Sync load before visibility checklist so getMenuVisibilityOptions() is never stale vs deferred-only nav -->
-  <script src="aep-lab-nav.js?v=20261123-qatar-loyalty"></script>
+  <script src="aep-lab-nav.js?v=canonical-demo-recipes-v1"></script>
   <script>
     (function () {
       var LS_PREFIX = 'aepNavHideInDev_';
@@ -435,7 +436,7 @@
           root.appendChild(heading);
 
           var rows = byGroup[group].slice();
-          if (group === 'Demos' && includeInDevTag) {
+          if (rows.some(function (item) { return item.navHideKey === 'demos'; }) && includeInDevTag) {
             rows.sort(function (a, b) {
               var ap = a.navHideKey === 'demos' ? 0 : 1;
               var bp = b.navHideKey === 'demos' ? 0 : 1;
@@ -443,7 +444,7 @@
             });
           }
 
-          var omitSectionSuffix = includeInDevTag && group === 'Demos';
+          var omitSectionSuffix = includeInDevTag && rows.some(function (item) { return item.groupId === 'demos'; });
 
           rows.forEach(function (item) {
             var row = document.createElement('label');
@@ -453,7 +454,7 @@
             row.style.cursor = 'pointer';
             row.style.fontSize = '14px';
             row.style.lineHeight = '1.4';
-            if (group === 'Demos' && item.navHideKey !== 'demos') {
+            if (item.groupId === 'demos' && item.navHideKey !== 'demos') {
               row.className = 'aep-global-nav-hide-item--demos-child';
             }
 
@@ -465,7 +466,7 @@
             row.appendChild(cb);
 
             var txt = document.createElement('span');
-            txt.appendChild(document.createTextNode('Hide '));
+            txt.appendChild(document.createTextNode('Show '));
             var strong = document.createElement('strong');
             strong.textContent = String(item.label || item.navHideKey);
             txt.appendChild(strong);
@@ -497,7 +498,7 @@
         document.querySelectorAll('.aep-nav-indev-hide-cb, .aep-nav-sidebar-hide-cb').forEach(function (cb) {
           var key = cb.getAttribute('data-aep-nav-hide-key');
           if (!key) return;
-          cb.checked = isHiddenKey(key);
+          cb.checked = !isHiddenKey(key);
         });
       }
 
@@ -510,7 +511,7 @@
           if (!cb.classList.contains('aep-nav-indev-hide-cb') && !cb.classList.contains('aep-nav-sidebar-hide-cb')) return;
           var key = cb.getAttribute('data-aep-nav-hide-key');
           if (!key) return;
-          setHiddenKey(key, cb.checked);
+          setHiddenKey(key, !cb.checked);
           syncCheckboxes();
           dispatchNavChange();
         }
@@ -621,6 +622,7 @@
           refreshNavChecklists();
         }
         window.addEventListener('aep-brand-scraper-demo-nav-changed', refreshNavChecklists);
+        window.addEventListener('aep-lab-nav-updated', refreshNavChecklists);
         window.addEventListener('aep-demo-nav-filter-change', renderSocialNavDebugStatus);
         window.addEventListener('aep-global-sandbox-change', renderSocialNavDebugStatus);
         var master = document.getElementById('aepShowInDevCapabilitiesToggle');
@@ -691,15 +693,17 @@
           var v = String(localStorage.getItem(LS_DEMO_NAV_VISIBILITY) || '').trim().toLowerCase();
           if (v === 'mine' || v === 'mine_sandbox' || v === 'all') return v;
         } catch (e) {}
-        return 'mine';
+        return readHandleRaw() ? 'mine' : 'all';
       }
 
       function readHandleRaw() {
         try {
-          if (localStorage.getItem(LS_DEMO_NAV_OWNER_HANDLE) === null) return 'apalmer';
+          if (localStorage.getItem(LS_DEMO_NAV_OWNER_HANDLE) === null) {
+            return window.AepNavInDev ? window.AepNavInDev.getDemoNavOwnerHandle() : '';
+          }
           return String(localStorage.getItem(LS_DEMO_NAV_OWNER_HANDLE) || '').trim().toLowerCase();
         } catch (e2) {
-          return 'apalmer';
+          return '';
         }
       }
 
@@ -758,6 +762,11 @@
         syncHandleUi(presetEl, customEl);
         syncVisibilityRadios();
         syncHint(hintEl);
+        window.addEventListener('aep-lab-nav-updated', function () {
+          if (document.activeElement !== customEl) syncHandleUi(presetEl, customEl);
+          syncVisibilityRadios();
+          syncHint(hintEl);
+        });
 
         presetEl.addEventListener('change', function () {
           if (presetEl.value === '__custom__') {

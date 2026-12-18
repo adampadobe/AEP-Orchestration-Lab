@@ -78,10 +78,10 @@ async function main() {
         for (const href of await paths.locator('a[href$=".html"]').evaluateAll(links => links.map(link => link.getAttribute('href')))) {
           await fs.access(path.join(root, 'profile-viewer', href));
         }
-        const firstLink = paths.getByRole('link', { name: 'Generate profile' });
+        const firstLink = paths.getByRole('link', { name: 'Generate profiles', exact: true });
         await firstLink.focus();
         await page.keyboard.press('Tab');
-        assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Send event');
+        assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Send events');
         assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none');
 
         page.on('dialog', dialog => dialog.accept());

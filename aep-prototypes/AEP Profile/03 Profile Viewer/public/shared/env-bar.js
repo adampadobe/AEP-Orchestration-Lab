@@ -15,7 +15,7 @@
 
   /** Fallback when env-bar-versions.json cannot be fetched. Keep in sync with JSON file. */
   var DEFAULT_VERSIONS = {
-    manifestVersion: 'shared-demo-sdk-details-v4',
+    manifestVersion: 'canonical-demo-recipes-v1',
     moduleVersion: '2.1.0',
     assets: {
       bundleCss: '20261124-reset-recovery',
