@@ -274,7 +274,7 @@ test('Gmail flow shares the complete saved appearance setup and keeps existing t
     assert.match(html, /aep-theme-palettes\.css\?/);
     assert.match(html, /aep-theme-prefs\.js\?/);
     assert.match([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].at(-1)[1], /^aep-theme\.css\?/);
-    if (href !== 'gmail-tools.html') assert.match(html, /href="gmail-tools\.html">Back to Gmail tools/);
+    if (href !== 'gmail-tools.html')     assert.match(html, /href="gmail-tools\.html"[^>]*>Back to Gmail tools/);
   }
   const hub = readFileSync(new URL('../web/profile-viewer/gmail-tools.html', import.meta.url), 'utf8');
   assert.doesNotMatch(hub, /<iframe|src="gmail-(?:engagement|diagnostics)\.js/);
