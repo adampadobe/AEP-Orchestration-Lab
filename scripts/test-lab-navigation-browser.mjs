@@ -551,6 +551,7 @@ try {
     has: page.getByRole('heading', { name: 'Social', exact: true, level: 3 }),
   });
   const socialHrefs = ['social/facebook.html', 'social/linkedin.html', 'social/tiktok.html'];
+  const socialLabels = ['Facebook', 'LinkedIn', 'TikTok — Profile'];
   const socialRecords = await page.evaluate(() => window.AepLabNav.getDestinations()
     .filter((record) => record.familyId === 'demoSocial'));
   assert.deepEqual(socialRecords.map((record) => record.href), socialHrefs);
@@ -586,7 +587,12 @@ try {
         await page.getByRole('button', { name: view, exact: true }).click();
         assert.equal(await page.locator('.demo-discovery-card').count(), 1, 'one Social card in ' + view);
         assert.deepEqual(await socialCard.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), socialHrefs);
-        assert.deepEqual(await socialCard.locator('h4').allTextContents(), socialRecords.map((record) => record.label));
+        assert.deepEqual(await socialCard.locator('h4').allTextContents(), socialLabels);
+        for (const [index, label] of socialLabels.entries()) {
+          assert.equal(await socialCard.getByRole('link', { name: 'Open ' + label + ' (Web)', exact: true })
+            .getAttribute('href'), socialHrefs[index], 'platform-only launch link keeps its accessible name and URL');
+          assert.equal(await socialCard.getByRole('navigation', { name: label + ' actions', exact: true }).count(), 1);
+        }
         assert.match(await socialCard.locator('.demo-discovery-count').textContent(), /^3 matching launch variants$/);
         assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /3 matching permitted launch variants\./);
         for (const destination of await socialCard.locator('.demo-discovery-destination').all()) {
@@ -617,10 +623,12 @@ try {
     }
   }
   for (const [index, query] of ['Facebook', 'LinkedIn', 'TikTok'].entries()) {
-    await page.locator('#demoDiscoverySearch').fill(query);
-    assert.equal(await socialCard.count(), 1, 'filtered Social keeps its family label');
-    assert.deepEqual(await socialCard.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), [socialHrefs[index]]);
-    assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /1 matching permitted launch variant\./);
+    for (const term of [query, socialRecords[index].label]) {
+      await page.locator('#demoDiscoverySearch').fill(term);
+      assert.equal(await socialCard.count(), 1, 'filtered Social keeps its family label for ' + term);
+      assert.deepEqual(await socialCard.locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))), [socialHrefs[index]]);
+      assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /1 matching permitted launch variant\./);
+    }
   }
   await page.locator('#demoDiscoverySearch').fill('Social');
   await page.locator('#demoDiscoveryChannel').selectOption('Web');

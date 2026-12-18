@@ -135,15 +135,16 @@
         card.appendChild(node('p', group.records.length + ' matching launch variant' + (group.records.length === 1 ? '' : 's'), 'demo-discovery-count'));
       }
       group.records.forEach(function (record) {
+        var label = record.familyId === 'demoSocial' ? record.label.replace(/^Social - /, '') : record.label;
         var destination = node('section', '', 'demo-discovery-destination');
-        if (grouped) destination.appendChild(entryHeading('h4', record.label, record));
+        if (grouped) destination.appendChild(entryHeading('h4', label, record));
         destination.appendChild(node('p', record.purpose));
         var details = [record.subtype, record.channel, record.provider, record.recipeId];
         if (record.demoMeta && record.demoMeta.owners) details.push('Owner: ' + record.demoMeta.owners.join(', '));
         if (record.inDevelopment) details.push('Experimental');
         destination.appendChild(node('small', details.filter(Boolean).join(' / ')));
         var links = node('nav');
-        links.setAttribute('aria-label', record.label + ' actions');
+        links.setAttribute('aria-label', label + ' actions');
         if (record.subtype === 'recipe') {
           destination.appendChild(node('p', record.recipeId === 'loyalty.v1'
             ? 'Real member state, explicit signup and Spend purchases; Journey Content Cards and Featured Offers remain independent.'
@@ -155,7 +156,7 @@
           appendLink(links, 'brand-scraper.html?recipe=' + encodeURIComponent(record.recipeId), 'Create from recipe');
           destination.appendChild(node('small', 'Sandbox bindings, content publication and runtime acceptance are separate steps. No preview sends automatically.'));
         } else {
-          appendLink(links, record.href, 'Open ' + record.label + ' (' + (record.channel || 'demo') + ')');
+          appendLink(links, record.href, 'Open ' + label + ' (' + (record.channel || 'demo') + ')');
           if (record.recipeId) appendLink(links, '?collection=demo-recipes&recipe=' + encodeURIComponent(record.recipeId), 'About this recipe');
         }
         destination.appendChild(links);
