@@ -11,7 +11,8 @@ const ui = new URL('../web/profile-viewer/', import.meta.url);
 const ledger = JSON.parse(await readFile(new URL('../docs/lab-navigation-hosts.json', import.meta.url), 'utf8'));
 const assets = new Map(await Promise.all(
   ['aep-lab-nav.js', 'aep-lab-nav-data.js', 'aep-theme.js', 'style.css', 'home.css',
-    'aep-theme.css', 'recent-access.js', 'demo-discovery.js', 'demo-discovery.css',
+    'aep-theme.css', 'aep-head-sync.js', 'aep-theme-prefs.js', 'aep-theme-palettes.css',
+    'recent-access.js', 'demo-discovery.js', 'demo-discovery.css',
     'gmail-engagement.js', 'gmail-engagement.css'].map(async (name) => [name, await readFile(new URL(name, ui), 'utf8')]),
 ));
 const logo = await readFile(new URL('images/adobe-brand-mark.png', ui));
@@ -293,9 +294,10 @@ try {
   manifestFails = false;
   await page.evaluate(() => window.AepLabNav.refreshInventory());
   assert.equal(await page.evaluate(() => window.AepLabNav.getInventoryState().status), 'ready');
+  const appearanceScripts = ['aep-lab-nav.js', 'aep-theme.js', 'aep-head-sync.js', 'aep-theme-prefs.js'];
   const discoverySource = (await readFile(new URL('demo-discovery.html', ui), 'utf8'))
     .replace(/<script\b[^>]*src="([^"]*)"[^>]*><\/script>/g, (tag, src) =>
-      ['aep-lab-nav.js', 'aep-theme.js', 'demo-discovery.js'].some((name) => src.split('?')[0] === name) ? tag : '');
+      [...appearanceScripts, 'demo-discovery.js'].includes(src.split('?')[0]) ? tag : '');
   const discoveryUrl = 'http://nav.test/profile-viewer/demo-discovery.html?collection=customer-demos';
   await page.route('http://nav.test/profile-viewer/demo-discovery.html*',
     (route) => route.fulfill({ contentType: 'text/html', body: discoverySource }));
@@ -305,6 +307,68 @@ try {
   assert.equal(await banner.count(), 1);
   assert.equal(await banner.locator('.dashboard-hero-inner > .dashboard-hero-header > h2.dashboard-hero-title').textContent(), 'Discover a demo');
   assert.equal(await banner.locator('.dashboard-hero-subtitle').count(), 1);
+  const controls = page.getByRole('region', { name: 'Discovery controls', exact: true });
+  assert.equal(await controls.count(), 1);
+  for (const selector of ['.demo-discovery-tabs', '#demoDiscoveryFilters', '.demo-discovery-advanced',
+    '.demo-discovery-view', '#demoDiscoveryPreferenceError', '#demoDiscoveryStatus',
+    '#demoDiscoveryInventoryError', '#demoDiscoveryRetry']) {
+    assert.equal(await controls.locator(selector).count(), 1, selector + ': belongs to the controls card');
+  }
+  assert.equal(await controls.locator('.dashboard-hero, #demoDiscoveryResults').count(), 0, 'hero and results remain outside controls');
+  await page.locator('#demoDiscoverySearch').focus();
+  for (const id of ['demoDiscoveryOwner', 'demoDiscoveryChannel', 'demoDiscoveryRecipe', 'demoDiscoverySandbox']) {
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), id, 'filter keyboard order');
+  }
+  const settingsSource = (await readFile(new URL('global-settings.html', ui), 'utf8'))
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, (tag) => {
+      const src = /\bsrc="([^"]*)"/.exec(tag)?.[1];
+      return src && appearanceScripts.includes(src.split('?')[0]) ? tag : '';
+    });
+  await page.route('http://nav.test/profile-viewer/global-settings.html*',
+    (route) => route.fulfill({ contentType: 'text/html', body: settingsSource }));
+  const appearance = () => page.evaluate(() => {
+    const body = getComputedStyle(document.body);
+    return {
+      palette: document.documentElement.getAttribute('data-aep-menu-palette'),
+      background: document.documentElement.getAttribute('data-aep-bg-preset'),
+      tokens: ['--dash-bg', '--dash-surface', '--menu-bg', '--menu-fg', '--menu-nav-active-bg']
+        .map((name) => body.getPropertyValue(name).trim()),
+      sidebar: getComputedStyle(document.querySelector('.dashboard-sidebar')).backgroundColor,
+    };
+  });
+  for (const theme of ['light', 'dark']) {
+    for (const palette of ['slate', 'ocean']) {
+      await page.goto('http://nav.test/profile-viewer/global-settings.html');
+      await page.waitForFunction(() => window.AepLabNav && window.AepThemePrefs);
+      await page.evaluate(({ theme, palette }) => {
+        window.AepTheme.setMode(theme);
+        window.AepThemePrefs.setMenuPalette(palette);
+        window.AepThemePrefs.setBgPreset('warm');
+      }, { theme, palette });
+      const expected = await appearance();
+      assert.equal(expected.palette, palette);
+      assert.equal(expected.background, 'warm');
+      await page.getByRole('link', { name: 'Customer demos', exact: true }).click();
+      await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+      assert.deepEqual(await appearance(), expected, 'saved appearance follows settings to Discovery');
+      await page.reload();
+      await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+      assert.deepEqual(await appearance(), expected, 'saved appearance survives Discovery refresh');
+      assert.match(await page.locator('head link[rel="stylesheet"]').last().getAttribute('href'),
+        /^aep-theme\.css(?:\?|$)/, 'shared theme remains the final stylesheet');
+      const surface = await controls.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const probe = document.createElement('span');
+        probe.style.background = 'var(--dash-surface)';
+        element.append(probe);
+        const tokenColor = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return { actual: style.backgroundColor, tokenColor };
+      });
+      assert.equal(surface.actual, surface.tokenColor, 'controls use the selected shared surface');
+    }
+  }
   assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'tiles');
   assert.equal(await page.getByRole('button', { name: 'Tiles', exact: true }).getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('#demoDiscoveryOwner option[value="restricted-fixture-owner"]').count(), 0);
@@ -375,12 +439,36 @@ try {
   await page.evaluate(() => localStorage.removeItem('aepNavHideInDev_bsDemo_vuse_italia'));
   await page.locator('#demoDiscoverySearch').fill('Qatar');
   const bannerBackgrounds = new Map();
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1800 : 1000 });
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => window.AepTheme.setMode(value), theme);
       for (const view of ['Tiles', 'List']) {
         await page.getByRole('button', { name: view, exact: true }).click();
+        for (const expanded of [true, false]) {
+          await controls.locator('details').evaluate((element, open) => { element.open = open; }, expanded);
+          const card = await controls.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return {
+              left: box.left, right: box.right, scroll: element.scrollWidth, client: element.clientWidth,
+              radius: parseFloat(style.borderTopLeftRadius), border: parseFloat(style.borderTopWidth),
+              shadow: style.boxShadow,
+              contained: [...element.querySelectorAll('a, input, select, button, summary, p')]
+                .filter((child) => child.getClientRects().length).every((child) => {
+                  const rect = child.getBoundingClientRect();
+                  return rect.left >= box.left && rect.right <= box.right + 1;
+                }),
+              documentFits: document.documentElement.scrollWidth <= window.innerWidth,
+              heroBefore: document.querySelector('.dashboard-hero').getBoundingClientRect().bottom <= box.top,
+              resultsAfter: document.getElementById('demoDiscoveryResults').getBoundingClientRect().top >= box.bottom,
+            };
+          });
+          assert.ok(card.left >= 0 && card.right <= width && card.scroll <= card.client + 1 && card.contained && card.documentFits,
+            `${width}/${theme}/${view}/${expanded}: controls and page fit without overflow`);
+          assert.ok(card.radius > 0 && card.border > 0 && card.shadow !== 'none', 'shared rounded controls surface');
+          assert.ok(card.heroBefore && card.resultsAfter, 'controls surface sits between hero and results');
+        }
         const header = await banner.locator('.dashboard-hero-inner').evaluate((element) => {
           const style = getComputedStyle(element);
           const box = element.getBoundingClientRect();
@@ -410,7 +498,7 @@ try {
         assert.equal(await page.locator('.demo-discovery-destination').count(), 3);
         if (process.env.DEMO_DISCOVERY_SCREENSHOTS) {
           await mkdir(process.env.DEMO_DISCOVERY_SCREENSHOTS, { recursive: true });
-          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS, `discovery-${width}-${theme}-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
+          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS, `discovery-${width}-${theme}-ocean-warm-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
         }
       }
     }

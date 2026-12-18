@@ -634,6 +634,12 @@ tokens). If you work on anything in `web/profile-viewer/`, follow the
    `scripts/lab-navigation.test.mjs` and verify their real shared styles in both
    themes at desktop and small viewport sizes. Discovery's fixture browser
    acceptance demonstrates this without running customer scripts or Adobe calls.
+   Discovery keeps its collection tabs, filters, visibility disclosure, view
+   switch and inventory status in a separate `demo-discovery-controls` card;
+   the shared title banner and results remain outside it. Its appearance uses
+   `aep-head-sync.js`, `aep-theme-palettes.css` and `aep-theme-prefs.js` so saved
+   menu/background choices survive navigation and refresh, with `aep-theme.css`
+   still the final stylesheet.
 
 6. **Load shared scripts at the end of `<body>`:**
 
