@@ -14,7 +14,7 @@ const records = data.create(nav, []);
 const baseline = JSON.parse(readFileSync(new URL('./fixtures/lab-navigation-baseline.json', import.meta.url), 'utf8'));
 
 test('new standalone Lab workflow pages retain the shared accessible page banner', () => {
-  const workflowPages = ['demo-discovery.html'];
+  const workflowPages = ['demo-discovery.html', 'gmail-tools.html'];
   for (const page of workflowPages) {
     const html = readFileSync(new URL('../web/profile-viewer/' + page, import.meta.url), 'utf8');
     const banners = html.match(/<section\b[^>]*class="[^"]*\bdashboard-hero--page-banner\b[^"]*"[^>]*>[\s\S]*?<\/section>/g) || [];
@@ -35,7 +35,8 @@ test('new standalone Lab workflow pages retain the shared accessible page banner
 
 test('one traversal retains every legacy URL, nested channel and meaningful variant', () => {
   const flattened = flattenNav(nav);
-  assert.deepEqual(flattened.map((page) => page.href), baseline.launchHrefs);
+  assert.deepEqual(flattened.filter((page) => page.href !== 'gmail-tools.html').map((page) => page.href), baseline.launchHrefs);
+  assert.equal(flattened.filter((page) => page.href === 'gmail-tools.html').length, 1);
   for (const href of baseline.launchHrefs) {
     assert.ok(records.some((record) => record.href === href), href);
   }
@@ -197,16 +198,24 @@ test('access gates cannot be cleared with owner/visibility controls', () => {
   assert.equal(data.eligible(sandboxRecord, { sandbox: 'approved-demo' }), true);
 });
 
-test('demo inbox joins reusable experiences without changing identity, gates or diagnostics placement', () => {
+test('demo inbox is a Settings capability, absent from discovery, with independent gates and diagnostics', () => {
   const inbox = data.find(records, 'gmail-engagement.html');
   const diagnostics = data.find(records, 'gmail-diagnostics.html');
   assert.equal(inbox.id, 'nav:/profile-viewer/gmail-engagement.html');
   assert.equal(inbox.href, 'gmail-engagement.html');
-  assert.equal(inbox.groupId, 'demos');
-  assert.equal(inbox.collection, 'reusable-experiences');
+  assert.equal(inbox.label, 'Demo inbox engagement');
+  assert.equal(inbox.groupId, 'settings');
+  assert.equal(inbox.group, 'Settings & connections');
+  assert.equal(inbox.hubHref, 'gmail-tools.html');
+  assert.equal(diagnostics.hubHref, 'gmail-tools.html');
+  assert.equal(inbox.collection, '');
   assert.equal(inbox.brand, '');
   assert.equal(inbox.channel, 'Email');
-  assert.equal(inbox.subtype, 'demo');
+  assert.equal(inbox.subtype, 'capability');
+  assert.equal(data.eligible(inbox, { visibility: 'mine', owner: 'unknown', experimental: true }), true);
+  assert.equal(records.filter((record) => record.route === inbox.route).length, 1);
+  assert.ok(!records.filter((record) => data.collections.includes(record.collection))
+    .some((record) => record.route === inbox.route), 'not in any Discovery collection');
   assert.match(inbox.purpose, /Gmail/);
   assert.doesNotMatch(inbox.purpose, /RTDB/);
   assert.ok(inbox.aliases.includes('Gmail engagement'));
@@ -219,13 +228,57 @@ test('demo inbox joins reusable experiences without changing identity, gates or 
     assert.equal(data.eligible(record, { experimental: true, hidden: (item) => item.navHideKey === key }), false);
     assert.equal(data.eligible(record, { experimental: true, hidden: (item) => item.id === record.id }), false);
   }
-  assert.equal(data.eligible(inbox, { experimental: true, hidden: (item) => item.navHideKey === 'demos' }), false);
+  assert.equal(data.eligible(inbox, { experimental: true, hidden: (item) => item.navHideKey === 'demos' }), true);
+  assert.equal(data.eligible(inbox, { experimental: true, hidden: (item) => item.navHideKey === 'gmailDiagnostics' }), true);
+  assert.equal(data.eligible(diagnostics, { experimental: true, hidden: (item) => item.navHideKey === 'gmailEngagement' }), true);
   assert.equal(diagnostics.groupId, 'settings');
   assert.equal(diagnostics.collection, '');
   assert.equal(diagnostics.id, 'nav:/profile-viewer/gmail-diagnostics.html');
   const catalogue = buildCatalogue(root).pages;
-  assert.equal(catalogue.find((page) => page.route === inbox.route).navGroupId, 'demos');
+  assert.equal(catalogue.find((page) => page.route === inbox.route).navGroupId, 'settings');
   assert.equal(catalogue.find((page) => page.route === diagnostics.route).navGroupId, 'settings');
+});
+
+test('Gmail hub eligibility is the union of its independently gated tools, not a bypass', () => {
+  const hub = data.find(records, 'gmail-tools.html');
+  assert.equal(hub.label, 'Gmail');
+  assert.equal(hub.groupId, 'settings');
+  assert.equal(hub.collection, '');
+  assert.equal(hub.skipNavVisibilityOption, true);
+  assert.deepEqual(hub.members.map((record) => record.href), ['gmail-engagement.html', 'gmail-diagnostics.html']);
+  assert.equal(data.eligible(hub, { experimental: true }), true);
+  assert.equal(data.eligible(hub, { experimental: false }), false);
+  assert.equal(data.eligible(hub, { experimental: true, workspace: true }, { ignorePreferences: true }), false);
+  for (const hiddenKeys of [
+    ['gmailEngagement'], ['gmailDiagnostics'], ['gmailEngagement', 'gmailDiagnostics'],
+  ]) {
+    assert.equal(data.eligible(hub, { experimental: true,
+      hidden: (record) => hiddenKeys.includes(record.navHideKey) }), hiddenKeys.length < 2);
+  }
+  const restricted = data.create([{ group: 'Tools', id: 'tools', items: [
+    { href: 'gmail-tools.html', hub: true },
+    { href: 'gmail-engagement.html', hubHref: 'gmail-tools.html', onlyUserEmails: ['permitted@example.test'] },
+    { href: 'gmail-diagnostics.html', hubHref: 'gmail-tools.html', onlySandboxContains: ['approved'] },
+  ] }], []);
+  const restrictedHub = data.find(restricted, 'gmail-tools.html');
+  assert.equal(data.eligible(restrictedHub, { emails: [], sandbox: 'other' }, { ignorePreferences: true }), false);
+  assert.equal(data.eligible(restrictedHub, { emails: ['permitted@example.test'], sandbox: 'other' }), true);
+  assert.equal(data.eligible(restrictedHub, { emails: [], sandbox: 'approved' }), true);
+});
+
+test('Gmail flow shares the complete saved appearance setup and keeps existing tools and visibility controls', () => {
+  for (const href of ['gmail-tools.html', 'gmail-engagement.html', 'gmail-diagnostics.html']) {
+    const html = readFileSync(new URL('../web/profile-viewer/' + href, import.meta.url), 'utf8');
+    assert.match(html, /<script src="aep-head-sync\.js\?[^"]+"><\/script>/);
+    assert.ok(html.indexOf('aep-head-sync.js') < html.indexOf('<link rel="stylesheet"'), href + ': paint-time preferences');
+    assert.match(html, /aep-theme-palettes\.css\?/);
+    assert.match(html, /aep-theme-prefs\.js\?/);
+    assert.match([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].at(-1)[1], /^aep-theme\.css\?/);
+    if (href !== 'gmail-tools.html') assert.match(html, /href="gmail-tools\.html">Back to Gmail tools/);
+  }
+  const hub = readFileSync(new URL('../web/profile-viewer/gmail-tools.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(hub, /<iframe|src="gmail-(?:engagement|diagnostics)\.js/);
+  assert.equal(buildCatalogue(root).pages.find((page) => page.route === '/profile-viewer/gmail-tools.html').tracked, false);
 });
 
 test('RTDB and webhook placement preserves direct destinations, preferences and independent gates', () => {
@@ -278,7 +331,7 @@ test('unknown owner is not apalmer and shared reusable experiences do not need a
   assert.equal(data.eligible(customer, { visibility: 'mine', owner: '', experimental: true }), false);
   assert.equal(data.eligible(customer, { visibility: 'all', owner: '', experimental: true }), true);
   assert.equal(data.eligible(customer, { visibility: 'mine', owner: 'apalmer', experimental: true }), true);
-  for (const href of ['ipad-demo.html', 'call-centre-demo-v1.html', 'social/facebook.html', 'gmail-engagement.html']) {
+  for (const href of ['ipad-demo.html', 'call-centre-demo-v1.html', 'social/facebook.html']) {
     const shared = data.find(records, href);
     assert.equal(shared.collection, 'reusable-experiences');
     assert.equal(data.eligible(shared, { visibility: 'mine', owner: 'unknown', experimental: true }), true);

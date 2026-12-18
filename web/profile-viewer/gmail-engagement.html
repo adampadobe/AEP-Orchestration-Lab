@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <script>(function(){try{var d=document.documentElement;if(localStorage.getItem('aepTheme')==='dark')d.setAttribute('data-aep-theme','dark');if(localStorage.getItem('aepSidebarCollapsed')==='1')d.setAttribute('data-sidebar-collapsed','');}catch(e){}})();</script>
+  <script src="aep-head-sync.js?v=20260416c"></script>
   <script>(function(){var p=new URLSearchParams(location.search);if(p.has('code')||p.has('error')){window.gmailEngagementCallback={code:p.get('code'),state:p.get('state'),error:p.has('error')};history.replaceState(null,'',location.pathname);}})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="gmail-engagement.css?v=20261207">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
+  <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
   <link rel="stylesheet" href="aep-theme.css?v=20260602">
 </head>
 <body class="gmail-engagement-page home-dashboard-concierge">
@@ -18,6 +19,7 @@
     <div class="dashboard-main-wrap">
       <header class="dashboard-topbar"><h1 class="dashboard-topbar-title">AEP Profile Viewer</h1><div class="dashboard-topbar-right"><a href="home.html" class="dashboard-topbar-link">Home</a></div></header>
       <main class="dashboard-main app-page">
+        <p><a href="gmail-tools.html" style="color: var(--dash-blue)">Back to Gmail tools</a></p>
         <section class="dashboard-hero dashboard-hero--page-banner"><div class="dashboard-hero-inner"><header class="dashboard-hero-header">
           <h2 class="dashboard-hero-title">Gmail engagement</h2>
           <p class="dashboard-hero-subtitle">Preview and control the demo inbox simulator.</p>
@@ -90,6 +92,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="gmail-engagement.js?v=20261218-inbox-nav"></script>
   <script defer src="aep-theme.js"></script>
-  <script defer src="aep-lab-nav.js?v=20261218-nav-taxonomy"></script>
+  <script defer src="aep-theme-prefs.js?v=20260416d"></script>
+  <script defer src="aep-lab-nav.js?v=20261218-gmail-tools"></script>
 </body>
 </html>

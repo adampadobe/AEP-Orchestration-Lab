@@ -138,10 +138,25 @@
       ]
     },
     {
+      "route": "/profile-viewer/gmail-tools.html",
+      "label": "Gmail",
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
+      "subgroup": null,
+      "inNav": true,
+      "tracked": false,
+      "launchHrefs": [
+        "gmail-tools.html"
+      ],
+      "destinationIds": [
+        "nav:/profile-viewer/gmail-tools.html"
+      ]
+    },
+    {
       "route": "/profile-viewer/gmail-engagement.html",
       "label": "Demo inbox engagement",
-      "navGroup": "Demos & assets",
-      "navGroupId": "demos",
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
       "subgroup": null,
       "inNav": true,
       "tracked": true,

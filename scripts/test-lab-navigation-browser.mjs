@@ -17,14 +17,17 @@ const assets = new Map(await Promise.all(
     'images/ecosystem-vendor-logos/tiktok.svg',
     'vendor/spectrum-workflow-icons/S2_Icon_DeviceTablet_20_N.svg',
     'vendor/spectrum-workflow-icons/S2_Icon_CallCenter_20_N.svg',
-    'gmail-engagement.js', 'gmail-engagement.css'].map(async (name) => [name, await readFile(new URL(name, ui), 'utf8')]),
+    'gmail-tools.js', 'gmail-engagement.js', 'gmail-engagement.css',
+    'gmail-diagnostics.js', 'gmail-diagnostics.css'].map(async (name) => [name, await readFile(new URL(name, ui), 'utf8')]),
 ));
 const logo = await readFile(new URL('images/adobe-brand-mark.png', ui));
+const gmailMark = await readFile(new URL('images/gmail.png', ui));
 const browser = await chromium.launch({ headless: true });
 let releaseManifest;
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   let manifestFails = false;
+  let contractFails = false;
   let manifestConflicts = false;
   let manifestGate = null;
   const generated = {
@@ -64,6 +67,7 @@ try {
       return route.abort('blockedbyclient');
     }
     const name = url.pathname.split('/').pop();
+    if (name === 'aep-lab-nav-data.js' && contractFails) return route.abort('failed');
     if (name === 'brand-scraper-demo-nav.json') {
       if (manifestGate) await manifestGate;
       return route.fulfill(manifestFails ? { status: 503, body: 'unavailable' } : {
@@ -76,6 +80,9 @@ try {
     }
     if (url.pathname === '/profile-viewer/images/adobe-brand-mark.png') {
       return route.fulfill({ contentType: 'image/png', body: logo });
+    }
+    if (url.pathname === '/profile-viewer/images/gmail.png') {
+      return route.fulfill({ contentType: 'image/png', body: gmailMark });
     }
     const asset = assets.has(name) ? name : url.pathname.replace(/^\/profile-viewer\//, '');
     if (assets.has(asset)) return route.fulfill({
@@ -118,6 +125,7 @@ try {
     for (const [href, group, label] of [
       ['firebase-database.html', 'demos', 'Real-time database'],
       ['webhooks.html', 'settings', 'Webhook inbox'],
+      ['gmail-tools.html', 'settings', 'Gmail'],
     ]) {
       const link = page.locator('.dashboard-sidebar-nav a[href$="' + href + '"]');
       assert.equal(await link.count(), 1, host.path + ': no duplicate ' + href);
@@ -125,6 +133,8 @@ try {
       assert.equal(await link.evaluate((node) => node.closest('[data-group]')?.getAttribute('data-group')),
         group, host.path + ': direct group placement');
     }
+    assert.equal(await page.locator('.dashboard-sidebar-nav a[href$="gmail-engagement.html"], .dashboard-sidebar-nav a[href$="gmail-diagnostics.html"]').count(),
+      0, host.path + ': Gmail tools are consolidated, not duplicated sidebar siblings');
     const links = await page.locator('.dashboard-sidebar-nav a').evaluateAll((nodes) => nodes.map((node) => new URL(node.href).pathname));
     assert.ok(links.every((path) => path.startsWith('/profile-viewer/')), host.path + ': nested paths');
     if (host.mode === 'contact-centre-offcanvas') {
@@ -659,30 +669,176 @@ try {
     document.querySelectorAll('.demo-discovery-card').length > 1);
   await page.setViewportSize({ width: 1440, height: 1000 });
   const inboxLink = page.locator('#demoDiscoveryResults a[href="gmail-engagement.html"]');
-  for (const view of ['Tiles', 'List']) {
-    await page.getByRole('button', { name: view, exact: true }).click();
-    assert.equal(await inboxLink.count(), 1, 'inbox is a single reusable experience in ' + view);
-    assert.match(await inboxLink.textContent(), /Demo inbox engagement \(Email\)/);
+  const inboxNavLink = page.locator('.dashboard-sidebar-nav a[href$="gmail-engagement.html"]');
+  const diagnosticsNavLink = page.locator('.dashboard-sidebar-nav a[href$="gmail-diagnostics.html"]');
+  const gmailHubLink = page.locator('.dashboard-sidebar-nav a[href$="gmail-tools.html"]');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => window.AepTheme.setMode(value), theme);
+      for (const view of ['Tiles', 'List']) {
+        await page.getByRole('button', { name: view, exact: true }).click();
+        assert.equal(await inboxLink.count(), 0, 'inbox is absent from reusable experiences in ' + view);
+        assert.equal(await page.locator('#demoDiscoveryResults').getByText('Demo inbox engagement').count(), 0);
+        assert.equal(await gmailHubLink.count(), 1, 'one Gmail area, not separate tool siblings');
+        assert.equal(await gmailHubLink.textContent(), 'Gmail');
+        assert.equal(await gmailHubLink.evaluate((node) => node.closest('[data-group]')?.getAttribute('data-group')), 'settings');
+        assert.equal(await inboxNavLink.count(), 0);
+        assert.equal(await diagnosticsNavLink.count(), 0);
+      }
+    }
   }
-  assert.equal(await page.locator('.dashboard-sidebar-nav a[href$="gmail-engagement.html"]').count(), 0,
-    'inbox is reached through reusable experiences, not a duplicated Journeys link');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const [file, runtime] of [
+    ['gmail-tools.html', 'gmail-tools.js'],
+    ['gmail-engagement.html', 'gmail-engagement.js'],
+    ['gmail-diagnostics.html', 'gmail-diagnostics.js'],
+  ]) {
+    const source = (await readFile(new URL(file, ui), 'utf8'))
+      .replace(/<script\b[^>]*src="([^"]*)"[^>]*><\/script>/g, (tag, src) =>
+        [...appearanceScripts, runtime].includes(src.split('?')[0]) ? tag : '');
+    await page.route('http://nav.test/profile-viewer/' + file,
+      (route) => route.fulfill({ contentType: 'text/html', body: source }));
+  }
+  const hubUrl = 'http://nav.test/profile-viewer/gmail-tools.html';
+  await page.goto(hubUrl);
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  const hubResults = page.locator('#gmailToolsResults');
+  const inboxTile = hubResults.locator('a[href="gmail-engagement.html"]');
+  const diagnosticsTile = hubResults.locator('a[href="gmail-diagnostics.html"]');
+  const visibilityOptions = await page.evaluate(() => window.AepNavInDev.getMenuVisibilityOptions()
+    .filter((record) => record.href.startsWith('gmail-')).map((record) => record.navHideKey));
+  assert.deepEqual(visibilityOptions, ['gmailEngagement', 'gmailDiagnostics'],
+    'existing independent tool visibility controls remain; hub adds no third preference');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => {
+        window.AepTheme.setMode(value);
+        window.AepThemePrefs.setMenuPalette('ocean');
+        window.AepThemePrefs.setBgPreset('warm');
+      }, theme);
+      const expected = await appearance();
+      await page.reload();
+      await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+      assert.deepEqual(await appearance(), expected, 'Gmail hub retains saved palette/background after refresh');
+      assert.equal(await page.getByRole('region', { name: 'Gmail', exact: true }).count(), 1, 'shared accessible title banner');
+      assert.equal(await hubResults.locator('article').count(), 2);
+      assert.deepEqual(await hubResults.locator('h3').allTextContents(), ['Inbox automation', 'Diagnostics']);
+      assert.equal(await hubResults.locator('img[src="images/gmail.png"][alt=""]').count(), 2);
+      assert.ok(await hubResults.locator('img').evaluateAll((images) => images.every((image) => image.complete && image.naturalWidth === 96)),
+        'both tiles use the real local Gmail mark, not a missing or hotlinked image');
+      const layout = await hubResults.locator('article').evaluateAll((cards) => cards.map((card) => {
+        const box = card.getBoundingClientRect();
+        return { top: box.top, left: box.left, right: box.right, width: box.width,
+          scroll: card.scrollWidth, client: card.clientWidth };
+      }));
+      assert.ok(layout.every((box) => box.width > 0 && box.left >= 0 && box.right <= width && box.scroll <= box.client + 1));
+      assert.equal(layout[0].top === layout[1].top, width === 1440, 'tiles wrap into one column on mobile');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      assert.equal(await gmailHubLink.getAttribute('aria-current'), 'page');
+      await inboxTile.focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await diagnosticsTile.evaluate((link) => link === document.activeElement), true, 'tool links have natural keyboard order');
+      if (process.env.DEMO_DISCOVERY_SCREENSHOTS) {
+        if (width === 1440) {
+          const settingsGroup = page.locator('[data-group="settings"] > button');
+          if (await settingsGroup.getAttribute('aria-expanded') === 'false') await settingsGroup.click();
+          await gmailHubLink.scrollIntoViewIfNeeded();
+        }
+        await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS,
+          `gmail-hub-${width}-${theme}-ocean-warm.png`), fullPage: true, animations: 'disabled' });
+      }
+      for (const [tile, file, control] of [
+        [inboxTile, 'gmail-engagement.html', '#gmail-connect'],
+        [diagnosticsTile, 'gmail-diagnostics.html', '#gmail-test'],
+      ]) {
+        await tile.click();
+        assert.equal(page.url(), 'http://nav.test/profile-viewer/' + file, 'original tool URL is retained');
+        await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+        assert.deepEqual(await appearance(), expected, file + ': saved appearance follows the hub');
+        assert.equal(await gmailHubLink.getAttribute('aria-current'), 'page', file + ': Gmail area stays selected');
+        assert.equal(await page.locator(control).isDisabled(), true, 'mock never authorizes or starts Gmail actions');
+        await page.getByRole('link', { name: 'Back to Gmail tools', exact: true }).click();
+        await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+        assert.equal(page.url(), hubUrl);
+        assert.deepEqual(await appearance(), expected, 'return to hub keeps appearance');
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const [key, value] of [
+    ['aepNavHideInDev_gmailEngagement', '1'],
+    ['aepNavShow_nav:/profile-viewer/gmail-engagement.html', '0'],
+  ]) {
+    await page.evaluate(({ key, value }) => {
+      localStorage.setItem(key, value);
+      window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    }, { key, value });
+    assert.equal(await inboxTile.count(), 0, key + ': remembered inbox hide preference still applies');
+    assert.equal(await diagnosticsTile.count(), 1, 'hiding inbox does not hide diagnostics');
+    assert.equal(await gmailHubLink.count(), 1, 'diagnostics alone keeps hub discoverable');
+    await page.reload();
+    await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+    assert.equal(await inboxTile.count(), 0, key + ': hidden preference survives reload');
+    await page.evaluate((key) => {
+      localStorage.removeItem(key);
+      window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    }, key);
+    assert.equal(await inboxTile.count(), 1);
+  }
+  for (const hidden of [true, false]) {
+    await page.evaluate((hidden) => {
+      for (const key of ['gmailEngagement', 'gmailDiagnostics']) {
+        if (hidden) localStorage.setItem('aepNavHideInDev_' + key, '1');
+        else localStorage.removeItem('aepNavHideInDev_' + key);
+      }
+      window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    }, hidden);
+    assert.equal(await hubResults.locator('article').count(), hidden ? 0 : 2);
+    assert.equal(await gmailHubLink.count(), hidden ? 0 : 1, 'hub disappears only when both tools are ineligible');
+    if (hidden) assert.match(await page.locator('#gmailToolsStatus').textContent(), /No Gmail tools/);
+  }
+  for (const [key, value, event] of [
+    ['aepNavHideInDev_gmailDiagnostics', '1', 'aep-nav-indev-visibility-change'],
+    ['aepNavShow_nav:/profile-viewer/gmail-diagnostics.html', '0', 'aep-nav-indev-visibility-change'],
+    ['aepAccessMode', 'workspace', 'aep-access-scope-change'],
+  ]) {
+    await page.evaluate(({ key, value, event }) => {
+      localStorage.setItem(key, value);
+      window.dispatchEvent(new Event(event));
+    }, { key, value, event });
+    assert.equal(await diagnosticsTile.count(), 0);
+    assert.equal(await inboxTile.count(), key === 'aepAccessMode' ? 0 : 1);
+    assert.equal(await gmailHubLink.count(), key === 'aepAccessMode' ? 0 : 1);
+    await page.evaluate(({ key, event }) => {
+      localStorage.removeItem(key);
+      window.dispatchEvent(new Event(event));
+    }, { key, event });
+  }
+  for (const enabled of [false, true]) {
+    await page.evaluate((enabled) => {
+      window.AepNavInDev.setInDevCapabilitiesEnabled(enabled);
+      window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    }, enabled);
+    assert.equal(await hubResults.locator('article').count(), enabled ? 2 : 0);
+    assert.equal(await gmailHubLink.count(), enabled ? 1 : 0, 'hub inherits per-sandbox experimental gate');
+  }
   await page.evaluate(() => {
-    localStorage.setItem('aepNavHideInDev_gmailEngagement', '1');
-    window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    window.fixtureEligibility = window.AepLabNav.isEligible;
+    window.AepLabNav.isEligible = () => false;
   });
-  assert.equal(await inboxLink.count(), 0, 'legacy inbox hide preference still applies');
+  await inboxTile.click();
+  assert.equal(page.url(), hubUrl, 'a stale tile cannot launch after eligibility is revoked');
+  assert.equal(await hubResults.locator('a').count(), 0, 'stale links are removed');
   await page.evaluate(() => {
-    localStorage.removeItem('aepNavHideInDev_gmailEngagement');
-    window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    window.AepLabNav.isEligible = window.fixtureEligibility;
+    delete window.fixtureEligibility;
+    window.dispatchEvent(new Event('aep-lab-nav-updated'));
   });
-  assert.equal(await inboxLink.count(), 1);
-  const engagementSource = (await readFile(new URL('gmail-engagement.html', ui), 'utf8'))
-    .replace(/<script\b[^>]*src="([^"]*)"[^>]*><\/script>/g, (tag, src) =>
-      ['aep-lab-nav.js', 'aep-theme.js', 'gmail-engagement.js'].some((name) => src.split('?')[0] === name) ? tag : '');
-  await page.route('http://nav.test/profile-viewer/gmail-engagement.html',
-    (route) => route.fulfill({ contentType: 'text/html', body: engagementSource }));
   await page.goto('http://nav.test/profile-viewer/gmail-engagement.html');
   await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  assert.equal(await gmailHubLink.getAttribute('aria-current'), 'page', 'original inbox URL selects the Gmail area');
   const diagnosticsLink = page.locator('#gmail-diagnostics-link');
   assert.equal(await diagnosticsLink.count(), 1, 'one diagnostics shortcut');
   assert.equal(await diagnosticsLink.getAttribute('href'), 'gmail-diagnostics.html');
@@ -701,6 +857,8 @@ try {
     }, { key, value, event });
     assert.equal(await diagnosticsLink.isVisible(), false, key + ': shortcut respects diagnostics eligibility');
     assert.equal(await page.locator('.dashboard-sidebar-nav a[href$="gmail-diagnostics.html"]').count(), 0);
+    assert.equal(await gmailHubLink.count(), key === 'aepAccessMode' ? 0 : 1,
+      'diagnostics preferences do not hide inbox; workspace gate still applies independently');
     await page.evaluate(({ key, previous, event }) => {
       if (previous === null) localStorage.removeItem(key); else localStorage.setItem(key, previous);
       window.dispatchEvent(new Event(event));
@@ -713,7 +871,14 @@ try {
       window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
     }, enabled);
     assert.equal(await diagnosticsLink.isVisible(), enabled, 'shortcut follows the actual per-sandbox experimental toggle');
+    assert.equal(await gmailHubLink.count(), enabled ? 1 : 0, 'inbox retains its experimental gate');
   }
+  contractFails = true;
+  await page.goto(hubUrl);
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'error');
+  assert.match(await page.locator('#gmailToolsStatus').textContent(), /Navigation metadata could not load/);
+  assert.equal(await hubResults.locator('a').count(), 0, 'metadata failure never defaults to permitted tool links');
+  contractFails = false;
   await page.goto('http://nav.test/profile-viewer/demo-discovery.html?collection=reusable-experiences');
   await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
   await page.evaluate(() => localStorage.setItem('aepDemoDiscoveryView', '<invalid>'));
@@ -752,7 +917,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(unexpectedApi, [], 'no automatic API writes or unmocked reads');
   await context.close();
-  console.log('Navigation host contracts passed: all classified mounts; grouped customer/query/channel links; filters/counts; keyboard Tiles/List and persisted/invalid/unavailable storage; shared titlebar in both themes; actual cross-document/first-paint/Back/Forward/hidden-layout/sidebar scroll continuity; newer user scroll and main scroll preserved during async rebuild; reduced motion/mobile; distinct Spectrum 2 collection icons; reusable inbox and eligibility-gated diagnostics shortcut; legacy overlaps, conflict/failure/retry; unknown owners; zero unmocked API calls or writes.');
+  console.log('Navigation host contracts passed: all classified mounts; grouped customer/query/channel links; filters/counts; keyboard Tiles/List and persisted/invalid/unavailable storage; shared titlebar in both themes; actual cross-document/first-paint/Back/Forward/hidden-layout/sidebar scroll continuity; newer user scroll and main scroll preserved during async rebuild; reduced motion/mobile; distinct Spectrum 2 collection icons; one Settings Gmail hub, independently gated tiles, original tool URLs, saved palette/background round trips, local Gmail marks, stale-link and metadata-failure protection, no reusable inbox entry; legacy overlaps, conflict/failure/retry; unknown owners; zero unmocked API calls or writes.');
 } finally {
   if (releaseManifest) releaseManifest();
   await browser.close();

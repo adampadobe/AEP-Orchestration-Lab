@@ -41,8 +41,9 @@
     'orchestrated-campaign-trigger.html': ['journeys', 'Campaign triggers', 'Explicitly trigger orchestrated campaigns.', 'Adobe AJO'],
     'webhooks.html': ['settings', 'Webhook inbox', 'Inspect incoming webhook payloads.', 'Lab'],
     'live-activities.html': ['journeys', 'Live Activities', 'Prepare and explicitly send Live Activities.', 'Adobe AJO'],
-    'gmail-engagement.html': ['demos', 'Demo inbox engagement', 'Test Gmail engagement in a connected inbox.', 'Gmail'],
+    'gmail-engagement.html': ['settings', 'Demo inbox engagement', 'Test Gmail engagement in a connected inbox.', 'Gmail'],
     'gmail-diagnostics.html': ['settings', 'Gmail diagnostics', 'Diagnose the Gmail connection.', 'Gmail'],
+    'gmail-tools.html': ['settings', 'Gmail', 'Choose inbox automation or connection diagnostics.', 'Gmail'],
     'content-decision-live-edge.html': ['decisioning', 'Live Edge lab', 'Explicitly evaluate a live Edge decision.', 'Adobe AJO'],
     'decisioning-catalog.html': ['decisioning', 'Catalogue', 'Inspect and manage decisioning entities.', 'Adobe AJO'],
     'decisioning-visualiser.html': ['decisioning', 'Ranking visualiser', 'Educational ranking simulation, not a live decision.', 'Lab'],
@@ -285,7 +286,7 @@
     var out = [];
     traverse(nav, function (item, parents) { out.push(staticRecord(item, parents)); });
     out.push(landing('customer-demos', 'Customer demos', '?collection=customer-demos', 'Browse branded demos and all channel variants.'));
-    out.push(landing('reusable-experiences', 'Reusable experiences', '?collection=reusable-experiences', 'Browse shared iPad, Call Centre, Social and demo inbox experiences.'));
+    out.push(landing('reusable-experiences', 'Reusable experiences', '?collection=reusable-experiences', 'Browse shared iPad, Call Centre, Social and Brand Visibility experiences.'));
     out.push(landing('demo-recipes', 'Demo recipes', '?collection=demo-recipes', 'Canonical Loyalty and Decisioning recipes, not customer instances.'));
     out.push(landing('create-demo', 'Create a demo', '?collection=demo-recipes&create=1', 'Choose a supported recipe, then use the existing branding/build path.'));
     ['loyalty', 'decisioning'].forEach(function (recipe) {
@@ -330,6 +331,12 @@
       });
       out.push(record);
     });
+    out.filter(function (record) { return record.hub === true; }).forEach(function (hub) {
+      hub.members = out.filter(function (record) { return record.hubHref === hub.href; });
+      if (!hub.members.length || hub.members.some(function (record) { return record.hub; })) {
+        throw new Error('Navigation hub requires non-hub destinations: ' + hub.href);
+      }
+    });
     var defaultIcon = out.find(function (record) { return record.href === 'brand-scraper.html'; });
     var ids = {};
     var routes = {};
@@ -365,6 +372,7 @@
     if (record.onlySandboxContains && [].concat(record.onlySandboxContains).length && ![].concat(record.onlySandboxContains).some(function (part) {
       return ctx.sandbox && String(ctx.sandbox).toLowerCase().indexOf(String(part).toLowerCase()) !== -1;
     })) return false;
+    if (record.hub && !(record.members || []).some(function (member) { return eligible(member, ctx, opts); })) return false;
     if (opts.ignorePreferences) return true;
     if (ctx.hidden && (ctx.hidden(record) || (record.visibilityAliases || []).some(function (alias) {
       return ctx.hidden(alias);

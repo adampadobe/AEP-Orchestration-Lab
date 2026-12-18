@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script src="aep-head-sync.js?v=20260416c"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gmail - AEP Orchestration Lab</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="demo-discovery.css?v=20261218-entry-icons">
+  <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
+  <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
+  <link rel="stylesheet" href="aep-theme.css?v=20261218-navigation">
+</head>
+<body class="gmail-tools-page home-dashboard-concierge">
+  <div class="dashboard-shell">
+    <aside class="dashboard-sidebar" aria-label="Primary"></aside>
+    <div class="dashboard-main-wrap">
+      <header class="dashboard-topbar"><h1 class="dashboard-topbar-title">AEP Orchestration Lab</h1></header>
+      <main class="dashboard-main">
+        <section class="dashboard-hero dashboard-hero--page-banner" aria-labelledby="gmailToolsHeading">
+          <div class="dashboard-hero-inner">
+            <header class="dashboard-hero-header">
+              <h2 id="gmailToolsHeading" class="dashboard-hero-title">Gmail</h2>
+              <p class="dashboard-hero-subtitle">Choose inbox automation or connection diagnostics. Opening this area does not connect Gmail, read emails or run automation.</p>
+            </header>
+          </div>
+        </section>
+        <p id="gmailToolsStatus" role="status" aria-live="polite">Loading permitted Gmail tools...</p>
+        <div id="gmailToolsResults" class="demo-discovery-grid" aria-label="Gmail tools"></div>
+        <p>Tool visibility follows your sandbox, access mode and <a href="global-settings.html#aepNavInDevSection" style="color: var(--dash-blue)">Lab visibility settings</a>. Each tool still checks its own authorization.</p>
+      </main>
+    </div>
+  </div>
+  <script src="aep-access-scope.js"></script>
+  <script src="aep-global-sandbox.js"></script>
+  <script src="firebase-database-config.js?v=20260527"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="aep-lab-sandbox-sync.js?v=20261129-lab-auth-fetch"></script>
+  <script src="aep-access-onboarding.js?v=20261129-sandbox-grants"></script>
+  <script defer src="aep-theme.js?v=20260421-fs-helper"></script>
+  <script defer src="aep-theme-prefs.js?v=20260416d"></script>
+  <script defer src="aep-lab-nav.js?v=20261218-gmail-tools"></script>
+  <script defer src="gmail-tools.js?v=20261218-gmail-tools"></script>
+</body>
+</html>

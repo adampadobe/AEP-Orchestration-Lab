@@ -16,7 +16,7 @@ links open `demo-discovery.html?collection=...`:
 | Collection | Meaning |
 |---|---|
 | `customer-demos` | Brand-specific launch variants. Concepts and stories remain labelled as such. A recipe annotation is not a readiness result. |
-| `reusable-experiences` | iPad, Call Centre, Brand Visibility, Social and Demo inbox engagement. Owner preferences do not remove shared experiences; experimental and access gates still apply. |
+| `reusable-experiences` | iPad, Call Centre, Brand Visibility and Social. Owner preferences do not remove shared experiences; experimental and access gates still apply. |
 | `demo-recipes` | Canonical `loyalty.v1` and `decisioning.v1` descriptions with permitted reference previews and links to the existing branding/build path. Not customer instances or proof of activation. |
 
 The four discovery/create links use distinct existing Spectrum 2 artwork from
@@ -42,15 +42,30 @@ group counts and matching launch-variant counts describe only those results.
 Each matching demo/channel retains its own launch link, including query variants.
 Reusable experiences and recipes remain separate collections.
 
-**Demo inbox engagement** lives in **Demos & assets → Reusable experiences**,
-not Journeys & events or a customer-specific group. Its existing
+**Gmail** is one **Settings & connections** link to `gmail-tools.html`.
+Its two themed tiles, **Inbox automation** and **Diagnostics**, open the existing
+tools, not embedded copies. Each tile uses the shared contract's current
+eligibility; the hub is discoverable only when at least one tool is permitted.
+Hidden or access-ineligible tools are not rendered. The original tool visibility
+controls remain independent in Lab settings, and either tool can return to the hub.
+**Demo inbox engagement** is no longer a Reusable experience, customer demo or
+Journeys & events entry. Its existing
 `gmail-engagement.html` URL, destination identity, `gmailEngagement` visibility
 key and in-development/sandbox-access requirements stay intact. **Gmail diagnostics**
-remains in **Settings & connections**, with its independent `gmailDiagnostics`
+retains its existing URL and independent `gmailDiagnostics`
 visibility key. The engagement page's diagnostics shortcut is hidden until the
 shared navigation contract confirms that diagnostics is currently eligible;
 auth, access-mode and preference rebuilds re-evaluate it. Navigation placement
-does not authorize Gmail access or change the server's owner checks.
+does not authorize Gmail access, read/click emails, enable automation or change
+the server's owner checks. Demos-wide visibility no longer applies to this
+Settings capability; its individual remembered visibility preferences still do.
+All three Gmail pages use the existing early head sync, palette stylesheet and
+theme preferences runtime so saved menu/background appearance survives the flow.
+Both tiles use the unmodified Google-hosted Gmail product mark, vendored locally
+as `images/gmail.png` from
+`https://www.gstatic.com/images/branding/product/2x/gmail_2020q4_48dp.png`.
+The mark identifies Google's Gmail product; it is not Lab artwork or a claim of
+affiliation. No external icon requests or icon packages are needed at runtime.
 
 **Real-time database** is a direct **Demos & assets** link, not a discovery
 collection or Settings entry. **Webhook inbox** lives in **Settings & connections**,
@@ -76,6 +91,9 @@ Customer previews and embedded setup panels are deliberately excluded.
 Normalized records have `id`, original launch `href`, canonical `route`, `label`,
 `aliases`, `purpose`, `provider`, `groupId`, `group`, `collection`, `familyId`,
 `brand`, `channel`, `subtype`, existing `ico` and access/visibility metadata.
+A hub has `hub: true` and members derived from destinations declaring its
+`hubHref`. Central eligibility applies each member's gates before exposing the
+hub; hub members remain separate destinations but not duplicate sidebar links.
 Optional recipe/instance fields are `recipeId`, `recipeVersion`, `instanceId`,
 `revision` and an opaque safe `bindingRef`. Private sandbox bindings, resource
 identifiers, tokens and credentials must never be placed in public navigation.
@@ -187,7 +205,7 @@ hover and focus-within behavior.
 ## Source coverage and release acceptance
 
 `docs/lab-navigation-hosts.json` is the per-file coverage ledger: 103 original
-loader references, seven migrated static exceptions and the new discovery host.
+loader references, seven migrated static exceptions and the new discovery and Gmail hub hosts.
 Every row records a mount classification, not just a count.
 It also records the source's Firebase auth, access-scope and onboarding scripts
 and explicitly marks feature runtime execution as unperformed in this lane.
