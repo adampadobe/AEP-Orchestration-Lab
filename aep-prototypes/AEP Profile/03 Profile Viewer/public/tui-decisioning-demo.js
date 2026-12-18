@@ -5,7 +5,8 @@
   const frame = $(brand.frameId || 'tui-visualiser'), profile = global.TuiDecisioningProfile;
   const viewName = brand.viewName || 'TUI Decisioning';
   const edited = new Set();
-  const abandonedPath = profile.relative(model.fields.find(field => field.key === 'abandoned').path);
+  const abandonedField = model.fields.find(field => field.key === 'abandoned');
+  const abandonedPath = abandonedField ? profile.relative(abandonedField.path) : null;
   let loaded = null, version = 0, revision = 0, busy = false, pending = null, targets = [], tags;
   let appliedAbandoned, abandonmentEvent = null;
   const api = () => frame.contentWindow?.TuiDecisioningVisualiser;
@@ -119,6 +120,7 @@
     return true;
   }
   async function prepareAbandonment(data, batch, ctx, token) {
+    if (!abandonedPath) return null;
     const path = abandonedPath;
     const previous = appliedAbandoned ?? profile.signals(data.rows).abandoned;
     if (batch.expected[path] !== true || previous === true) {
@@ -179,12 +181,14 @@
     const ctx = context(), token = version; busy = true;
     let accepted = 0;
     try {
+      if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext();
       if (!ctx.sandbox) throw new Error('Select a sandbox before Apply.');
       if (pending) { await confirm(ctx, token); return; }
       message('Validating test profile and full writable snapshots...');
       const latest = await table(ctx, token);
       if (!isTest(latest)) throw new Error('Only AEP test profiles can be updated.');
       const batch = profile.snapshots(latest, api().getState(), [...edited]);
+      if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertProfileBindings(latest, batch.snapshots);
       await preflight(latest, batch, ctx, token);
       if (!latest.profileEmail?.includes('@')) throw new Error('Profile has no email identity for streaming.');
       const abandonment = await prepareAbandonment(latest, batch, ctx, token);
@@ -194,6 +198,7 @@
         const expected = Object.fromEntries(group.updates.filter(row => Object.hasOwn(batch.expected, row.path)).map(row => [row.path, row.value]));
         // Reconcile interrupted responses by readback instead of resending.
         pending = { ...pending, ...expected };
+        if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext();
         const response = await global.postProfileUpdate({ sandbox: ctx.sandbox, industry: group.industry,
           email: latest.profileEmail, ecid: latest.ecid || undefined, updates: group.updates });
         same(ctx, token);
@@ -234,6 +239,7 @@
       phaseStarted = now;
     };
     try {
+      if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext();
       if (!ctx.sandbox) throw new Error('Select a sandbox before Run.');
       if (pending) await confirm(ctx, token);
       if (edited.size) throw new Error('Apply staged changes before Run.');
@@ -253,14 +259,16 @@
         throw new Error('Actual loaded consent must be y; defaults do not grant permission.');
       }
       mark('profile-readback');
-      message('Evaluating the configured live policy. ' + (brand.catalogBoundary || 'TUI draft catalog is not automatically activated.'));
+      message('Evaluating the configured live policy. ' + (brand.catalogBoundary || 'Scenario simulation is not live catalog evidence.'));
       const result = await runtime.runContentDecision({ manualDisplay: true, useBrowserEcid: true,
+        ...(global.envBarConfig.decisioning.surfaces ? { surfaces: global.envBarConfig.decisioning.surfaces } : {}),
         eventTenantNamespace: global.envBarConfig.decisioning.eventTenantNamespace }); same(ctx, token);
       mark('edge-decision');
       if (revision !== changedAt) throw new Error('Signals changed during Run. Apply and run again.');
       const matches = [];
       for (const proposition of result.propositions || []) {
-        if (!/#hero-banner$/i.test(proposition.scope || '') || !proposition.id || !proposition.scopeDetails ||
+        const heroSurface = global.envBarConfig.decisioning.heroSurface;
+        if (!(heroSurface ? proposition.scope === heroSurface : /#hero-banner$/i.test(proposition.scope || '')) || !proposition.id || !proposition.scopeDetails ||
           !proposition.items?.length || proposition.items.some(item => /default-content-item$/.test(item.schema || ''))) continue;
         const scratch = document.implementation.createHTMLDocument('Decision');
         for (const id of ['TopRibbon', 'hero-banner', 'ContentCardContainer']) { const div = scratch.createElement('div'); div.id = id; scratch.body.append(div); }
@@ -363,6 +371,7 @@
     $('queryProfileBtn').addEventListener('click', () => void lookup());
     email.addEventListener('input', invalidate); $(prefix + 'Ns').addEventListener('change', invalidate);
     global.addEventListener('aep-global-sandbox-change', invalidate);
+    global.addEventListener('aep-demo-recipe-invalidated', invalidate);
     $('tuiApplyProfile').addEventListener('click', () => void apply()); $('tuiRunDecision').addEventListener('click', () => void run());
     global.SiteCloneDecisioningBoot.setRunAction(() => run({ throwOnError: true }));
     frame.addEventListener('load', wire); wire();

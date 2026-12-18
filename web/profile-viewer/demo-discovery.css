@@ -1,0 +1,15 @@
+.demo-discovery-tabs, .demo-discovery-filters { display: flex; flex-wrap: wrap; gap: 1rem; margin: 1rem 0; align-items: end; }
+.demo-discovery-tabs a { padding: .65rem; color: var(--dash-blue); border-bottom: 2px solid transparent; }
+.demo-discovery-tabs a[aria-current] { border-color: var(--dash-blue); font-weight: 600; }
+.demo-discovery-filters label { display: grid; gap: .4rem; color: var(--dash-text-secondary); }
+.demo-discovery-filters input, .demo-discovery-filters select { padding: .55rem; background: var(--dash-input-bg); color: var(--dash-text); border: 1px solid var(--dash-input-border); border-radius: var(--dash-radius-sm); }
+.demo-discovery-filters label:has(input[type="checkbox"]) { display: flex; align-items: center; }
+.demo-discovery-advanced { padding: 1rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); }
+.demo-discovery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.demo-discovery-card { padding: 1.25rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius); background: var(--dash-surface); color: var(--dash-text); }
+.demo-discovery-card h3 { margin-top: 0; }
+.demo-discovery-card p { color: var(--dash-text-secondary); }
+.demo-discovery-card a { color: var(--dash-blue); }
+.demo-discovery-card nav { display: flex; flex-direction: column; gap: .7rem; }
+.demo-discovery-card svg { vertical-align: middle; margin-right: .4rem; }
+.demo-discovery-card small { display: block; color: var(--dash-muted); margin: .75rem 0; }

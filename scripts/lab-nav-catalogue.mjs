@@ -8,9 +8,31 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const navData = require('../web/profile-viewer/aep-lab-nav-data.js');
 
 export const NAV_SOURCE = 'web/profile-viewer/aep-lab-nav.js';
 export const ROUTE_PREFIX = '/profile-viewer/';
+
+// Discovery is not telemetry consent. Expanding this historical policy requires
+// a separate privacy/authorization review, not merely a new sidebar destination.
+export const TRACKABLE_ROUTES = new Set([
+  'home-new.html', 'global-settings.html', 'usage-statistics.html', 'index.html',
+  'schema-viewer.html', 'audience-membership.html', 'profile-generation.html',
+  'profile-generation-snowflake.html', 'consent.html', 'gmail-engagement.html',
+  'gmail-diagnostics.html', 'journeys.html', 'event-tool.html',
+  'orchestrated-campaign-trigger.html', 'webhooks.html', 'live-activities.html',
+  'brand-scraper.html', 'image-hosting.html', 'demo-asset-library.html',
+  'demo-studio.html', 'demo-flows.html', 'pdf-personalisation.html',
+  'firebase-database.html', 'audit-events.html', 'mcp-servers.html',
+  'content-decision-live-edge.html', 'decisioning-catalog.html',
+  'journey-arbitration-v3.html', 'tags.html', 'my-data-flows.html',
+  'demos/llm-demo/llm-demo.html', 'ipad-demo.html', 'cp-decisioning-demo.html',
+  'qatar-loyalty-demo.html', 'jet2-loyalty-demo.html', 'lloyds-loyalty-demo.html',
+  'home.html', 'profile.html',
+].map((href) => ROUTE_PREFIX + href));
 
 /** Pages tracked before the catalogue existed that are not in the sidebar. */
 export const EXTRA_PAGES = Object.freeze([
@@ -52,39 +74,21 @@ export function parseNav(source) {
   return nav;
 }
 
-function normaliseHref(href) {
-  const path = String(href || '').split(/[?#]/)[0];
-  return /^[a-z0-9][a-z0-9/_.-]*\.html$/i.test(path) && !path.includes('..') ? path : null;
-}
-
 /** Flatten NAV into [{href,label,navGroup,navGroupId,subgroup}] in sidebar order. */
 export function flattenNav(nav) {
   const pages = [];
-  const seen = new Set();
-  const add = (item, group, subgroup) => {
-    const href = normaliseHref(item.href);
-    if (!href || seen.has(href)) return;
-    seen.add(href);
-    let label = String(item.label || href).replace(/\s*\(in development\)\s*$/i, '').trim();
-    const sub = subgroup && subgroup.label ? String(subgroup.label).trim() : '';
-    if (sub && !label.toLowerCase().includes(sub.toLowerCase())) label = `${sub} \u2013 ${label}`;
+  navData.traverse(nav, (item, parents) => {
+    const group = parents.find((entry) => entry.group);
+    const subgroup = parents.find((entry) => entry.label);
     pages.push({
-      href,
-      label,
-      navGroup: group ? group.group || null : null,
-      navGroupId: group ? group.id || null : null,
+      href: item.href,
+      route: navData.route(item.href),
+      label: String(item.label || item.href).replace(/\s*\(in development\)\s*$/i, '').trim(),
+      navGroup: group ? group.group : null,
+      navGroupId: group ? group.id : null,
       subgroup: subgroup ? subgroup.label || null : null,
     });
-  };
-  const walk = (items, group, subgroup) => (items || []).forEach((item) => {
-    if (item && item.href) add(item, group, subgroup);
-    if (item && Array.isArray(item.items)) walk(item.items, group, subgroup || item);
   });
-  for (const entry of nav) {
-    if (entry.href) add(entry, null, null);
-    walk(entry.items, entry, null);
-    (entry.subgroups || []).forEach((sub) => walk(sub.items, entry, sub));
-  }
   return pages;
 }
 
@@ -93,7 +97,9 @@ export function flattenNav(nav) {
  * the collector) and Firebase Auth, and that are not redirect stubs.
  */
 export function isTrackable(repoRoot, href) {
-  const file = join(repoRoot, 'web/profile-viewer', href);
+  const route = navData.route(href).split(/[?#]/)[0];
+  if (!TRACKABLE_ROUTES.has(route)) return false;
+  const file = join(repoRoot, 'web', route);
   if (!existsSync(file)) return false;
   const html = readFileSync(file, 'utf8');
   return /aep-lab-nav\.js/.test(html) && /firebase-auth-compat\.js/.test(html)
@@ -101,21 +107,29 @@ export function isTrackable(repoRoot, href) {
 }
 
 export function buildCatalogue(repoRoot) {
-  const navPages = flattenNav(parseNav(readFileSync(join(repoRoot, NAV_SOURCE), 'utf8')));
-  const inNav = new Set(navPages.map((page) => page.href));
-  const extras = EXTRA_PAGES.filter((page) => !inNav.has(page.href))
-    .map((page) => ({ ...page, navGroup: null, navGroupId: null, subgroup: null }));
+  const records = navData.create(parseNav(readFileSync(join(repoRoot, NAV_SOURCE), 'utf8')), []);
+  const pages = new Map();
+  for (const record of records) {
+    const route = record.route.split(/[?#]/)[0];
+    if (!pages.has(route)) pages.set(route, {
+      route, label: record.subtype === 'discovery' ? 'Demo discovery' : record.label,
+      navGroup: record.group, navGroupId: record.groupId, subgroup: record.brand || null,
+      inNav: true, tracked: isTrackable(repoRoot, route), launchHrefs: [], destinationIds: [],
+      ...(record.sourceFiles ? { sourceFiles: record.sourceFiles } : {}),
+    });
+    const page = pages.get(route);
+    page.launchHrefs.push(record.href);
+    page.destinationIds.push(record.id);
+  }
+  for (const extra of EXTRA_PAGES) {
+    const route = ROUTE_PREFIX + extra.href;
+    if (!pages.has(route)) pages.set(route, { route, label: extra.label, navGroup: null,
+      navGroupId: null, subgroup: null, inNav: false, tracked: isTrackable(repoRoot, extra.href),
+      launchHrefs: [extra.href], destinationIds: [] });
+  }
   return {
     source: NAV_SOURCE,
     generator: 'scripts/build-lab-nav-catalogue.mjs',
-    pages: [...navPages, ...extras].map((page) => ({
-      route: ROUTE_PREFIX + page.href,
-      label: page.label,
-      navGroup: page.navGroup,
-      navGroupId: page.navGroupId,
-      subgroup: page.subgroup,
-      inNav: inNav.has(page.href),
-      tracked: isTrackable(repoRoot, page.href),
-    })),
+    pages: [...pages.values()],
   };
 }

@@ -165,7 +165,7 @@
     const main = el('div', undefined, 'nba-main');
     main.append(el('strong', (selected ? '\u2605 ' : '') + item.name, 'nba-name'));
     if (eligible) {
-      const objectivePriority = (7 - model.objectives.indexOf(objective)) * 100;
+      const objectivePriority = (model.objectives.length - model.objectives.indexOf(objective)) * 100;
       const contributions = [['Objective', objectivePriority], ['Item', item.priority - objectivePriority]];
       const bar = el('div', undefined, 'nba-bar'), legend = el('div', undefined, 'nba-components');
       bar.setAttribute('aria-hidden', 'true');
@@ -270,7 +270,7 @@
     $('app-greeting').textContent = 'Hi ' + recipient;
     if ($('preview-source')) {
       $('preview-source').dataset.live = String(!!live);
-      $('preview-source').textContent = live ? 'Live AJO / Edge content from the configured policy. Not proof of CP catalog eligibility.' +
+      $('preview-source').textContent = live ? 'Live AJO / Edge content from the configured policy. Local scenario ranking is not live eligibility evidence.' +
         (!live.title && !live.description ? ' The decision returned an image without headline or description.' : '')
         : brand.showSimulation === false ? 'Awaiting a live decision. Scenarios simulate eligibility only; no local offer images or copy are displayed.'
           : 'Simulated eligibility / local catalog preview. No live AJO response.';
@@ -321,8 +321,7 @@
     }
     renderLadder(result, scenarioChosen);
     renderPreview(result);
-    $('fixture-summary').textContent = 'Journey stage: ' + state.booking +
-      '. Email consent: ' + state.emailConsent + '. Personalisation: ' + state.personalize +
+    $('fixture-summary').textContent = model.fields.map(field => field.label + ': ' + (state[field.key] ?? 'Not set')).join('. ') +
       (embedded ? '. Staged signals, not confirmed profile facts.' : '. No data was loaded from AEP.');
     $('preview-feedback').textContent = '';
   }
@@ -452,8 +451,11 @@
   $('collapse').addEventListener('click', () => document.querySelectorAll('.objective').forEach(detail => { detail.open = false; }));
   if ($('catalog-stats')) {
     const rules = model.objectives.reduce((count, o) => count + 1 + o.offers.filter(item => item.rule).length, 0);
-    $('catalog-stats').textContent = rules + ' eligibility rules / 7 scenario buttons, one per objective. ' +
-      model.scenarios.length + ' regression cases cover all items and consent holds. Priorities run from 730 to 110.';
+    const priorities = model.objectives.flatMap(objective => objective.offers.map(offer => offer.priority)).filter(Number.isFinite);
+    $('catalog-stats').textContent = rules + ' local eligibility rules / ' + model.demoScenarios.length + ' scenario buttons. ' +
+      model.scenarios.length + ' local regression cases.' +
+      (priorities.length ? ' Item priorities: ' + Math.max(...priorities) + ' to ' + Math.min(...priorities) + '.' : '') +
+      ' Simulation only; no Adobe catalog configuration is implied.';
   }
   buildSignals();
   buildScenarios();
@@ -485,7 +487,7 @@
       if (!data?.contextKey || data.contextKey !== profileIdentity) live = null;
       profileIdentity = data?.contextKey || null;
       held = ''; state = { ...model.defaults, ...data?.state };
-      recipient = data?.firstName || 'traveller';
+      recipient = data?.firstName || brand.recipientLabel || 'customer';
       document.querySelectorAll('.recipient-label').forEach(node => { node.textContent = data ? 'To: ' + recipient + (data.email ? ' <' + data.email + '>' : '') : 'No recipient selected'; });
       for (const [key, input] of controls) {
         if (input.tagName === 'SELECT' && ![...input.options].some(option => option.value === String(state[key]))) {

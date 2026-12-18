@@ -214,7 +214,7 @@
       })
       .then(function () {
         var nav = document.createElement('script');
-        nav.src = PV + 'aep-lab-nav.js?v=20260612-ksia-nav';
+        nav.src = PV + 'aep-lab-nav.js?v=canonical-demo-recipes-v1';
         nav.defer = true;
         document.body.appendChild(nav);
       })
@@ -236,7 +236,7 @@
   function start() {
     ensureThemePaint();
     linkCss(PV + 'style.css');
-    linkCss(PV + 'home.css?v=20260514-customer-demos-nav');
+    linkCss(PV + 'home.css?v=canonical-demo-recipes-v1');
     linkCss(PV + 'ksia-demo.css?v=20260624-ksia-env-bar');
     linkCss(PV + 'aep-profile-drawer.css?v=20261129-drawer-identifiers');
     linkCss(PV + 'shared/profile-viewer-modal.css?v=20260601-modal-central');

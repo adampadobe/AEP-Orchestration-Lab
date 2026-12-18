@@ -12,18 +12,31 @@ section. The UI is consumed from `web/profile-viewer/home-new.html`.
 ## Shared nav catalogue
 
 `scripts/lab-nav-catalogue.mjs` parses the `NAV` array in
-`web/profile-viewer/aep-lab-nav.js`. `npm run build:lab-nav-catalogue` writes
+`web/profile-viewer/aep-lab-nav.js` and uses the same pure
+`aep-lab-nav-data.js` normalization/traversal as the browser.
+`npm run build:lab-nav-catalogue` writes
 `functions/labNavCatalogue.json` (committed): `{route, label, navGroup,
-navGroupId, subgroup, inNav, tracked}` per page. It drives the telemetry route
+navGroupId, subgroup, inNav, tracked, launchHrefs, destinationIds}` per route.
+`launchHrefs` retains meaningful query variants; full nested paths, the Aviva
+absolute-local URL and `/atlantis` are included. Usage intentionally aggregates
+query variants by pathname. It drives the telemetry route
 allowlist, heat-map labels and What's new page mapping, so new nav pages are
 picked up after regenerating. CI fails when it is stale
 (`npm run verify:lab-nav-catalogue`).
 
-Pages are `tracked` (counted) only if they load the shared nav and Firebase Auth
-compat scripts and are not redirects. Currently untracked nav pages:
-`loyalty-reward-provider`, `decisioning-visualiser`, `experience-decisioning`,
-`aep-architecture-apps`, `eds-quickstart` (no Firebase Auth compat) and
-`call-centre-demo-v1` (no shared nav).
+Discovery does **not** automatically authorize telemetry. `TRACKABLE_ROUTES`
+explicitly preserves the historical allowlist; pages must additionally load the
+shared nav and Firebase Auth compat scripts and not be redirect stubs. Newly
+discovered channel/generated routes and newly migrated hosts remain untracked
+unless separately reviewed. The pure contract can normalize generated entries,
+but build-time telemetry never fetches a dynamic/public manifest.
+
+Home workflow links, heat-map links/labels, What's new destination chips,
+settings and recent access recheck the same current browser eligibility.
+Restricted or personally hidden destinations do not reappear via another
+discovery surface. Public PR titles remain public source data; they are not an
+authorization mechanism. See [Lab navigation](LAB_NAVIGATION.md) for collection
+semantics, migration, generated-record registration and the per-file host ledger.
 
 ## Usage heat map
 

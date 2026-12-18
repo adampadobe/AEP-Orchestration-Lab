@@ -40,9 +40,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
+const require = createRequire(import.meta.url);
 const ENV_BAR_MANIFEST = JSON.parse(
   fs.readFileSync(path.join(ROOT, 'web/profile-viewer/shared/env-bar-versions.json'), 'utf8'),
 ).manifestVersion;
@@ -110,7 +112,7 @@ function buildIframeHtml(opts) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${title} – AEP Profile Viewer</title>
   <link rel="stylesheet" href="${base}style.css">
-  <link rel="stylesheet" href="${base}home.css?v=20260514-customer-demos-nav">
+  <link rel="stylesheet" href="${base}home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="${base}mod-demo.css">
   <link rel="stylesheet" href="${base}site-clone-bc.css?v=20260527-site-clone-bc">
   <link rel="stylesheet" href="${base}brand-concierge-controls.css?v=20260520-bc-controls">
@@ -165,7 +167,7 @@ function buildIframeHtml(opts) {
   <script src="${base}shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
   <script src="${base}aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="${base}aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="${base}shared/env-bar.js?v=shared-demo-sdk-details-v4"></script>
+  <script src="${base}shared/env-bar.js?v=canonical-demo-recipes-v1"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}',
@@ -190,7 +192,7 @@ function buildIframeHtml(opts) {
   <script src="${base}site-clone-bc.js?v=scaffold"></script>
   <script src="${base}brand-concierge-controls.js?v=20260520-bc-controls"></script>
   <script defer src="${base}aep-theme.js?v=20260421-fs-helper"></script>
-  <script defer src="${base}aep-lab-nav.js?v=scaffold"></script>
+  <script defer src="${base}aep-lab-nav.js?v=canonical-demo-recipes-v1"></script>
 </body>
 </html>
 `;
@@ -226,7 +228,7 @@ function buildParentDocHtml(opts) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${title} – AEP Profile Viewer</title>
   <link rel="stylesheet" href="${base}style.css">
-  <link rel="stylesheet" href="${base}home.css?v=20260514-customer-demos-nav">
+  <link rel="stylesheet" href="${base}home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="${base}site-clone-bc.css?v=20260527-site-clone-bc">
   <link rel="stylesheet" href="${base}${brand}-demo.css?v=scaffold">
   <link rel="stylesheet" href="${base}brand-concierge-controls.css?v=20260520-bc-controls">
@@ -269,7 +271,7 @@ function buildParentDocHtml(opts) {
   <script src="${base}shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
   <script src="${base}aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="${base}aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="${base}shared/env-bar.js?v=shared-demo-sdk-details-v4"></script>
+  <script src="${base}shared/env-bar.js?v=canonical-demo-recipes-v1"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}',
@@ -293,7 +295,7 @@ function buildParentDocHtml(opts) {
   <script src="${base}${labCore}?v=scaffold"></script>
   <script src="${base}site-clone-bc.js?v=scaffold"></script>
   <script defer src="${base}aep-theme.js?v=20260421-fs-helper"></script>
-  <script defer src="${base}aep-lab-nav.js?v=scaffold"></script>
+  <script defer src="${base}aep-lab-nav.js?v=canonical-demo-recipes-v1"></script>
 </body>
 </html>
 `;
@@ -308,6 +310,28 @@ function main() {
   if (!opts.output) {
     console.error('scaffold-site-clone-demo: --output is required');
     process.exit(1);
+  }
+  if (opts.recipe) {
+    if (!opts.recipeConfig) throw new Error('--recipe requires --recipe-config with {presentation,reference?}.');
+    const config = JSON.parse(fs.readFileSync(path.resolve(ROOT, opts.recipeConfig), 'utf8'));
+    if (config.presentation?.recipeId !== opts.recipe) throw new Error('--recipe must match presentation.recipeId.');
+    const output = path.resolve(ROOT, opts.output);
+    const fileSlug = path.basename(output).replace(/-demo\.html$/, '');
+    if (!path.basename(output).endsWith('-demo.html')) throw new Error('Recipe --output must end with <slug>-demo.html.');
+    const { buildRecipeFiles } = require('../functions/demoRecipeGeneration.js');
+    const { files } = buildRecipeFiles({ ...config, fileSlug });
+    if (opts.dryRun) { process.stdout.write(files[0].content); return; }
+    const directory = path.dirname(output);
+    for (const file of files) {
+      if (fs.existsSync(path.join(directory, file.name))) throw new Error('Refusing to overwrite recipe file: ' + file.name);
+    }
+    for (const file of files) {
+      const target = path.join(directory, file.name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, file.content);
+    }
+    console.log(`scaffold-site-clone-demo: wrote ${files.length} config-driven recipe files; Adobe setup is separate.`);
+    return;
   }
   if (opts.mode === 'iframe' && !opts.iframeSrc) {
     console.error('scaffold-site-clone-demo: --iframe-src is required for iframe mode');

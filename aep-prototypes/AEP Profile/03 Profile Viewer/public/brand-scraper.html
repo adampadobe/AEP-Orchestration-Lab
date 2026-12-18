@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="home.css?v=20260420a">
-  <link rel="stylesheet" href="brand-scraper.css?v=20260728b">
+  <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
+  <link rel="stylesheet" href="brand-scraper.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme.css?v=20260423b-fs-helper">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20260420a">
 </head>
@@ -126,6 +126,26 @@
                 </div>
               </div>
             </form>
+
+            <details class="brand-scraper-offline-panel" id="brandScraperRecipePanel">
+              <summary>Demo recipe and private setup reference</summary>
+              <p>Keep Site clone for existing paired snapshot generation, or generate config-only Loyalty / Decisioning browser previews. This creates no Adobe resources or live acceptance data.</p>
+              <div class="brand-scraper-form-grid">
+                <div class="brand-scraper-field"><label for="brandScraperRecipe">Recipe</label>
+                  <select id="brandScraperRecipe" class="brand-scraper-select"><option value="">Site clone (existing)</option><option value="loyalty.v1">Loyalty v1</option><option value="decisioning.v1">Decisioning v1</option></select></div>
+                <div class="brand-scraper-field"><label for="brandScraperRecipeIndustry">Profile industry</label>
+                  <select id="brandScraperRecipeIndustry" class="brand-scraper-select"><option value="generic">Generic</option><option value="travel">Travel</option><option value="fsi">Financial services</option><option value="retail">Retail</option><option value="telecom">Telecom</option><option value="media">Media</option><option value="sports">Sports</option></select></div>
+                <div class="brand-scraper-field"><label for="brandScraperRecipeAdapter">Decisioning scenario adapter</label>
+                  <select id="brandScraperRecipeAdapter" class="brand-scraper-select"><option value="none">No industry writes</option><option value="travel-airline.v1">Travel / airline (TUI reference)</option><option value="travel-hospitality.v1">Travel / hospitality (Center Parcs reference)</option></select></div>
+                <div class="brand-scraper-field"><label for="brandScraperRecipeLogo">Approved logo URL (HTTPS, optional)</label><input id="brandScraperRecipeLogo" class="brand-scraper-input" type="url"></div>
+                <div class="brand-scraper-field"><label for="brandScraperRecipeCurrency">Purchase currency</label><input id="brandScraperRecipeCurrency" class="brand-scraper-input" value="GBP" maxlength="3"></div>
+                <div class="brand-scraper-field"><label for="brandScraperRecipeLocale">Locale</label><input id="brandScraperRecipeLocale" class="brand-scraper-input" value="en-GB"></div>
+                <div class="brand-scraper-field"><label for="brandScraperRecipeProducts">Reviewed products (optional JSON: [{"sku":"DEMO","name":"Demo item","price":10}])</label><textarea id="brandScraperRecipeProducts" class="brand-scraper-input" rows="3"></textarea></div>
+                <div class="brand-scraper-field"><label for="brandScraperRecipeInstance">Private setup instance ID (optional)</label><input id="brandScraperRecipeInstance" class="brand-scraper-input" autocomplete="off"></div>
+                <div class="brand-scraper-field"><label for="brandScraperRecipeRevision">Exact setup revision</label><input id="brandScraperRecipeRevision" class="brand-scraper-input" type="number" min="1" step="1"></div>
+              </div>
+              <p>No adapter is inferred from a logo or industry. Travel adapters require explicit Travel selection. Without an authorised exact instance, output remains a branded preview. Save bindings through Demo setup, then regenerate with its ID/revision. Product configuration never confirms qualification or reward issuance.</p>
+            </details>
 
             <details class="brand-scraper-offline-panel" id="brandScraperOfflinePanel">
               <summary class="brand-scraper-offline-summary" id="brandScraperOfflineHeading">
@@ -405,9 +425,9 @@
   <script src="aep-lab-sandbox-sync.js?v=20261129-lab-auth-fetch"></script>
   <script src="aep-theme.js?v=20260421-fs-helper"></script>
   <script defer src="aep-theme-prefs.js?v=20260420a"></script>
-  <script src="aep-lab-nav.js?v=20261123-qatar-loyalty"></script>
+  <script src="aep-lab-nav.js?v=canonical-demo-recipes-v1"></script>
   <script src="fflate.min.js?v=20260619"></script>
   <script src="brand-scraper-brief.js?v=20260728b"></script>
-  <script src="brand-scraper.js?v=20260911a"></script>
+  <script src="brand-scraper.js?v=canonical-demo-recipes-v1"></script>
 </body>
 </html>

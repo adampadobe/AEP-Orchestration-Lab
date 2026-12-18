@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 
 const ui = new URL('../web/profile-viewer/', import.meta.url);
 const files = new Map(await Promise.all(
-  ['aep-lab-nav.js', 'aep-theme.js', 'style.css', 'home.css', 'aep-theme.css'].map(async (name) =>
+  ['aep-lab-nav.js', 'aep-lab-nav-data.js', 'aep-theme.js', 'style.css', 'home.css', 'aep-theme.css'].map(async (name) =>
     [name, await readFile(new URL(name, ui), 'utf8')]),
 ));
 const user = {

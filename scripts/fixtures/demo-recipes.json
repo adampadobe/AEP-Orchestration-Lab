@@ -1,0 +1,20 @@
+[
+  {
+    "contractVersion": 1,
+    "recipeId": "loyalty.v1",
+    "brand": { "name": "Northstar Rewards", "locale": "en-GB" },
+    "scenario": { "industry": "retail", "currency": "GBP", "products": [{ "sku": "DEMO-RETAIL-10", "name": "Reviewed demo product", "price": 10 }] }
+  },
+  {
+    "contractVersion": 1,
+    "recipeId": "decisioning.v1",
+    "brand": { "name": "Harbour Experiences", "locale": "en-GB" },
+    "scenario": { "industry": "travel", "adapter": "travel-hospitality.v1" }
+  },
+  {
+    "contractVersion": 1,
+    "recipeId": "decisioning.v1",
+    "brand": { "name": "Northstar Services" },
+    "scenario": { "industry": "fsi", "adapter": "none" }
+  }
+]

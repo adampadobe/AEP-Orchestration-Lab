@@ -236,6 +236,7 @@ function mapEnvironmentResource(d) {
   const scriptUrl = buildEnvironmentScriptSrcUrl(a);
   return {
     environmentId: d.id != null ? String(d.id) : '',
+    propertyId: d.relationships?.property?.data?.id || null,
     name: a.name != null ? String(a.name) : '',
     stage: a.stage != null ? String(a.stage) : '',
     archive: a.archive === true,

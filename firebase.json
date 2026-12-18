@@ -419,6 +419,13 @@
         }
       },
       {
+        "source": "/api/lab/demo-setup",
+        "function": {
+          "functionId": "demoSetupProxy",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "/api/audience-management",
         "function": {
           "functionId": "audienceManagementProxy",

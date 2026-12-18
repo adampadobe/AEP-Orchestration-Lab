@@ -655,6 +655,27 @@ do not prove Content Analytics ingestion or send live Adobe events.
 
 Profile Viewer **Demos** in `web/profile-viewer/aep-lab-nav.js` follow a **customer-first** tree: each named or generic programme is one collapsible block, and **channels** (Web, Mobile, Call Centre) sit under that customer. **Mobile** always lists **Phone** and **iPad** when that customer has a mobile lab story (use a non-link placeholder row with `navPlaceholder: true` until the iPad experience ships).
 
+Shared destinations and generated demo families are normalized by
+`aep-lab-nav-data.js`; see [Lab navigation](docs/LAB_NAVIGATION.md). Use globally
+unique variant IDs and preserve the primary URL, instance revision and explicit
+channel metadata. The telemetry catalogue deliberately retains its historical
+allowlist; discovery is not authorization.
+
+For config-only customer demos, use the canonical Loyalty and Decisioning recipes
+in [Canonical demo recipes](docs/CANONICAL_DEMO_RECIPES.md), not copied engines.
+[Demo setup](docs/DEMO_RECIPE_SETUP_CONTRACT.md) keeps exact private Adobe bindings
+out of public presentation/configuration files. A branded preview or saved
+instance is not verified runtime readiness; unsupported provisioning and uncertain
+operation recovery remain explicit manual handoffs.
+
+After editing recipe source shells, run `npm run build:demo-recipe-templates`.
+Before review, run `npm run verify:demo-recipe-templates`,
+`npm run test:demo-recipes`, `npm run test:demo-setup`,
+`npm run test:lab-navigation` and `npm run verify:lab-navigation`.
+The shared browser shards cover generated recipes, guided setup, navigation and
+sidebar/account/theme once each. Keep canonical-to-Express parity after cache and
+template generation.
+
 **Canonical structure (mandatory)**
 
 ```text

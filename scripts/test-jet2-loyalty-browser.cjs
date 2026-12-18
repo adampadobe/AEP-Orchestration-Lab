@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 
 async function main() {
   const { createPreviewServer } = await import('./preview-cp-decisioning.mjs');
-  const server = createPreviewServer();
+  const server = createPreviewServer({ fixtureOnly: true });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   let browser;
@@ -177,7 +177,9 @@ async function main() {
     assert.equal(await page.locator('.ContentCardContainer, .ContentCardContainerLoyalty').count(), 0);
     assert.equal(await page.locator('#loyaltyHomeName').textContent(), 'Your holidays');
     assert.equal(await page.locator('.jet2-logo').first().evaluate(image => image.complete && image.naturalWidth > 0), true);
-    assert.equal(await page.locator('a[href="jet2-loyalty-demo.html"]').count() > 0, true, 'Jet2 Loyalty is in the menu');
+    await page.waitForFunction(() => window.AepLabNav?.findDestination('jet2-loyalty-demo.html'));
+    assert.equal(await page.locator('.dashboard-sidebar a[href="demo-discovery.html?collection=customer-demos"]').count(), 1,
+      'Jet2 Loyalty is discoverable through customer demos');
     assert.equal(stateReads.length, 0, 'No member is guessed before profile resolution');
     await page.evaluate(() => {
       window.AepGlobalSandbox.setSelected('kirkham');
@@ -304,7 +306,14 @@ async function main() {
         });
         await page.locator('#aepLabEnvDockToolbarBtn').click();
         await page.waitForFunction(() => document.querySelector('.tui-live-actions').getBoundingClientRect().top < 1);
-        const toggle = page.locator('#aepDemoActionsTrigger'), before = await toggle.boundingBox();
+        const toggle = page.locator('#aepDemoActionsTrigger');
+        await toggle.hover();
+        await toggle.evaluate(async button => {
+          for (const animation of button.ownerDocument.getAnimations()) {
+            if (animation.effect.getTiming().iterations !== Infinity) await animation.finished;
+          }
+        });
+        const before = await toggle.boundingBox();
         await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
         await page.mouse.down();
         const pressed = await toggle.boundingBox();

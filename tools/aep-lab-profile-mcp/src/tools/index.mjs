@@ -60,6 +60,7 @@ import { registerAjoCampaignDraftTools } from './ajoCampaignDraftTools.mjs';
 import { registerAjoCampaignAttachmentTools } from './ajoCampaignAttachmentTools.mjs';
 import { registerAjoLoyaltyTools } from './ajoLoyaltyTools.mjs';
 import { registerAepIngestionDiagnosticsTools } from './aepIngestionDiagnosticsTools.mjs';
+import { registerDemoSetupTools } from './demoSetupTools.mjs';
 
 const batchStatusServers = new WeakSet();
 function registerSharedBatchJobStatusTool(mcpServer) {
@@ -85,6 +86,7 @@ export function registerProfileTools(mcpServer) {
   registerMcpAccessInfoTool(mcpServer);
   registerMcpFirstRunSetupTool(mcpServer);
   registerDemoConfigTools(mcpServer);
+  registerDemoSetupTools(mcpServer);
   registerDemoAssetTools(mcpServer);
   registerProfileInfraStatusTool(mcpServer);
   registerGenerateProfileTool(mcpServer);
@@ -171,6 +173,7 @@ function registerProfileDomainTools(mcpServer) {
 }
 
 function registerDemoPrepDomainTools(mcpServer) {
+  registerDemoSetupTools(mcpServer);
   registerBrandScrapeTools(mcpServer);
   registerDemoAssetTools(mcpServer);
   registerDemoConfigTools(mcpServer);

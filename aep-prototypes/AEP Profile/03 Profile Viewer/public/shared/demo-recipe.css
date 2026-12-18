@@ -1,0 +1,23 @@
+.demo-recipe-page {
+  --loyalty-brand: var(--dash-blue);
+  --loyalty-brand-dark: var(--dash-text);
+}
+.demo-recipe-page .jet2-logo { max-width: 180px; max-height: 56px; object-fit: contain; }
+.demo-recipe-page .loyalty-balance-card,
+.demo-recipe-page .loyalty-web-hero,
+.demo-recipe-page .loyalty-prize-draw {
+  background: var(--dash-surface-alt);
+  color: var(--dash-text);
+}
+.demo-recipe-page .loyalty-web-hero-art,
+.demo-recipe-page .loyalty-plus-banner,
+.demo-recipe-page .loyalty-ticket,
+.demo-recipe-page #loyaltyLocationPanel > h3,
+.demo-recipe-page #loyaltyLocationPanel > h3 ~ p,
+.demo-recipe-page #loyaltyLocationPanel > small,
+.demo-recipe-page #loyaltyLocationEntry {
+  display: none;
+}
+.demo-recipe-page #labDemoRecipeSetup {
+  color: var(--dash-text);
+}

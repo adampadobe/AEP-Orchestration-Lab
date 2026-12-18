@@ -1115,6 +1115,15 @@ export async function ajoChannelConfig(action, params) {
   });
 }
 
+export async function demoSetup(action, params) {
+  const isPost = ['save', 'preview', 'apply'].includes(action);
+  return labApiRequest('/demoSetupProxy', {
+    origin: getLabFunctionsOrigin(),
+    ...(isPost ? { method: 'POST', body: { ...params, action } } : { query: { ...params, action } }),
+    headers: principalAuthHeaders(), retries: 0, timeoutMs: 150_000,
+  });
+}
+
 export async function ajoCampaignDraft(action, params) {
   const isPost = action === 'preview' || action === 'apply';
   return labApiRequest('/ajoCampaignDraftProxy', {
@@ -2205,6 +2214,7 @@ export function buildBrandScrapeDemoBuildPostBody(params) {
     regenerateDemoWebsite: regenerate,
     overwriteDemoWebsite: overwrite,
     ...(params.customer_name ? { customerName: params.customer_name } : {}),
+    ...(params.recipe ? { recipe: params.recipe } : {}),
   };
 }
 

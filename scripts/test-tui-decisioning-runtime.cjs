@@ -309,8 +309,9 @@ test('explicit Loyalty content-card surfaces replace hero defaults without apply
   assert.deepEqual(Array.from(f.calls[1].payload.personalization.surfaces), [surface]);
   assert.equal(f.calls[1].payload.personalization.sendDisplayEvent, false);
   const sent = f.calls.filter(call => call.command === 'sendEvent').length;
-  for (const surfaces of [[], ['javascript:alert(1)'], [surface, surface]]) {
-    await assert.rejects(f.runtime.runContentDecision({ surfaces }), /one explicit web surface/);
+  for (const surfaces of [[], ['javascript:alert(1)'], [surface, surface],
+    [surface, surface + '2', surface + '3', surface + '4']]) {
+    await assert.rejects(f.runtime.runContentDecision({ surfaces }), /one to three distinct explicit web surface/);
   }
   assert.equal(f.calls.filter(call => call.command === 'sendEvent').length, sent);
   const changed = fixture();

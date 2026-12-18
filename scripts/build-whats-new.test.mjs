@@ -61,3 +61,15 @@ test('unprefixed PR authors prefer the GitHub no-reply login over the Git author
   assert.equal(commitAuthor({ authorEmail: 'someone@example.com', authorName: 'kirkside-bit' }), 'kirkside-bit');
   assert.equal(commitAuthor({}), null);
 });
+
+test('extensionless non-Profile-Viewer destinations map only their declared source paths', () => {
+  const pages = { pages: [{ route: '/atlantis', label: 'BP - Content Analysis',
+    sourceFiles: ['web/atlantis.html', 'web/assets/atlantis/'] }, ...catalogue.pages] };
+  const commits = parseGitLog(log([
+    { subject: '[fixture] Update presentation (#99)', files: [['M', 'web/assets/atlantis/app.js']] },
+    { subject: '[fixture] Unrelated page (#98)', files: [['M', 'web/profile-viewer/unknown.html']] },
+  ]));
+  const items = buildItems(commits, pages);
+  assert.deepEqual(items[0].pages, [{ route: '/atlantis', label: 'BP - Content Analysis' }]);
+  assert.deepEqual(items[1].pages, []);
+});

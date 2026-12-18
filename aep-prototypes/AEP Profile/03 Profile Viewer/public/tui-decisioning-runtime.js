@@ -469,6 +469,7 @@
 
   async function runContentDecision(options) {
     options = options || {};
+    if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext();
     var manualDisplay = options.manualDisplay === true;
     if (!isEnabled()) throw new Error('Decisioning is disabled.');
     await ensureLabConfigLoaded();
@@ -523,14 +524,17 @@
       }
       edgeOptions = global.DemoLabEdgeConfig.edgeConfigOverrides();
     }
-    var surfaces = buildSurfacesForPage();
-    if (options.surfaces !== undefined) {
-      if (!Array.isArray(options.surfaces) || options.surfaces.length !== 1 ||
-          typeof options.surfaces[0] !== 'string' || !/^web:\/\/[^?#\s]+#[A-Za-z][A-Za-z0-9_-]*$/.test(options.surfaces[0])) {
-        throw new Error('Provide one explicit web surface URI with a fragment.');
+    var explicitSurfaces = options.surfaces !== undefined ? options.surfaces : cfg('surfaces');
+    var surfaces;
+    if (explicitSurfaces !== undefined) {
+      if (!Array.isArray(explicitSurfaces) || !explicitSurfaces.length || explicitSurfaces.length > 3 ||
+          explicitSurfaces.some(function (surface) {
+            return typeof surface !== 'string' || !/^web:\/\/[^?#\s]+#[A-Za-z][A-Za-z0-9_-]*$/.test(surface);
+          }) || new Set(explicitSurfaces).size !== explicitSurfaces.length) {
+        throw new Error('Provide one to three distinct explicit web surface URIs with fragments.');
       }
-      surfaces = options.surfaces.slice();
-    }
+      surfaces = explicitSurfaces.slice();
+    } else surfaces = buildSurfacesForPage();
     var href = resolvePersonalizationPageUrl();
     if (!href && global.location) href = stripUrlQueryHash(global.location.href);
     var viewName =
@@ -563,6 +567,7 @@
       },
     };
     log('sendEvent', { surfaces: surfaces.length, ns: ns });
+    if (global.LabDemoRecipe) global.DemoRecipeRuntime.assertContext();
     if (typeof options.validateContext === 'function') options.validateContext();
     var result = await alloyFn('sendEvent', sendOpts);
     var propositions = (result && (result.propositions || result.decisions)) || [];

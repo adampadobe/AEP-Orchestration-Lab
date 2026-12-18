@@ -4,7 +4,7 @@ const model = require('../web/profile-viewer/cp-decisioning-model.js');
 
 async function main() {
   const { createPreviewServer } = await import('./preview-cp-decisioning.mjs');
-  const server = createPreviewServer();
+  const server = createPreviewServer({ fixtureOnly: true });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   let browser;
@@ -235,10 +235,9 @@ async function main() {
       getComputedStyle(img).width === '64px' && getComputedStyle(img).height === '64px'));
     await shell.waitForFunction(() => document.getElementById('cp-visualiser').getBoundingClientRect().top >=
       document.querySelector('.tui-live-actions').getBoundingClientRect().bottom - 1);
-    const cpNav = shell.locator('[data-subgroup="demoCp"]');
-    await cpNav.waitFor();
-    assert.equal(await cpNav.getByRole('link', { name: 'Decisioning', exact: true }).getAttribute('href'), 'cp-decisioning-demo.html');
-    assert.equal(await cpNav.getByText('in development', { exact: false }).count(), 0);
+    await shell.waitForFunction(() => window.AepLabNav?.findDestination('cp-decisioning-demo.html'));
+    assert.equal(await shell.evaluate(() => !!window.AepLabNav.findDestination('cp-decisioning-demo.html').inDevelopment), false);
+    assert.equal(await shell.locator('.dashboard-sidebar a[href="demo-discovery.html?collection=customer-demos"]').count(), 1);
     assert.equal(await shell.locator('a[href*="cp-decisioning-catalog-plan"]').count(), 0);
     await shell.locator('#customerEmail').fill('fixture@example.invalid');
     await shell.locator('#queryProfileBtn').click();

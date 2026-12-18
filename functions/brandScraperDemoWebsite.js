@@ -625,6 +625,7 @@ async function finalizeProfileViewerDemo(record, opts, innerResult, statusFlags)
  * @param {{ customerName?: string, overwrite?: boolean, regenerate?: boolean, versionOnCollision?: boolean, uploadEntries?: Array, sandbox?: string, scrapeId?: string }} opts
  */
 async function generateDemoWebsite(record, opts = {}) {
+  if (opts.recipe) return generateRecipeWebsite(record, opts);
   const fileSlug = pvDemo.normalizeFileSlug(
     opts.customerName || record.customerName || record.brandName || record.url || 'brand',
   );
@@ -741,6 +742,41 @@ async function generateDemoWebsite(record, opts = {}) {
       requiredModules: { profileEnvironmentPanel: false, profileViewerModule: false },
     };
   }
+}
+
+async function generateRecipeWebsite(record, opts) {
+  const { buildRecipeFiles, publicConfig, recipeFileSlug } = require('./demoRecipeGeneration');
+  const recipe = opts.recipe;
+  if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe) ||
+      Object.keys(recipe).some(key => !['presentation', 'reference'].includes(key))) {
+    throw new Error('Recipe generation accepts only presentation and an optional immutable reference.');
+  }
+  const baseSlug = pvDemo.normalizeFileSlug(opts.customerName || record.customerName || record.brandName || 'brand');
+  const normalized = publicConfig(recipe.presentation, recipe.reference);
+  const fileSlug = recipeFileSlug(baseSlug, normalized);
+  const result = buildRecipeFiles({ presentation: normalized.presentation, reference: recipe.reference, fileSlug });
+  if (opts.enabled === false) return { enabled: false, status: 'not_requested', demoGenerationStatus: 'not_requested' };
+  // Only this instance's entrypoints advance; digest-versioned assets remain immutable.
+  await pvDemo.uploadProfileViewerDemoFiles(fileSlug, result.files, { onProgress: opts.onProgress });
+  const wroteLocal = pvDemo.writeLocalProfileViewerDemoFiles(fileSlug, result.files);
+  const navEntry = pvDemo.buildNavEntry({ fileSlug, record: { ...record, customerName: result.config.presentation.brand.name },
+    sandbox: opts.sandbox, scrapeId: opts.scrapeId || record.scrapeId,
+    labOwnerHandle: opts.labOwnerHandle, recipe: result.config });
+  await pvDemo.upsertNavManifestEntry(navEntry);
+  return {
+    enabled: true, status: 'created', demoGenerationStatus: 'created', fileSlug, navEntry,
+    path: pvDemo.profileViewerDemoUrl(fileSlug), publicUrl: pvDemo.profileViewerDemoUrl(fileSlug),
+    profileViewerDemoHref: pvDemo.profileViewerDemoHref(fileSlug),
+    mobilePath: pvDemo.profileViewerMobileDemoUrl(fileSlug), profileViewerMobileDemoHref: pvDemo.mobileDemoHtmlName(fileSlug),
+    recipeId: result.config.presentation.recipeId, recipeVersion: 1,
+    instanceId: result.config.instanceId || null, revision: result.config.revision || null,
+    generatedFiles: result.files.map(file => file.name), source: 'canonical_recipe',
+    requiredModules: { profileEnvironmentPanel: true, profileViewerModule: true },
+    notes: ['Config-only branded browser previews; no Adobe configuration, enrollment or delivery is implied.',
+      'Live engines require the exact authorised private instance, approved bindings and current browser context.',
+      wroteLocal ? 'Recipe files also written to the configured local Profile Viewer root.' : 'Recipe files served from existing Profile Viewer demo storage.'],
+    gcsPrefix: `profile-viewer-demos/${fileSlug}`,
+  };
 }
 
 module.exports = {

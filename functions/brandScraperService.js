@@ -1606,6 +1606,7 @@ function buildDemoBuildDispatchBody({ sandbox, scrapeId, body }) {
     overwriteDemoWebsite: body.overwriteDemoWebsite === true,
     customerName: body.customerName || null,
     labOwnerHandle: body.labOwnerHandle || body.demoNavOwnerHandle || null,
+    recipe: body.recipe || null,
   };
 }
 
@@ -1667,6 +1668,7 @@ async function runDemoWebsitePhase({
       sandbox,
       scrapeId: recordToPersist.scrapeId || scrapeId,
       labOwnerHandle: body.labOwnerHandle || body.demoNavOwnerHandle || null,
+      recipe: body.recipe || null,
       onProgress: reportDemoProgress,
     });
     recordToPersist.demoWebsite = demoResult;
