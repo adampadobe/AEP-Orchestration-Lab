@@ -2554,7 +2554,7 @@
   }
 
   var contractScript = document.createElement('script');
-  contractScript.src = new URL('aep-lab-nav-data.js?v=20261218-nav-continuity', navScriptUrl).href;
+  contractScript.src = new URL('aep-lab-nav-data.js?v=20261218-nav-taxonomy', navScriptUrl).href;
   contractScript.onload = function () {
     navigationContract = window.AepLabNavData;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
