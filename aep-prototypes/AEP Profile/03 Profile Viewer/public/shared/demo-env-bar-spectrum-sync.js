@@ -155,6 +155,9 @@
     var tagsProperty = byId(prefix + 'TagsProperty');
     var fields = byId(prefix + 'SdkConfigFields');
     var summary = byId(prefix + 'SdkConfigSummary');
+    var summaryStatus = byId(prefix + 'SdkConfigSummaryStatus');
+    var sdkInfo = byId(prefix + 'SdkConfigInfo');
+    var sdkDetails = byId(prefix + 'SdkConfigSummaryText');
     var scriptCode = byId(c.selectedScriptId || prefix + 'SelectedScript');
     var generatorTarget = byId('generatorTarget');
     var infoEcid = byId('infoEcid');
@@ -179,6 +182,70 @@
     var bcPillEnv = byId('aepSpectrumBcPillEnv');
     var bcPillScripts = byId('aepSpectrumBcPillScripts');
     var ecidCopy = byId('aepSpectrumEcidCopy');
+
+    function sdkDetailsOpen() {
+      return !!(sdkDetails && sdkDetails.matches(':popover-open'));
+    }
+
+    function hideSdkDetails() {
+      if (sdkDetailsOpen()) sdkDetails.hidePopover();
+    }
+
+    function positionSdkDetails() {
+      if (!sdkInfo || !sdkDetailsOpen()) return;
+      var trigger = sdkInfo.getBoundingClientRect();
+      if (trigger.bottom <= 0 || trigger.top >= global.innerHeight) {
+        hideSdkDetails();
+        return;
+      }
+      var panel = sdkDetails.getBoundingClientRect();
+      var left = Math.max(16, Math.min(trigger.left, global.innerWidth - panel.width - 16));
+      var top = trigger.bottom + 8;
+      if (top + panel.height > global.innerHeight - 16) top = Math.max(16, trigger.top - panel.height - 8);
+      sdkDetails.style.left = left + 'px';
+      sdkDetails.style.top = top + 'px';
+    }
+
+    if (sdkInfo && sdkDetails) {
+      var sdkHideTimer = null;
+      function cancelSdkHide() {
+        global.clearTimeout(sdkHideTimer);
+      }
+      function showSdkDetails() {
+        cancelSdkHide();
+        if (!sdkDetails.textContent.trim() || !sdkInfo.getClientRects().length || summary.hidden) return;
+        if (!sdkDetailsOpen()) sdkDetails.showPopover();
+        positionSdkDetails();
+      }
+      function scheduleSdkHide() {
+        cancelSdkHide();
+        sdkHideTimer = global.setTimeout(function () {
+          if (document.activeElement !== sdkInfo && !sdkDetails.matches(':hover')) hideSdkDetails();
+        }, 120);
+      }
+      sdkInfo.addEventListener('mouseenter', showSdkDetails);
+      sdkInfo.addEventListener('focus', showSdkDetails);
+      sdkInfo.addEventListener('click', showSdkDetails);
+      sdkInfo.addEventListener('mouseleave', scheduleSdkHide);
+      sdkInfo.addEventListener('blur', scheduleSdkHide);
+      sdkInfo.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape' || !sdkDetailsOpen()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        hideSdkDetails();
+      });
+      sdkDetails.addEventListener('mouseenter', cancelSdkHide);
+      sdkDetails.addEventListener('mouseleave', scheduleSdkHide);
+      sdkDetails.addEventListener('toggle', positionSdkDetails);
+      global.addEventListener('resize', hideSdkDetails);
+      global.addEventListener('aep-global-sandbox-change', hideSdkDetails);
+      global.addEventListener('aep-lab-env-overlay-state', function (event) {
+        if (event.detail && (!event.detail.open || event.detail.profileOnly)) hideSdkDetails();
+      });
+      document.addEventListener('scroll', function (event) {
+        if (event.target !== sdkDetails) positionSdkDetails();
+      }, true);
+    }
 
     function sandboxLabel() {
       var v = '';
@@ -246,8 +313,9 @@
       var storagePrefix = resolveStoragePrefix(prefix);
       var sdkConnectedFromUi = !!(fields && fields.hidden && summary && !summary.hidden);
       var sdkConfiguredPersist = isCrossTabSdkConfigured(storagePrefix, sandboxSelect);
+      var summaryConfigText = sdkDetails ? sdkDetails.textContent : summary && summary.textContent;
       var summaryConfiguredVisible =
-        !!(summary && !summary.hidden && summary.textContent && /SDK configured/i.test(String(summary.textContent)) && !/no script selected/i.test(String(summary.textContent)));
+        !!(summary && !summary.hidden && summaryConfigText && /SDK configured/i.test(String(summaryConfigText)) && !/no script selected/i.test(String(summaryConfigText)));
       var alloyLive = typeof global.alloy === 'function';
       var injectInProgress = !!(
         storagePrefix &&
@@ -276,6 +344,13 @@
         targetBadgeText = 'SDK restoring…';
       }
       setStatusLight(sdkChip, sdkDot, sdkStatus, sdkStatusVariant, sdkStatusText);
+      if (summaryStatus) {
+        var shortStatus = alloyLive ? 'SDK loaded' : injectInProgress ? 'SDK connecting…'
+          : summaryConfiguredVisible || sdkConfiguredPersist ? 'SDK configured' : 'SDK not loaded';
+        if (summaryStatus.textContent !== shortStatus) summaryStatus.textContent = shortStatus;
+      }
+      if (sdkInfo && (summary.hidden || global.getComputedStyle(sdkInfo).visibility === 'hidden')) hideSdkDetails();
+      else positionSdkDetails();
       if (targetBadge) {
         targetBadge.textContent = targetBadgeText;
         var badgeGreen = alloyLive || summaryConfiguredVisible;

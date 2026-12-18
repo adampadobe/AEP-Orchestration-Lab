@@ -18,33 +18,36 @@
   }
 
   function spectrumIcon(name) {
+    if (name === 'adobe') return '<span class="spectrum-env-adobe-logo" aria-hidden="true"></span>';
     var icons = {
       globe:
-        '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/><ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M3 12h18" fill="none" stroke="currentColor" stroke-width="1.75"/></svg>',
+        'GlobeGrid',
       palette:
-        '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 0 0-1 17.2V19a3 3 0 0 0 3-3h.2A9 9 0 0 0 12 3Zm-4 8a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm2.5-4a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm5 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm2.5 4a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/></svg>',
+        'Chat',
       target:
-        '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M14.5 3.5 12 6l-2.5-2.5L6 9 3.5 6.5 6 4 3.5 1.5 1.5 3.5 4 6 1.5 8.5 3.5 10.5 6 8l2.5 2.5L6 13.5l2.5 2.5 2.5-2.5 2.5 2.5 2.5-2.5L21 13.5l-2.5-2.5 2.5-2.5L21 6l-2.5-2.5L16 6l-1.5-2.5Z"/></svg>',
+        'Target',
       profile:
-        '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" d="M5 20c1.5-3.5 4.2-5 7-5s5.5 1.5 7 5"/></svg>',
-      adobe:
-        '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M14.1 3 21 21h-4.2l-1.4-3.6H8.6L7.2 21H3l6.9-18h4.2Zm-1 11.2L10.8 8.4 8.7 14.2h4.4Z"/></svg>',
+        'UserAvatar',
       send:
-        '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="m3 11 18-8-8 18-2-7-8-3Z"/></svg>',
+        'Send',
       search:
-        '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.75" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" d="M15 15l5 5"/></svg>',
+        'Search',
       gear:
-        '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M12 8.25a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5Zm9 3.75a8.2 8.2 0 0 1-.15 1.55l2.02 1.58-1.9 3.29-2.38-.98a8.27 8.27 0 0 1-1.34.78l-.36 2.53H9.71l-.36-2.53a8.27 8.27 0 0 1-1.34-.78l-2.38.98-1.9-3.29 2.02-1.58A8.2 8.2 0 0 1 3 12c0-.53.05-1.05.15-1.55L1.13 8.87l1.9-3.29 2.38.98c.4-.3.86-.56 1.34-.78l.36-2.53h4.58l.36 2.53c.48.22.94.48 1.34.78l2.38-.98 1.9 3.29-2.02 1.58c.1.5.15 1.02.15 1.55Z"/></svg>',
+        'Settings',
+      settings: 'Settings',
+      pin: 'PinOn',
       info:
-        '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="currentColor" d="M11 10h2v7h-2v-7Zm0-3h2v2h-2V7Z"/></svg>',
+        'InfoCircle',
       clock:
-        '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" d="M12 7v5l3 2"/></svg>',
+        'Clock',
       copy:
-        '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="8" y="8" width="11" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.75"/><path fill="none" stroke="currentColor" stroke-width="1.75" d="M6 16H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+        'Copy',
       fileConvert:
-        '<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="m12.28027,12.53023l-1.75,1.75c-.14648.14648-.33838.21973-.53027.21973s-.38379-.07324-.53027-.21973l-1.75-1.75c-.29297-.29297-.29297-.76758,0-1.06055s.76758-.29297,1.06055,0l.42114.42114c-.03412-1.01489-.50116-1.99365-1.32837-2.64331-1.51855-1.19287-3.72217-.92627-4.91406.59082-.31494.40137-.53467.85449-.65186,1.34619-.0957.40283-.50244.65186-.90381.55518-.40283-.09619-.65137-.50098-.55518-.90381.16797-.70312.48096-1.35059.93115-1.92383,1.70166-2.16895,4.85156-2.54688,7.02051-.84424,1.21918.95776,1.89832,2.41553,1.9068,3.91504l.51312-.51318c.29297-.29297.76758-.29297,1.06055,0s.29297.76758,0,1.06055Zm4.71973-5.65918v8.87891c0,1.24072-1.00928,2.25-2.25,2.25H5.25c-1.24072,0-2.25-1.00928-2.25-2.25v-2c0-.41406.33594-.75.75-.75s.75.33594.75.75v2c0,.41357.33643.75.75.75h9.5c.41357,0,.75-.33643.75-.75v-7.75h-3.25c-1.24072,0-2.25-1.00928-2.25-2.25v-3.25h-4.75c-.41357,0-.75.33643-.75.75v1.5c0,.41406-.33594.75-.75.75s-.75-.33594-.75-.75v-1.5c0-1.24072,1.00928-2.25,2.25-2.25h5.87891c.6001,0,1.16455.23389,1.58984.6582l3.62256,3.62256c.4248.42578.65869.99023.65869,1.59033Zm-4.75-.37109h3.13623c-.03217-.0553-.06036-.1134-.10596-.15918l-3.62158-3.62158c-.04553-.04541-.10352-.07349-.15869-.10547v3.13623c0,.41357.33643.75.75.75Z"/></svg>',
+        'FileConvert',
     };
-    return icons[name] || '';
+    return icons[name]
+      ? '<span class="spectrum-env-workflow-icon" data-spectrum-icon="' + icons[name] + '" aria-hidden="true"></span>'
+      : '';
   }
 
   function cardHeader(icon, title, iconTone) {
@@ -217,11 +220,11 @@
       spectrumIcon('fileConvert') +
       '</button>' +
       '<button type="button" class="spectrum-env-icon-btn lab-env-dock-toolbar-btn" id="aepLabEnvDockToolbarBtn" aria-label="Hide environment bar" title="Hide environment bar">' +
-      '<svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10.00391,12.58887c-.88818,0-1.75293-.45996-2.22803-1.2832h0c-.70801-1.22754-.28613-2.80078.93994-3.50879.59326-.34375,1.28516-.43359,1.94922-.25684.6626.17773,1.21631.60352,1.55908,1.19727.34326.59375.43408,1.28613.25684,1.94824-.17773.66309-.60254,1.2168-1.19678,1.55957-.40332.2334-.84473.34375-1.28027.34375Z"/><path d="M6.90674,18.31836c-.33936,0-.68213-.08496-.99219-.26465l-.81982-.47266c-.89307-.51367-1.25-1.64941-.81104-2.58301l.58008-1.2334c-.26514-.36328-.48975-.75098-.67188-1.16113l-1.35693-.1123c-1.02881-.08496-1.83447-.95996-1.83447-1.99121l-.00098-.94629c0-1.0332.80518-1.90918,1.8335-1.99414l1.35449-.11426c.0918-.20898.19238-.40918.30176-.59961.10986-.19141.2334-.37891.36914-.56445l-.58057-1.22949c-.44092-.93262-.08643-2.06836.80713-2.58496l.82031-.47363c.89258-.5166,2.05371-.25879,2.64258.58984l.77734,1.11816c.44385-.0498.89209-.04785,1.34082,0l.77539-1.11914c.58887-.84961,1.75098-1.10938,2.64355-.59375l.81982.47266c.89404.51562,1.24951,1.65137.81055,2.58398l-.58008,1.23242c.26562.36426.49023.75195.67188,1.16113l1.35693.1123c1.02832.08496,1.83398.95996,1.83496,1.99121l.00049.94727c.00098,1.03125-.80371,1.90723-1.83203,1.99414l-1.35547.11426c-.09131.20898-.19189.4082-.30273.59961h0c-.10938.18945-.23242.37793-.36816.56348l.58057,1.22949c.44043.93164.08643,2.06738-.80664,2.58496l-.8208.47461c-.89355.51855-2.05371.25781-2.64258-.59082l-.77734-1.11816c-.4458.04883-.89404.04785-1.34082.00098l-.77637,1.12012c-.38379.55371-1.01172.85645-1.65039.85645Z"/></svg></button>' +
+      spectrumIcon('gear') + '</button>' +
       '<button type="button" class="spectrum-env-icon-btn lab-env-full-open-btn" id="aepLabEnvFullOpenBtn" hidden aria-label="Open environment settings" title="Environment settings">' +
-      '<svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M10.00391,12.58887c-.88818,0-1.75293-.45996-2.22803-1.2832h0c-.70801-1.22754-.28613-2.80078.93994-3.50879.59326-.34375,1.28516-.43359,1.94922-.25684.6626.17773,1.21631.60352,1.55908,1.19727.34326.59375.43408,1.28613.25684,1.94824-.17773.66309-.60254,1.2168-1.19678,1.55957-.40332.2334-.84473.34375-1.28027.34375Z"/><path d="M6.90674,18.31836c-.33936,0-.68213-.08496-.99219-.26465l-.81982-.47266c-.89307-.51367-1.25-1.64941-.81104-2.58301l.58008-1.2334c-.26514-.36328-.48975-.75098-.67188-1.16113l-1.35693-.1123c-1.02881-.08496-1.83447-.95996-1.83447-1.99121l-.00098-.94629c0-1.0332.80518-1.90918,1.8335-1.99414l1.35449-.11426c.0918-.20898.19238-.40918.30176-.59961.10986-.19141.2334-.37891.36914-.56445l-.58057-1.22949c-.44092-.93262-.08643-2.06836.80713-2.58496l.82031-.47363c.89258-.5166,2.05371-.25879,2.64258.58984l.77734,1.11816c.44385-.0498.89209-.04785,1.34082,0l.77539-1.11914c.58887-.84961,1.75098-1.10938,2.64355-.59375l.81982.47266c.89404.51562,1.24951,1.65137.81055,2.58398l-.58008,1.23242c.26562.36426.49023.75195.67188,1.16113l1.35693.1123c1.02832.08496,1.83398.95996,1.83496,1.99121l.00049.94727c.00098,1.03125-.80371,1.90723-1.83203,1.99414l-1.35547.11426c-.09131.20898-.19189.4082-.30273.59961h0c-.10938.18945-.23242.37793-.36816.56348l.58057,1.22949c.44043.93164.08643,2.06738-.80664,2.58496l-.8208.47461c-.89355.51855-2.05371.25781-2.64258-.59082l-.77734-1.11816c-.4458.04883-.89404.04785-1.34082.00098l-.77637,1.12012c-.38379.55371-1.01172.85645-1.65039.85645Z"/></svg></button>' +
+      spectrumIcon('gear') + '</button>' +
       '<button type="button" class="spectrum-env-icon-btn lab-env-pin-btn" id="aepLabEnvPinBtn" aria-label="Pin environment panel open" aria-pressed="false" title="Pin environment panel open">' +
-      '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M14 4v4.5l4.2 4.2-1.4 1.4L12.5 10V16h-1v-6L7.2 14.1 5.8 12.7 10 8.5V4h4Z"/></svg></button>' +
+      spectrumIcon('pin') + '</button>' +
       '</div>' +
       '<div class="spectrum-env-status-bar__updated lab-env-overlay-only"><span class="spectrum-env-status-bar__clock">' +
       spectrumIcon('clock') +
@@ -265,7 +268,7 @@
       esc(prefix) +
       'TagsStatus" class="spectrum-env-tags-status spectrum-env-field__hint" aria-live="polite"></p></div></div></div></article>' +
       '<article class="spectrum-env-card spectrum-env-card--data-collection">' +
-      cardHeader('adobe', 'Adobe Data Collection', 'red') +
+      cardHeader('adobe', 'Adobe Data Collection', 'adobe') +
       '<div class="spectrum-env-card__body spectrum-env-card__body--stacked">' +
       '<div class="form-group form-row spectrum-env-field spectrum-env-field--full spectrum-env-field--has-tooltip"><div class="spectrum-env-field-label-row"><label for="siteCloneBcDatastreamId">Datastream UUID</label>' +
       datastreamUuidTooltipMarkup() +
@@ -276,11 +279,19 @@
       esc(prefix) +
       'SdkConfigSummary" class="' +
       summaryClass +
-      '" hidden><div class="spectrum-env-info-bar spectrum-env-info-bar--card"><span class="spectrum-env-info-bar__icon">' +
-      spectrumIcon('info') +
-      '</span><span id="' +
+      '" hidden><div class="spectrum-env-info-bar spectrum-env-info-bar--card"><button type="button" id="' +
       esc(prefix) +
-      'SdkConfigSummaryText" class="spectrum-env-info-bar__text"></span><button type="button" id="' +
+      'SdkConfigInfo" class="spectrum-env-sdk-info" aria-label="SDK configuration details" aria-describedby="' +
+      esc(prefix) +
+      'SdkConfigSummaryText" popovertarget="' +
+      esc(prefix) +
+      'SdkConfigSummaryText" popovertargetaction="show">' +
+      spectrumIcon('info') +
+      '</button><span id="' +
+      esc(prefix) +
+      'SdkConfigSummaryStatus" class="spectrum-env-info-bar__text" role="status">SDK configuration</span><span id="' +
+      esc(prefix) +
+      'SdkConfigSummaryText" class="spectrum-env-sdk-details" popover="auto" role="tooltip"></span><button type="button" id="' +
       esc(c.changeSdkBtnId || prefix + 'ChangeSdkConfigBtn') +
       '" class="btn-lookup spectrum-btn spectrum-btn--secondary"><span class="spectrum-btn__icon">' +
       spectrumIcon('gear') +
@@ -304,14 +315,15 @@
       decisioningSection +
       '<article class="spectrum-env-card spectrum-env-card--notifications">' +
       cardHeader('send', 'Notifications', 'blue') +
-      '<div class="spectrum-env-card__body"><label class="aep-demo-web-push-label"><input type="checkbox" id="' +
-      esc(prefix) + 'WebPushOnInjectToggle"><span>Register web push when injecting Tags</span></label>' +
+      '<div class="spectrum-env-card__body"><label class="site-clone-bc-prefs__option spectrum-env-enable-pill"><input type="checkbox" aria-label="Enable notifications when injecting Tags" aria-describedby="aepDemoNotificationsDescription" id="' +
+      esc(prefix) + 'WebPushOnInjectToggle"><span>Enable</span></label>' +
+      '<p id="aepDemoNotificationsDescription" class="spectrum-env-capability-description">Receive browser push for the loaded test profile. Registration runs when you explicitly inject Tags or use the button below.</p>' +
       '<button type="button" id="aepDemoRegisterPushBtn" class="btn-lookup spectrum-btn spectrum-btn--secondary">Register web push now</button>' +
       '<p id="aepDemoWebPushStatus" class="spectrum-env-field__hint" role="status" aria-live="polite">Notification permission is requested only by an explicit action.</p></div></article>' +
       '<article class="spectrum-env-card spectrum-env-card--actions">' +
       cardHeader('settings', 'Demo actions', 'purple') +
-      '<div class="spectrum-env-card__body"><label class="aep-demo-web-push-label"><input type="checkbox" id="aepDemoActionsEnabledToggle"><span>Enable demo actions</span></label>' +
-      '<p class="spectrum-env-field__hint">Optional presenter tools. Enabling or opening them never sends an event.</p></div></article></div>' +
+      '<div class="spectrum-env-card__body"><label class="site-clone-bc-prefs__option spectrum-env-enable-pill"><input type="checkbox" aria-label="Enable demo actions" aria-describedby="aepDemoActionsDescription" id="aepDemoActionsEnabledToggle"><span>Enable</span></label>' +
+      '<p id="aepDemoActionsDescription" class="spectrum-env-capability-description">Use demo-specific presenter tools, such as simulated location. Enabling or opening them never sends an event.</p></div></article></div>' +
       legacyHiddenToggles(prefix, c.defaultBcStyle || 'miral') +
       '<div class="form-row mod-demo-tags-company-row" hidden><label for="' +
       esc(prefix) +

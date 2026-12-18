@@ -1,6 +1,6 @@
 {
-  "manifestVersion": "shared-demo-contract-v2",
-  "moduleVersion": "2.0.0",
+  "manifestVersion": "shared-demo-sdk-details-v4",
+  "moduleVersion": "2.1.0",
   "pageAssets": {
     "aep-profile-drawer": "shared-demo-contract-v2",
     "tui-profile-hero": "shared-demo-contract-v2",
@@ -19,15 +19,15 @@
   },
   "assets": {
     "bundleCss": "20261124-reset-recovery",
-    "spectrumCss": "shared-demo-contract-v2",
-    "demoEnvStripSpectrum": "shared-demo-contract-v2",
-    "demoEnvStrip": "shared-demo-contract-v2",
-    "spectrumSync": "20260721-linkedin-env-bar-fix",
+    "spectrumCss": "shared-demo-sdk-details-v4",
+    "demoEnvStripSpectrum": "shared-demo-sdk-details-v4",
+    "demoEnvStrip": "shared-demo-layout-v3",
+    "spectrumSync": "shared-demo-sdk-details-v4",
     "aepLabDebug": "20260616-hide-lab-debug-ui",
     "aepLabDebugCss": "20260616-hide-lab-debug-ui",
     "aepLabConsole": "20260720-global-lab-console",
-    "compactCss": "shared-demo-contract-v2",
-    "compactJs": "shared-demo-contract-v2",
+    "compactCss": "shared-demo-sdk-details-v4",
+    "compactJs": "shared-demo-layout-v3",
     "bootstrap": "20260720-global-lab-console",
     "prefsLocal": "20260721-linkedin-prefs-loop-fix",
     "prefsSync": "20260616-tags-incognito-load",
@@ -63,6 +63,6 @@
     "profileGenerator": "shared-demo-contract-v2",
     "profileGeneratorCss": "shared-demo-contract-v2",
     "demoActions": "shared-demo-contract-v2",
-    "demoActionsCss": "shared-demo-contract-v2"
+    "demoActionsCss": "shared-demo-layout-v3"
   }
 }
