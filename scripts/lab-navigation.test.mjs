@@ -228,6 +228,51 @@ test('demo inbox joins reusable experiences without changing identity, gates or 
   assert.equal(catalogue.find((page) => page.route === diagnostics.route).navGroupId, 'settings');
 });
 
+test('RTDB and webhook placement preserves direct destinations, preferences and independent gates', () => {
+  const catalogue = buildCatalogue(root).pages;
+  for (const [href, groupId, group, label] of [
+    ['firebase-database.html', 'demos', 'Demos & assets', 'Real-time database'],
+    ['webhooks.html', 'settings', 'Settings & connections', 'Webhook inbox'],
+  ]) {
+    const record = data.find(records, href);
+    const id = 'nav:/profile-viewer/' + href;
+    assert.equal(record.id, id);
+    assert.equal(record.href, href);
+    assert.equal(record.route, '/profile-viewer/' + href);
+    assert.equal(record.label, label);
+    assert.equal(record.groupId, groupId);
+    assert.equal(record.group, group);
+    assert.equal(record.collection, '');
+    assert.equal(record.brand, '');
+    assert.equal(records.filter((item) => item.route === record.route).length, 1);
+    assert.equal(data.eligible(record, { visibility: 'mine', owner: 'unknown' }), true);
+    assert.equal(data.eligible(record, { hidden: (item) => item.id === id }), false);
+    assert.equal(data.eligible(record, { hidden: (item) => item.id === id }, { ignorePreferences: true }), true);
+    assert.equal(data.eligible(record, { workspace: true }, { ignorePreferences: true }), false);
+    const legacy = [];
+    data.traverse(nav, (item) => { if (item.href === href) legacy.push(item); });
+    for (const field of ['navHideKey', 'inDevelopment', 'allowWorkspace', 'onlyUserEmails', 'onlySandboxContains']) {
+      assert.deepEqual(record[field], legacy[0][field], href + ': ' + field);
+    }
+    const gated = data.find(data.create([{ group: 'Tools', id: 'tools', items: [{
+      ...legacy[0], inDevelopment: true, navHideKey: 'fixture-hide', allowWorkspace: true,
+      onlyUserEmails: ['permitted@example.test'], onlySandboxContains: ['approved'],
+    }] }], []), href);
+    const permitted = { emails: ['permitted@example.test'], sandbox: 'approved', experimental: true };
+    assert.equal(data.eligible(gated, permitted), true);
+    assert.equal(data.eligible(gated, { ...permitted, emails: [] }, { ignorePreferences: true }), false);
+    assert.equal(data.eligible(gated, { ...permitted, sandbox: 'other' }, { ignorePreferences: true }), false);
+    assert.equal(data.eligible(gated, { ...permitted, experimental: false }), false);
+    assert.equal(data.eligible(gated, { ...permitted, hidden: (item) => item.navHideKey === 'fixture-hide' }), false);
+    assert.equal(data.eligible(gated, { ...permitted, workspace: true }), true);
+    const page = catalogue.find((item) => item.route === record.route);
+    assert.equal(page.navGroupId, groupId);
+    assert.equal(page.label, label);
+    assert.equal(page.subgroup, null);
+    assert.deepEqual(page.destinationIds, [id]);
+  }
+});
+
 test('unknown owner is not apalmer and shared reusable experiences do not need an owner match', () => {
   const customer = records.find((record) => record.href === 'vuse-italia-demo.html');
   assert.equal(data.eligible(customer, { visibility: 'mine', owner: '', experimental: true }), false);

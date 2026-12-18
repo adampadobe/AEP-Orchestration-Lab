@@ -52,6 +52,12 @@ shared navigation contract confirms that diagnostics is currently eligible;
 auth, access-mode and preference rebuilds re-evaluate it. Navigation placement
 does not authorize Gmail access or change the server's owner checks.
 
+**Real-time database** is a direct **Demos & assets** link, not a discovery
+collection or Settings entry. **Webhook inbox** lives in **Settings & connections**,
+not Journeys & events. Their existing URLs, stable destination IDs, visibility
+preferences and independent access/workspace gates are unchanged. Moving these
+links does not read or write RTDB data, change webhook configuration or send events.
+
 The **Tiles / List** buttons change only layout, defaulting to Tiles. The local
 `aepDemoDiscoveryView` preference accepts only `tiles` or `list`; unavailable
 storage is reported without blocking browsing. Clearing filters does not reset

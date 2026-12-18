@@ -215,8 +215,8 @@
     {
       "route": "/profile-viewer/webhooks.html",
       "label": "Webhook inbox",
-      "navGroup": "Journeys & events",
-      "navGroupId": "journeys",
+      "navGroup": "Settings & connections",
+      "navGroupId": "settings",
       "subgroup": null,
       "inNav": true,
       "tracked": true,
@@ -334,9 +334,9 @@
     },
     {
       "route": "/profile-viewer/firebase-database.html",
-      "label": "Demo data (RTDB)",
-      "navGroup": "Settings & connections",
-      "navGroupId": "settings",
+      "label": "Real-time database",
+      "navGroup": "Demos & assets",
+      "navGroupId": "demos",
       "subgroup": null,
       "inNav": true,
       "tracked": true,

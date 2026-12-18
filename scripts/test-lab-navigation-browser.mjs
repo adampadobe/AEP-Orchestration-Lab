@@ -106,6 +106,16 @@ try {
     ], host.path);
     assert.equal(await page.getByText('Usage statistics', { exact: true }).count(), 0, 'restricted metadata: ' + host.path);
     assert.equal(await page.getByText('Data flows & health', { exact: true }).count(), 0, 'restricted metadata: ' + host.path);
+    for (const [href, group, label] of [
+      ['firebase-database.html', 'demos', 'Real-time database'],
+      ['webhooks.html', 'settings', 'Webhook inbox'],
+    ]) {
+      const link = page.locator('.dashboard-sidebar-nav a[href$="' + href + '"]');
+      assert.equal(await link.count(), 1, host.path + ': no duplicate ' + href);
+      assert.equal(await link.textContent(), label, host.path + ': canonical label');
+      assert.equal(await link.evaluate((node) => node.closest('[data-group]')?.getAttribute('data-group')),
+        group, host.path + ': direct group placement');
+    }
     const links = await page.locator('.dashboard-sidebar-nav a').evaluateAll((nodes) => nodes.map((node) => new URL(node.href).pathname));
     assert.ok(links.every((path) => path.startsWith('/profile-viewer/')), host.path + ': nested paths');
     if (host.mode === 'contact-centre-offcanvas') {
