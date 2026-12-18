@@ -138,7 +138,7 @@ async function run() {
     await f.page.keyboard.press('Escape');
     assert.equal(f.calls.filter(call => call.method === 'POST').length, 0);
     await f.submit();
-    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus').textContent.startsWith('Profile ready:'));
+    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus')?.textContent.startsWith('Profile ready:'));
     assert.equal(f.calls.filter(call => call.body?.action === 'reserve').length, 1);
     assert.equal(f.calls.filter(call => call.body?.action === 'commit').length, 1);
     assert.deepEqual(f.calls.filter(call => call.path === '/api/profile/table').map(call => call.namespace), ['email', 'ecid']);
@@ -148,23 +148,23 @@ async function run() {
   f = await fixture({ wrongField: true });
   try {
     await f.submit();
-    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus').textContent.includes('writable fields differ'));
+    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus')?.textContent.includes('writable fields differ'));
     assert.equal(await f.page.evaluate(() => window.fixture.loads), 0);
     f.uncorrupt();
     await f.open();
     await f.page.locator('#aepDemoGenerationRecover').click();
-    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus').textContent.startsWith('Profile ready:'));
+    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus')?.textContent.startsWith('Profile ready:'));
     assert.equal(f.calls.filter(call => call.body?.action === 'commit').length, 1);
   } finally { await f.close(); }
   for (const mode of ['lostReservation', 'lostCommit']) {
     f = await fixture({ [mode]: true });
     try {
       await f.submit();
-      await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus').textContent.includes('Receipt retained'));
+      await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus')?.textContent.includes('Receipt retained'));
       await f.page.reload();
       await f.open();
       await f.page.locator('#aepDemoGenerationRecover').click();
-      await f.page.waitForFunction(() => /Profile ready:|still processing/.test(document.getElementById('aepDemoGenerationStatus').textContent));
+      await f.page.waitForFunction(() => /Profile ready:|still processing/.test(document.getElementById('aepDemoGenerationStatus')?.textContent));
       assert.equal(f.calls.filter(call => call.body?.action === 'reserve').length, 1);
       assert.equal(f.calls.filter(call => call.body?.action === 'commit').length, mode === 'lostCommit' ? 1 : 0);
     } finally { await f.close(); }
@@ -179,7 +179,7 @@ async function run() {
   f = await fixture({ changedEdgeOnReserve: true });
   try {
     await f.submit();
-    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus').textContent.includes('Receipt retained'));
+    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus')?.textContent.includes('Receipt retained'));
     assert.equal(f.calls.filter(call => call.body?.action === 'reserve').length, 1);
     assert.equal(f.calls.filter(call => call.body?.action === 'commit').length, 0,
       'A datastream change after reservation cannot commit the stale identity');
@@ -187,7 +187,7 @@ async function run() {
   f = await fixture({ wrongIdentity: true });
   try {
     await f.submit();
-    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus').textContent.includes('different identity'));
+    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus')?.textContent.includes('different identity'));
     assert.equal(await f.page.evaluate(() => window.fixture.loads), 0);
     assert.equal(f.calls.filter(call => call.body?.action === 'commit').length, 1);
   } finally { await f.close(); }
@@ -221,7 +221,7 @@ async function runLegacy() {
     const original = await f.page.evaluate(() => sessionStorage.getItem('lloyds-demo-registration-v1:apalmer'));
     assert.equal(await f.page.locator('#aepDemoGenerationSubmit').isDisabled(), true);
     await f.page.locator('#aepDemoGenerationRecover').click();
-    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus').textContent.includes('still processing'));
+    await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus')?.textContent.includes('still processing'));
     assert.equal(f.calls.filter(call => call.method !== 'GET').length, 0);
     assert.equal(await f.page.evaluate(() => sessionStorage.getItem('lloyds-demo-registration-v1:apalmer')), original);
     await f.page.reload();
