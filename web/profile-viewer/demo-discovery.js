@@ -52,6 +52,33 @@
     parent.appendChild(link);
   }
 
+  function entryHeading(tag, label, record) {
+    var icons = {
+      '/profile-viewer/social/facebook.html': 'facebook',
+      '/profile-viewer/social/linkedin.html': 'linkedin',
+      '/profile-viewer/social/tiktok.html': 'tiktok',
+      '/profile-viewer/ipad-demo.html': 'tablet',
+      '/profile-viewer/call-centre-demo-v1.html': 'contact-centre',
+    };
+    var icon = record && icons[record.route];
+    if (!icon) return node(tag, label);
+    var heading = node(tag, '', 'demo-discovery-entry-heading');
+    var badge = node('span', '', 'demo-discovery-entry-icon');
+    badge.setAttribute('aria-hidden', 'true');
+    if (['facebook', 'linkedin', 'tiktok'].indexOf(icon) !== -1) {
+      badge.classList.add('demo-discovery-entry-icon--brand');
+      var image = node('img', '', 'demo-discovery-entry-brand');
+      image.src = 'images/ecosystem-vendor-logos/' + icon + '.svg';
+      image.alt = '';
+      badge.appendChild(image);
+    } else {
+      badge.appendChild(node('span', '', 'demo-discovery-entry-mark demo-discovery-entry-mark--' + icon));
+    }
+    heading.appendChild(badge);
+    heading.appendChild(node('span', label));
+    return heading;
+  }
+
   function applyView() {
     results.dataset.view = view;
     viewButtons.forEach(function (button) {
@@ -103,13 +130,13 @@
     groups.forEach(function (group) {
       var grouped = collection === 'customer-demos' || group.grouped;
       var card = node('article', '', 'demo-discovery-card');
-      card.appendChild(node('h3', group.label));
+      card.appendChild(entryHeading('h3', group.label, grouped ? null : group.records[0]));
       if (grouped) {
         card.appendChild(node('p', group.records.length + ' matching launch variant' + (group.records.length === 1 ? '' : 's'), 'demo-discovery-count'));
       }
       group.records.forEach(function (record) {
         var destination = node('section', '', 'demo-discovery-destination');
-        if (grouped) destination.appendChild(node('h4', record.label));
+        if (grouped) destination.appendChild(entryHeading('h4', record.label, record));
         destination.appendChild(node('p', record.purpose));
         var details = [record.subtype, record.channel, record.provider, record.recipeId];
         if (record.demoMeta && record.demoMeta.owners) details.push('Owner: ' + record.demoMeta.owners.join(', '));

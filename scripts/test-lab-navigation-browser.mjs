@@ -13,6 +13,10 @@ const assets = new Map(await Promise.all(
   ['aep-lab-nav.js', 'aep-lab-nav-data.js', 'aep-theme.js', 'style.css', 'home.css',
     'aep-theme.css', 'aep-head-sync.js', 'aep-theme-prefs.js', 'aep-theme-palettes.css',
     'recent-access.js', 'demo-discovery.js', 'demo-discovery.css',
+    'images/ecosystem-vendor-logos/facebook.svg', 'images/ecosystem-vendor-logos/linkedin.svg',
+    'images/ecosystem-vendor-logos/tiktok.svg',
+    'vendor/spectrum-workflow-icons/S2_Icon_DeviceTablet_20_N.svg',
+    'vendor/spectrum-workflow-icons/S2_Icon_CallCenter_20_N.svg',
     'gmail-engagement.js', 'gmail-engagement.css'].map(async (name) => [name, await readFile(new URL(name, ui), 'utf8')]),
 ));
 const logo = await readFile(new URL('images/adobe-brand-mark.png', ui));
@@ -73,7 +77,11 @@ try {
     if (url.pathname === '/profile-viewer/images/adobe-brand-mark.png') {
       return route.fulfill({ contentType: 'image/png', body: logo });
     }
-    if (assets.has(name)) return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: assets.get(name) });
+    const asset = assets.has(name) ? name : url.pathname.replace(/^\/profile-viewer\//, '');
+    if (assets.has(asset)) return route.fulfill({
+      contentType: asset.endsWith('.svg') ? 'image/svg+xml' : asset.endsWith('.css') ? 'text/css' : 'text/javascript',
+      body: assets.get(asset),
+    });
     if (url.pathname.startsWith('/api/')) unexpectedApi.push(url.pathname);
     return route.abort('blockedbyclient');
   });
@@ -309,6 +317,16 @@ try {
   assert.equal(await banner.locator('.dashboard-hero-subtitle').count(), 1);
   const controls = page.getByRole('region', { name: 'Discovery controls', exact: true });
   assert.equal(await controls.count(), 1);
+  const imageHostingSource = await readFile(new URL('image-hosting.html', ui), 'utf8');
+  for (const [view, imageHostingId] of [['Tiles', 'ihGridView'], ['List', 'ihListView']]) {
+    const sourceSvg = new RegExp('id="' + imageHostingId + '"[^>]*>\\s*(<svg[^>]*>)([\\s\\S]*?)</svg>').exec(imageHostingSource);
+    const button = page.getByRole('button', { name: view, exact: true });
+    assert.equal(await button.locator('svg').getAttribute('aria-hidden'), 'true');
+    assert.equal(await button.locator('svg').getAttribute('focusable'), 'false');
+    const expected = await page.evaluate((svg) => new DOMParser().parseFromString(svg, 'text/html')
+      .querySelector('svg').innerHTML, sourceSvg[1] + sourceSvg[2] + '</svg>');
+    assert.equal(await button.locator('svg').innerHTML(), expected, view + ': exact Image hosting geometry');
+  }
   for (const selector of ['.demo-discovery-tabs', '#demoDiscoveryFilters', '.demo-discovery-advanced',
     '.demo-discovery-view', '#demoDiscoveryPreferenceError', '#demoDiscoveryStatus',
     '#demoDiscoveryInventoryError', '#demoDiscoveryRetry']) {
@@ -539,6 +557,26 @@ try {
   const reusableVariants = await page.locator('.demo-discovery-destination').count();
   assert.equal(await page.locator('.demo-discovery-card').count(), reusableVariants - 2,
     'only the three Social destinations consolidate; other reusable cards are unchanged');
+  for (const [href, icon] of [['ipad-demo.html', 'DeviceTablet'], ['call-centre-demo-v1.html', 'CallCenter']]) {
+    const card = page.locator('.demo-discovery-card').filter({ has: page.locator('a[href="' + href + '"]') });
+    const mark = card.locator('h3 .demo-discovery-entry-mark');
+    assert.equal(await mark.count(), 1, 'one distinct Spectrum entry icon for ' + href);
+    assert.match(await mark.evaluate((element) => getComputedStyle(element).maskImage),
+      new RegExp('S2_Icon_' + icon + '_20_N\\.svg'));
+    assert.equal(await card.locator('.demo-discovery-entry-icon').getAttribute('aria-hidden'), 'true');
+  }
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1800 : 1000 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => window.AepTheme.setMode(value), theme);
+      for (const view of ['Tiles', 'List']) {
+        await page.getByRole('button', { name: view, exact: true }).click();
+        if (process.env.DEMO_DISCOVERY_SCREENSHOTS) {
+          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS, `reusable-icons-${width}-${theme}-ocean-warm-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
+        }
+      }
+    }
+  }
   await page.locator('#demoDiscoverySearch').fill('Social');
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: width === 1440 ? 1800 : 1000 });
@@ -554,7 +592,19 @@ try {
         for (const destination of await socialCard.locator('.demo-discovery-destination').all()) {
           assert.match(await destination.locator('p').textContent(), /Presenter mock.*real social activation are not established/);
           assert.match(await destination.locator('small').textContent(), /Experimental/);
+          const image = destination.locator('.demo-discovery-entry-brand');
+          await image.evaluate((element) => element.decode());
+          assert.equal(await image.getAttribute('alt'), '');
+          assert.equal(await image.locator('..').getAttribute('aria-hidden'), 'true');
+          assert.deepEqual(await image.evaluate((element) => ({
+            loaded: element.complete && element.naturalWidth > 0,
+            filter: getComputedStyle(element).filter,
+            width: element.getBoundingClientRect().width >= 16,
+          })), { loaded: true, filter: 'none', width: true }, 'source-colour brand mark is decorative, loaded and legible');
         }
+        assert.deepEqual(await socialCard.locator('.demo-discovery-entry-brand').evaluateAll((images) =>
+          images.map((image) => image.getAttribute('src'))),
+        ['facebook', 'linkedin', 'tiktok'].map((brand) => 'images/ecosystem-vendor-logos/' + brand + '.svg'));
         assert.equal(await socialCard.evaluate((element) => {
           const box = element.getBoundingClientRect();
           return box.left >= 0 && box.right <= innerWidth && element.scrollWidth <= element.clientWidth + 1 &&

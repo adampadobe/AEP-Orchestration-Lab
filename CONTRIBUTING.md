@@ -642,6 +642,13 @@ tokens). If you work on anything in `web/profile-viewer/`, follow the
    still the final stylesheet.
    The reusable Social presenter mocks share one card while retaining separate
    eligible destination links, experimental disclosures and launch-variant counts.
+   Discovery reuses the local Simple Icons brand silhouettes from
+   `images/ecosystem-vendor-logos/` for Social and the vendored Spectrum 2
+   DeviceTablet/CallCenter artwork for reusable device/contact-centre entries.
+   Brand marks retain their source geometry/colours on a neutral light badge;
+   Spectrum marks inherit theme tokens. Visible entry names remain the
+   accessible labels. Tiles/List reuses Image hosting's grid/list SVG geometry
+   without replacing the visible labels or pressed-state behavior.
 
 6. **Load shared scripts at the end of `<body>`:**
 
