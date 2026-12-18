@@ -14,6 +14,16 @@
   var status = document.getElementById('demoDiscoveryStatus');
   var inventoryError = document.getElementById('demoDiscoveryInventoryError');
   var retry = document.getElementById('demoDiscoveryRetry');
+  var preferenceError = document.getElementById('demoDiscoveryPreferenceError');
+  var viewButtons = document.querySelectorAll('[data-discovery-view]');
+  var viewKey = 'aepDemoDiscoveryView';
+  var view = 'tiles';
+  try {
+    if (localStorage.getItem(viewKey) === 'list') view = 'list';
+  } catch (error) {
+    preferenceError.hidden = false;
+    preferenceError.textContent = 'Your view preference could not be read. Tiles is the default.';
+  }
   var labels = { 'customer-demos': 'Customer demos', 'reusable-experiences': 'Reusable experiences', 'demo-recipes': 'Demo recipes' };
   if (!labels[collection]) collection = 'customer-demos';
   if (params.get('recipe')) recipe.dataset.initial = params.get('recipe');
@@ -42,8 +52,15 @@
     parent.appendChild(link);
   }
 
+  function applyView() {
+    results.dataset.view = view;
+    viewButtons.forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.dataset.discoveryView === view));
+    });
+  }
+
   function render() {
-    if (!window.AepLabNav || !window.AepNavInDev) return;
+    if (!window.AepLabNav || !window.AepNavInDev || !window.AepLabNavData) return;
     var api = window.AepLabNav;
     var records = api.getDestinations({ includeFiltered: browsePermitted }).filter(function (record) {
       return record.collection === collection &&
@@ -55,7 +72,14 @@
     options(recipe, records.map(function (record) { return record.recipeId; }));
     var query = search.value.trim().toLowerCase();
     var sandbox = window.AepGlobalSandbox && window.AepGlobalSandbox.getSandboxName
-      ? window.AepGlobalSandbox.getSandboxName() : localStorage.getItem('aepGlobalSandboxName');
+      ? window.AepGlobalSandbox.getSandboxName() : '';
+    if (!sandbox) {
+      try { sandbox = localStorage.getItem('aepGlobalSandboxName'); }
+      catch (error) {
+        preferenceError.hidden = false;
+        preferenceError.textContent = 'Local preferences are unavailable. Current-sandbox filtering requires a selected sandbox.';
+      }
+    }
     records = records.filter(function (record) {
       var meta = record.demoMeta || {};
       var text = [record.label, record.brand, record.purpose, record.channel, record.recipeId].concat(record.aliases || []).join(' ').toLowerCase();
@@ -66,35 +90,49 @@
         (!sandboxOnly.checked || (sandbox && (meta.sandboxes || []).indexOf(sandbox) !== -1));
     });
     results.replaceChildren();
-    records.forEach(function (record) {
+    var groups = collection === 'customer-demos' ? window.AepLabNavData.customerGroups(records)
+      : records.map(function (record) { return { label: record.label, records: [record] }; });
+    groups.forEach(function (group) {
       var card = node('article', '', 'demo-discovery-card');
-      card.appendChild(node('h3', record.label));
-      card.appendChild(node('p', record.purpose));
-      var details = [record.subtype, record.channel, record.provider, record.recipeId];
-      if (record.demoMeta && record.demoMeta.owners) details.push('Owner: ' + record.demoMeta.owners.join(', '));
-      if (record.inDevelopment) details.push('Experimental');
-      card.appendChild(node('small', details.filter(Boolean).join(' / ')));
-      var links = node('nav');
-      links.setAttribute('aria-label', record.label + ' actions');
-      if (record.subtype === 'recipe') {
-        card.appendChild(node('p', record.recipeId === 'loyalty.v1'
-          ? 'Real member state, explicit signup and Spend purchases; Journey Content Cards and Featured Offers remain independent.'
-          : 'Response-driven web placement rendering with explicit surfaces; local previews are not Adobe decisions.'));
-        var previews = api.getDestinations().filter(function (item) {
-          return item.collection === 'customer-demos' && item.recipeId === record.recipeId;
-        });
-        previews.forEach(function (preview) { appendLink(links, preview.href, 'Reference preview: ' + preview.label); });
-        appendLink(links, 'brand-scraper.html?recipe=' + encodeURIComponent(record.recipeId), 'Create from recipe');
-        card.appendChild(node('small', 'Sandbox bindings, content publication and runtime acceptance are separate steps. No preview sends automatically.'));
-      } else {
-        appendLink(links, record.href, 'Open ' + (record.channel || 'demo'));
-        if (record.recipeId) appendLink(links, '?collection=demo-recipes&recipe=' + encodeURIComponent(record.recipeId), 'About this recipe');
+      card.appendChild(node('h3', group.label));
+      if (collection === 'customer-demos') {
+        card.appendChild(node('p', group.records.length + ' matching launch variant' + (group.records.length === 1 ? '' : 's'), 'demo-discovery-count'));
       }
-      card.appendChild(links);
+      group.records.forEach(function (record) {
+        var destination = node('section', '', 'demo-discovery-destination');
+        if (collection === 'customer-demos') destination.appendChild(node('h4', record.label));
+        destination.appendChild(node('p', record.purpose));
+        var details = [record.subtype, record.channel, record.provider, record.recipeId];
+        if (record.demoMeta && record.demoMeta.owners) details.push('Owner: ' + record.demoMeta.owners.join(', '));
+        if (record.inDevelopment) details.push('Experimental');
+        destination.appendChild(node('small', details.filter(Boolean).join(' / ')));
+        var links = node('nav');
+        links.setAttribute('aria-label', record.label + ' actions');
+        if (record.subtype === 'recipe') {
+          destination.appendChild(node('p', record.recipeId === 'loyalty.v1'
+            ? 'Real member state, explicit signup and Spend purchases; Journey Content Cards and Featured Offers remain independent.'
+            : 'Response-driven web placement rendering with explicit surfaces; local previews are not Adobe decisions.'));
+          var previews = api.getDestinations().filter(function (item) {
+            return item.collection === 'customer-demos' && item.recipeId === record.recipeId;
+          });
+          previews.forEach(function (preview) { appendLink(links, preview.href, 'Reference preview: ' + preview.label); });
+          appendLink(links, 'brand-scraper.html?recipe=' + encodeURIComponent(record.recipeId), 'Create from recipe');
+          destination.appendChild(node('small', 'Sandbox bindings, content publication and runtime acceptance are separate steps. No preview sends automatically.'));
+        } else {
+          appendLink(links, record.href, 'Open ' + record.label + ' (' + (record.channel || 'demo') + ')');
+          if (record.recipeId) appendLink(links, '?collection=demo-recipes&recipe=' + encodeURIComponent(record.recipeId), 'About this recipe');
+        }
+        destination.appendChild(links);
+        card.appendChild(destination);
+      });
       results.appendChild(card);
     });
     status.textContent = records.length
-      ? labels[collection] + ': ' + records.length + ' permitted launch variants. ' + (browsePermitted ? 'Personal owner/hide filters ignored in this view.' : 'Saved visibility preferences apply.')
+      ? labels[collection] + ': ' + (collection === 'customer-demos'
+        ? groups.length + ' customer group' + (groups.length === 1 ? '' : 's') + ' / ' : '') +
+        records.length + ' matching permitted ' + (collection === 'demo-recipes' ? 'recipe' : 'launch variant') +
+        (records.length === 1 ? '' : 's') + '. ' +
+        (browsePermitted ? 'Personal owner/hide filters ignored in this view.' : 'Saved visibility preferences apply.')
       : 'No matches. Clear filters or browse permitted demos. Experimental capabilities remain opt-in; access restrictions always apply.';
     var state = api.getInventoryState();
     inventoryError.hidden = state.status !== 'error';
@@ -107,6 +145,20 @@
       else link.removeAttribute('aria-current');
     });
   }
+  viewButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      view = button.dataset.discoveryView;
+      applyView();
+      try {
+        localStorage.setItem(viewKey, view);
+        preferenceError.hidden = true;
+      } catch (error) {
+        preferenceError.hidden = false;
+        preferenceError.textContent = 'This view is active, but your preference could not be saved for next time.';
+      }
+    });
+  });
+  applyView();
   form.addEventListener('submit', function (event) { event.preventDefault(); });
   form.addEventListener('input', function (event) { if (event.target !== experimental) render(); });
   form.addEventListener('reset', function () { window.setTimeout(render, 0); });

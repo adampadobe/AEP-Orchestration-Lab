@@ -1,6 +1,15 @@
 (function () {
   'use strict';
 
+  function updateDiagnosticsShortcut() {
+    var link = document.getElementById('gmail-diagnostics-link');
+    var nav = window.AepLabNav;
+    var record = nav && nav.findDestination('gmail-diagnostics.html');
+    link.hidden = !(record && nav.isEligible(record));
+  }
+  window.addEventListener('aep-lab-nav-updated', updateDiagnosticsShortcut);
+  updateDiagnosticsShortcut();
+
   var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
   ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval']).forEach(function (id) { el[id] = document.getElementById(id); });

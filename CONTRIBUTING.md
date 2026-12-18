@@ -608,11 +608,32 @@ tokens). If you work on anything in `web/profile-viewer/`, follow the
      <div class="dashboard-main-wrap">
        <header class="dashboard-topbar">...</header>
        <main class="dashboard-main">
+         <section class="dashboard-hero dashboard-hero--page-banner" aria-labelledby="pageHeading">
+           <div class="dashboard-hero-inner">
+             <header class="dashboard-hero-header">
+               <h2 id="pageHeading" class="dashboard-hero-title">Page title</h2>
+               <p class="dashboard-hero-subtitle">Explain the page's purpose.</p>
+             </header>
+           </div>
+         </section>
          <!-- your content -->
        </main>
      </div>
    </div>
    ```
+
+   **Every new standalone Lab tool/workflow page must use this shared page
+   banner**, as in `web/profile-viewer/index.html`. Its existing `home.css` and
+   `aep-theme.css` rules provide the full-width rounded, bordered/shadowed surface
+   and centered title/purpose copy in both themes. Use a unique heading ID per
+   page. Do not copy the styles into feature CSS or substitute an unstyled heading.
+   Branded customer experience previews and embedded setup panels are not Lab
+   workflow pages and must retain their own layouts.
+
+   Include new workflow pages in the shared-banner structural cases in
+   `scripts/lab-navigation.test.mjs` and verify their real shared styles in both
+   themes at desktop and small viewport sizes. Discovery's fixture browser
+   acceptance demonstrates this without running customer scripts or Adobe calls.
 
 6. **Load shared scripts at the end of `<body>`:**
 

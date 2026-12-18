@@ -34,6 +34,7 @@
             <button type="button" class="btn" id="gmail-refresh" disabled>Refresh status</button>
             <button type="button" class="btn" id="gmail-reconcile-credential" hidden disabled>Recover credential transition</button>
             <a href="home.html">Sign in to the Lab</a>
+            <a id="gmail-diagnostics-link" href="gmail-diagnostics.html" hidden>Gmail diagnostics</a>
           </div>
           <p>Disconnect and Google revocation are unavailable during this pilot. Existing Google grants are not revoked by the Lab.</p>
           <p id="gmail-credential-recovery-help" hidden>Recovery can cancel safely fenced connection and invalid-grant attempts or finish safe local outcomes. Sent revocations, pending disconnects and older transitions stay locked, even if Google accepted the revocation. A timeout or retry does not prove safety.</p>
@@ -87,8 +88,8 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261207"></script>
+  <script src="gmail-engagement.js?v=20261218-inbox-nav"></script>
   <script defer src="aep-theme.js"></script>
-  <script defer src="aep-lab-nav.js?v=canonical-demo-recipes-v1"></script>
+  <script defer src="aep-lab-nav.js?v=20261218-nav-continuity"></script>
 </body>
 </html>

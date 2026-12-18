@@ -3,23 +3,42 @@
  * shared styles, but does not execute customer runtimes or contact Adobe/Firebase.
  */
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { chromium } from 'playwright';
 
 const ui = new URL('../web/profile-viewer/', import.meta.url);
 const ledger = JSON.parse(await readFile(new URL('../docs/lab-navigation-hosts.json', import.meta.url), 'utf8'));
 const assets = new Map(await Promise.all(
   ['aep-lab-nav.js', 'aep-lab-nav-data.js', 'aep-theme.js', 'style.css', 'home.css',
-    'aep-theme.css', 'recent-access.js', 'demo-discovery.js', 'demo-discovery.css'].map(async (name) => [name, await readFile(new URL(name, ui), 'utf8')]),
+    'aep-theme.css', 'recent-access.js', 'demo-discovery.js', 'demo-discovery.css',
+    'gmail-engagement.js', 'gmail-engagement.css'].map(async (name) => [name, await readFile(new URL(name, ui), 'utf8')]),
 ));
+const logo = await readFile(new URL('images/adobe-brand-mark.png', ui));
 const browser = await chromium.launch({ headless: true });
+let releaseManifest;
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   let manifestFails = false;
+  let manifestConflicts = false;
+  let manifestGate = null;
   const generated = {
     fileSlug: 'navigation-fixture', label: 'Navigation fixture', href: 'fixture-demo.html',
-    demoMeta: { owners: ['fixture'] }, variants: [{ href: 'fixture-mobile-demo.html', channel: 'Mobile' }],
+    demoMeta: { owners: ['fixture'], sandboxes: ['fixture-sandbox'] },
+    variants: [{ href: 'fixture-mobile-demo.html', channel: 'Mobile' }],
   };
+  const restricted = { fileSlug: 'restricted-fixture', customerName: 'Restricted fixture',
+    href: 'restricted-fixture-demo.html', onlyUserEmails: ['restricted@example.test'],
+    demoMeta: { owners: ['restricted-fixture-owner'] } };
+  // Public legacy manifest shape: the same destination also exists in static NAV.
+  const legacyOverlaps = [
+    { id: 'demoScrapeVuseItalia', label: 'Vuse Italia', fileSlug: 'vuse-italia',
+      href: 'vuse-italia-demo.html', customerName: 'Vuse Italia', inDevelopment: false,
+      demoMeta: { owners: ['apalmer'], source: 'brand_scraper', sandboxes: ['apalmer'] } },
+    { id: 'demoScrapeSkyNews', label: 'Sky News', fileSlug: 'sky-news',
+      href: 'sky-news-demo.html', customerName: 'Sky News', inDevelopment: false,
+      demoMeta: { owners: ['kirkham'], source: 'brand_scraper', sandboxes: ['kirkham'] } },
+  ];
   await context.addInitScript(() => {
     localStorage.setItem('aepDemoNavVisibility', 'all');
     localStorage.setItem('aepShowInDevCapabilities___default__', '1');
@@ -29,19 +48,33 @@ try {
     window.firebase = { auth: () => auth };
   });
   const errors = [];
+  const unexpectedApi = [];
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
+    if (url.hostname !== 'nav.test') return route.abort('blockedbyclient');
+    if (route.request().method() !== 'GET') {
+      unexpectedApi.push(route.request().method() + ' ' + url.pathname);
+      return route.abort('blockedbyclient');
+    }
     const name = url.pathname.split('/').pop();
     if (name === 'brand-scraper-demo-nav.json') {
-      return route.fulfill(manifestFails ? { status: 503, body: 'unavailable' } : { json: { entries: [generated] } });
+      if (manifestGate) await manifestGate;
+      return route.fulfill(manifestFails ? { status: 503, body: 'unavailable' } : {
+        json: { entries: [generated, restricted, ...legacyOverlaps, ...(manifestConflicts
+          ? [{ href: 'vuse-italia-demo.html', customerName: 'Conflicting fixture' }] : [])] },
+      });
     }
     if (url.pathname === '/api/lab/workspace-profile') {
       return route.fulfill({ json: { profile: { firstName: 'Navigation', lastName: 'Fixture' } } });
     }
+    if (url.pathname === '/profile-viewer/images/adobe-brand-mark.png') {
+      return route.fulfill({ contentType: 'image/png', body: logo });
+    }
     if (assets.has(name)) return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: assets.get(name) });
-    return route.fulfill({ body: '' });
+    if (url.pathname.startsWith('/api/')) unexpectedApi.push(url.pathname);
+    return route.abort('blockedbyclient');
   });
 
   for (const host of ledger.hosts.filter((entry) => !entry.mode.startsWith('excluded-'))) {
@@ -98,6 +131,148 @@ try {
     assert.equal(await page.locator('.dashboard-nav-tooltip').count(), 1, host.path + ': no tooltip leak');
   }
 
+  const continuityHtml = `<!doctype html><html><head>
+    <link rel="stylesheet" href="/profile-viewer/style.css"><link rel="stylesheet" href="/profile-viewer/home.css">
+    <link rel="stylesheet" href="/profile-viewer/aep-theme.css"><script id="aepLabUsageTelemetryScript"></script>
+    </head><body class="home-dashboard-concierge"><div class="dashboard-shell">
+    <aside class="dashboard-sidebar" aria-label="Primary"></aside><div class="dashboard-main-wrap">
+    <main style="min-height:2200px">Fixture-only continuity page</main></div></div>
+    <script src="/profile-viewer/aep-theme.js"></script><script src="/profile-viewer/aep-lab-nav.js"></script></body></html>`;
+  for (const name of ['schema-viewer.html', 'journeys.html']) {
+    await page.route('http://nav.test/profile-viewer/' + name + '*',
+      (route) => route.fulfill({ contentType: 'text/html', body: new URL(route.request().url()).searchParams.has('hidden')
+        ? continuityHtml.replace('class="dashboard-sidebar" aria-label="Primary"', 'class="dashboard-sidebar" aria-label="Primary" style="display:none"')
+        : continuityHtml }));
+  }
+  await page.addInitScript(() => {
+    function firstPaint() {
+      const nav = document.querySelector('.dashboard-sidebar-nav');
+      if (nav) window.fixtureNavFirstPaint = nav.scrollTop;
+      else requestAnimationFrame(firstPaint);
+    }
+    requestAnimationFrame(firstPaint);
+  });
+  const navTop = () => page.locator('.dashboard-sidebar-nav').evaluate((nav) => nav.scrollTop);
+  for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({ width: 1440, height: 520 });
+    await page.emulateMedia({ reducedMotion: theme === 'dark' ? 'reduce' : 'no-preference' });
+    await page.goto('http://nav.test/profile-viewer/schema-viewer.html');
+    await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+    await page.evaluate((value) => window.AepTheme.setMode(value), theme);
+    const architecture = page.locator('[data-group="architecture"] > button');
+    if (await architecture.getAttribute('aria-expanded') === 'true') await architecture.click();
+    const before = await page.locator('.dashboard-sidebar-nav').evaluate(async (nav) => {
+      const target = nav.querySelector('a[href="journeys.html"]');
+      nav.scrollTop += target.getBoundingClientRect().top - nav.getBoundingClientRect().top - 60;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return nav.scrollTop;
+    });
+    assert.ok(before > 100, 'fixture actually scrolls the shared sidebar');
+    manifestGate = new Promise((resolve) => { releaseManifest = resolve; });
+    await page.getByRole('link', { name: 'AJO Journeys', exact: true }).click();
+    await page.waitForFunction(() => window.AepLabNav && document.querySelector('.dashboard-sidebar-nav'));
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    assert.ok(Math.abs(await navTop() - before) <= 1, theme + ': navigation keeps sidebar position before inventory');
+    assert.ok(Math.abs(await page.evaluate(() => window.fixtureNavFirstPaint) - before) <= 1,
+      theme + ': first painted navigation is already restored');
+    assert.equal(await architecture.getAttribute('aria-expanded'), 'false', 'intentional collapsed group survives navigation');
+    assert.equal(await page.locator('.dashboard-sidebar-nav a[aria-current="page"]').textContent(), 'AJO Journeys');
+    const changed = await page.locator('.dashboard-sidebar-nav').evaluate((nav) => {
+      nav.scrollTop += 30;
+      return nav.scrollTop;
+    });
+    await page.locator('.dashboard-main-wrap').evaluate((main) => { main.scrollTop = 180; });
+    assert.equal(await page.locator('.dashboard-main-wrap').evaluate((main) => main.scrollTop), 180,
+      'fixture actually scrolls main content independently');
+    releaseManifest();
+    releaseManifest = null;
+    manifestGate = null;
+    await page.waitForFunction(() => window.AepLabNav.getInventoryState().status === 'ready');
+    assert.ok(Math.abs(await navTop() - changed) <= 1, 'async inventory keeps newer user scroll, not the saved arrival position');
+    assert.equal(await page.locator('.dashboard-main-wrap').evaluate((main) => main.scrollTop), 180, 'rebuild never scrolls main content');
+    await page.getByRole('link', { name: 'AJO Journeys', exact: true }).focus();
+    await page.evaluate(() => window.dispatchEvent(new Event('aep-access-scope-change')));
+    assert.equal(await page.locator('.dashboard-sidebar-nav a[aria-current="page"]').evaluate((link) => link === document.activeElement), true);
+    assert.ok(Math.abs(await navTop() - changed) <= 1, 'focus restoration does not scroll the menu');
+    await page.goBack();
+    await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+    assert.ok(Math.abs(await navTop() - changed) <= 1, 'Back keeps the latest shared menu position');
+    await page.goForward();
+    await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+    assert.ok(Math.abs(await navTop() - changed) <= 1, 'Forward keeps the latest shared menu position');
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.evaluate(() => { window.scrollTo(0, 250); });
+    await page.evaluate(() => window.dispatchEvent(new Event('aep-access-scope-change')));
+    assert.equal(await page.evaluate(() => window.scrollY), 250, 'mobile rebuild does not restore desktop position into document scroll');
+    assert.equal(await page.locator('.dashboard-sidebar-nav').evaluate((nav) => getComputedStyle(nav).overflowY), 'visible');
+    await page.setViewportSize({ width: 1440, height: 520 });
+    await page.goto('http://nav.test/profile-viewer/schema-viewer.html?hidden=1');
+    await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+    await page.locator('.dashboard-sidebar').evaluate((sidebar) => { sidebar.style.display = ''; });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.ok(Math.abs(await navTop() - changed) <= 1, 'hidden/deferred sidebar restores only once its own scroll box is visible');
+  }
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await page.setViewportSize({ width: 1440, height: 520 });
+  const unavailableStorage = await page.locator('.dashboard-sidebar-nav').evaluate(async (nav) => {
+    nav.scrollTop = 180;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const before = nav.scrollTop;
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (this === sessionStorage && key === 'aepLabNavScroll_v1') throw new DOMException('Fixture storage unavailable', 'SecurityError');
+      return getItem.call(this, key);
+    };
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    Storage.prototype.getItem = getItem;
+    return { before, after: nav.scrollTop };
+  });
+  assert.ok(unavailableStorage.before > 100, 'unavailable-storage fixture starts at an actual scrolled position');
+  assert.equal(unavailableStorage.after, unavailableStorage.before, 'unavailable tab storage never resets a restored document');
+
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => window.AepTheme.setMode(value), theme);
+    for (const [width, collapsed] of [[1440, false], [1440, true], [390, true]]) {
+      await page.setViewportSize({ width, height: 1000 });
+      if (width === 1440 && await page.locator('.dashboard-sidebar').evaluate((sidebar) =>
+        sidebar.classList.contains('dashboard-sidebar--collapsed')) !== collapsed) {
+        await page.locator('.dashboard-sidebar-toggle').click();
+      }
+      const iconNames = [];
+      for (const [id, label] of [['customer-demos', 'Customer demos'], ['reusable-experiences', 'Reusable experiences'],
+        ['demo-recipes', 'Demo recipes'], ['create-demo', 'Create a demo']]) {
+        const link = page.getByRole('link', { name: label, exact: true });
+        assert.equal(await link.getAttribute('data-aep-destination-id'), id);
+        const icon = await link.locator('svg').evaluate((svg) => ({
+          name: svg.dataset.navSpectrumIcon, width: svg.getBoundingClientRect().width, height: svg.getBoundingClientRect().height,
+          fill: getComputedStyle(svg.querySelector('path')).fill, color: getComputedStyle(svg.closest('a')).color,
+          hidden: svg.getAttribute('aria-hidden'), focusable: svg.getAttribute('focusable'),
+        }));
+        assert.equal(icon.width, width === 390 ? 0 : 16, `${width}/${theme}/${id}: desktop geometry / existing label-only mobile`);
+        assert.equal(icon.height, width === 390 ? 0 : 16, `${width}/${theme}/${id}: desktop geometry / existing label-only mobile`);
+        assert.equal(icon.fill, icon.color, `${width}/${theme}/${id}: inherits link contrast`);
+        assert.equal(icon.hidden, 'true');
+        assert.equal(icon.focusable, 'false');
+        iconNames.push(icon.name);
+      }
+      assert.equal(new Set(iconNames).size, 4, 'four distinct collection icons');
+      if (process.env.NAVIGATION_FOLLOWUP_SCREENSHOTS) {
+        await mkdir(process.env.NAVIGATION_FOLLOWUP_SCREENSHOTS, { recursive: true });
+        await page.locator('[data-group="demos"]').screenshot({
+          path: join(process.env.NAVIGATION_FOLLOWUP_SCREENSHOTS, `collections-${width}-${theme}-${collapsed ? 'collapsed' : 'expanded'}.png`),
+          animations: 'disabled',
+        });
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  if (await page.locator('.dashboard-sidebar').evaluate((sidebar) => sidebar.classList.contains('dashboard-sidebar--collapsed'))) {
+    await page.locator('.dashboard-sidebar-toggle').click();
+  }
+
   await page.waitForFunction(() => window.AepLabNav.getInventoryState().status === 'ready');
   assert.ok(await page.evaluate(() => window.AepLabNav.getDestinations().some((record) => record.href === 'fixture-mobile-demo.html')));
   manifestFails = true;
@@ -112,21 +287,130 @@ try {
     .replace(/<script\b[^>]*src="([^"]*)"[^>]*><\/script>/g, (tag, src) =>
       ['aep-lab-nav.js', 'aep-theme.js', 'demo-discovery.js'].some((name) => src.split('?')[0] === name) ? tag : '');
   const discoveryUrl = 'http://nav.test/profile-viewer/demo-discovery.html?collection=customer-demos';
-  await page.route(discoveryUrl, (route) => route.fulfill({ contentType: 'text/html', body: discoverySource }), { times: 1 });
+  await page.route('http://nav.test/profile-viewer/demo-discovery.html*',
+    (route) => route.fulfill({ contentType: 'text/html', body: discoverySource }));
   await page.goto(discoveryUrl);
   await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  const banner = page.getByRole('region', { name: 'Discover a demo', exact: true });
+  assert.equal(await banner.count(), 1);
+  assert.equal(await banner.locator('.dashboard-hero-inner > .dashboard-hero-header > h2.dashboard-hero-title').textContent(), 'Discover a demo');
+  assert.equal(await banner.locator('.dashboard-hero-subtitle').count(), 1);
+  assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'tiles');
+  assert.equal(await page.getByRole('button', { name: 'Tiles', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#demoDiscoveryOwner option[value="restricted-fixture-owner"]').count(), 0);
+  assert.equal(await page.locator('.demo-discovery-card h3').filter({ hasText: 'Restricted fixture' }).count(), 0);
+  await page.locator('#demoDiscoverySearch').fill('Qatar');
+  assert.equal(await page.locator('.demo-discovery-card').count(), 1);
+  assert.equal(await page.locator('.demo-discovery-card h3').textContent(), 'Qatar Airways');
+  assert.equal(await page.locator('.demo-discovery-destination').count(), 3);
+  assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /1 customer group \/ 3 matching permitted launch variants/);
+  await page.locator('#demoDiscoverySearch').fill('Arm');
+  const armHrefs = await page.locator('.demo-discovery-card').filter({ has: page.getByRole('heading', { name: 'Arm', exact: true, level: 3 }) })
+    .locator('a').evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+  for (const href of ['arm-journey.html', 'armcom-demo.html', 'armcom-demo.html?frame=developer/index.html',
+    'armcom-demo.html?frame=resources/email-nurture.html']) assert.ok(armHrefs.includes(href), href);
   await page.locator('#demoDiscoverySearch').fill('Navigation fixture');
-  assert.equal(await page.locator('.demo-discovery-card').count(), 2, 'generated paired channels');
+  assert.equal(await page.locator('.demo-discovery-card').count(), 1, 'one generated customer');
+  assert.equal(await page.locator('.demo-discovery-destination').count(), 2, 'generated paired channels');
+  await page.locator('#demoDiscoveryOwner').selectOption('fixture');
+  await page.evaluate(() => localStorage.setItem('aepGlobalSandboxName', 'other-sandbox'));
+  await page.locator('#demoDiscoverySandbox').check();
+  assert.equal(await page.locator('.demo-discovery-card').count(), 0, 'undeclared sandbox is not compatible');
+  await page.evaluate(() => localStorage.setItem('aepGlobalSandboxName', 'fixture-sandbox'));
+  await page.locator('#demoDiscoverySandbox').uncheck();
+  await page.locator('#demoDiscoverySandbox').check();
+  assert.equal(await page.locator('.demo-discovery-destination').count(), 2);
   await page.locator('#demoDiscoveryChannel').selectOption('Mobile');
   assert.equal(await page.locator('.demo-discovery-card').count(), 1);
+  assert.equal(await page.locator('.demo-discovery-destination').count(), 1);
+  assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /1 customer group \/ 1 matching permitted launch variant\./);
+  await page.getByRole('button', { name: 'List', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'list');
+  assert.equal(await page.getByRole('button', { name: 'List', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => localStorage.getItem('aepDemoDiscoveryView')), 'list');
+  assert.equal(await page.locator('.demo-discovery-destination').count(), 1, 'layout does not reset filters');
   await page.locator('#demoDiscoverySearch').fill('no-such-navigation-fixture');
   assert.equal(await page.locator('.demo-discovery-card').count(), 0);
   assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /No matches/);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
   await page.waitForFunction(() => document.querySelectorAll('.demo-discovery-card').length > 2);
-  manifestFails = true;
+  assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'list', 'clear filters preserves view');
+  await page.reload();
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'list', 'list persists after reload');
+  await page.getByRole('button', { name: 'Tiles', exact: true }).click();
+  await page.reload();
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'tiles', 'tiles persists after reload');
+  await page.locator('#demoDiscoverySearch').fill('Vuse Italia');
+  assert.equal(await page.locator('.demo-discovery-destination').count(), 1, 'static/generated alias is not a second launch variant');
+  manifestConflicts = true;
   await page.evaluate(() => window.AepLabNav.refreshInventory());
   assert.equal(await page.locator('#demoDiscoveryInventoryError').isVisible(), true);
+  assert.equal(await page.locator('.demo-discovery-destination').count(), 1, 'conflict retains last-known inventory');
+  manifestConflicts = false;
+  await page.evaluate(() => window.AepLabNav.refreshInventory());
+  assert.equal(await page.locator('#demoDiscoveryInventoryError').isVisible(), false);
+  await page.evaluate(() => {
+    localStorage.setItem('aepNavHideInDev_bsDemo_vuse_italia', '1');
+    window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+  });
+  assert.equal(await page.locator('.demo-discovery-card').count(), 0, 'generated hide key also hides its static alias');
+  await page.getByRole('button', { name: 'Browse permitted demos', exact: true }).click();
+  await page.locator('#demoDiscoverySearch').fill('Vuse Italia');
+  assert.equal(await page.locator('.demo-discovery-destination').count(), 1);
+  assert.equal(await page.locator('#demoDiscoveryOwner option[value="restricted-fixture-owner"]').count(), 0,
+    'browse recovery never exposes restricted customer metadata');
+  await page.evaluate(() => localStorage.removeItem('aepNavHideInDev_bsDemo_vuse_italia'));
+  await page.locator('#demoDiscoverySearch').fill('Qatar');
+  const bannerBackgrounds = new Map();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 1800 : 1000 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => window.AepTheme.setMode(value), theme);
+      for (const view of ['Tiles', 'List']) {
+        await page.getByRole('button', { name: view, exact: true }).click();
+        const header = await banner.locator('.dashboard-hero-inner').evaluate((element) => {
+          const style = getComputedStyle(element);
+          const box = element.getBoundingClientRect();
+          const title = element.querySelector('.dashboard-hero-title');
+          const subtitle = element.querySelector('.dashboard-hero-subtitle');
+          return {
+            width: box.width, scroll: element.scrollWidth, client: element.clientWidth,
+            radius: parseFloat(style.borderTopLeftRadius), border: parseFloat(style.borderTopWidth),
+            shadow: style.boxShadow, background: style.backgroundImage,
+            titleAlign: getComputedStyle(title).textAlign, subtitleAlign: getComputedStyle(subtitle).textAlign,
+            titleContained: title.getBoundingClientRect().right <= box.right + 1,
+            subtitleContained: subtitle.getBoundingClientRect().right <= box.right + 1,
+          };
+        });
+        assert.ok(header.width > 0 && header.scroll <= header.client + 1, `${width}/${theme}/${view}: header fits`);
+        assert.ok(header.radius > 0 && header.border > 0 && header.shadow !== 'none', 'shared rounded title surface');
+        assert.notEqual(header.background, 'none', 'shared theme surface is applied');
+        bannerBackgrounds.set(theme, header.background);
+        assert.equal(header.titleAlign, 'center');
+        assert.equal(header.subtitleAlign, 'center');
+        assert.ok(header.titleContained && header.subtitleContained, 'title and purpose stay within the bar');
+        const layout = await page.locator('#demoDiscoveryResults').evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return { width: box.width, scroll: element.scrollWidth, client: element.clientWidth };
+        });
+        assert.ok(layout.width > 0 && layout.scroll <= layout.client + 1, `${width}/${theme}/${view}: no result overflow`);
+        assert.equal(await page.locator('.demo-discovery-destination').count(), 3);
+        if (process.env.DEMO_DISCOVERY_SCREENSHOTS) {
+          await mkdir(process.env.DEMO_DISCOVERY_SCREENSHOTS, { recursive: true });
+          await page.screenshot({ path: join(process.env.DEMO_DISCOVERY_SCREENSHOTS, `discovery-${width}-${theme}-${view.toLowerCase()}.png`), fullPage: true, animations: 'disabled' });
+        }
+      }
+    }
+  }
+  assert.notEqual(bannerBackgrounds.get('light'), bannerBackgrounds.get('dark'), 'shared title surface changes with the explicit theme');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  manifestFails = true;
+  await page.evaluate(() => window.AepLabNav.refreshInventory());
+  assert.equal(await page.evaluate(() => window.AepLabNav.getInventoryState().status), 'error');
+  await page.locator('#demoDiscoveryInventoryError').waitFor({ state: 'visible' });
   manifestFails = false;
   await page.getByRole('button', { name: 'Retry generated inventory' }).click();
   await page.waitForFunction(() => window.AepLabNav.getInventoryState().status === 'ready');
@@ -137,11 +421,99 @@ try {
   await page.locator('#demoDiscoveryExperimental').check();
   assert.equal(await page.evaluate(() => window.AepNavInDev.isInDevCapabilitiesEnabled()), true);
   const recipeUrl = 'http://nav.test/profile-viewer/demo-discovery.html?collection=demo-recipes&recipe=decisioning.v1';
-  await page.route(recipeUrl, (route) => route.fulfill({ contentType: 'text/html', body: discoverySource }), { times: 1 });
   await page.goto(recipeUrl);
   await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
   assert.equal(await page.locator('#demoDiscoveryRecipe').inputValue(), 'decisioning.v1');
   assert.equal(await page.locator('.demo-discovery-card').count(), 1);
+  assert.match(await page.locator('#demoDiscoveryStatus').textContent(), /1 matching permitted recipe\./);
+  await page.goto('http://nav.test/profile-viewer/demo-discovery.html?collection=reusable-experiences');
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  assert.ok(await page.locator('.demo-discovery-card').count() >= 3);
+  assert.equal(await page.locator('.demo-discovery-card h3').filter({ hasText: 'Qatar' }).count(), 0);
+  assert.doesNotMatch(await page.locator('#demoDiscoveryStatus').textContent(), /customer groups/);
+  const inboxLink = page.locator('#demoDiscoveryResults a[href="gmail-engagement.html"]');
+  for (const view of ['Tiles', 'List']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    assert.equal(await inboxLink.count(), 1, 'inbox is a single reusable experience in ' + view);
+    assert.match(await inboxLink.textContent(), /Demo inbox engagement \(Email\)/);
+  }
+  assert.equal(await page.locator('.dashboard-sidebar-nav a[href$="gmail-engagement.html"]').count(), 0,
+    'inbox is reached through reusable experiences, not a duplicated Journeys link');
+  await page.evaluate(() => {
+    localStorage.setItem('aepNavHideInDev_gmailEngagement', '1');
+    window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+  });
+  assert.equal(await inboxLink.count(), 0, 'legacy inbox hide preference still applies');
+  await page.evaluate(() => {
+    localStorage.removeItem('aepNavHideInDev_gmailEngagement');
+    window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+  });
+  assert.equal(await inboxLink.count(), 1);
+  const engagementSource = (await readFile(new URL('gmail-engagement.html', ui), 'utf8'))
+    .replace(/<script\b[^>]*src="([^"]*)"[^>]*><\/script>/g, (tag, src) =>
+      ['aep-lab-nav.js', 'aep-theme.js', 'gmail-engagement.js'].some((name) => src.split('?')[0] === name) ? tag : '');
+  await page.route('http://nav.test/profile-viewer/gmail-engagement.html',
+    (route) => route.fulfill({ contentType: 'text/html', body: engagementSource }));
+  await page.goto('http://nav.test/profile-viewer/gmail-engagement.html');
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  const diagnosticsLink = page.locator('#gmail-diagnostics-link');
+  assert.equal(await diagnosticsLink.count(), 1, 'one diagnostics shortcut');
+  assert.equal(await diagnosticsLink.getAttribute('href'), 'gmail-diagnostics.html');
+  assert.equal(await diagnosticsLink.isVisible(), true);
+  assert.equal(await page.locator('#gmail-connect').isDisabled(), true, 'fixture does not initialize Gmail auth or actions');
+  assert.match(await page.locator('#gmail-auth-status').textContent(), /unavailable/);
+  for (const [key, value, event] of [
+    ['aepNavHideInDev_gmailDiagnostics', '1', 'aep-nav-indev-visibility-change'],
+    ['aepNavShow_nav:/profile-viewer/gmail-diagnostics.html', '0', 'aep-nav-indev-visibility-change'],
+    ['aepAccessMode', 'workspace', 'aep-access-scope-change'],
+  ]) {
+    const previous = await page.evaluate((name) => localStorage.getItem(name), key);
+    await page.evaluate(({ key, value, event }) => {
+      localStorage.setItem(key, value);
+      window.dispatchEvent(new Event(event));
+    }, { key, value, event });
+    assert.equal(await diagnosticsLink.isVisible(), false, key + ': shortcut respects diagnostics eligibility');
+    assert.equal(await page.locator('.dashboard-sidebar-nav a[href$="gmail-diagnostics.html"]').count(), 0);
+    await page.evaluate(({ key, previous, event }) => {
+      if (previous === null) localStorage.removeItem(key); else localStorage.setItem(key, previous);
+      window.dispatchEvent(new Event(event));
+    }, { key, previous, event });
+    assert.equal(await diagnosticsLink.isVisible(), true, key + ': eligible shortcut is restored');
+  }
+  for (const enabled of [false, true]) {
+    await page.evaluate((value) => {
+      window.AepNavInDev.setInDevCapabilitiesEnabled(value);
+      window.dispatchEvent(new Event('aep-nav-indev-visibility-change'));
+    }, enabled);
+    assert.equal(await diagnosticsLink.isVisible(), enabled, 'shortcut follows the actual per-sandbox experimental toggle');
+  }
+  await page.goto('http://nav.test/profile-viewer/demo-discovery.html?collection=reusable-experiences');
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  await page.evaluate(() => localStorage.setItem('aepDemoDiscoveryView', '<invalid>'));
+  await page.reload();
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'tiles', 'invalid preference fails safely');
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'aepDemoDiscoveryView') throw new DOMException('Fixture storage unavailable', 'SecurityError');
+      return setItem.call(this, key, value);
+    };
+  });
+  await page.getByRole('button', { name: 'List', exact: true }).click();
+  assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'list');
+  assert.match(await page.locator('#demoDiscoveryPreferenceError').textContent(), /could not be saved/);
+  await page.addInitScript(() => {
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === 'aepDemoDiscoveryView') throw new DOMException('Fixture storage unavailable', 'SecurityError');
+      return getItem.call(this, key);
+    };
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.AepLabNav?.getInventoryState().status === 'ready');
+  assert.equal(await page.locator('#demoDiscoveryResults').getAttribute('data-view'), 'tiles');
+  assert.match(await page.locator('#demoDiscoveryPreferenceError').textContent(), /could not be read/);
   await page.evaluate(() => {
     localStorage.removeItem('aepDemoNavOwnerHandle');
     localStorage.removeItem('aepDemoNavVisibility');
@@ -151,8 +523,10 @@ try {
   assert.equal(await page.evaluate(() => window.AepNavInDev.getDemoNavOwnerHandle()), '');
   assert.equal(await page.evaluate(() => window.AepNavInDev.getDemoNavVisibility()), 'all');
   assert.deepEqual(errors, []);
+  assert.deepEqual(unexpectedApi, [], 'no automatic API writes or unmocked reads');
   await context.close();
-  console.log('Navigation host contracts passed: all classified mounts, themes, deferred/nested/off-canvas hosts, generated failure/retry and unknown owners.');
+  console.log('Navigation host contracts passed: all classified mounts; grouped customer/query/channel links; filters/counts; keyboard Tiles/List and persisted/invalid/unavailable storage; shared titlebar in both themes; actual cross-document/first-paint/Back/Forward/hidden-layout/sidebar scroll continuity; newer user scroll and main scroll preserved during async rebuild; reduced motion/mobile; distinct Spectrum 2 collection icons; reusable inbox and eligibility-gated diagnostics shortcut; legacy overlaps, conflict/failure/retry; unknown owners; zero unmocked API calls or writes.');
 } finally {
+  if (releaseManifest) releaseManifest();
   await browser.close();
 }

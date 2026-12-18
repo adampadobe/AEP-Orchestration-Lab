@@ -31,7 +31,7 @@ class Element {
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function setup({ verified = true, replies = {}, confirm = true, verificationError = false, callback, oauthPending } = {}) {
   const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
-  const elements = Object.fromEntries(ids.map((id) => [id, new Element()]));
+  const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link').map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
   form.elements = Object.fromEntries(['timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
   for (let i = 0; i < 7; i++) { const day = new Element('input'); day.name = 'day'; day.value = String(i); form.appendChild(day); }
@@ -51,14 +51,37 @@ function setup({ verified = true, replies = {}, confirm = true, verificationErro
     if (reply instanceof Error) throw reply;
     return { ok: reply.httpStatus ? reply.httpStatus < 400 : true, status: reply.httpStatus || 200, json: async () => reply };
   };
+  const windowListeners = {};
+  const window = { firebase, firebaseDatabaseConfig: {}, confirm: () => confirm, gmailEngagementCallback: callback,
+    addEventListener(type, fn) { windowListeners[type] = fn; } };
   vm.runInNewContext(script, {
-    window: { firebase, firebaseDatabaseConfig: {}, confirm: () => confirm, gmailEngagementCallback: callback }, firebase, fetch, URL,
+    window, firebase, fetch, URL,
     document: { getElementById: (id) => elements[id], createElement: (tag) => new Element(tag) },
     sessionStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); } }, location,
   });
-  return { elements, calls, storage, location, verificationRequests: () => verificationRequests };
+  return { elements, calls, storage, location, window, windowListeners, verificationRequests: () => verificationRequests };
 }
 function descendants(element) { return element.children.flatMap((child) => [child, ...descendants(child)]); }
+
+test('diagnostics shortcut fails closed before navigation and follows its current eligibility without Gmail requests', async () => {
+  const ui = setup({ verified: false });
+  const link = ui.elements['gmail-diagnostics-link'];
+  assert.equal(link.hidden, true);
+  const record = { id: 'diagnostics' };
+  let allowed = true;
+  ui.window.AepLabNav = {
+    findDestination(href) { assert.equal(href, 'gmail-diagnostics.html'); return allowed ? record : null; },
+    isEligible(value) { assert.equal(value, record); return allowed; },
+  };
+  ui.windowListeners['aep-lab-nav-updated']();
+  assert.equal(link.hidden, false);
+  allowed = false;
+  ui.windowListeners['aep-lab-nav-updated']();
+  assert.equal(link.hidden, true);
+  await settle();
+  assert.equal(ui.calls.length, 0);
+  assert.match(html, /id="gmail-diagnostics-link" href="gmail-diagnostics\.html" hidden/);
+});
 
 test('requires a verified owner and never calls the endpoint for unverified accounts', async () => {
   const ui = setup({ verified: false });
