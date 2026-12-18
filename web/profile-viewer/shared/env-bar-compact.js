@@ -31,6 +31,7 @@
   var selectDismissGraceUntil = 0;
   var datastreamManualEntryOpen = false;
   var toolbarResizeObserver = null;
+  var midrailLayoutInitialized = false;
   /** Guards against closeOverlay ↔ applySandboxConfigState ↔ aep-demo-env-configured loops. */
   var closeOverlayInProgress = false;
   /** True only while the right-side settings button is opening an opt-in panel. */
@@ -734,6 +735,115 @@
   /** @type {HTMLButtonElement|null} */
   var floatingDockBtn = null;
 
+  function initMidrailLayout() {
+    if (midrailLayoutInitialized) return;
+    midrailLayoutInitialized = true;
+    var controls = [
+      ['.env-bar-dock-btn'],
+      ['.aep-demo-actions-trigger'],
+      ['.loyalty-location-toggle'],
+      ['.bcp-panel-anchor', '.bcp-panel-trigger'],
+      ['.dpm-panel-anchor', '.dpm-panel-trigger'],
+      ['.aep-fullscreen-btn--midrail'],
+      ['.hm-presenter-launcher, .ra-presenter-launcher, .vuse-presenter-launcher'],
+    ];
+    var selector = controls.map(function (control) { return control[0]; }).join(', ');
+    var measure = document.createElement('span');
+    measure.className = 'lab-env-midrail-gap-measure';
+    measure.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(measure);
+    var frame = null;
+    var observed = new Set();
+    var resizeObserver = typeof global.ResizeObserver === 'function' ? new global.ResizeObserver(schedule) : null;
+
+    function setProperty(element, name, value) {
+      if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
+    }
+
+    function observe(element) {
+      if (!resizeObserver || observed.has(element)) return;
+      observed.add(element);
+      resizeObserver.observe(element);
+    }
+
+    function schedule() {
+      if (frame !== null) return;
+      frame = global.requestAnimationFrame(layout);
+    }
+
+    function layout() {
+      frame = null;
+      var items = [];
+      controls.forEach(function (control) {
+        document.querySelectorAll(control[0]).forEach(function (element) {
+          element.setAttribute('data-lab-midrail-item', '');
+          var trigger = control[1] ? element.querySelector(control[1]) : element;
+          if (!trigger) return;
+          observe(trigger);
+          var panel = element.querySelector('.bcp-panel-shell, .dpm-panel-shell');
+          if (panel) observe(panel);
+          if (trigger.closest('[hidden]')) return;
+          if (element.matches('.env-bar-dock-btn:not(.env-bar-dock-btn--docked):not(.env-bar-dock-btn--standalone)')) return;
+          var style = global.getComputedStyle(trigger);
+          var box = trigger.getBoundingClientRect();
+          if (style.display === 'none' || style.visibility === 'hidden' || !box.width || !box.height) return;
+          items.push({ element: element, panel: panel, width: box.width, height: box.height });
+        });
+      });
+      observed.forEach(function (element) {
+        if (element.isConnected) return;
+        resizeObserver.unobserve(element);
+        observed.delete(element);
+      });
+      if (!items.length) return;
+      var viewport = global.visualViewport;
+      var height = viewport ? viewport.height : global.innerHeight;
+      var top = (viewport ? viewport.offsetTop : 0) + 16;
+      var bottom = top + Math.max(0, height - 32);
+      var totalHeight = items.reduce(function (sum, item) { return sum + item.height; }, 0);
+      var gap = Math.min(measure.getBoundingClientRect().height,
+        Math.max(0, (bottom - top - totalHeight) / Math.max(1, items.length - 1)));
+      var width = Math.max.apply(null, items.map(function (item) { return item.width; }));
+      setProperty(document.body, '--lab-env-midrail-width', width + 'px');
+      var y = top + Math.max(0, (bottom - top - totalHeight - gap * (items.length - 1)) / 2);
+      items.forEach(function (item) {
+        var center = y + item.height / 2;
+        setProperty(item.element, '--lab-env-midrail-top', center + 'px');
+        setProperty(item.element, '--lab-env-midrail-extra-width', (width - item.width) + 'px');
+        if (item.panel) {
+          var half = item.panel.offsetHeight / 2;
+          var panelCenter = Math.max(top + half, Math.min(bottom - half, center));
+          setProperty(item.element, '--lab-env-midrail-panel-shift', (panelCenter - center) + 'px');
+        }
+        y += item.height + gap;
+      });
+    }
+
+    // Keep ownership and focus intact: position existing launchers, never move their DOM.
+    new MutationObserver(function (records) {
+      if (records.some(function (record) {
+        if (record.type === 'attributes') {
+          var target = record.target;
+          return target === document.documentElement || target === document.body ||
+            target.matches(selector) || !!target.closest('[data-lab-midrail-item]') || !!target.querySelector(selector);
+        }
+        return Array.from(record.addedNodes).concat(Array.from(record.removedNodes)).some(function (node) {
+          return node.nodeType === 1 && (node.matches(selector) || node.querySelector(selector));
+        });
+      })) schedule();
+    }).observe(document.documentElement, {
+      childList: true, subtree: true, attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'data-demo-presenter-success', 'data-armcom-presenter-success'],
+    });
+    observe(measure);
+    global.addEventListener('resize', schedule);
+    if (global.visualViewport) {
+      global.visualViewport.addEventListener('resize', schedule);
+      global.visualViewport.addEventListener('scroll', schedule);
+    }
+    schedule();
+  }
+
   function getOrCreateFloatingDockBtn() {
     if (floatingDockBtn && document.contains(floatingDockBtn)) return floatingDockBtn;
     var existing = byId(FLOATING_DOCK_BTN_ID);
@@ -993,6 +1103,7 @@
     }
 
     getOrCreateFloatingDockBtn();
+    initMidrailLayout();
     if (isDocked) applyDockState(anchor, true);
     else updateFloatingDockBtn(false);
     initMenuButtonOnly(anchor);

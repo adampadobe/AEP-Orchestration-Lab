@@ -749,7 +749,8 @@
   border: 1px solid var(--spectrum-card-border);
   border-radius: var(--spectrum-radius);
   box-shadow: var(--spectrum-card-shadow);
-  overflow: hidden;
+  /* Clip rounded corners without creating a hidden focus-scroll container. */
+  overflow: clip;
 }
 
 .spectrum-env-card--target,
@@ -905,7 +906,8 @@
   flex-shrink: 0;
 }
 
-.spectrum-env-field-tooltip__trigger {
+.spectrum-env-field-tooltip__trigger,
+.spectrum-env-sdk-info {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -927,7 +929,9 @@
 }
 
 .spectrum-env-field-tooltip__trigger:hover,
-.spectrum-env-field-tooltip__trigger:focus-visible {
+.spectrum-env-field-tooltip__trigger:focus-visible,
+.spectrum-env-sdk-info:hover,
+.spectrum-env-sdk-info:focus-visible {
   background: var(--dash-hover);
   color: var(--dash-blue);
   outline: none;
@@ -1188,6 +1192,7 @@
   font-size: 0.78rem;
   color: var(--spectrum-text-secondary);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .aep-demo-env-bar--spectrum .spectrum-env-sdk-summary {
@@ -1195,7 +1200,90 @@
   padding: 0;
   border: 0;
   background: transparent;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
+
+.spectrum-env-sdk-summary .spectrum-env-info-bar--card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  align-items: start;
+}
+
+.spectrum-env-sdk-summary .spectrum-env-info-bar--card > .spectrum-btn {
+  grid-column: 1 / -1;
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.spectrum-env-sdk-info .spectrum-env-workflow-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.spectrum-env-sdk-details {
+  position: fixed;
+  inset: auto;
+  width: min(24rem, calc(100vw - 32px));
+  max-height: min(18rem, calc(100dvh - 32px));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--dash-border);
+  border-radius: var(--dash-radius-sm);
+  background: var(--dash-surface);
+  color: var(--dash-text);
+  box-shadow: var(--dash-shadow);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.spectrum-env-sdk-panel__meta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.spectrum-env-card__icon--adobe {
+  background: transparent;
+}
+
+.spectrum-env-adobe-logo {
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: url('../images/adobe-icon.svg') center / contain no-repeat;
+}
+
+.spectrum-env-workflow-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  background-color: currentColor;
+  -webkit-mask: var(--spectrum-env-icon) center / contain no-repeat;
+  mask: var(--spectrum-env-icon) center / contain no-repeat;
+}
+
+.spectrum-env-workflow-icon[data-spectrum-icon='GlobeGrid'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_GlobeGrid_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='Chat'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_Chat_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='Target'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_Target_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='UserAvatar'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_UserAvatar_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='Send'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_Send_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='Search'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_Search_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='Settings'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_Settings_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='InfoCircle'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_InfoCircle_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='Clock'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_Clock_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='Copy'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_Copy_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='FileConvert'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_FileConvert_20_N.svg'); }
+.spectrum-env-workflow-icon[data-spectrum-icon='PinOn'] { --spectrum-env-icon: url('../vendor/spectrum-workflow-icons/S2_Icon_PinOn_20_N.svg'); }
 
 .aep-demo-env-bar--spectrum .spectrum-env-sdk-summary:not([hidden]) {
   display: block;
@@ -1386,6 +1474,33 @@
   width: 1px;
   height: 1px;
   pointer-events: none;
+}
+
+.aep-demo-env-bar--spectrum .spectrum-env-enable-pill {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 999px;
+}
+
+.aep-demo-env-bar--spectrum .spectrum-env-enable-pill:has(input:checked) {
+  background: var(--spectrum-green-muted);
+  border-color: var(--spectrum-green);
+  color: var(--spectrum-green);
+}
+
+.aep-demo-env-bar--spectrum .spectrum-env-enable-pill:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.spectrum-env-capability-description {
+  margin: 0.45rem 0 0.65rem;
+  min-width: 0;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--dash-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .aep-demo-env-bar--spectrum .site-clone-decisioning-prefs-field {

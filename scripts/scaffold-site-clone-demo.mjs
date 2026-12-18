@@ -165,7 +165,7 @@ function buildIframeHtml(opts) {
   <script src="${base}shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
   <script src="${base}aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="${base}aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="${base}shared/env-bar.js?v=shared-demo-contract-v2"></script>
+  <script src="${base}shared/env-bar.js?v=shared-demo-sdk-details-v4"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}',
@@ -269,7 +269,7 @@ function buildParentDocHtml(opts) {
   <script src="${base}shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
   <script src="${base}aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
   <script src="${base}aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="${base}shared/env-bar.js?v=shared-demo-contract-v2"></script>
+  <script src="${base}shared/env-bar.js?v=shared-demo-sdk-details-v4"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}',

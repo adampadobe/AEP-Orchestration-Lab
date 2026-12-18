@@ -3,6 +3,27 @@
 **Contract:** shared demo components v2, Spectrum layout.
 **Goal:** One control inventory, drawer and profile-creation path for every loader consumer.
 
+The compact module owns floating-launcher placement. Settings, Demo actions,
+Brand Concierge, Decisioning, fullscreen and presenter launchers are measured
+in that order; hidden controls reserve no slot. Visibility changes, late mounts
+and viewport/control resizing recalculate the stack without moving control DOM
+or animating launchers through one another. Keep new launcher types in that
+shared registry, not in customer-specific offset rules.
+
+Shared enable pills retain their native checkbox IDs, focus and saved state;
+each capability has an accessible description. Enabling Notifications opts into
+registration on explicit Tags injection, not an immediate permission prompt.
+The SDK summary shows a compact status, with its full configuration string in
+the info icon's tooltip (hover, keyboard focus or click). The tooltip uses the
+popover top layer so long URLs never enlarge the card or get clipped by the
+scrolling menu. Loaded, configured and connecting states remain distinct.
+The Data Collection heading uses the unmodified bundled Adobe app
+icon at `images/adobe-icon.svg`, not a recreated glyph or recoloured logo.
+Bar UI icons reference the existing Spectrum 2 assets in
+`vendor/spectrum-workflow-icons/` (the AEP/apps library's
+`@adobe/spectrum-css-workflow-icons` collection). Shared CSS masks preserve
+theme colours without copying or redrawing paths; the Adobe mark is never masked.
+
 ## Files
 
 | File | Role |

@@ -221,10 +221,10 @@
       label +
       '<div class="site-clone-bc-prefs__options">' +
       '<label class="site-clone-bc-prefs__option">' +
-      '<input type="checkbox" id="siteCloneDecisioningEnabledToggle">' +
+      '<input type="checkbox" id="siteCloneDecisioningEnabledToggle" aria-label="Enable Decisioning" aria-describedby="aepDemoDecisioningDescription">' +
       '<span>Enable</span>' +
       '</label>' +
-      '</div></div>'
+      '</div><p id="aepDemoDecisioningDescription" class="spectrum-env-capability-description">Show personalised content and offers returned by AJO for the current visitor.</p></div>'
     );
   }
 
@@ -244,7 +244,7 @@
       '<div class="site-clone-bc-prefs__enable-row">' +
       '<div class="site-clone-bc-prefs__options site-clone-bc-prefs__options--enable">' +
       '<label class="site-clone-bc-prefs__option site-clone-bc-prefs__option--enable">' +
-      '<input type="checkbox" id="siteCloneBcEnabledToggle">' +
+      '<input type="checkbox" id="siteCloneBcEnabledToggle" aria-label="Enable Brand Concierge" aria-describedby="aepDemoBcDescription">' +
       '<span>Enable</span>' +
       '</label>' +
       '<label class="site-clone-bc-prefs__option" title="Bypass Adobe Brand Concierge and answer with a Gemini model trained on sites/products you drag onto the open chat window, for 100% repeatable demo answers.">' +
@@ -254,6 +254,7 @@
       '<span class="site-clone-bc-prefs__gemini-status" id="siteCloneBcGeminiOverrideStatus" aria-live="polite"></span>' +
       '</div>' +
       '</div>' +
+      '<p id="aepDemoBcDescription" class="spectrum-env-capability-description">Add a conversational brand assistant. Choose how it appears using the display modes below.</p>' +
       '<div class="site-clone-bc-prefs__display-modes">' +
       '<div class="site-clone-bc-prefs__options site-clone-bc-prefs__options--modes">' +
       '<label class="site-clone-bc-prefs__option">' +

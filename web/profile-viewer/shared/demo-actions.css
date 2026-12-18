@@ -7,8 +7,10 @@
 .aep-demo-actions-trigger[hidden] { display: none; }
 .aep-demo-actions-trigger:active { transform: translateY(-50%); }
 .aep-demo-actions-panel {
-  position: fixed; inset: auto; top: 50%; right: calc(var(--lab-env-midrail-right, .85rem) + 7.5rem);
-  width: min(340px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: 0; padding: 18px;
+  position: fixed; inset: auto; top: 50%;
+  right: calc(var(--lab-env-midrail-right, .85rem) + var(--lab-env-midrail-width, 7rem) + var(--lab-env-midrail-gap, .55rem));
+  width: min(340px, calc(100vw - var(--lab-env-midrail-right, .85rem) - var(--lab-env-midrail-width, 7rem) - var(--lab-env-midrail-gap, .55rem) - 16px));
+  max-height: calc(100dvh - 32px); margin: 0; padding: 18px;
   box-sizing: border-box; overflow: auto; transform: translateY(-50%);
   border: 1px solid var(--dash-border); border-radius: var(--dash-radius);
   background: var(--dash-surface); color: var(--dash-text); box-shadow: var(--dash-shadow); font-size: 13px;
@@ -25,6 +27,3 @@
 .aep-demo-actions-panel small, .aep-demo-actions-panel p { color: var(--dash-text-secondary); line-height: 1.5; overflow-wrap: anywhere; }
 .aep-demo-actions-group h3 { margin-top: 20px; font-size: 14px; }
 .aep-demo-actions-trigger:focus-visible, .aep-demo-actions-panel :focus-visible { outline: 3px solid var(--dash-blue); outline-offset: 3px; }
-@media (max-width: 600px) {
-  .aep-demo-actions-panel { right: 16px; }
-}

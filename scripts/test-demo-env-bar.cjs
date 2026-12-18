@@ -12,6 +12,228 @@ const screenshotPages = new Set(['sky-demo.html', 'etihad-demo.html', 'riyadh-ai
   'lloyds-loyalty-demo.html', 'jet2-loyalty-demo.html', 'qatar-loyalty-demo.html', 'cp-decisioning-demo.html',
   'call-centre-demo-v1.html', 'demos/llm-demo/llm-demo.html']);
 
+async function sharedLayout(page, config, relative) {
+  const unexpectedWrites = [];
+  const trackWrites = (request) => {
+    if (request.method() === 'POST' && /\/api\/(?:profile\/generate|events\/generator)$/.test(new URL(request.url()).pathname)) {
+      unexpectedWrites.push(request.url());
+    }
+  };
+  page.on('request', trackWrites);
+  await page.evaluate(() => {
+    window.__layoutPermissionPrompts = 0;
+    Notification.requestPermission = async () => { window.__layoutPermissionPrompts++; return 'denied'; };
+    window.__layoutParents = Array.from(document.querySelectorAll(
+      '#aepDemoActionsEnabledToggle, #siteCloneBcEnabledToggle, #siteCloneDecisioningEnabledToggle'))
+      .map((element) => [element, element.parentElement]);
+  });
+  const settle = () => page.evaluate(() => new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  async function features(mask) {
+    await page.evaluate((mask) => {
+      ['siteCloneBcEnabledToggle', 'siteCloneDecisioningEnabledToggle', 'aepDemoActionsEnabledToggle']
+        .forEach((id, index) => {
+          const element = document.getElementById(id);
+          const enabled = !!(mask & (1 << index));
+          if (element.checked === enabled) return;
+          element.checked = enabled;
+          element.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    }, mask);
+    await settle();
+  }
+  try {
+    await features(7);
+    await page.locator('.bcp-panel-trigger').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('.dpm-panel-trigger').waitFor({ state: 'visible', timeout: 5000 });
+    for (const theme of ['light', 'dark']) {
+      for (const viewport of [{ width: 1366, height: 768 }, { width: 390, height: 844 },
+        { width: 320, height: 568 }, { width: 844, height: 320 }]) {
+        await page.setViewportSize(viewport);
+        await page.evaluate((theme) => {
+          document.documentElement.setAttribute('data-aep-theme', theme);
+          window.EnvBarCompact.closeOverlay({ force: true });
+          window.EnvBarCompact.dock();
+        }, theme);
+        for (const mask of [0, 1, 2, 3, 4, 5, 6, 7, 0, 7]) {
+          await features(mask);
+          const controls = await page.evaluate(() => Array.from(document.querySelectorAll('[data-lab-midrail-item]'))
+            .flatMap((element) => {
+              const trigger = element.querySelector('.bcp-panel-trigger, .dpm-panel-trigger') || element;
+              const style = getComputedStyle(trigger), box = trigger.getBoundingClientRect();
+              if (!box.width || !box.height || style.visibility === 'hidden' || style.display === 'none') return [];
+              return [{ name: element.className, top: box.top, bottom: box.bottom, left: box.left, right: box.right }];
+            }).sort((a, b) => a.top - b.top));
+          assert(controls.length >= 1, relative + ': settings/fullscreen controls remain available');
+          const gaps = [];
+          for (let index = 0; index < controls.length; index++) {
+            const control = controls[index];
+            assert(control.top >= -1 && control.bottom <= viewport.height + 1 &&
+              control.left >= -1 && control.right <= viewport.width + 1,
+            relative + ': launcher fits ' + JSON.stringify({ mask, viewport, control }));
+            if (index) {
+              const gap = control.top - controls[index - 1].bottom;
+              assert(gap >= 0, relative + ': no overlapping launchers: ' + JSON.stringify(controls));
+              gaps.push(gap);
+            }
+          }
+          assert(!gaps.length || Math.max(...gaps) - Math.min(...gaps) < 1,
+            relative + ': disabled controls leave no reserved gaps: ' + JSON.stringify(controls));
+          for (const [selector, bit] of [['.bcp-panel-anchor', 1], ['.dpm-panel-anchor', 2], ['.aep-demo-actions-trigger', 4]]) {
+            assert.equal(controls.some((control) => control.name.split(' ').includes(selector.slice(1))), !!(mask & bit),
+              relative + ': actual feature visibility tracks its enable pill');
+          }
+        }
+        await page.evaluate(() => {
+          document.documentElement.style.fontSize = '20px';
+          const late = document.createElement('button');
+          late.id = 'fixtureLateLauncher';
+          late.className = 'aep-fullscreen-btn aep-fullscreen-btn--midrail';
+          late.textContent = 'Late';
+          document.body.append(late);
+        });
+        await settle();
+        const lateFits = await page.locator('#fixtureLateLauncher').evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return element.hasAttribute('data-lab-midrail-item') && box.top >= 0 && box.bottom <= innerHeight;
+        });
+        assert(lateFits, 'Late-mounted launcher joins the stack after text-size changes');
+        await page.locator('#fixtureLateLauncher').evaluate((element) => { element.hidden = true; });
+        await settle();
+        assert.equal(await page.locator('#fixtureLateLauncher').isVisible(), false, 'Native hidden state takes no launcher space');
+        await page.locator('#fixtureLateLauncher').evaluate((element) => element.remove());
+        await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+        await settle();
+        for (const [trigger, panel] of [['.bcp-panel-trigger', '.bcp-panel-shell'],
+          ['.dpm-panel-trigger', '.dpm-panel-shell'], ['#aepDemoActionsTrigger', '#aepDemoActionsPanel']]) {
+          await page.locator(trigger).click();
+          await page.locator(panel).waitFor({ state: 'visible' });
+          await page.waitForFunction((selector) => document.querySelector(selector).getAnimations().length === 0, panel);
+          await settle();
+          const box = await page.locator(panel).boundingBox();
+          assert(box.x >= -1 && box.x + box.width <= viewport.width + 1 &&
+            box.y >= -1 && box.y + box.height <= viewport.height + 1,
+          relative + ': popout stays inside viewport: ' + JSON.stringify({ panel, viewport, box }));
+          const launcherLeft = await page.evaluate(() => Math.min(...Array.from(
+            document.querySelectorAll('[data-lab-midrail-item]')).flatMap((element) => {
+            const button = element.querySelector('.bcp-panel-trigger, .dpm-panel-trigger') || element;
+            const box = button.getBoundingClientRect();
+            return box.width && getComputedStyle(button).visibility !== 'hidden' ? [box.left] : [];
+          })));
+          assert(box.x + box.width <= launcherLeft + 1, relative + ': open popout clears every launcher');
+          await page.keyboard.press('Escape');
+          await page.mouse.click(1, viewport.height - 1);
+        }
+        await page.evaluate(({ prefix }) => {
+          window.EnvBarCompact.undock();
+          window.EnvBarCompact.openOverlay({ force: true });
+          const summary = document.getElementById(prefix + 'SdkConfigSummary');
+          summary.hidden = false;
+          document.getElementById(prefix + 'SdkConfigSummaryText').textContent =
+            'SDK configured for apalmer (https://assets.adobedtm.com/' + 'a'.repeat(160) + '/launch-development.min.js).';
+          document.getElementById('aepSpectrumTargetSdkMeta').textContent =
+            'Datastream: ' + 'b'.repeat(120);
+        }, config);
+        await settle();
+        const fit = await page.locator('.spectrum-env-card--data-collection').evaluate((card) => {
+          const outer = card.getBoundingClientRect();
+          return Array.from(card.querySelectorAll('.spectrum-env-sdk-summary, .spectrum-env-info-bar--card, .spectrum-env-info-bar__text, .spectrum-env-info-bar--card button, .spectrum-env-sdk-panel__meta'))
+            .map((element) => {
+              const box = element.getBoundingClientRect();
+              return { className: element.className, fits: box.left >= outer.left && box.right <= outer.right &&
+                box.top >= outer.top && box.bottom <= outer.bottom &&
+                element.scrollWidth <= element.clientWidth + 1 };
+            });
+        });
+        assert(fit.length >= 5 && fit.every((item) => item.fits),
+          relative + ': SDK URL, status and action fit the ' + viewport.width + 'px card: ' + JSON.stringify(fit));
+        const info = page.locator('#' + config.prefix + 'SdkConfigInfo');
+        const details = page.locator('#' + config.prefix + 'SdkConfigSummaryText');
+        const status = page.locator('#' + config.prefix + 'SdkConfigSummaryStatus');
+        const fullString = await details.textContent();
+        const dimensions = () => page.locator('.lab-env-overlay-panel').evaluate((menu) => ({
+          menu: menu.getBoundingClientRect().height, scroll: menu.scrollHeight,
+          summary: menu.querySelector('.spectrum-env-info-bar--card').getBoundingClientRect().height,
+        }));
+        await settle();
+        const compactSize = await dimensions();
+        await details.evaluate((element) => { element.textContent = 'SDK configured for apalmer (launch.js).'; });
+        await settle();
+        assert.deepEqual(await dimensions(), compactSize, 'Long SDK URL does not enlarge the summary or menu');
+        const runtimeLoaded = await page.evaluate(() => typeof window.alloy === 'function');
+        await details.evaluate((element) => { element.textContent = 'SDK configuration unavailable.'; });
+        await page.waitForFunction(({ id, expected }) => document.getElementById(id).textContent === expected,
+          { id: config.prefix + 'SdkConfigSummaryStatus', expected: runtimeLoaded ? 'SDK loaded' : 'SDK not loaded' });
+        await details.evaluate((element, value) => { element.textContent = value; }, fullString);
+        await page.waitForFunction(({ id, expected }) => document.getElementById(id).textContent === expected,
+          { id: config.prefix + 'SdkConfigSummaryStatus', expected: runtimeLoaded ? 'SDK loaded' : 'SDK configured' });
+        await page.evaluate(() => {
+          window.__layoutPreviousAlloy = window.alloy;
+          window.alloy = async () => ({});
+          window.dispatchEvent(new CustomEvent('aep-demo-tags-ui-state'));
+        });
+        assert.equal(await status.textContent(), 'SDK loaded', 'Runtime-present status stays concise');
+        await page.evaluate(() => {
+          window.alloy = window.__layoutPreviousAlloy;
+          delete window.__layoutPreviousAlloy;
+          window.dispatchEvent(new CustomEvent('aep-demo-tags-ui-state'));
+        });
+        await details.waitFor({ state: 'hidden' });
+        await info.hover();
+        await details.waitFor({ state: 'visible' });
+        assert.equal(await details.textContent(), fullString, 'Info hover reveals the exact, untruncated SDK string');
+        assert.deepEqual(await dimensions(), compactSize, 'Hover details stay out of menu layout');
+        const detailBox = await details.boundingBox();
+        assert(detailBox.x >= 0 && detailBox.x + detailBox.width <= viewport.width &&
+          detailBox.y >= 0 && detailBox.y + detailBox.height <= viewport.height,
+        'SDK details fit the viewport without clipping');
+        await page.mouse.move(detailBox.x + 12, detailBox.y + 12);
+        await page.waitForFunction((id) => document.getElementById(id).matches(':hover'),
+          config.prefix + 'SdkConfigSummaryText');
+        await page.mouse.move(1, 1);
+        await details.waitFor({ state: 'hidden' });
+        await info.hover();
+        await details.waitFor({ state: 'visible' });
+        if (process.env.ENV_BAR_SCREENSHOTS && theme === 'light' && viewport.width === 1366) {
+          await fs.mkdir(process.env.ENV_BAR_SCREENSHOTS, { recursive: true });
+          await page.screenshot({ path: path.join(process.env.ENV_BAR_SCREENSHOTS,
+            relative.replace('.html', '') + '-sdk-details.png'), animations: 'disabled' });
+        }
+        await info.press('Escape');
+        await details.waitFor({ state: 'hidden' });
+        assert(await page.evaluate(() => window.EnvBarCompact.isOpen()), 'Escape dismisses details, not the environment menu');
+        const changeSdk = page.locator('.spectrum-env-info-bar--card > button.spectrum-btn');
+        await changeSdk.focus();
+        await info.focus();
+        await details.waitFor({ state: 'visible' });
+        await info.press('Escape');
+        await changeSdk.focus();
+        await info.evaluate((element) => element.click());
+        await details.waitFor({ state: 'visible' });
+        await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
+        await details.waitFor({ state: 'hidden' });
+        await page.evaluate(() => window.EnvBarCompact.openOverlay({ force: true }));
+        if (process.env.ENV_BAR_SCREENSHOTS && theme === 'light' && viewport.width === 1366) {
+          await page.screenshot({ path: path.join(process.env.ENV_BAR_SCREENSHOTS,
+            relative.replace('.html', '') + '-sdk-and-pills.png'), animations: 'disabled' });
+        }
+      }
+    }
+    await page.evaluate(() => window.EnvBarCompact.openOverlay({ force: true }));
+    const actions = page.locator('#aepDemoActionsEnabledToggle');
+    const previous = await actions.isChecked();
+    await actions.focus();
+    await page.keyboard.press('Space');
+    assert.equal(await actions.isChecked(), !previous, 'Enable pill keeps native keyboard checkbox behaviour');
+    assert.equal(await page.evaluate(() => window.__layoutParents.every(([element, parent]) => element.parentElement === parent)),
+      true, 'Layout preserves shared control ownership and focus DOM');
+    assert.equal(await page.evaluate(() => window.__layoutPermissionPrompts), 0, 'Enable/open never requests notification permission');
+    assert.deepEqual(unexpectedWrites, [], 'Layout, pills and opening panels never create profiles or send events');
+  } finally {
+    page.off('request', trackWrites);
+  }
+}
+
 async function notificationGuards(page) {
   const result = await page.evaluate(async () => {
     const drawer = window.DemoProfileDrawer;
@@ -198,6 +420,43 @@ async function main() {
         assert.equal(await page.locator('script[src*="aep-profile-drawer.js"]').count(), 1, relative + ': one canonical drawer');
         assert.equal(await page.locator('#siteCloneBcPrefsMount #siteCloneDecisioningPrefsMount').count(), 0,
           relative + ': Decisioning is independent of Brand Concierge');
+        for (const id of ['siteCloneBcEnabledToggle', 'siteCloneDecisioningEnabledToggle',
+          config.prefix + 'WebPushOnInjectToggle', 'aepDemoActionsEnabledToggle']) {
+          const pill = await page.locator('#' + id).evaluate((element) => ({
+            radius: getComputedStyle(element.closest('label')).borderRadius,
+            description: document.getElementById(element.getAttribute('aria-describedby'))?.textContent,
+            name: element.getAttribute('aria-label'),
+          }));
+          assert.equal(pill.radius, '999px', relative + ': consistent rounded enable pill ' + id);
+          assert(pill.description?.length > 20 && pill.name?.startsWith('Enable'),
+            relative + ': named capability and help text for ' + id);
+        }
+        assert(await page.locator('.spectrum-env-card--data-collection .spectrum-env-adobe-logo').evaluate(async (element) => {
+          const url = getComputedStyle(element).backgroundImage.match(/url\("([^"]+)"\)/)?.[1];
+          if (!url?.endsWith('/images/adobe-icon.svg')) return false;
+          const image = new Image();
+          return new Promise((resolve) => {
+            image.onload = () => resolve(image.naturalWidth > 0);
+            image.onerror = () => resolve(false);
+            image.src = url;
+          });
+        }), relative + ': official Adobe tile resolves, including nested consumers');
+        const workflowIcons = await page.locator('[data-spectrum-icon]').evaluateAll(async (elements) => {
+          const urls = elements.map((element) => {
+            const name = element.dataset.spectrumIcon;
+            const mask = getComputedStyle(element).maskImage;
+            const url = mask.match(/url\("([^"]+)"\)/)?.[1];
+            return url?.endsWith('/vendor/spectrum-workflow-icons/S2_Icon_' + name + '_20_N.svg') ? url : null;
+          });
+          if (!urls.length || urls.includes(null)) return false;
+          return (await Promise.all([...new Set(urls)].map((url) => new Promise((resolve) => {
+            const image = new Image();
+            image.onload = () => resolve(image.naturalWidth > 0);
+            image.onerror = () => resolve(false);
+            image.src = url;
+          })))).every(Boolean);
+        });
+        assert(workflowIcons, relative + ': Spectrum 2 workflow icons load from the canonical AEP/apps library');
         const sharedOrder = await page.evaluate(() => {
           const environment = document.getElementById('aepDemoEnvSection');
           const profile = document.getElementById('aepDemoProfileSection');
@@ -288,6 +547,9 @@ async function main() {
               }
             }
           }
+        }
+        if (relative === 'lloyds-loyalty-demo.html' || relative === 'vuse-italia-demo.html') {
+          await sharedLayout(page, config, relative);
         }
         if (relative === 'vuse-italia-demo.html') {
           await page.evaluate(() => {
