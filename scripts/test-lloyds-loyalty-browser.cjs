@@ -2926,7 +2926,10 @@ async function main() {
     await existingPushPage.waitForFunction(() => typeof window.__releaseSubscriptionCheck === 'function');
     await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.startsWith('Checking'));
     assert.equal(await existingPushPage.locator('#lloydsLoyaltyWebPushRetryBtn').isDisabled(), true, 'No competing enable while existing subscription is checked');
+    // Keep the editor open while automatic card refreshes finish; the subscription read stays pending.
+    await existingPushPage.evaluate(() => window.envBar.openOverlay({ pinned: true }));
     await fillIdentifier(existingPushPage, 'other-subscription@example.invalid');
+    await existingPushPage.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
     await existingPushPage.evaluate(() => __releaseSubscriptionCheck(true));
     await existingPushPage.waitForFunction(() => document.getElementById('tuiPhLoyaltyNotifications').textContent.includes('Load a profile'));
     assert.equal(await existingPushPage.locator('#loyaltyLocationEntry').isDisabled(), true, 'Stale check cannot enable another profile');

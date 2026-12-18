@@ -798,7 +798,7 @@ async function browserTests() {
         assert(await page.locator('#raPresenterLauncher').evaluate((launcher) => {
           const own = launcher.getBoundingClientRect();
           return [...document.querySelectorAll('.env-bar-dock-btn, .dpm-panel-trigger, .bcp-panel-trigger, .aep-fullscreen-btn--midrail')].every((button) => {
-            if (!button.checkVisibility()) return true;
+            if (!button.checkVisibility({ visibilityProperty: true })) return true;
             const rect = button.getBoundingClientRect();
             return own.right <= rect.left || own.left >= rect.right || own.bottom <= rect.top || own.top >= rect.bottom;
           });
