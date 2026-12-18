@@ -33,6 +33,8 @@
 .demo-discovery-entry-mark { width: 100%; height: 100%; background: currentColor; mask: var(--discovery-entry-mark) center / contain no-repeat; -webkit-mask: var(--discovery-entry-mark) center / contain no-repeat; }
 .demo-discovery-entry-mark--tablet { --discovery-entry-mark: url("vendor/spectrum-workflow-icons/S2_Icon_DeviceTablet_20_N.svg"); color: var(--dash-blue); }
 .demo-discovery-entry-mark--contact-centre { --discovery-entry-mark: url("vendor/spectrum-workflow-icons/S2_Icon_CallCenter_20_N.svg"); color: var(--dash-blue); }
+.demo-discovery-entry-mark--loyalty { --discovery-entry-mark: url("vendor/spectrum-workflow-icons/S2_Icon_Gift_20_N.svg"); color: var(--dash-blue); }
+.demo-discovery-entry-mark--decisioning { --discovery-entry-mark: url("vendor/spectrum-workflow-icons/S2_Icon_ShareAndroid_20_N.svg"); color: var(--dash-blue); }
 .demo-discovery-card .demo-discovery-count { color: var(--dash-muted); }
 .demo-discovery-destination + .demo-discovery-destination { border-top: 1px solid var(--dash-border); margin-top: 1rem; padding-top: 1rem; }
 .demo-discovery-grid[data-view="list"] { grid-template-columns: minmax(0, 1fr); }

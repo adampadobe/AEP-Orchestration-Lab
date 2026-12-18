@@ -259,7 +259,7 @@ function buildShellHtml({ fileSlug, record, snapshotRelPath }) {
   <script src="brand-concierge-controls.js?v=20260520-bc-controls"></script>
   <script defer src="aep-theme.js?v=20260421-fs-helper"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
-  <script defer src="aep-lab-nav.js?v=20261218-nav-taxonomy"></script>
+  <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>
 </body>
 </html>`;
 }
@@ -432,7 +432,7 @@ function buildMobileShellHtml({ fileSlug, record, snapshotRelPath }) {
   <script src="brand-concierge-controls.js?v=20260520-bc-controls"></script>
   <script defer src="aep-theme.js?v=20260614-no-browser-fs"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
-  <script defer src="aep-lab-nav.js?v=20261218-nav-taxonomy"></script>
+  <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>
 </body>
 </html>`;
 }

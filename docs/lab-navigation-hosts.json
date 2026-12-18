@@ -686,6 +686,19 @@
       "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
     },
     {
+      "path": "gmail-tools.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": true
+      },
+      "runtimeStatus": "not-executed-in-lane",
+      "evidence": "Shared renderer contract; source mount/path checked. Runtime access/theme/keyboard acceptance remains a browser gate."
+    },
+    {
       "path": "gmail-diagnostics.html",
       "mode": "shared-sidebar",
       "loaders": 1,
