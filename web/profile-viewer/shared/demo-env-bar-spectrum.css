@@ -1139,6 +1139,11 @@
   margin-top: auto;
 }
 
+.spectrum-env-sdk-panel > .spectrum-env-badge {
+  opacity: 1;
+  color: var(--dash-text);
+}
+
 .spectrum-env-info-bar--card {
   margin-top: auto;
 }
@@ -1206,17 +1211,22 @@
 }
 
 .spectrum-env-sdk-summary .spectrum-env-info-bar--card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
-  align-items: start;
+  align-items: center;
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.spectrum-env-sdk-summary [id$='SdkConfigSummaryStatus'][hidden] {
+  display: none;
 }
 
 .spectrum-env-sdk-summary .spectrum-env-info-bar--card > .spectrum-btn {
-  grid-column: 1 / -1;
-  justify-self: start;
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;

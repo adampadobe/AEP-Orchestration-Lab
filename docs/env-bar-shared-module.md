@@ -18,10 +18,16 @@ each capability has an accessible description. Pills keep their content height
 inside equal-height cards rather than stretching into unused vertical space.
 Enabling Notifications opts into
 registration on explicit Tags injection, not an immediate permission prompt.
-The SDK summary shows a compact status, with its full configuration string in
+The Adobe Data Collection card shows one Web SDK status, with its full configuration string in
 the info icon's tooltip (hover, keyboard focus or click). The tooltip uses the
 popover top layer so long URLs never enlarge the card or get clipped by the
-scrolling menu. Loaded, configured and connecting states remain distinct.
+scrolling menu. The top-strip chip uses the same status. A callable Alloy startup
+queue is not a loaded library; saved Tags settings are labelled **Configuration
+saved**, not Active. **Web SDK loaded** means only that the library is available
+on this page, not that configuration or event delivery is verified. Loading,
+restoring and explicit setup failures remain distinct. **Edit SDK configuration**
+keeps the existing edit action; the hidden summary-status hook remains available
+for loader consumers without rendering a second status.
 The Data Collection heading uses the unmodified bundled Adobe app
 icon at `images/adobe-icon.svg`, not a recreated glyph or recoloured logo.
 Bar UI icons reference the existing Spectrum 2 assets in

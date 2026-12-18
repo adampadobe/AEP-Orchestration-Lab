@@ -274,7 +274,7 @@
       datastreamUuidTooltipMarkup() +
       '</div><select id="siteCloneBcDatastreamId" class="site-clone-bc-datastream-input site-clone-bc-datastream-select spectrum-env-input" aria-label="Lab datastream override UUID"><option value="">Select datastream</option></select><div id="siteCloneBcDatastreamUuidManualRow" class="site-clone-bc-datastream-manual-row" hidden><label for="siteCloneBcDatastreamUuidManual" class="spectrum-env-field__label site-clone-bc-datastream-manual-label">Or paste datastream UUID</label><input type="text" id="siteCloneBcDatastreamUuidManual" class="site-clone-bc-datastream-input site-clone-bc-datastream-manual-input spectrum-env-input" aria-label="Paste datastream UUID" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false"><div class="site-clone-bc-datastream-manual-actions"><button type="button" id="siteCloneBcDatastreamUuidManualApply" class="btn-lookup spectrum-btn spectrum-btn--primary site-clone-bc-datastream-manual-apply">Apply UUID</button><button type="button" id="siteCloneBcDatastreamUuidManualCancel" class="btn-lookup spectrum-btn spectrum-btn--secondary site-clone-bc-datastream-manual-cancel">Cancel</button></div><p id="siteCloneBcDatastreamUuidManualError" class="site-clone-bc-datastream-manual-error site-clone-bc-style-url-hint spectrum-env-field__hint" aria-live="polite"></p></div><p id="siteCloneBcDatastreamHint" class="site-clone-bc-style-url-hint spectrum-env-field__hint spectrum-env-field__hint--muted" aria-live="polite">Used for lab sendEvent (edgeConfigOverrides).</p></div>' +
       '<div class="form-group form-row spectrum-env-field spectrum-env-field--full"><label for="generatorTarget">Event destination</label><select id="generatorTarget" class="spectrum-env-input" aria-label="Edge or DCS streaming target"></select></div>' +
-      '<div class="spectrum-env-sdk-panel spectrum-env-sdk-panel--compact"><span class="spectrum-env-field__label">SDK status</span><span class="spectrum-env-badge spectrum-env-badge--green spectrum-env-badge--lg" id="aepSpectrumTargetSdkBadge">SDK Connected</span><p class="spectrum-env-sdk-panel__meta" id="aepSpectrumTargetSdkMeta">Destination: Edge · Environment: Development</p></div>' +
+      '<div class="spectrum-env-sdk-panel spectrum-env-sdk-panel--compact"><span class="spectrum-env-field__label">Web SDK</span><span class="spectrum-env-badge spectrum-env-badge--orange spectrum-env-badge--lg" id="aepSpectrumTargetSdkBadge" role="status">Web SDK not loaded</span><p class="spectrum-env-sdk-panel__meta" id="aepSpectrumTargetSdkExplanation">No Web SDK library detected on this page.</p><p class="spectrum-env-sdk-panel__meta" id="aepSpectrumTargetSdkMeta">Destination: Edge · Environment: Development</p></div>' +
       '<div id="' +
       esc(prefix) +
       'SdkConfigSummary" class="' +
@@ -289,13 +289,13 @@
       spectrumIcon('info') +
       '</button><span id="' +
       esc(prefix) +
-      'SdkConfigSummaryStatus" class="spectrum-env-info-bar__text" role="status">SDK configuration</span><span id="' +
+      'SdkConfigSummaryStatus" class="spectrum-env-info-bar__text" hidden>Web SDK not loaded</span><span id="' +
       esc(prefix) +
       'SdkConfigSummaryText" class="spectrum-env-sdk-details" popover="auto" role="tooltip"></span><button type="button" id="' +
       esc(c.changeSdkBtnId || prefix + 'ChangeSdkConfigBtn') +
       '" class="btn-lookup spectrum-btn spectrum-btn--secondary"><span class="spectrum-btn__icon">' +
       spectrumIcon('gear') +
-      '</span>Change SDK Config</button></div></div></div></article>' +
+      '</span>Edit SDK configuration</button></div></div></div></article>' +
       '<article class="spectrum-env-card spectrum-env-card--bc lab-env-bc-panel">' +
       cardHeader('palette', 'Brand Concierge', 'purple') +
       '<div class="spectrum-env-card__body lab-env-bc-panel__body">' +
@@ -413,7 +413,7 @@
     }
 
     if (global.DemoEnvBarSpectrumSync && typeof global.DemoEnvBarSpectrumSync.init === 'function') {
-      global.DemoEnvBarSpectrumSync.init({ prefix: shellCfg.prefix, selectedScriptId: shellCfg.selectedScriptId });
+      global.DemoEnvBarSpectrumSync.init({ prefix: shellCfg.prefix, selectedScriptId: shellCfg.selectedScriptId, messageId: shellCfg.messageId });
     }
 
     if (fields) {
