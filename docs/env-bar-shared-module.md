@@ -3,6 +3,20 @@
 **Contract:** shared demo components v2, Spectrum layout.
 **Goal:** One control inventory, drawer and profile-creation path for every loader consumer.
 
+Configuration contains Environment and customer settings only. The existing
+right-hand Demo actions icon opens the shared Profile Lookup/Create section,
+then a separator and optional customer actions. No second top-bar launcher.
+Profile controls mount before `ready()` in their final body-root panel, keeping
+captured IDs/listeners, autocomplete and ECID copy intact. The toggle governs
+customer actions only; it never removes common profile access.
+
+The icon-only disclosure shows up when expanded/down when collapsed, with
+accessible names/tooltips. Selection collapses only after matching found/current
+context, plus the registered engine's final-selection predicate. Lookup failures,
+partial data warnings and context changes remain actionable. Presentation never
+looks up, generates, sends events or requests permissions. The existing native
+generator modal, counters and recovery behavior remain unchanged.
+
 The compact module owns floating-launcher placement. Settings, Demo actions,
 Brand Concierge, Decisioning, fullscreen and presenter launchers are measured
 in that order; hidden controls reserve no slot. Visibility changes, late mounts

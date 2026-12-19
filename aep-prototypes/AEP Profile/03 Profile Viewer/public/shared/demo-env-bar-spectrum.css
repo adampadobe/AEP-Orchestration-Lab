@@ -1722,3 +1722,9 @@
     min-width: 100%;
   }
 }
+/* Profile tools have their own shared presenter panel; settings stay in one column. */
+.lab-env-overlay-panel.lab-env-overlay-panel--configuration {
+  display: block;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lab-env-overlay-panel.lab-env-overlay-panel--configuration[hidden] { display: none; }

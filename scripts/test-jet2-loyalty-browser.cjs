@@ -159,8 +159,9 @@ async function main() {
     await page.goto(origin + '/profile-viewer/jet2-loyalty-demo.html');
     await page.waitForFunction(() => document.getElementById('loyaltyRetryProfile'));
     assert.equal(await page.locator('.tui-live-actions #loyaltyRun, .tui-live-actions #loyaltyRefresh, .tui-live-actions #loyaltyAbandon').count(), 0);
-    assert.equal(await page.locator('#loyaltyLocationPanel #loyaltyRun, #loyaltyLocationPanel #loyaltyRefresh, #loyaltyLocationPanel #loyaltyAbandon').count(), 3);
-    assert.equal(await page.locator('#loyaltyLocationPanel #loyaltyLocationEntry').count(), 1);
+    assert.equal(await page.locator('#aepDemoActionsPanel #loyaltyRun, #aepDemoActionsPanel #loyaltyRefresh, #aepDemoActionsPanel #loyaltyAbandon').count(), 3);
+    assert.equal(await page.locator('#aepDemoActionsPanel #loyaltyLocationEntry').count(), 1);
+    assert.equal(await page.locator('#loyaltyLocationPanel').count(), 0);
     assert.equal(await page.locator('#aepDemoActionsPanel [data-demo-action="location-entry"]').count(), 0,
       'Jet2 does not inherit the Lloyds coffee-location scenario');
     assert.equal(await page.locator('#aepDemoProfileActions #queryProfileBtn').count(), 1);
@@ -227,9 +228,10 @@ async function main() {
         return { propositions: [] };
       };
     });
-    await page.evaluate(() => { window.EnvBarCompact.undock(); window.envBar.openOverlay(); });
+    await page.evaluate(() => window.DemoActions.open());
     await page.locator('#customerEmail').fill('jet2-fixture@example.invalid');
     await page.locator('#queryProfileBtn').click();
+    await page.evaluate(() => document.getElementById('aepDemoActionsPanel').hidePopover());
     try {
       await page.waitForFunction(() => document.querySelector('#ContentCardContainerLoyalty h3')?.textContent === 'Adobe card 2' &&
         document.querySelector('#loyaltyTasks [data-spend-purchase]') && !document.getElementById('queryProfileBtn').disabled);
@@ -294,7 +296,9 @@ async function main() {
           window.EnvBarCompact.undock();
           window.envBar.openOverlay();
           window.EnvBarCompact.minimizeToProfileLookup();
+          window.DemoActions.open();
         });
+        if (!await page.locator('#customerEmail').isVisible()) await page.locator('#aepDemoProfileDisclosure').click();
         assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), false);
         assert.equal(await page.locator('#customerEmail').isVisible(), true);
         assert.equal(await page.locator('.loyalty-evidence').isVisible(), false);
@@ -304,7 +308,8 @@ async function main() {
         if (process.env.AEP_JET2_SCREENSHOTS) await page.screenshot({
           path: path.join(process.env.AEP_JET2_SCREENSHOTS, `jet2-profile-controls-${width}-${theme}.png`),
         });
-        await page.locator('#aepLabEnvDockToolbarBtn').click();
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.EnvBarCompact.dock());
         await page.waitForFunction(() => document.querySelector('.tui-live-actions').getBoundingClientRect().top < 1);
         const toggle = page.locator('#aepDemoActionsTrigger');
         await toggle.hover();
@@ -538,6 +543,7 @@ async function main() {
       };
     });
     qatarProfileFail = true;
+    await page.evaluate(() => window.DemoActions.open());
     await page.locator('#customerEmail').fill('qatar-fixture@example.invalid');
     await page.locator('#queryProfileBtn').click();
     await page.locator('#loyaltyRetryProfile').waitFor({ state: 'visible' });

@@ -160,9 +160,10 @@ async function main() {
           return { propositions: [] };
         };
       });
-      if (!await page.locator('#customerEmail').isVisible()) await page.locator('#aepLabEnvMinimizeBtn').click();
+      await page.evaluate(() => window.DemoActions.open());
       await page.locator('#customerEmail').fill('presentation@example.invalid');
       await page.locator('#queryProfileBtn').click();
+      await page.evaluate(() => document.getElementById('aepDemoActionsPanel').hidePopover());
       await page.waitForFunction(() => document.querySelectorAll('#ContentCardContainerLoyalty article').length === 4 &&
         !document.getElementById('queryProfileBtn').disabled);
       await page.mouse.move(0, 0);

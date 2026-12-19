@@ -39,3 +39,19 @@
 .aep-demo-actions-panel small, .aep-demo-actions-panel p { color: var(--dash-text-secondary); line-height: 1.5; overflow-wrap: anywhere; }
 .aep-demo-actions-group h3 { margin-top: 20px; font-size: 14px; }
 .aep-demo-actions-trigger:focus-visible, .aep-demo-actions-panel :focus-visible { outline: 3px solid var(--dash-blue); outline-offset: 3px; }
+.aep-demo-actions-panel:has(#aepDemoProfileSection) {
+  width: min(440px, calc(100vw - var(--lab-env-midrail-right, .85rem) - var(--lab-env-midrail-width, 7rem) - var(--lab-env-midrail-gap, .55rem) - 16px));
+}
+.aep-demo-profile-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.aep-demo-profile-heading p { min-width: 0; overflow-wrap: anywhere; }
+.aep-demo-profile-heading button { flex: none; width: 36px; height: 36px; padding: 0; font-size: 22px; }
+.aep-demo-actions-divider { border: 0; border-top: 1px solid var(--dash-border); margin: 16px 0; }
+.aep-demo-actions-panel #aepDemoProfileSection { position: static; width: auto; margin: 0; border: 0; box-shadow: none; }
+.aep-demo-actions-panel #aepDemoProfileSection[hidden] { display: none; }
+#aepDemoActionsPanel .spectrum-env-profile-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+#aepDemoActionsPanel .spectrum-env-profile-grid { display: block; }
+#aepDemoActionsPanel .spectrum-env-field { display: grid; gap: 5px; margin: 0; min-width: 0; }
+#aepDemoActionsPanel .spectrum-env-input { width: 100%; min-width: 0; box-sizing: border-box; }
+#aepDemoActionsPanel .spectrum-env-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#aepDemoActionsPanel .spectrum-env-ecid { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#aepDemoActionsPanel .spectrum-env-ecid__value { min-width: 0; overflow-wrap: anywhere; }

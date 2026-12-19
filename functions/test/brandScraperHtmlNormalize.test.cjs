@@ -21,6 +21,22 @@ const CAPTURE = `<!doctype html>
 </body></html>`;
 
 describe('brandScraperHtmlNormalize', () => {
+  it('uploaded shells use the canonical loader-owned profile and configuration components', async () => {
+    const result = await demoFromUpload.buildDemoFromUpload({
+      entries: [{ name: 'Saved Page.html', isHtml: true, content: Buffer.from(CAPTURE) }],
+      baseUrl: 'https://example.com/', record: { brandName: 'Example', assets: {} },
+      slug: 'example', prefix: 'example',
+    });
+    const html = result.files.find(file => file.name === 'index.html').content.toString('utf8');
+    const script = result.files.find(file => file.name === 'demo-lab.js').content.toString('utf8');
+    assert.match(html, /data-demo-env-strip-mount="site-clone-shell"/);
+    assert.match(html, /data-demo-env-strip-variant="spectrum"/);
+    assert.match(html, /profile-viewer-modal\.js/);
+    assert.doesNotMatch(html, /src="[^"]*(?:demo-tags-injection|aep-demo-env-bar)\.js/);
+    assert.match(script, /tags: \{ managed: true \}/);
+    assert.match(script, /labCoreScript: 'brand-scraper-site-clone-lab-core\.js'/);
+    assert.doesNotMatch(script, /DemoProfileDrawer\.init/);
+  });
   it('ports the destaticize pass without removing CSS or static markup', () => {
     const html = normalize.destaticizeHtml(`${CAPTURE}<script async src="stray.js" />`);
     assert.doesNotMatch(html, /<script\b/i);

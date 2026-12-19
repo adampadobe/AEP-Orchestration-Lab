@@ -1,7 +1,8 @@
 # Shared demo environment bar and profile drawer
 
-Every `shared/env-bar.js` consumer uses the same Spectrum controls and ordering:
-**Environment, Profile, demo-specific extensions**. This includes FNB, the agent
+Every `shared/env-bar.js` consumer uses the same Spectrum controls and ownership:
+**Environment and demo-specific settings in configuration; Profile above customer
+actions in the common right-hand Demo actions panel**. This includes FNB, the agent
 desktops, LLM and Loyalty demos. A customer's story is not an exception to the
 common control inventory.
 
@@ -52,17 +53,18 @@ Deprecated reduced modes and classic variants are normalised to the same shell.
 Feature availability is not activation: Decisioning, BC and optional actions
 remain configurable even when off. Saved enable settings and genuine
 authentication, browser and infrastructure prerequisites govern execution.
-Desktop setup keeps Profile beside Environment; narrow-screen setup keeps its
-Profile card reachable at the bottom while configuration scrolls. Short
-viewports (including on-screen keyboards) use natural flow instead. Profile-only
-quick view hides customer extensions without moving common controls.
+The common profile panel is rendered at initial mount directly under the body,
+outside docked/hidden configuration chrome. Its icon remains reachable when
+customer actions are off or no adapter exists. The upper lookup disclosure is
+icon-only and collapses after verified current-context selection, not a not-found
+response or generation receipt. Failures and context changes keep it actionable.
 
 ## Extension boundaries
 
 - `#aepDemoProfileActions` owns `#queryProfileBtn` and
   `#aepDemoCreateProfileBtn`. Do not move them into private customer wrappers.
 - `#aepDemoExtensions` is for customer-story settings, never copied shared
-  controls. Keep the Environment and Profile sections in their common order.
+  controls. Keep Profile above the separator and customer actions, outside settings.
 - Notification registration uses `#aepDemoRegisterPushBtn` and an explicit
   action. Never request permission, emit events or register a new subscription
   just because a panel opens.
@@ -82,7 +84,8 @@ uncertain receipts and verify read-only instead of retrying identity creation.
 
 ## Optional Demo actions: what Lloyds contributes
 
-The common toggle is **off by default**, persisted per sandbox. Enabling or
+The customer-actions toggle is **off by default**, persisted per sandbox; it does
+not hide the common profile tools. Enabling or
 opening the panel does not execute its actions, obtain GPS coordinates or ask
 for notification permission. Native Popover browser support is required.
 Other demos can register reviewed adapters; without one the panel explains
@@ -109,6 +112,22 @@ replay, including uncertain attempts. This is not server-side idempotency.
 Context correlation prevents late results appearing under another profile or
 sandbox. Keep schemas, destinations and customer-specific guards in adapters,
 not the generic panel.
+
+The common panel captures the authorized identity when Load is explicitly clicked;
+engines call `beginProfileSelection()` at their explicit lookup/recovery boundary.
+It exposes `DemoActions.selectionComplete(context)` for final
+verified selection and `registerSelectionAdapter(fn)` for engines with additional
+selected state. The drawer's boolean return alone is insufficient. Use
+`profileError(message)` for actionable lookup errors. Refresh replaces only
+customer rows; never replace the profile subtree or generate a profile-changed
+event just to update presentation. The existing shared generator modal restores
+the panel on Close/Escape; pending receipts still use read-only recovery.
+Engines may mount their retained operations template with `mountOperations(id,
+statusIds)`: compatibility controls remain inert/hidden while the adapter supplies
+the single visible action; selected truthful status nodes stay live in the panel.
+Tags/bootstrap status belongs in configuration, not mirrored as profile or
+customer success. Configuration errors remain visible. Initial context setup is
+neutral when no selection or lookup was pending; genuine invalidation stays actionable.
 
 ## Guardrails and validation
 

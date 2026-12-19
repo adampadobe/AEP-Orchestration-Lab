@@ -27,7 +27,7 @@ const shards = {
   ],
   loyalty: [
     [process.execPath, ['--test', 'scripts/test-demo-actions-browser.cjs',
-      'scripts/test-loyalty-decisioning-browser.cjs', 'scripts/test-shared-decisioning-actions.cjs']],
+      'scripts/test-loyalty-header.cjs', 'scripts/test-loyalty-decisioning-browser.cjs', 'scripts/test-shared-decisioning-actions.cjs']],
     [process.execPath, ['scripts/test-demo-profile-generator-browser.cjs']],
     ['npm', ['run', 'test:lloyds-loyalty']],
     ['npm', ['run', 'test:jet2-loyalty']],

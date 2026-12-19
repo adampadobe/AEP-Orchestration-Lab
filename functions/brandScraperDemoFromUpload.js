@@ -954,11 +954,10 @@ function escapeHtml(s) {
 
 function injectLabChrome(html, slug, prefix) {
   const strip = `
-  <div hidden data-demo-env-strip-mount="site-clone-minimal" data-demo-env-strip-prefix="${prefix}"></div>
+  <div class="lab-env-top-anchor"><div data-demo-env-strip-mount="site-clone-shell" data-demo-env-strip-variant="spectrum" data-demo-env-strip-prefix="${prefix}"></div></div>
   <link rel="stylesheet" href="${PV_REL}/style.css">
   <link rel="stylesheet" href="${PV_REL}/home.css">
-  <link rel="stylesheet" href="${PV_REL}/aep-demo-env-bar.css">
-  <link rel="stylesheet" href="${PV_REL}/aep-profile-drawer.css?v=shared-demo-contract-v2">
+  <link rel="stylesheet" href="${PV_REL}/aep-profile-drawer.css?v=shared-profile-actions-v1">
   <link rel="stylesheet" href="${PV_REL}/aep-theme.css">
   <script src="${PV_REL}/firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -967,10 +966,10 @@ function injectLabChrome(html, slug, prefix) {
   <script src="${PV_REL}/aep-lab-sandbox-sync.js"></script>
   <script src="${PV_REL}/email-cache.js"></script>
   <script src="${PV_REL}/identity-picker.js"></script>
-  <script src="${PV_REL}/aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
-  <script src="${PV_REL}/demo-tags-injection.js"></script>
-  <script src="${PV_REL}/aep-demo-env-bar.js"></script>
-  <script src="${PV_REL}/shared/env-bar.js?v=canonical-demo-recipes-v1"></script>
+  <script src="${PV_REL}/aep-profile-drawer.js?v=shared-profile-actions-v1"></script>
+  <div id="profileViewerModalMount" data-aep-profile-viewer-modal-mount="1"></div>
+  <script src="${PV_REL}/shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
+  <script src="${PV_REL}/shared/env-bar.js?v=shared-profile-actions-v2"></script>
   <script src="demo-lab.js"></script>`;
 
   if (/<\/body>/i.test(html)) {
@@ -983,18 +982,14 @@ function buildDemoLabScript(slug, prefix) {
   return `(function () {
   'use strict';
   var PREFIX = '${prefix}';
-  window.envBarConfig = window.envBarConfig || { prefix: PREFIX, mode: 'minimal', mountLayout: 'site-clone-minimal' };
+  window.envBarConfig = window.envBarConfig || { prefix: PREFIX, variant: 'spectrum', tags: { managed: true },
+    labCoreScript: 'brand-scraper-site-clone-lab-core.js' };
   if (typeof window.envBar !== 'undefined' && typeof window.envBar.init === 'function') {
     window.envBar.init(window.envBarConfig);
   }
-  if (typeof DemoProfileDrawer !== 'undefined' && DemoProfileDrawer.init) {
-    DemoProfileDrawer.init({
-      emailInputId: 'customerEmail',
-      profileOpenClass: '${slug}-demo-page--profile-open',
-      viewName: '${slug} demo',
-      fetchBrowserEcidOnInit: true,
-    });
-  }
+  window.envBar.ready().catch(function (error) {
+    console.error('[DemoLab] Shared controls failed to initialize', error);
+  });
 })();`;
 }
 

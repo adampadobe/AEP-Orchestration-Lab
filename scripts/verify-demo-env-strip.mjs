@@ -135,6 +135,7 @@ const CSS_DRIFT_ALLOWLIST = new Set([
   BUNDLE_CSS,
   'site-clone-bc.css',
   'shared/demo-env-bar-spectrum.css',
+  'shared/demo-actions.css',
   'shared/env-bar-compact.css',
 ]);
 

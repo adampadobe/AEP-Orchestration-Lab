@@ -4404,6 +4404,7 @@ async function loadProfileDataForDrawerInner(email, options) {
     if (!isCurrentDrawerContext(version)) return false;
     if (visitorRevision !== drawerVisitorRevision || isVisitorResetBlocked()) return false;
     if (!res.ok) {
+      global.DemoActions?.profileError?.(data.message || data.error || 'Profile request failed (HTTP ' + res.status + ')');
       setDrawerRefreshError('Profile', data.message || data.error || 'Profile request failed (HTTP ' + res.status + ')');
       if (notifyUser) {
         let errMsg = String(data.message || data.error || 'Profile request failed.');
@@ -4563,6 +4564,10 @@ async function loadProfileDataForDrawerInner(email, options) {
       ecid: incomingEcid || (lookupIsEcidNs ? emailTrim : null),
       testProfile: data.testProfile === true ? true : data.testProfile === false ? false : null,
     } : null;
+    if (!data.found) global.DemoActions?.profileError?.('No profile found. Retry lookup only; no profile was created.');
+    if (audienceResult.status === 'rejected' || eventsResult.status === 'rejected') {
+      global.DemoActions?.profileError?.('Profile secondary data could not be refreshed. Inspect the drawer diagnostics.');
+    }
     updateProfileDrawer(lastLookedUpProfile);
     startEventsPoll();
 
@@ -4599,6 +4604,7 @@ async function loadProfileDataForDrawerInner(email, options) {
     return true;
   } catch (err) {
     if (!isCurrentDrawerContext(version)) return false;
+    global.DemoActions?.profileError?.(err.message || 'Profile lookup failed.');
     setDrawerRefreshError('Profile', err);
     if (notifyUser) notifyUser(err.message || 'Network error', 'error');
     labLog('error', 'profile lookup failed — network or parse error', {

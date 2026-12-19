@@ -489,6 +489,7 @@
   };
   function message(text, error) {
     $('loyaltyStatus').textContent = text; $('loyaltyStatus').dataset.error = String(!!error);
+    if (error) global.DemoActions?.profileError?.(text);
     const visitorBlocked = !!global.AepDemoVisitorReset?.isBlocked();
     $('loyaltyRun').disabled = busy || visitorBlocked || !loaded;
     $('loyaltyRefresh').disabled = busy || visitorBlocked || !loaded;
@@ -518,6 +519,15 @@
         error: error ? text : '',
       });
     }
+  }
+  function configurationMessage(text, type) {
+    const status = $(prefix + 'Message');
+    if (!status) throw new Error('The common configuration status is missing.');
+    status.dataset.aepStatusScope = 'configuration';
+    status.textContent = text;
+    status.className = 'mod-demo-message spectrum-env-inline-message' + (type ? ' mod-demo-message--' + type : '');
+    status.hidden = !text;
+    if (type === 'error') message(text, true);
   }
   function closeConfiguration() {
     if (!global.EnvBarCompact.isPinned()) global.EnvBarCompact.closeOverlay({ force: true });
@@ -555,6 +565,7 @@
     $('loyaltyCardHint').textContent = 'Your challenges will appear here.';
   }
   function invalidate(clearProfile) {
+    const hadProfile = !!(loaded || pendingProfile || busy || profileLookupFailed);
     version++; aborter?.abort(); pendingProfile = null; pendingTaskState = false; automaticTaskState = null; autoBlocked = true; clearResults();
     global.DecisioningProfileRuntime?.invalidateProfileLookupCache();
     if (clearProfile) {
@@ -565,7 +576,8 @@
       if (featuredReady) waitForFeaturedOffers();
       global.DemoProfileDrawer.clearDrawerVisitorState(); publish();
     }
-    message(clearProfile ? 'Context changed. Look up the selected profile.' : 'Configuration changed. Refresh tasks or request a new card.');
+    message(!hadProfile ? 'Load a profile to use Loyalty actions.' :
+      clearProfile ? 'Context changed. Look up the selected profile.' : 'Configuration changed. Refresh tasks or request a new card.');
   }
   global.addEventListener('aep-demo-recipe-invalidated', () => invalidate(true));
   function node(tag, value, cls) {
@@ -1967,6 +1979,7 @@
   }
   global.requestFeaturedOffers = requestFeaturedOffers;
   async function lookup(ctx, token, drawerReady = false, readOnly = false) {
+    global.DemoActions?.beginProfileSelection?.();
     profileLookupFailed = false;
     try {
       loaded = null; clearResults();
@@ -1990,6 +2003,9 @@
         if (!drawerLoaded) throw new Error(drawerError || 'Profile drawer lookup was superseded or cancelled. Look up the current profile.');
       }
       loaded = data; publish(!readOnly); autoBlocked = true;
+      global.DemoActions?.selectionComplete?.({
+        found: true, identifier: ctx.identifier, namespace: ctx.namespace, sandbox: ctx.sandbox,
+      });
       message('Profile loaded. Select Get task status to read Adobe Loyalty. SDK injection is only needed for content cards and journey events.');
       if (!readOnly) requestAutomaticCard();
     } catch (error) {
@@ -2232,9 +2248,6 @@
   }
   function initDemoControls() {
     $('aepDemoExtensions').append($('loyaltyProfileControls').content);
-    $('loyaltyLocationPanel').addEventListener('toggle', event => {
-      $('loyaltyLocationToggle').setAttribute('aria-expanded', String(event.newState === 'open'));
-    });
     document.querySelector('.loyalty-settings summary').textContent = 'Loyalty integration settings';
     document.querySelector('.loyalty-evidence > summary').textContent = 'Advanced / Debug: event and delivery diagnostics';
     $('loyaltyLocationEntry').addEventListener('click', () => {
@@ -2248,6 +2261,7 @@
   }
   function registerDemoActions() {
     if (!global.DemoActions) return;
+    global.DemoActions.registerSelectionAdapter(() => !!loaded && !profileLookupFailed);
     const availability = sdk => {
       if (busy) return { enabled: false, reason: 'Wait for the current profile operation.' };
       if (global.AepDemoVisitorReset?.isBlocked()) return { enabled: false, reason: 'Verify the visitor reset first.' };
@@ -2267,7 +2281,6 @@
     };
     global.DemoActions.register({
       id: prefix, label: brand.demoActionsLabel || 'Loyalty actions',
-      legacyPanelId: 'loyaltyLocationPanel', legacyTriggerId: 'loyaltyLocationToggle',
       getContextKey: () => JSON.stringify([version, profileKey(), contextKey(context()),
         global.DemoLabEdgeConfig?.edgeConfigOverrides()]),
       actions: [
@@ -2976,6 +2989,8 @@
     return restore;
   }
   async function init() {
+    global.DemoActions.mountOperations('loyaltyDemoActionsTemplate',
+      ['loyaltyStatus', ...(demoControlsEnabled() ? ['loyaltyLocationStatus'] : [])]);
     selectedProfileKey = profileKey();
     if (pendingFeaturedOffers && !matchesFeaturedContext(pendingFeaturedContext)) {
       pendingFeaturedOffers = null; pendingFeaturedContext = null;
@@ -3016,7 +3031,7 @@
     if (locationDemo()) initLocationDemo();
     registerDemoActions();
     const tags = global.DemoTagsInjection.init({ storagePrefix: prefix, identityEventType: 'lloyds.loyalty.identity.stitch',
-      messageSetter: (text, type) => message(text, type === 'error'), infoEcidId: 'infoEcid',
+      messageSetter: configurationMessage, infoEcidId: 'infoEcid',
       tagsCompanyId: prefix + 'TagsCompany', tagsPropertyInputId: prefix + 'TagsProperty', tagsPropertyListId: prefix + 'TagsPropertyList',
       tagsEnvironmentId: prefix + 'TagsEnvironment', injectButtonId: prefix + 'InjectSdkBtn', selectedScriptId: prefix + 'SelectedScript',
       configFieldsId: prefix + 'SdkConfigFields', configSummaryId: prefix + 'SdkConfigSummary',

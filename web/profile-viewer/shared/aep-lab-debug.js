@@ -15,6 +15,7 @@
   var MAX_DETAIL_LINES = 40;
   var detailLines = [];
   var legacyMirrorObs = null;
+  var legacyMirrorEl = null;
 
   function byId(id) {
     return id ? document.getElementById(id) : null;
@@ -111,17 +112,20 @@
     pushDetail(block);
   }
 
-  function wrapMessageSetter(fn) {
+  function wrapMessageSetter(fn, options) {
+    var configuration = options && options.scope === 'configuration';
     if (typeof fn !== 'function') {
       return function (text, type) {
-        setProfileStatus(text, type);
+        if (legacyMirrorEl) legacyMirrorEl.dataset.aepStatusScope = configuration ? 'configuration' : 'profile';
+        if (!configuration || type === 'error') setProfileStatus(text, type);
       };
     }
     return function (text, type) {
+      if (legacyMirrorEl) legacyMirrorEl.dataset.aepStatusScope = configuration ? 'configuration' : 'profile';
       try {
         fn(text, type);
       } finally {
-        setProfileStatus(text, type);
+        if (!configuration || type === 'error') setProfileStatus(text, type);
       }
     };
   }
@@ -172,9 +176,11 @@
     );
     if (!candidates.length) return;
     var el = candidates[0];
+    legacyMirrorEl = el;
     function syncFromLegacy() {
       if (!el || el.id === STATUS_ID) return;
       if (el.hidden && !el.textContent) return;
+      if (el.dataset.aepStatusScope === 'configuration' && typeFromMessageClass(el.className) !== 'error') return;
       setProfileStatus(el.textContent, typeFromMessageClass(el.className));
     }
     syncFromLegacy();

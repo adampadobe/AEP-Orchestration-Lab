@@ -8,12 +8,13 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="mod-demo.css">
-  <link rel="stylesheet" href="aep-profile-drawer.css?v=shared-demo-contract-v2">
+  <link rel="stylesheet" href="aep-profile-drawer.css?v=shared-profile-actions-v1">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css">
   <link rel="stylesheet" href="decisioning-profile-hero.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="tui-decisioning-demo.css?v=canonical-demo-recipes-v1">
-  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=canonical-demo-recipes-v1">
+  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=shared-profile-actions-v2">
   <link rel="stylesheet" href="qatar-loyalty-demo.css?v=shared-demo-contract-v2">
+  <link rel="stylesheet" href="shared/loyalty-header.css?v=shared-profile-actions-v1">
   <link rel="stylesheet" href="aep-theme.css?v=20261119-loyalty-palette">
 </head>
 <body class="mod-demo-page home-dashboard-concierge tui-demo-shell lloyds-loyalty-page qatar-loyalty-page">
@@ -27,19 +28,15 @@
         data-demo-env-strip-disclaimer="Demo only. Use the apalmer sandbox. QAR is the demo display and purchase currency; challenge currency and qualification must be verified. Task progress is read from Adobe, never simulated by a card click."></div>
     </section>
   </div>
-  <header class="tui-live-actions" aria-label="Loyalty demo controls">
-    <div class="tui-lab-brand"><span class="qatar-wordmark">QATAR AIRWAYS</span><span>Loyalty lab</span></div>
-    <div class="tui-action-controls">
-      <div class="loyalty-preview-switch" role="group" aria-label="Preview channel">
-        <button type="button" data-loyalty-preview="mobile" aria-pressed="true" aria-controls="loyaltyMobilePreview">Mobile app</button>
-        <button type="button" data-loyalty-preview="web" aria-pressed="false" aria-controls="loyaltyWebPreview">Web page</button>
-      </div>
-      <span id="loyaltyStatus" role="status" aria-live="polite">Look up a profile to begin.</span>
+  <header data-loyalty-header-mount></header>
+  <template id="loyaltyDemoActionsTemplate">
+    <div class="loyalty-demo-actions" role="group" aria-label="Loyalty actions">
       <button id="loyaltyRun" type="button" disabled title="Refresh the challenge Content Card and Featured Offers for the loaded profile.">Refresh card &amp; offers</button>
       <button id="loyaltyRefresh" type="button" disabled>Get task status</button>
       <button id="loyaltyAbandon" type="button" disabled title="Send rewards.interest for the loaded test profile. AEP must evaluate the event before audience membership is confirmed.">Show interest in Rewards</button>
     </div>
-  </header>
+    <p id="loyaltyStatus" role="status" aria-live="polite">Look up a profile to begin.</p>
+  </template>
   <main class="loyalty-workspace">
     <section id="TopRibbon" aria-label="Personalized ribbon"></section>
     <section id="hero-banner" class="loyalty-hero" data-hero-mount data-ajo-insert-section="Loyalty welcome">
@@ -268,7 +265,7 @@
   <script src="email-engagement-metrics.js"></script>
   <script src="shared/profile-viewer-modal.js"></script>
   <script src="tui-decisioning-attribution.js?v=shared-demo-contract-v2"></script>
-  <script src="aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
+  <script src="aep-profile-drawer.js?v=shared-profile-actions-v1"></script>
   <script src="aep-demo-generator-targets.js"></script>
   <script src="lloyds-loyalty-model.js?v=canonical-demo-recipes-v1"></script>
   <script src="schema-viewer-demo-check.js?v=20261130-demo-schema-check"></script>
@@ -303,20 +300,23 @@
       error.textContent = state.error ? 'Last action: ' + state.error : '';
     }
     window.LoyaltyDemoConfig = {
+      brand: { name: 'Qatar Airways' },
       prefix: 'qatarLoyalty', viewName: 'Qatar Airways Loyalty', homeLabel: 'Your journey', homeAvatar: 'Q',
       currency: 'QAR', singleTransactionSpendAmount: 50, usePartnerOffers: false, useFallbackOffers: false,
       campaignOfferPresentation: true,
-      onReadinessChange: updateQatarReadiness
+      onReadinessChange: updateQatarReadiness,
+      ...window.LoyaltyDemoConfig
     };
     window.envBarConfig = {
       prefix: 'qatarLoyalty', variant: 'spectrum', localOverride: true, firestoreListen: false,
       features: { webPush: false, bc: false, target: false, decisioning: true },
       decisioning: { useParentDocument: true, manageMounts: false, mountLayoutPreset: 'generic',
         runtimeScript: 'tui-decisioning-runtime.js?v=canonical-demo-recipes-v1', autoRunDecisioning: false, viewName: 'Qatar Airways Loyalty' },
-      labCoreScript: 'lloyds-loyalty-demo.js?v=canonical-demo-recipes-v1'
+      labCoreScript: 'lloyds-loyalty-demo.js?v=shared-profile-actions-v2'
     };
   </script>
-  <script src="shared/env-bar.js?v=canonical-demo-recipes-v1"></script>
+  <script src="shared/loyalty-header.js?v=shared-profile-actions-v1"></script>
+  <script src="shared/env-bar.js?v=shared-profile-actions-v2"></script>
   <script src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>
   <script src="aep-theme.js" defer></script>
 </body>

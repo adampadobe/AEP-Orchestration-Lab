@@ -239,8 +239,10 @@ async function main() {
     assert.equal(await shell.evaluate(() => !!window.AepLabNav.findDestination('cp-decisioning-demo.html').inDevelopment), false);
     assert.equal(await shell.locator('.dashboard-sidebar a[href="demo-discovery.html?collection=customer-demos"]').count(), 1);
     assert.equal(await shell.locator('a[href*="cp-decisioning-catalog-plan"]').count(), 0);
+    await shell.evaluate(() => window.DemoActions.open());
     await shell.locator('#customerEmail').fill('fixture@example.invalid');
     await shell.locator('#queryProfileBtn').click();
+    await shell.evaluate(() => document.getElementById('aepDemoActionsPanel').hidePopover());
     await shell.waitForFunction(() => !!window.TuiDecisioningDrawer.getSignals() &&
       document.getElementById('tuiPhSignal-booking').textContent === 'Dreaming');
     assert.equal(await shell.locator('#tuiPhSignal-booking').textContent(), 'Dreaming');

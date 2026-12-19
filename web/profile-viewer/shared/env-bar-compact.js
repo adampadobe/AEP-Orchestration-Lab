@@ -457,6 +457,7 @@
 
   function setExpanded(anchor, expanded, pinned, profileOnly) {
     if (!anchor) return;
+    profileOnly = false;
     var wantsOpen = !!(expanded || pinned || (profileOnly && !expanded));
     if (
       (anchor.classList.contains('lab-env-top-anchor--docked-hidden') ||
@@ -505,7 +506,7 @@
         configBtn.setAttribute('aria-pressed', 'true');
       } else if (expanded) {
         configBtn.setAttribute('aria-label', 'Minimize configuration panels');
-        configBtn.setAttribute('title', 'Minimize configuration panels (profile lookup stays visible)');
+        configBtn.setAttribute('title', 'Minimize configuration panels');
         configBtn.setAttribute('aria-pressed', 'true');
       } else {
         configBtn.setAttribute('aria-label', 'Show environment configuration');
@@ -523,17 +524,6 @@
   }
 
   function shouldOpenProfilePeekFirst() {
-    if (isArmcomPresenterMode()) return false;
-    if (isLabEnvConfiguredForCollapse()) return false;
-    var sec = document.getElementById('aepDemoEnvSection');
-    if (sec && sec.classList.contains('aep-demo-env-section--collapsed')) return true;
-    var grid = document.getElementById('aepDemoEnvConfigGrid');
-    if (grid && grid.hasAttribute('hidden')) return true;
-    var scriptsBtn = document.getElementById('aepSpectrumScriptsCount');
-    if (scriptsBtn) {
-      var scriptText = String(scriptsBtn.textContent || '').trim();
-      if (scriptText && scriptText !== 'None' && scriptText !== '—') return true;
-    }
     return false;
   }
 
@@ -564,7 +554,7 @@
     } else if (expanded) {
       btn.setAttribute('aria-pressed', 'true');
       btn.setAttribute('aria-label', 'Minimize configuration panels');
-      btn.setAttribute('title', 'Minimize configuration panels (profile lookup stays visible)');
+      btn.setAttribute('title', 'Minimize configuration panels');
     } else {
       btn.setAttribute('aria-pressed', 'false');
       btn.setAttribute('aria-label', 'Show environment configuration');
@@ -601,8 +591,7 @@
     if (!isOverlayOpen(anchor) || anchor.classList.contains(PROFILE_ONLY_CLASS)) return true;
     collapseEnvBarInProgress = true;
     try {
-      openProfilePeek(anchor);
-      return true;
+      return closeOverlay(anchor, { force: true });
     } finally {
       collapseEnvBarInProgress = false;
     }
@@ -639,7 +628,7 @@
   function openProfilePeek(anchor) {
     if (isSettingsButtonOnly()) return;
     if (shouldSuppressPresenterOverlay()) return;
-    setExpanded(anchor, false, false, true);
+    openOverlay(anchor, false);
   }
 
   function expandToFullEnvironment(anchor) {

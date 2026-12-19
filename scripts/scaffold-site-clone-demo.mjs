@@ -116,7 +116,7 @@ function buildIframeHtml(opts) {
   <link rel="stylesheet" href="${base}mod-demo.css">
   <link rel="stylesheet" href="${base}site-clone-bc.css?v=20260527-site-clone-bc">
   <link rel="stylesheet" href="${base}brand-concierge-controls.css?v=20260520-bc-controls">
-  <link rel="stylesheet" href="${base}aep-profile-drawer.css?v=shared-demo-contract-v2">
+  <link rel="stylesheet" href="${base}aep-profile-drawer.css?v=shared-profile-actions-v1">
   <link rel="stylesheet" href="${base}shared/profile-viewer-modal.css?v=20260601-modal-central">
   <link rel="stylesheet" href="${base}aep-theme.css?v=20260423b-fs-helper">
   <script>
@@ -165,9 +165,9 @@ function buildIframeHtml(opts) {
   <script src="${base}email-cache.js"></script>
   <script src="${base}identity-picker.js"></script>
   <script src="${base}shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
-  <script src="${base}aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
+  <script src="${base}aep-profile-drawer.js?v=shared-profile-actions-v1"></script>
   <script src="${base}aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="${base}shared/env-bar.js?v=canonical-demo-recipes-v1"></script>
+  <script src="${base}shared/env-bar.js?v=shared-profile-actions-v2"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}',
@@ -232,7 +232,7 @@ function buildParentDocHtml(opts) {
   <link rel="stylesheet" href="${base}site-clone-bc.css?v=20260527-site-clone-bc">
   <link rel="stylesheet" href="${base}${brand}-demo.css?v=scaffold">
   <link rel="stylesheet" href="${base}brand-concierge-controls.css?v=20260520-bc-controls">
-  <link rel="stylesheet" href="${base}aep-profile-drawer.css?v=shared-demo-contract-v2">
+  <link rel="stylesheet" href="${base}aep-profile-drawer.css?v=shared-profile-actions-v1">
   <link rel="stylesheet" href="${base}shared/profile-viewer-modal.css?v=20260601-modal-central">
   <link rel="stylesheet" href="${base}aep-theme.css?v=20260423b-fs-helper">
 </head>
@@ -269,9 +269,9 @@ function buildParentDocHtml(opts) {
   <script src="${base}email-cache.js"></script>
   <script src="${base}identity-picker.js"></script>
   <script src="${base}shared/profile-viewer-modal.js?v=20260601-modal-central"></script>
-  <script src="${base}aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
+  <script src="${base}aep-profile-drawer.js?v=shared-profile-actions-v1"></script>
   <script src="${base}aep-demo-web-push.js?v=20260512-lab-push"></script>
-  <script src="${base}shared/env-bar.js?v=canonical-demo-recipes-v1"></script>
+  <script src="${base}shared/env-bar.js?v=shared-profile-actions-v2"></script>
   <script>
     window.envBarConfig = {
       prefix: '${prefix}',
