@@ -792,7 +792,8 @@ On **every leaf** under a customer (`Web` / `Mobile` / `Call Centre` links and p
 **Site-clone** lab demos (Sky, JLR, MOD, Premier Inn, Etihad, Admiral, Miral parks, social, Old Mutual, etc.) that use **Adobe Tags injection** and **`POST /api/events/generator`** share one top strip. Treat it as a **shared component**: change behaviour in shared files, not per-demo forks.
 
 **Every loader consumer has the same contract**, including FNB, agent desktops,
-LLM, Lloyds, Jet2 and Qatar. Keep Environment before Profile, with the same
+LLM, Lloyds, Jet2 and Qatar. Keep Environment/settings in configuration and Profile
+above customer actions in the common right-hand Demo actions panel, with the same
 configuration, lookup, shared creation, reset and optional integration controls.
 Feature availability is separate from activation: an off feature keeps its
 configuration and working adapter. Do not copy drawer engines, restyle shared
@@ -807,8 +808,10 @@ intent reuses the same reserved email and SDK identity across industry streams;
 uncertain writes require read-only recovery, never blind retries.
 
 The canonical drawer is `aep-profile-drawer.js/.css`; the former TUI path is
-compatibility-only. Optional Demo actions use one shared, default-off panel with
-customer adapters. Keep simulated place events, SDK acceptance, journey entry
+compatibility-only. Demo actions uses one shared body-root panel: profile tools
+remain reachable while customer adapters are default-off. An icon-only disclosure
+collapses lookup only after verified final current-context selection; errors and
+context changes remain actionable. Keep simulated place events, SDK acceptance, journey entry
 and notification delivery distinct. Opening/enabling controls must not emit
 events or request notification/geolocation permissions.
 
@@ -826,7 +829,7 @@ events or request notification/geolocation permissions.
 
 - Strip: `aepDemoEnvSection`, `aepDemoEnvEditor`, `aepDemoEnvConfigGrid`, `aepDemoEnvCompact`, `aepDemoEnvCompactText`, `aepDemoEnvExpandBtn`
 - Sandbox / events: `sandboxSelect`, `generatorTarget` (must stay a **sibling** of the Tags mount, not inside it)
-- Profile lookup column: `aepDemoProfileSection`, `customerEmail`, `queryProfileBtn`, `infoEcid`
+- Profile lookup in common Demo actions: `aepDemoProfileSection`, `customerEmail`, `queryProfileBtn`, `infoEcid`; refresh must never replace this subtree
 - After mount (per `{prefix}`): `{prefix}SdkConfigFields`, `{prefix}InjectSdkBtn`, `{prefix}SdkConfigSummary`, `{prefix}SelectedScript`; site-clone BC: `siteCloneBcStyleConfigUrl`, `siteCloneBcDatastreamId`, toggles from `data-demo-env-strip-mount="site-clone-bc-prefs"`
 
 **Mount contract (HTML only — no inline env bar):**

@@ -299,6 +299,7 @@
     document.body.append(dialog);
     $('aepDemoGenerationForm').addEventListener('submit', event => void submit(event));
     $('aepDemoGenerationClose').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => global.DemoActions?.restoreProfilePanel?.());
     $('aepDemoGenerationRecover').addEventListener('click', () => void recover());
     $('aepDemoGenerationRefresh').addEventListener('click', () => void refresh().catch(error => status(error.message, true)));
     $('aepDemoGenerationSave').addEventListener('click', async () => {

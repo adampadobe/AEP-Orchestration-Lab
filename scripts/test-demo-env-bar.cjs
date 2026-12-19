@@ -250,8 +250,9 @@ async function sharedLayout(page, config, relative) {
           assert(!gaps.length || Math.max(...gaps) - Math.min(...gaps) < 1,
             relative + ': disabled controls leave no reserved gaps: ' + JSON.stringify(controls));
           for (const [selector, bit] of [['.bcp-panel-anchor', 1], ['.dpm-panel-anchor', 2], ['.aep-demo-actions-trigger', 4]]) {
-            assert.equal(controls.some((control) => control.name.split(' ').includes(selector.slice(1))), !!(mask & bit),
-              relative + ': actual feature visibility tracks its enable pill');
+            assert.equal(controls.some((control) => control.name.split(' ').includes(selector.slice(1))),
+              bit === 4 || !!(mask & bit),
+              relative + ': customer integrations track their pills; common profile launcher stays reachable');
           }
         }
         await page.evaluate(() => {
@@ -474,7 +475,7 @@ async function customerNamespaceLookup(page) {
     namespace.value = 'ecid';
     namespace.dispatchEvent(new Event('change', { bubbles: true }));
     document.getElementById('customerEmail').value = '1'.repeat(38);
-    window.EnvBarCompact.openOverlay({ force: true });
+    window.DemoActions.open();
   });
   await page.locator('#queryProfileBtn').click();
   await page.waitForFunction(() => window.__namespaceLookups.length >= 1 &&
@@ -638,10 +639,12 @@ async function main() {
           const environment = document.getElementById('aepDemoEnvSection');
           const profile = document.getElementById('aepDemoProfileSection');
           const extensions = document.getElementById('aepDemoExtensions');
-          return !!(environment.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-            !!(profile.compareDocumentPosition(extensions) & Node.DOCUMENT_POSITION_FOLLOWING);
+          return environment.closest('#aepLabEnvOverlayPanel') === extensions.closest('#aepLabEnvOverlayPanel') &&
+            !!(environment.compareDocumentPosition(extensions) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+            profile.closest('#aepDemoActionsPanel')?.parentElement === document.body &&
+            !document.getElementById('aepLabEnvOverlayPanel').contains(profile);
         });
-        assert(sharedOrder, relative + ': common Environment → Profile → Extensions order');
+        assert(sharedOrder, relative + ': configuration owns Environment/Extensions; body-root Demo actions owns Profile');
         for (const [object, method] of [['DemoTagsInjection', 'init'], ['AepDemoWebPush', 'promptAndSubscribe'],
           ['DemoProfileGenerator', 'open'], ['DemoActions', 'init'], ['SiteCloneDecisioningBoot', 'boot']]) {
           assert.equal(await page.evaluate(([object, method]) => typeof window[object]?.[method], [object, method]),
@@ -696,7 +699,11 @@ async function main() {
                     relative + ': ' + pill.id + ' matches Decisioning pill height in ' + theme + ' ' + width +
                     'px panel: ' + JSON.stringify(enablePills));
                 }
-                for (const id of ['customerEmail', 'queryProfileBtn', 'aepDemoCreateProfileBtn', 'aepDemoRegisterPushBtn']) {
+                const pushControl = page.locator('#aepDemoRegisterPushBtn');
+                await pushControl.scrollIntoViewIfNeeded();
+                assert(await pushControl.isVisible(), relative + ': notification action stays in configuration');
+                await page.evaluate(() => window.DemoActions.open());
+                for (const id of ['customerEmail', 'queryProfileBtn', 'aepDemoCreateProfileBtn']) {
                   const control = page.locator('#' + id);
                   await control.waitFor({ state: 'visible' });
                   const bounds = await control.boundingBox();
@@ -707,7 +714,7 @@ async function main() {
                       relative + ': ' + id + ' is initially visible without scrolling configuration');
                   }
                 }
-                await page.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
+                await page.evaluate(() => document.getElementById('aepDemoActionsPanel').hidePopover());
               }
               if (process.env.ENV_BAR_SCREENSHOTS) {
                 await fs.mkdir(process.env.ENV_BAR_SCREENSHOTS, { recursive: true });

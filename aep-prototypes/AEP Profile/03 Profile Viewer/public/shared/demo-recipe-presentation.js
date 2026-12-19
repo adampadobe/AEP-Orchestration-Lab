@@ -22,7 +22,7 @@
     });
     text('.tui-lab-brand .eyebrow,.tui-lab-header .eyebrow', 'CUSTOMER EXPERIENCE');
     text('.tui-lab-brand h1,.tui-lab-header h1', brand.name);
-    text('.tui-live-actions .tui-lab-brand > span', brand.name + ' Loyalty');
+    text('.tui-live-actions:not(.loyalty-header) .tui-lab-brand > span', brand.name + ' Loyalty');
     text('#hero-banner h1', brand.name + ' Loyalty');
     text('#hero-banner p', 'Your challenges and personalised offers, reported by Adobe.');
     text('.loyalty-phone-status span:last-child,.loyalty-web-utility span:first-child,.loyalty-web-footer strong', brand.name);

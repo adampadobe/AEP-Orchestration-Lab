@@ -8,12 +8,13 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="mod-demo.css">
-  <link rel="stylesheet" href="aep-profile-drawer.css?v=shared-demo-contract-v2">
+  <link rel="stylesheet" href="aep-profile-drawer.css?v=shared-profile-actions-v1">
   <link rel="stylesheet" href="shared/profile-viewer-modal.css">
   <link rel="stylesheet" href="decisioning-profile-hero.css?v=20261129-drawer-identifiers">
   <link rel="stylesheet" href="tui-decisioning-demo.css?v=canonical-demo-recipes-v1">
-  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=canonical-demo-recipes-v1">
+  <link rel="stylesheet" href="lloyds-loyalty-demo.css?v=shared-profile-actions-v2">
   <link rel="stylesheet" href="jet2-loyalty-demo.css?v=20261123-loyalty">
+  <link rel="stylesheet" href="shared/loyalty-header.css?v=shared-profile-actions-v1">
   <link rel="stylesheet" href="aep-theme.css?v=20261119-loyalty-palette">
 </head>
 <body class="mod-demo-page home-dashboard-concierge tui-demo-shell lloyds-loyalty-page loyalty-demo-controls jet2-loyalty-page">
@@ -35,26 +36,8 @@
       <p id="loyaltyNotificationStatus" role="status" aria-live="polite">Load a profile to enable notifications.</p>
     </div>
   </template>
-  <header class="tui-live-actions" aria-label="Loyalty demo controls">
-    <div class="tui-lab-brand"><img class="jet2-logo" src="jet2-loyalty/logo.png" alt="Jet2holidays"><span>Loyalty lab</span></div>
-    <div class="tui-action-controls">
-      <div class="loyalty-preview-switch" role="group" aria-label="Preview channel">
-        <button type="button" data-loyalty-preview="mobile" aria-pressed="true" aria-controls="loyaltyMobilePreview">Mobile app</button>
-        <button type="button" data-loyalty-preview="web" aria-pressed="false" aria-controls="loyaltyWebPreview">Web page</button>
-      </div>
-    </div>
-  </header>
-  <button id="loyaltyLocationToggle" class="loyalty-location-toggle" type="button"
-    popovertarget="loyaltyLocationPanel" aria-controls="loyaltyLocationPanel" aria-expanded="false"
-    aria-haspopup="dialog" aria-label="Demo actions" title="Demo actions">
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-      <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/>
-    </svg>
-  </button>
-  <section id="loyaltyLocationPanel" class="loyalty-location-panel" popover role="dialog" aria-labelledby="loyaltyLocationTitle">
-    <div class="loyalty-location-heading"><h2 id="loyaltyLocationTitle">Demo actions</h2>
-      <button type="button" popovertarget="loyaltyLocationPanel" popovertargetaction="hide" aria-label="Close demo actions" autofocus>&times;</button>
-    </div>
+  <header data-loyalty-header-mount></header>
+  <template id="loyaltyDemoActionsTemplate">
     <div class="loyalty-demo-actions" role="group" aria-label="Loyalty actions">
       <button id="loyaltyRun" type="button" disabled title="Refresh the challenge Content Card and Featured Offers for the loaded profile.">Refresh card &amp; offers</button>
       <button id="loyaltyRefresh" type="button" disabled>Get task status</button>
@@ -66,7 +49,7 @@
     <button id="loyaltyLocationEntry" type="button" disabled>Customer arrives nearby</button>
     <small>Simulated physical event</small>
     <p id="loyaltyLocationStatus" role="status" aria-live="polite">Ready after notifications are enabled.</p>
-  </section>
+  </template>
   <main class="loyalty-workspace">
     <section id="TopRibbon" aria-label="Personalized ribbon"></section>
     <section id="hero-banner" class="loyalty-hero" data-hero-mount data-ajo-insert-section="Loyalty welcome">
@@ -280,7 +263,7 @@
   <script src="email-engagement-metrics.js"></script>
   <script src="shared/profile-viewer-modal.js"></script>
   <script src="tui-decisioning-attribution.js?v=shared-demo-contract-v2"></script>
-  <script src="aep-profile-drawer.js?v=shared-demo-contract-v2"></script>
+  <script src="aep-profile-drawer.js?v=shared-profile-actions-v1"></script>
   <script src="aep-demo-generator-targets.js"></script>
   <script src="lloyds-loyalty-model.js?v=canonical-demo-recipes-v1"></script>
   <script src="schema-viewer-demo-check.js?v=20261130-demo-schema-check"></script>
@@ -289,17 +272,20 @@
   <script src="aep-demo-web-push.js?v=20261128-location-moment"></script>
   <script>
     window.LoyaltyDemoConfig = {
-      prefix: 'jet2Loyalty', viewName: 'Jet2holidays Loyalty', homeLabel: 'Your holidays', homeAvatar: 'J'
+      brand: { name: 'Jet2holidays', logoUrl: 'jet2-loyalty/logo.png' },
+      prefix: 'jet2Loyalty', viewName: 'Jet2holidays Loyalty', homeLabel: 'Your holidays', homeAvatar: 'J',
+      ...window.LoyaltyDemoConfig
     };
     window.envBarConfig = {
       prefix: 'jet2Loyalty', variant: 'spectrum', localOverride: true, firestoreListen: false,
       features: { webPush: true, bc: false, target: false, decisioning: true },
       decisioning: { useParentDocument: true, manageMounts: false, mountLayoutPreset: 'generic',
         runtimeScript: 'tui-decisioning-runtime.js?v=canonical-demo-recipes-v1', autoRunDecisioning: false, viewName: 'Jet2holidays Loyalty' },
-      labCoreScript: 'lloyds-loyalty-demo.js?v=canonical-demo-recipes-v1'
+      labCoreScript: 'lloyds-loyalty-demo.js?v=shared-profile-actions-v2'
     };
   </script>
-  <script src="shared/env-bar.js?v=canonical-demo-recipes-v1"></script>
+  <script src="shared/loyalty-header.js?v=shared-profile-actions-v1"></script>
+  <script src="shared/env-bar.js?v=shared-profile-actions-v2"></script>
   <script src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>
   <script src="aep-theme.js" defer></script>
 </body>

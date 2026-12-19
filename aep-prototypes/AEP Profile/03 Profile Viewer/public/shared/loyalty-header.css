@@ -1,0 +1,58 @@
+.lloyds-loyalty-page .loyalty-header {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 58px;
+  box-sizing: border-box;
+  background: var(--dash-surface);
+  border-bottom-color: var(--dash-border);
+}
+.loyalty-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+.loyalty-header-logo {
+  display: block;
+  width: 145px;
+  height: 40px;
+  object-fit: contain;
+  object-position: left center;
+  flex-shrink: 0;
+}
+.loyalty-header-wordmark {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 20px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--dash-loyalty-ink, var(--dash-success-text));
+}
+html[data-aep-theme='dark'] .loyalty-header-logo {
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--dash-loyalty-on-ink, var(--dash-surface-alt));
+}
+html[data-aep-theme='dark'] .loyalty-header-wordmark { color: var(--dash-text); }
+.loyalty-header-label { white-space: nowrap; color: var(--dash-text-secondary); }
+.loyalty-header .loyalty-preview-switch { margin-left: auto; }
+.loyalty-header .loyalty-preview-switch button {
+  white-space: nowrap;
+  border: 0;
+  border-radius: 999px;
+}
+.loyalty-header .loyalty-preview-switch button[aria-pressed='true'] {
+  background: var(--dash-text);
+  color: var(--dash-surface);
+}
+@media (max-width: 620px) {
+  .lloyds-loyalty-page .loyalty-header { flex-wrap: wrap; padding: 8px 12px; }
+  .loyalty-header-brand { width: 100%; justify-content: space-between; }
+  .loyalty-header-logo { width: 130px; height: 32px; }
+  .loyalty-header-wordmark { max-width: calc(100vw - 140px); font-size: 18px; }
+  .loyalty-header .loyalty-preview-switch { margin-left: 0; }
+}

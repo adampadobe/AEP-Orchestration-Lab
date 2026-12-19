@@ -221,7 +221,7 @@ async function main() {
     assert.equal(await restoredPage.locator('#aepLabEnvFloatingDockBtn').isVisible(), true,
       'Saved docked startup reaches layout initialization without leaving the 48px fallback gap');
     assert.equal(await restoredPage.locator('.tui-live-actions #loyaltyRun, .tui-live-actions #loyaltyRefresh, .tui-live-actions #loyaltyAbandon').count(), 0);
-    assert.equal(await restoredPage.locator('#loyaltyLocationPanel #loyaltyRun, #loyaltyLocationPanel #loyaltyRefresh, #loyaltyLocationPanel #loyaltyAbandon').count(), 3);
+    assert.equal(await restoredPage.locator('#aepDemoActionsPanel #loyaltyRun, #aepDemoActionsPanel #loyaltyRefresh, #aepDemoActionsPanel #loyaltyAbandon').count(), 3);
     await restoredContext.close();
     restoredTagsFixture = false;
     const page = await context.newPage();
@@ -235,12 +235,19 @@ async function main() {
     const openConfiguration = async () => {
       await openAdvanced(page);
     };
+    const openProfile = async targetPage => {
+      await targetPage.evaluate(() => window.DemoActions.open());
+      if (!(await targetPage.locator('#customerEmail').isVisible())) await targetPage.locator('#aepDemoProfileDisclosure').click();
+    };
     const clickControl = async (targetPage, selector) => {
-      if (selector === '#queryProfileBtn') await openAdvanced(targetPage);
+      if (selector === '#queryProfileBtn') await openProfile(targetPage);
       else {
         await targetPage.evaluate(() => window.EnvBarCompact.closeOverlay({ force: true }));
       }
-      if (selector === '#queryProfileBtn') await targetPage.locator(selector).click();
+      if (selector === '#queryProfileBtn') {
+        await targetPage.locator(selector).click();
+        await targetPage.evaluate(() => document.getElementById('aepDemoActionsPanel').hidePopover());
+      }
       else {
         // These retained compatibility controls exercise event precondition failures as well as success.
         // The common visible registry and its readiness gating have dedicated browser coverage.
@@ -248,7 +255,7 @@ async function main() {
       }
     };
     const fillIdentifier = async (targetPage, value) => {
-      await openAdvanced(targetPage);
+      await openProfile(targetPage);
       await targetPage.locator('#customerEmail').fill(value);
     };
     const waitForProfile = () => page.waitForFunction(() =>
@@ -285,7 +292,10 @@ async function main() {
     };
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
-    await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('SDK injection is only needed'));
+    await page.waitForFunction(() => document.getElementById('loyaltyRetryProfile')).catch(error => {
+      console.error('Loyalty initialization errors:', errors);
+      throw error;
+    });
     assert.equal(await page.locator('#loyaltyAdvanced').count(), 0, 'No separate configuration wrapper');
     assert.equal(await page.locator('#aepDemoProfileSection #customerEmail').count(), 1);
     assert.equal(await page.locator('#loyaltyPushNotification').isVisible(), false);
@@ -322,15 +332,22 @@ async function main() {
     assert.equal(await page.locator('#aepDemoProfileActions #queryProfileBtn').count(), 1,
       'Shared profile actions retain ownership of lookup');
     assert.equal(await page.locator('#loyaltyDemoBar #loyaltyLocationEntry').count(), 0, 'Arrival no longer appears in the top bar');
-    assert.equal(await page.locator('#loyaltyLocationPanel #loyaltyLocationEntry').count(), 1);
-    assert.equal(await page.locator('#loyaltyLocationPanel').isVisible(), false);
+    assert.equal(await page.locator('#aepDemoActionsPanel #loyaltyLocationEntry').count(), 1);
+    assert.equal(await page.locator('#loyaltyLocationPanel').count(), 0);
     assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), true);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('aep-demo-env-configured')));
-    await page.waitForFunction(() => document.querySelector('.mod-demo-top-anchor').classList.contains('lab-env-top-anchor--profile-only'));
-    assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), false, 'Configured state shows profile lookup only');
+    await page.waitForFunction(() => !window.EnvBarCompact.isOpen());
+    assert.equal(await page.locator('#aepDemoEnvSection').isVisible(), false, 'Configured state closes settings without opening lookup');
+    await page.evaluate(() => window.DemoActions.open());
+    assert.doesNotMatch(await page.locator('#loyaltyStatus').textContent(), /Context changed|Tags companies loaded/,
+      'Initial setup is neutral and configuration success stays out of customer status');
+    assert.equal(await page.locator('#aepDemoProfileStatus').textContent(), '',
+      'Startup configuration changes do not claim to invalidate a selected profile');
     assert.equal(await page.locator('#customerEmail').isVisible(), true);
     assert.equal(await page.locator('#aepDemoProfileActions').isVisible(), true);
-    assert.equal(await page.locator('.loyalty-evidence').isVisible(), false, 'Diagnostics do not enlarge profile-only view');
+    assert.equal(await page.locator('.loyalty-evidence').isVisible(), false, 'Configuration diagnostics remain separate from profile tools');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.EnvBarCompact.openOverlay({ force: true }));
     await page.locator('#aepLabEnvDockToolbarBtn').click();
     assert.equal(await page.locator('#customerEmail').isVisible(), false);
     await page.waitForFunction(() => document.querySelector('.lab-env-toolbar').getBoundingClientRect().bottom <= 0);
@@ -361,17 +378,26 @@ async function main() {
       for (const theme of ['light', 'dark']) {
         await page.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
         await openAdvanced(page);
-        await page.evaluate(() => window.EnvBarCompact.minimizeToProfileLookup());
+        await page.evaluate(() => { window.EnvBarCompact.minimizeToProfileLookup(); window.DemoActions.open(); });
         const loadGeometry = await page.locator('#queryProfileBtn').boundingBox();
         const createGeometry = await page.locator('#aepDemoCreateProfileBtn').boundingBox();
+        const identifierGeometry = await page.locator('#customerEmail').boundingBox();
+        assert.ok(identifierGeometry.width >= Math.min(250, width - 160), 'Identifier has usable width in the combined panel: ' +
+          JSON.stringify(await page.locator('#customerEmail').evaluate(element => ({
+            width: innerWidth, input: element.getBoundingClientRect().width,
+            grid: getComputedStyle(element.closest('.spectrum-env-profile-main')).gridTemplateColumns,
+            field: element.parentElement.getBoundingClientRect().width,
+            display: getComputedStyle(element.closest('.spectrum-env-profile-main')).display,
+          }))));
         assert.ok(Math.abs(loadGeometry.y - createGeometry.y) < 3,
           'Load and create stay beside each other: ' + JSON.stringify({ width, loadGeometry, createGeometry }));
         assert.equal(await page.locator('#aepDemoRegisterPushBtn').isVisible(), false,
           'Common notification settings remain in the full setup view');
         if (process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT) await page.screenshot({
-          path: process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT.replace(/\.png$/, '-profile-' + width + '-' + theme + '.png'),
+          path: process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT.replace(/\.png$/, '-expanded-no-selection-' + width + '-' + theme + '.png'),
         });
-        await page.locator('#aepLabEnvDockToolbarBtn').click();
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.EnvBarCompact.dock());
         await page.waitForFunction(() => document.querySelector('.tui-live-actions').getBoundingClientRect().top < 2);
         await page.locator('#aepDemoActionsTrigger').click();
         const panelGeometry = await page.locator('#aepDemoActionsPanel').boundingBox();
@@ -392,7 +418,7 @@ async function main() {
         { exact: true }).count(), 0, 'Requested explanatory copy is absent from the Loyalty tab');
     }
     await page.locator('#aepDemoActionsTrigger').click();
-    await page.locator('.lloyds-wordmark').click();
+    await page.locator('.tui-live-actions').click({ position: { x: 8, y: 8 } });
     await page.waitForFunction(() => document.getElementById('aepDemoActionsTrigger').getAttribute('aria-expanded') === 'false');
     assert.equal(await page.locator('#aepDemoActionsPanel').isVisible(), false, 'Outside click dismisses the popout');
     await page.evaluate(() => document.documentElement.setAttribute('data-aep-theme', 'light'));
@@ -586,6 +612,28 @@ async function main() {
       'Opening the drawer during lookup must not report failure before its data arrives');
     assert.equal(consentRequests, 1, 'Same-profile hover and explicit lookups share one drawer request');
     await waitForProfile();
+    assert.equal(await page.locator('#aepDemoProfileDisclosure').getAttribute('aria-expanded'), 'false',
+      'Final matching Loyalty selection collapses lookup, not the early drawer load');
+    assert.match(await page.locator('#aepDemoSelectedProfile').textContent(), /fixture@example.invalid/,
+      'The common summary reflects the selected identity, not the browser ECID');
+    if (process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT) {
+      await page.mouse.move(0, 0);
+      await page.locator('#profileHoverZone').dispatchEvent('mouseleave');
+      for (const width of [1500, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 1100 });
+        for (const theme of ['light', 'dark']) {
+          await page.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
+          await page.evaluate(() => window.DemoActions.open());
+          assert.equal(await page.locator('#aepDemoProfileDisclosure').getAttribute('aria-expanded'), 'false');
+          assert.equal(await page.locator('[data-demo-action="read-loyalty"]').isVisible(), true);
+          await page.screenshot({ path: process.env.AEP_LOYALTY_CONTROLS_SCREENSHOT.replace(/\.png$/,
+            '-verified-selected-collapsed-' + width + '-' + theme + '.png'), animations: 'disabled' });
+          await page.keyboard.press('Escape');
+        }
+      }
+      await page.setViewportSize({ width: 1500, height: 1100 });
+      await page.evaluate(() => document.documentElement.setAttribute('data-aep-theme', 'light'));
+    }
     assert.equal(await page.locator('#loyaltyHomeName').textContent(), 'Alex', 'Home greets the selected profile, not a hardcoded customer');
     assert.equal(await page.locator('#loyaltyHomeAvatar').textContent(), 'A');
     assert.equal(await page.locator('#tuiPhSignal-points').textContent(), '0',
@@ -1098,7 +1146,7 @@ async function main() {
     });
     await page.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('Event datastream changed'));
     assert.equal((await abandonCalls()).length, 2, 'A changed event destination blocks dispatch after asynchronous identity lookup');
-    await openConfiguration();
+    await openProfile(page);
     await page.locator('#lloydsLoyaltyNs').selectOption('ecid');
     await changeIdentifier('99999999999999999999999999999999999999');
     await clickControl(page, '#queryProfileBtn');
@@ -1110,7 +1158,7 @@ async function main() {
     await page.evaluate(() => window.AepGlobalSandbox.setSelected('kirkham'));
     assert.equal(await page.locator('#loyaltyTenant').inputValue(), '_demoemea',
       'Kirkham gets the same reviewed default as TUI / Center Parcs, without manual tenant setup');
-    await openConfiguration();
+    await openProfile(page);
     await page.locator('#lloydsLoyaltyNs').selectOption('email');
     await changeIdentifier('kirkham-fixture@example.invalid');
     await clickControl(page, '#queryProfileBtn');
@@ -2012,7 +2060,7 @@ async function main() {
     });
     await requestPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
     await requestPage.waitForFunction(() => document.getElementById('loyaltyLocationEntry') &&
-      document.getElementById('loyaltyStatus').textContent.includes('SDK injection is only needed'));
+      document.getElementById('loyaltyRetryProfile'));
     await openAdvanced(requestPage);
     await requestPage.waitForFunction(() => typeof window.requestFeaturedOffers === 'function');
     await requestPage.evaluate(() => {
@@ -2167,13 +2215,13 @@ async function main() {
       'Repeated profile loads cannot automatically retry an uncertain submitted decision request');
     assert.equal(await requestPage.evaluate(() => window.__featuredResponses.length), 4,
       'A rejected SDK request does not dispatch a raw response event');
-    await openAdvanced(requestPage);
+    await openProfile(requestPage);
     await requestPage.locator('#lloydsLoyaltyNs').selectOption('ecid');
     await featuredLookup('99999999999999999999999999999999999999');
     await requestPage.waitForFunction(() => !document.getElementById('queryProfileBtn').disabled);
     assert.equal(await requestPage.evaluate(() => window.__featuredCalls.length), 5,
       'A selected ECID different from the active SDK visitor cannot request Featured Offers');
-    await openAdvanced(requestPage);
+    await openProfile(requestPage);
     await requestPage.locator('#lloydsLoyaltyNs').selectOption('email');
     await requestPage.evaluate(() => { window.__rejectFeaturedRequest = false; });
     await featuredLookup('combined-refresh@example.invalid');
@@ -2265,7 +2313,7 @@ async function main() {
     const beforeAutomaticReads = stateReads(), beforeAutomaticSignups = signupRequests.length;
     await progressPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
     await progressPage.waitForFunction(() =>
-      document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
+      document.getElementById('loyaltyRetryProfile'));
     await openAdvanced(progressPage);
     await progressPage.evaluate(() => { window.AepGlobalSandbox.setSelected('kirkham'); delete window.alloy; });
     assert.equal(await progressPage.locator('#loyaltyRegion').inputValue(), 'nld2', 'A new page restores the State region remembered for kirkham');
@@ -2335,6 +2383,7 @@ async function main() {
         tasks: [{ taskId: 'market-task', taskClass: 'spend', variables: { spendMin: 75 } }] },
       { challenge_id: 'unknown-fixture', name: 'Participation not reported' },
     ];
+    await openAdvanced(progressPage);
     await progressPage.locator('#loyaltyMember').fill('');
     await clickControl(progressPage, '#queryProfileBtn');
     await progressPage.waitForFunction(() => document.getElementById('loyaltyStatus').textContent.includes('No signup was submitted'));
@@ -2418,7 +2467,7 @@ async function main() {
       { ...spendChallenge, challenge_id: 'not-spend-fixture', tasks: [{ ...spendChallenge.tasks[0], taskClass: 'purchase' }] }];
     const spendTask = spendChallenge.tasks[0], beforeSpendSignups = signupRequests.length;
     await spendPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
-    await spendPage.waitForFunction(() => document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
+    await spendPage.waitForFunction(() => document.getElementById('loyaltyRetryProfile'));
     await openAdvanced(spendPage);
     await spendPage.evaluate(() => window.AepGlobalSandbox.setSelected('kirkham'));
     await fillIdentifier(spendPage, 'spend-demo@example.invalid');
@@ -2714,7 +2763,7 @@ async function main() {
       };
     });
     await pushPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
-    await pushPage.waitForFunction(() => document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
+    await pushPage.waitForFunction(() => document.getElementById('loyaltyRetryProfile'));
     await pushPage.evaluate(() => window.AepGlobalSandbox.setSelected('kirkham'));
     await fillIdentifier(pushPage, 'push-fixture@example.invalid');
     await clickControl(pushPage, '#queryProfileBtn');
@@ -2839,7 +2888,7 @@ async function main() {
       });
     });
     await existingPushPage.goto(origin + '/profile-viewer/lloyds-loyalty-demo.html');
-    await existingPushPage.waitForFunction(() => document.getElementById('loyaltyStatus')?.textContent.includes('SDK injection is only needed'));
+    await existingPushPage.waitForFunction(() => document.getElementById('loyaltyRetryProfile'));
     await existingPushPage.evaluate(async () => {
       await new Promise((resolve, reject) => {
         const request = indexedDB.open('alloyPushNotifications', 1);

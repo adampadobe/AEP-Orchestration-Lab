@@ -707,6 +707,7 @@ test('saving a new private revision revokes actual engines and discards delayed 
           window.DemoRecipeRuntime.assertContext({ browser: false }); return true;
         }), true, 'Reloading the same compatible revision preserves its runtime authorization');
         fixture.deferProfile();
+        await fixture.page.evaluate(() => window.DemoActions.open());
         await fixture.page.locator('#customerEmail').fill('fixture@example.test');
         await fixture.page.locator('#queryProfileBtn').click();
         const pendingProfile = await fixture.profileWaiting;

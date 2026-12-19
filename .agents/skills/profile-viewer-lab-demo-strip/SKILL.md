@@ -13,7 +13,8 @@ description: Integrate or improve the common Profile Viewer demo bar, profile dr
 2. Keep one `site-clone-shell` mount, canonical `aep-profile-drawer.js/.css`,
    `shared/env-bar.js` and `envBarConfig`. Never preload loader-owned modules.
    Wait for `envBar.ready()` before capturing common elements.
-3. Keep the same Spectrum inventory and Environment-before-Profile ordering.
+3. Keep the same Spectrum inventory: Environment/story settings in configuration,
+   Profile above the separator/customer actions in the common body-root panel.
    Disabled integrations remain configurable. Do not copy a drawer, introduce
    reduced private modes, restyle shared selectors or reparent common controls.
 4. Put customer settings only in `#aepDemoExtensions`. Profile actions belong in
@@ -27,7 +28,10 @@ description: Integrate or improve the common Profile Viewer demo bar, profile dr
    No permissions, geolocation, events or subscriptions on panel load. Simulated
    location and SDK acceptance are not verified downstream outcomes.
 7. Keep customer-specific action labels/event semantics in adapters for the
-   optional shared action panel. Keep Decisioning responses authoritative and
+   optional lower shared action section. Common profile access never depends on
+   that toggle or an adapter. Collapse the icon-only lookup disclosure only after
+   correlated verified final selection; errors/context changes stay actionable.
+   Keep Decisioning responses authoritative and
    catalogue IDs distinct from wrapper IDs; no unlabelled preview offers.
 8. Add Decisioning targets (`#TopRibbon`, a hero target,
    `#ContentCardContainer`) to the parent/iframe through the existing mount-zone

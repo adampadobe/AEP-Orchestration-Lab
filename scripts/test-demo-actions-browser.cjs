@@ -4,6 +4,112 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { chromium } = require('playwright');
 
+test('shared initial profile mount stays reachable, preserves controls and collapses only verified selection', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    const root = path.join(__dirname, '..', 'web', 'profile-viewer');
+    await page.route('https://fixture.invalid/**', route => route.fulfill({
+      contentType: 'text/html', body: '<html><body class="home-dashboard-concierge">' +
+        '<div class="lab-env-top-anchor"><div id="mount"></div></div></body></html>',
+    }));
+    await page.goto('https://fixture.invalid/');
+    for (const file of ['home.css', 'shared/demo-env-bar-spectrum.css', 'shared/demo-actions.css', 'aep-theme.css']) {
+      await page.addStyleTag({ content: fs.readFileSync(path.join(root, file), 'utf8') });
+    }
+    for (const file of ['shared/demo-env-strip-spectrum.js', 'shared/demo-actions.js']) {
+      await page.addScriptTag({ content: fs.readFileSync(path.join(root, file), 'utf8') });
+    }
+    await page.evaluate(() => {
+      window.calls = []; window.selected = null; window.finalSelection = false;
+      window.AepGlobalSandbox = { getSandboxName: () => 'one' };
+      window.DemoProfileDrawer = { getCurrentProfileContext: () => window.selected };
+      window.DemoEnvStripSpectrum.mountSpectrumShell(document.getElementById('mount'), { prefix: 'fixture', messageId: 'fixtureMessage' });
+      const debugStatus = document.createElement('p'); debugStatus.id = 'aepLabProfileStatus';
+      document.getElementById('aepDemoProfileSection').append(debugStatus);
+      window.DemoActions.init();
+      window.controls = ['customerEmail', 'queryProfileBtn', 'infoEcid'].map(id => document.getElementById(id));
+      document.getElementById('queryProfileBtn').addEventListener('click', () => window.calls.push('lookup'));
+      window.DemoActions.register({ id: 'customer', getContextKey: () => 'one',
+        actions: [{ id: 'event', label: 'Explicit action', run: async () => window.calls.push('event') }] });
+    });
+    await page.addScriptTag({ content: fs.readFileSync(path.join(root, 'shared/aep-lab-debug.js'), 'utf8') });
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('aep-global-sandbox-change'));
+      window.configurationStatus = window.AepLabDebug.wrapMessageSetter((text, type) => {
+        const status = document.getElementById('fixtureMessage');
+        status.textContent = text; status.className = 'mod-demo-message mod-demo-message--' + type;
+        status.hidden = false;
+      }, { scope: 'configuration' });
+      window.configurationStatus('Tags companies loaded.', 'success');
+    });
+    assert.equal(await page.locator('#aepDemoProfileStatus').textContent(), '', 'Initial setup without selection is neutral');
+    assert.equal(await page.locator('#aepLabProfileStatus').textContent(), '', 'Configuration success does not masquerade as profile status');
+    assert.equal(await page.locator('#fixtureMessage').textContent(), 'Tags companies loaded.', 'Configuration status is retained in settings');
+    await page.evaluate(() => window.configurationStatus('Tags configuration failed.', 'error'));
+    assert.equal(await page.locator('#aepLabProfileStatus').textContent(), 'Tags configuration failed.', 'Configuration errors remain visible');
+    await page.evaluate(() => window.AepLabDebug.setProfileStatus('', ''));
+    assert.equal(await page.locator('#aepLabEnvOverlayPanel #customerEmail').count(), 0);
+    assert.equal(await page.locator('body > #aepDemoActionsPanel #queryProfileBtn').count(), 1);
+    assert.equal(await page.locator('#aepDemoActionsTrigger').isVisible(), true, 'Common tools work with customer actions off');
+    await page.locator('#aepDemoActionsTrigger').click();
+    await page.locator('#customerEmail').fill('person@example.test');
+    await page.locator('#aepDemoProfileDisclosure').click();
+    assert.equal(await page.locator('#aepDemoProfileSection').isVisible(), false);
+    assert.equal(await page.locator('#aepDemoProfileDisclosure').textContent(), '\u2304');
+    await page.locator('#aepDemoProfileDisclosure').click();
+    await page.evaluate(() => window.DemoActions.refresh());
+    assert.equal(await page.locator('#customerEmail').inputValue(), 'person@example.test');
+    assert(await page.evaluate(() => window.controls.every(node => node === document.getElementById(node.id))));
+    assert.deepEqual(await page.evaluate(() => window.calls), [], 'Opening, disclosure and refresh are inert');
+    await page.locator('#queryProfileBtn').click();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('aep-profile-drawer-loaded', { detail: { found: false } })));
+    assert.equal(await page.locator('#aepDemoProfileSection').isVisible(), true);
+    await page.evaluate(() => {
+      document.querySelector('#aepDemoProfileSection select[aria-label="Identity namespace"]').value = 'email';
+      window.DemoActions.beginProfileSelection();
+      window.DemoActions.registerSelectionAdapter(() => window.finalSelection);
+      window.selected = { identifier: 'person@example.test', namespace: 'email', sandbox: 'one' };
+      window.dispatchEvent(new CustomEvent('aep-profile-drawer-loaded', { detail: { found: true } }));
+    });
+    assert.equal(await page.locator('#aepDemoProfileSection').isVisible(), true, 'Early drawer event cannot select customer engine state');
+    await page.evaluate(() => {
+      window.finalSelection = true;
+      window.DemoActions.selectionComplete(window.selected);
+    });
+    assert.equal(await page.locator('#aepDemoProfileSection').isVisible(), false);
+    assert.match(await page.locator('#aepDemoSelectedProfile').textContent(), /person@example.test/);
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('aep-global-sandbox-change')));
+    assert.equal(await page.evaluate(() => window.DemoActions.selectionComplete(window.selected)), false,
+      'A result from before authorized-context invalidation cannot select the same-looking profile');
+    assert.equal(await page.locator('#aepDemoProfileSection').isVisible(), true);
+    await page.locator('#customerEmail').fill('other@example.test');
+    assert.equal(await page.locator('#aepDemoProfileSection').isVisible(), true);
+    assert.equal(await page.evaluate(() => window.DemoActions.selectionComplete(window.selected)), false, 'Old selection rejected after edit');
+    await page.evaluate(() => {
+      window.selected = { identifier: 'other@example.test', namespace: 'ecid', sandbox: 'one' };
+    });
+    assert.equal(await page.evaluate(() => window.DemoActions.selectionComplete(window.selected)), false, 'Wrong namespace cannot select the current identity');
+    await page.evaluate(() => window.DemoActions.profileError('Profile is still processing; retry lookup only.'));
+    assert.match(await page.locator('#aepDemoProfileStatus').textContent(), /retry lookup only/);
+    for (const width of [1366, 390, 320, 844]) {
+      for (const theme of ['light', 'dark']) {
+        await page.setViewportSize({ width, height: width === 844 ? 320 : 844 });
+        await page.evaluate(theme => document.documentElement.setAttribute('data-aep-theme', theme), theme);
+        const bounds = await page.locator('#aepDemoActionsPanel').boundingBox();
+        assert(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+        assert(bounds.y >= 0 && bounds.y + bounds.height <= (width === 844 ? 320 : 844) + 1);
+        if (process.env.PROFILE_ACTIONS_SCREENSHOTS) {
+          fs.mkdirSync(process.env.PROFILE_ACTIONS_SCREENSHOTS, { recursive: true });
+          await page.screenshot({ path: path.join(process.env.PROFILE_ACTIONS_SCREENSHOTS,
+            `shared-profile-${theme}-${width}.png`), animations: 'disabled' });
+        }
+      }
+    }
+    assert.deepEqual(await page.evaluate(() => window.calls), ['lookup'], 'No event/generation from presentation');
+  } finally { await browser.close(); }
+});
+
 test('optional shared actions are inert until explicitly invoked and isolate sandbox/profile results', async () => {
   const browser = await chromium.launch({ headless: true });
   try {

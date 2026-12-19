@@ -11,13 +11,15 @@ const root = path.resolve(__dirname, '../web/profile-viewer/shared');
 async function fixture({ legacy = false, lostReservation = false, lostCommit = false, wrongField = false,
   unsigned = false, changedEdgeOnReserve = false, wrongIdentity = false } = {}) {
   const server = http.createServer(async (req, res) => {
-    if (req.url === '/generator.js') {
+    if (['/generator.js', '/strip.js', '/actions.js'].includes(req.url)) {
       res.setHeader('content-type', 'text/javascript');
-      res.end(await fs.readFile(path.join(root, 'demo-profile-generator.js')));
-    } else res.end('<!doctype html><html><body><div id="aepDemoProfileActions"></div>' +
-      '<section id="aepDemoProfileSection"><select aria-label="Identity namespace"><option value="ecid">ECID</option><option value="email">Email</option></select></section>' +
-      '<input id="customerEmail"><button id="queryProfileBtn">Load profile</button>' +
-      '<script src="/generator.js"></script><script>DemoProfileGenerator.init({prefix:"fixture"});</script></body></html>');
+      res.end(await fs.readFile(path.join(root, {
+        '/generator.js': 'demo-profile-generator.js', '/strip.js': 'demo-env-strip-spectrum.js', '/actions.js': 'demo-actions.js',
+      }[req.url])));
+    } else res.end('<!doctype html><html><body><div id="mount"></div>' +
+      '<script src="/strip.js"></script><script src="/actions.js"></script><script src="/generator.js"></script>' +
+      '<script>DemoEnvStripSpectrum.mountSpectrumShell(document.getElementById("mount"),{prefix:"fixture"});' +
+      'DemoActions.init();DemoProfileGenerator.init({prefix:"fixture"});</script></body></html>');
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ headless: true });
@@ -115,7 +117,10 @@ async function fixture({ legacy = false, lostReservation = false, lostCommit = f
   });
   const page = await context.newPage();
   await page.goto(origin);
-  const open = async () => { await page.locator('#aepDemoCreateProfileBtn').click(); await page.waitForTimeout(20); };
+  const open = async () => {
+    await page.evaluate(() => window.DemoActions.open());
+    await page.locator('#aepDemoCreateProfileBtn').click(); await page.waitForTimeout(20);
+  };
   const submit = async () => {
     await open();
     await page.locator('#aepDemoGenerationIndustry').selectOption('fsi');
@@ -136,6 +141,13 @@ async function run() {
     await f.page.locator('#aepDemoGenerationLoyalty').check();
     await f.page.locator('#aepDemoGenerationRefresh').click();
     await f.page.keyboard.press('Escape');
+    await f.page.locator('#aepDemoActionsPanel').waitFor({ state: 'visible' });
+    assert.equal(await f.page.evaluate(() => document.activeElement.id), 'aepDemoCreateProfileBtn',
+      'Native generator Escape restores the same profile panel and creator focus');
+    assert.equal(await f.page.evaluate(() => window.fixture.loads), 0, 'Modal restoration never looks up a profile');
+    await f.page.keyboard.press('Escape');
+    assert.equal(await f.page.locator('#aepDemoActionsPanel').isVisible(), false,
+      'The restored panel keeps native Escape dismissal');
     assert.equal(f.calls.filter(call => call.method === 'POST').length, 0);
     await f.submit();
     await f.page.waitForFunction(() => document.getElementById('aepDemoGenerationStatus')?.textContent.startsWith('Profile ready:'));

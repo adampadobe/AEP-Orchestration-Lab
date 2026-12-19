@@ -323,7 +323,7 @@
       '<article class="spectrum-env-card spectrum-env-card--actions">' +
       cardHeader('settings', 'Demo actions', 'purple') +
       '<div class="spectrum-env-card__body"><label class="site-clone-bc-prefs__option spectrum-env-enable-pill"><input type="checkbox" aria-label="Enable demo actions" aria-describedby="aepDemoActionsDescription" id="aepDemoActionsEnabledToggle"><span>Enable</span></label>' +
-      '<p id="aepDemoActionsDescription" class="spectrum-env-capability-description">Use demo-specific presenter tools, such as simulated location. Enabling or opening them never sends an event.</p></div></article></div>' +
+      '<p id="aepDemoActionsDescription" class="spectrum-env-capability-description">Enable customer actions beneath the common profile tools. Profile lookup remains available when these actions are off. Opening the panel never sends an event.</p></div></article></div>' +
       legacyHiddenToggles(prefix, c.defaultBcStyle || 'miral') +
       '<div class="form-row mod-demo-tags-company-row" hidden><label for="' +
       esc(prefix) +
@@ -373,9 +373,32 @@
         return element && !host.contains(element) ? element : null;
       }).filter(Boolean);
     host.classList.add('aep-demo-id-inner', 'aep-demo-id-inner--spectrum');
-    host.innerHTML = siteCloneSpectrumFullMarkup(shellCfg);
+    var template = document.createElement('template');
+    template.innerHTML = siteCloneSpectrumFullMarkup(shellCfg);
+    var profile = template.content.querySelector('#aepDemoProfileSection');
+    if (document.getElementById('aepDemoActionsPanel')) {
+      throw new Error('The shared Demo actions panel is already mounted.');
+    }
+    var panel = document.createElement('section');
+    panel.id = 'aepDemoActionsPanel';
+    panel.className = 'aep-demo-actions-panel';
+    panel.setAttribute('popover', 'auto');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-labelledby', 'aepDemoActionsTitle');
+    panel.innerHTML = '<div class="aep-demo-actions-heading"><h2 id="aepDemoActionsTitle">Demo actions</h2>' +
+      '<button type="button" id="aepDemoActionsClose" aria-label="Close demo actions">&times;</button></div>' +
+      '<div class="aep-demo-profile-heading"><p id="aepDemoSelectedProfile" aria-live="polite">No profile selected</p>' +
+      '<button type="button" id="aepDemoProfileDisclosure" aria-controls="aepDemoProfileSection" ' +
+      'aria-expanded="true" aria-label="Minimize profile lookup" title="Minimize profile lookup"><span aria-hidden="true">&#8963;</span></button></div>';
+    panel.append(profile);
+    panel.insertAdjacentHTML('beforeend', '<p id="aepDemoProfileStatus" role="status" aria-live="polite"></p>' +
+      '<hr class="aep-demo-actions-divider"><div id="aepDemoCustomerActions"></div>' +
+      '<p id="aepDemoActionsStatus" role="status" aria-live="polite"></p>');
+    host.replaceChildren(template.content);
+    host.querySelector('#aepLabEnvOverlayPanel').classList.add('lab-env-overlay-panel--configuration');
+    document.body.append(panel);
     existingControls.forEach(function (element) {
-      var placeholder = host.querySelector('[id="' + element.id + '"]');
+      var placeholder = host.querySelector('[id="' + element.id + '"]') || panel.querySelector('[id="' + element.id + '"]');
       if (!placeholder) return;
       element.className = placeholder.className;
       if (element.id === 'queryProfileBtn') element.innerHTML = placeholder.innerHTML;

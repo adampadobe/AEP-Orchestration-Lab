@@ -6,6 +6,36 @@ URLs and globals remain compatibility entry points. Generated pages share the
 environment strip, profile drawer, profile generator, identity and counter; they
 do not fork those implementations.
 
+### Shared Loyalty header
+
+The three existing Loyalty shells and future Jet2-based `loyalty.v1` recipes
+use `shared/loyalty-header.js` and `shared/loyalty-header.css`. A single
+`<header data-loyalty-header-mount></header>` is rendered synchronously before
+`shared/env-bar.js` can bind the Loyalty engine. Branding comes from validated
+`LabDemoRecipe.presentation.brand`, or the existing shell's
+`LoyaltyDemoConfig.brand` (`name`, optional `logoUrl`). Existing brand/theme
+tokens supply the accent; the bounded logo/wordmark area never copies a
+customer-specific header structure. The label is always **Loyalty lab**.
+Shell defaults preserve an explicitly initialized `LoyaltyDemoConfig`; adding
+branding must not reset feature overrides such as authored offer preview mode.
+
+Only **Mobile app** / **Web page** belong in this header. The shared engine
+retains ownership of switching, selected state, original preview mounts and
+width controls; rendering the header does not request decisions or send events.
+Repeated mounting does not replace controls already bound by the engine.
+
+`loyaltyDemoActionsTemplate` is inert source content for the common right-rail
+**Demo actions** panel. Its adopter must move its content into that panel before
+engine binding, preserving `loyaltyRun`, `loyaltyRefresh`, `loyaltyAbandon` and
+`loyaltyStatus`; Lloyds/Jet2 also retain `loyaltyLocationEntry` and
+`loyaltyLocationStatus`. There is no private header action or legacy popover
+trigger. Missing action-panel adoption is an integration error, not a reason to
+hide status or silently disable the contract.
+
+Run `node --test scripts/test-loyalty-header.cjs` for safe mocked header,
+configuration-error and engine-switch regressions. Regenerate recipe templates
+after source-shell changes using the existing build command.
+
 The canonical manifest validator and registry are in
 `functions/demoRecipeContract.js`. Presentation contains only `brand` and
 `scenario` plus the versioned recipe ID. Private owner/org/sandbox bindings are

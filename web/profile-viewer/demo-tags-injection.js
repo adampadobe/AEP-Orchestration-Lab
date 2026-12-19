@@ -559,7 +559,7 @@
     const setMessageRaw =
       typeof cfg.messageSetter === 'function'
         ? global.AepLabDebug && typeof global.AepLabDebug.wrapMessageSetter === 'function'
-          ? global.AepLabDebug.wrapMessageSetter(cfg.messageSetter)
+          ? global.AepLabDebug.wrapMessageSetter(cfg.messageSetter, { scope: 'configuration' })
           : cfg.messageSetter
         : global.AepLabDebug && typeof global.AepLabDebug.wrapMessageSetter === 'function'
           ? global.AepLabDebug.wrapMessageSetter(null)
