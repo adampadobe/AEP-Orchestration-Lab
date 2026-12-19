@@ -14,11 +14,49 @@ the exact authorised private setup; it does not grant access.
 
 ## Generate
 
-In Brand Scraper, select **Demo recipe and private setup reference**, choose a
-recipe, and enable **Create demo website**. Existing scrape history's
-**Regenerate demo** uses the same selection without a new crawl. Recipe links
-from discovery preselect the recipe through `brand-scraper.html?recipe=loyalty.v1`
-or `?recipe=decisioning.v1`. Site clone remains the default legacy path.
+Discovery's **Create from recipe** opens
+`demo-recipe-create.html?recipe=loyalty.v1` or `?recipe=decisioning.v1`.
+Old `brand-scraper.html?recipe=...` links redirect there, including unsupported
+recipes, which show an explicit error rather than selecting another recipe.
+Ordinary Brand Scraper remains unchanged; Site clone is still its default.
+
+1. **Load / refresh scrapes**, then choose a completed scrape from the current
+   authorized sandbox or workspace. Its saved website/name grounds the preview.
+   **Scrape a new brand** opens Brand Scraper with a safe return link. Complete
+   the scrape there, return, and refresh; this page never starts a crawl.
+2. Review the customer name, recipe, profile industry, currency and locale.
+   Industry describes available profile-generation context, not profile creation
+   or enrollment. Optional products and HTTPS logo overrides are separate from
+   the advanced exact instance/revision and explicit Travel-only adapters.
+   **Use my Image Hosting** overrides the manual logo only while checked.
+   Load your owned workspace's published metadata and choose an existing image;
+   `logo.png` is an example, not an assumed file. Library pagination is followed,
+   errors/empty lists are explicit, and scope/account changes discard old sources.
+   Image Hosting's owned workspace is separate from the active Adobe sandbox.
+3. **Build branded preview** rechecks the completed scoped scrape and calls the
+   existing `brandScraperAnalyze` endpoint with `mode: "demo_build"`,
+   `sync: true`, `async: false` and the existing `recipe` contract. It builds
+   paired web/mobile files and updates navigation metadata without a new crawl.
+   Confirm the unchecked replacement acknowledgement first: regeneration may
+   replace existing paired preview entrypoints for the same customer, recipe
+   and private instance. Versioned assets remain; the saved scrape receives
+   the build result. Changing settings clears this acknowledgement.
+   Open either returned link. Ambiguous requests are not retried; inspect the
+   original scrape's Brand Scraper history before any new build.
+
+The existing Gemini-backed Brand Scraper and its scoped model configuration
+remain the AI analysis route. PDF Personalisation's
+`/journey-action/story-assist` requires a published, owner-scoped PDF template
+and returns that template's fields. It cannot safely serve recipe assistance.
+There is no direct-browser Gemini integration, invented credential or new
+mutating assistant API on the creation page.
+
+Basic previews require no private bindings. After opening a generated preview,
+use its existing environment panel's **Demo setup** component to save reviewed
+bindings; rebuild here with its exact instance ID/revision. There is no separate
+Demo setup page. Content publication and runtime acceptance remain separately
+requested steps. Existing Brand Scraper history **Regenerate demo** retains its
+original recipe selection/payload behavior.
 
 `lab_build_demo_website` accepts optional `recipe:{presentation,reference?}`.
 The existing MCP client, worker dispatch and generator pass that object to the

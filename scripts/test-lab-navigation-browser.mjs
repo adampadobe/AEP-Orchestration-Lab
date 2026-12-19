@@ -588,7 +588,7 @@ try {
             return { width: box.width, height: box.height };
           }), { width: 48, height: 48 }, 'same shared badge scale as reusable entries');
           assert.equal(await card.getByRole('link', { name: 'Create from recipe', exact: true }).getAttribute('href'),
-            'brand-scraper.html?recipe=' + encodeURIComponent(recipeId));
+            'demo-recipe-create.html?recipe=' + encodeURIComponent(recipeId));
           assert.equal(await card.evaluate((element) => {
             const box = element.getBoundingClientRect();
             return box.left >= 0 && box.right <= innerWidth && element.scrollWidth <= element.clientWidth + 1 &&

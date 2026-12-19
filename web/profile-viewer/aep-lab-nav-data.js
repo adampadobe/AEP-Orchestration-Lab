@@ -354,6 +354,9 @@
     var canonical;
     try { canonical = route(href); } catch (e) { return null; }
     var path = canonical.replace(/^\/profile-viewer\//, '');
+    if (path.split('?')[0] === 'demo-recipe-create.html') {
+      return records.find(function (record) { return record.id === 'demo-recipes'; }) || null;
+    }
     if (ROUTE_ALIASES[path]) canonical = route(ROUTE_ALIASES[path]);
     var exact = records.find(function (record) { return record.route === canonical; });
     if (exact) return exact;

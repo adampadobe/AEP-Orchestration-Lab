@@ -3,6 +3,19 @@
   "scope": "Every observed shared-loader reference and Lab sidebar under web/profile-viewer. Structural source evidence only, not a live runtime pass.",
   "hosts": [
     {
+      "path": "demo-recipe-create.html",
+      "mode": "shared-sidebar",
+      "loaders": 1,
+      "mounts": 1,
+      "sourceAccess": {
+        "firebaseAuthCompat": true,
+        "accessScope": true,
+        "accessOnboarding": true
+      },
+      "runtimeStatus": "mocked-recipe-browser",
+      "evidence": "Dedicated recipe creation uses the common shell, authorized completed scrapes and owned Image Hosting metadata; mocked recipe tests cover themes, mobile and no startup writes."
+    },
+    {
       "path": "_archive/firebase-hosting-legacy/firebase-hosting.html",
       "mode": "excluded-archive",
       "reason": "Archived duplicate, not a discovery destination. Legacy ../ asset references are unresolved at its current depth; no live shared-menu claim.",

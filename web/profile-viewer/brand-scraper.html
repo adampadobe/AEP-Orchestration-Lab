@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script>if(new URLSearchParams(location.search).has('recipe'))location.replace('demo-recipe-create.html'+location.search+location.hash);</script>
   <script>(function(){try{var d=document.documentElement;if(localStorage.getItem('aepTheme')==='dark')d.setAttribute('data-aep-theme','dark');else d.removeAttribute('data-aep-theme');if(localStorage.getItem('aepSidebarCollapsed')==='1')d.setAttribute('data-sidebar-collapsed','');else d.removeAttribute('data-sidebar-collapsed');var mp=localStorage.getItem('aepMenuPalette');if(mp&&mp!=='default')d.setAttribute('data-aep-menu-palette',mp);else d.removeAttribute('data-aep-menu-palette');var bp=localStorage.getItem('aepBgPreset');if(bp&&bp!=='default')d.setAttribute('data-aep-bg-preset',bp);else d.removeAttribute('data-aep-bg-preset');var st=localStorage.getItem('aepHomeDashboardSidebarTheme');if(st==='light')d.setAttribute('data-ajo-sidebar','light');else d.setAttribute('data-ajo-sidebar','dark');}catch(e){}})();</script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Brand Scraper – AEP Profile Viewer</title>
@@ -39,6 +40,7 @@
           </div>
         </section>
 
+        <p id="brandScraperRecipeReturn" hidden><a href="demo-recipe-create.html">Return to recipe creation</a> after your scrape completes.</p>
         <section class="brand-scraper-panel">
           <div class="brand-scraper-inputs">
             <form id="brandScraperForm" class="brand-scraper-form" autocomplete="off">
@@ -428,6 +430,6 @@
   <script src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>
   <script src="fflate.min.js?v=20260619"></script>
   <script src="brand-scraper-brief.js?v=20260728b"></script>
-  <script src="brand-scraper.js?v=canonical-demo-recipes-v1"></script>
+  <script src="brand-scraper.js?v=20261219-recipe-return"></script>
 </body>
 </html>
