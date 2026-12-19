@@ -10,6 +10,15 @@ const fixtures = require('./fixtures/demo-recipes.json');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
+test('dedicated creation retains the Demo recipes navigation identity without adding a new inventory', () => {
+  const nav = require('../web/profile-viewer/aep-lab-nav-data.js');
+  const records = nav.create([], []);
+  for (const query of ['', '?recipe=loyalty.v1', '?recipe=decisioning.v1', '?recipe=unsupported']) {
+    assert.equal(nav.find(records, 'demo-recipe-create.html' + query).id, 'demo-recipes');
+  }
+  assert.equal(nav.find(records, 'other-create.html?recipe=loyalty.v1'), null);
+});
+
 test('generated navigation preserves private revision references and globally scoped variant identities', async () => {
   const nav = require('../web/profile-viewer/aep-lab-nav-data.js');
   const recipe = publicConfig(fixtures[0], { instanceId: '00000000-0000-4000-8000-000000000001', revision: 3 });

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script src="aep-head-sync.js?v=20260416c"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create from recipe - AEP Orchestration Lab</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
+  <link rel="stylesheet" href="demo-recipe-create.css?v=20261219-shell-confirm">
+  <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
+  <link rel="stylesheet" href="aep-theme.css?v=20261218-navigation">
+</head>
+<body class="demo-recipe-create-page home-dashboard-concierge">
+  <div class="dashboard-shell">
+    <aside id="recipeSidebar" class="dashboard-sidebar" aria-label="Primary"></aside>
+    <div class="dashboard-main-wrap">
+      <header class="dashboard-topbar">
+        <button type="button" id="recipeMobileMenu" class="dashboard-btn-outline recipe-mobile-menu" aria-controls="recipeSidebar" aria-expanded="false">Open menu</button>
+        <h1 class="dashboard-topbar-title">AEP Orchestration Lab</h1>
+      </header>
+      <main class="dashboard-main">
+        <section class="dashboard-hero dashboard-hero--page-banner" aria-labelledby="recipeCreateHeading">
+          <div class="dashboard-hero-inner"><header class="dashboard-hero-header">
+            <h2 id="recipeCreateHeading" class="dashboard-hero-title">Create from recipe</h2>
+            <p class="dashboard-hero-subtitle">Build a branded browser preview from a completed brand scrape. No new crawl or AI analysis runs here.</p>
+          </header></div>
+        </section>
+        <p><a href="demo-discovery.html?collection=demo-recipes">Return to Demo recipes</a></p>
+        <p id="recipeUnsupported" role="alert" hidden></p>
+        <form id="recipeCreateForm" class="recipe-create-panel" autocomplete="off">
+          <fieldset>
+            <legend>1. Choose your customer brand source</legend>
+            <p>This recipe depends on a completed brand scrape in your current authorized sandbox or workspace.</p>
+            <p id="recipeScope" role="status"></p>
+            <div class="recipe-create-grid">
+              <label>Completed brand scrape
+                <select id="recipeScrape" required><option value="">Load and choose a completed scrape</option></select>
+              </label>
+              <div class="recipe-create-actions"><button type="button" class="dashboard-btn-outline" id="recipeLoadScrapes">Load / refresh scrapes</button><a id="recipeNewScrape" href="brand-scraper.html">Scrape a new brand</a></div>
+              <label>Customer name<input id="brandScraperCustomerName" maxlength="120" required></label>
+              <label>Customer website (saved source)<input id="recipeWebsite" readonly></label>
+            </div>
+            <p id="recipeSourceStatus" role="status" aria-live="polite">Load scrapes when ready. Opening this page never starts a scrape or build.</p>
+            <details><summary>About Gemini branding analysis</summary>
+              <p>Brand Scraper runs Gemini-backed analysis with its scoped model configuration. Create or review a scrape there, then return here and refresh. Recipe assistance is not available on this page; the PDF assistant supports published PDF template fields only.</p>
+            </details>
+          </fieldset>
+          <fieldset>
+            <legend>2. Review recipe settings</legend>
+            <div class="recipe-create-grid">
+              <label>Recipe<select id="brandScraperRecipe" required><option value="">Choose a recipe</option><option value="loyalty.v1">Loyalty v1</option><option value="decisioning.v1">Decisioning v1</option></select></label>
+              <label>Profile industry<select id="brandScraperRecipeIndustry"><option value="generic">Generic</option><option value="travel">Travel</option><option value="fsi">Financial services</option><option value="retail">Retail</option><option value="telecom">Telecom</option><option value="media">Media</option><option value="sports">Sports</option></select></label>
+              <label>Purchase currency<input id="brandScraperRecipeCurrency" value="GBP" pattern="[A-Z]{3}" maxlength="3" required></label>
+              <label>Locale<input id="brandScraperRecipeLocale" value="en-GB" required></label>
+            </div>
+            <p>Industry describes the profile-generation context available in the preview. Building does not create a profile, enroll a member, send events or confirm rewards.</p>
+            <details>
+              <summary>Optional logo and reviewed products</summary>
+              <div class="recipe-create-grid">
+                <label>Approved logo URL (HTTPS, optional)<input id="brandScraperRecipeLogo" type="url"></label>
+                <label class="recipe-create-check"><input id="recipeUseImages" type="checkbox"> Use my Image Hosting</label>
+              </div>
+              <div id="recipeImagePanel" hidden>
+                <p>Select an existing published logo from your owned Image Hosting workspace, which is separate from the selected Adobe sandbox. No file is uploaded, changed or published here.</p>
+                <label>Image Hosting logo<select id="recipeImage"><option value="">Choose an existing image</option></select></label>
+                <div class="recipe-create-actions"><button type="button" class="dashboard-btn-outline" id="recipeLoadImages">Load / refresh my images</button><a href="image-hosting.html">Open Image Hosting</a></div>
+                <p id="recipeImageStatus" role="status" aria-live="polite">Load your images to choose a logo; logo.png is not assumed to exist.</p>
+              </div>
+              <label>Reviewed products (optional JSON array)<textarea id="brandScraperRecipeProducts" rows="3" placeholder='[{"sku":"DEMO","name":"Demo item","price":10}]'></textarea></label>
+              <p>Products are candidates only; Adobe qualification, purchase constraints and reward issuance remain separate.</p>
+            </details>
+            <details>
+              <summary>Advanced: private setup and supported Decisioning adapters</summary>
+              <p>A basic preview needs no private setup ID. After building, open the preview's shared environment panel and use <strong>Demo setup</strong> to save reviewed bindings, then rebuild with the exact ID and revision. No separate setup page or guessed resources are required.</p>
+              <div class="recipe-create-grid">
+                <label>Private setup instance ID (optional)<input id="brandScraperRecipeInstance"></label>
+                <label>Exact setup revision<input id="brandScraperRecipeRevision" type="number" min="1" step="1"></label>
+                <label>Decisioning scenario adapter<select id="brandScraperRecipeAdapter"><option value="none">No industry writes</option><option value="travel-airline.v1">Travel / airline (TUI reference)</option><option value="travel-hospitality.v1">Travel / hospitality (Center Parcs reference)</option></select></label>
+              </div>
+              <p>Travel adapters require explicit Decisioning and Travel selection. Nothing is inferred from the brand, logo or industry; authorization and exact-revision checks still apply.</p>
+            </details>
+          </fieldset>
+          <fieldset>
+            <legend>3. Build and open your branded preview</legend>
+            <p>This action writes paired browser preview files and navigation metadata using the saved scrape. Adobe resources, bindings, content publication and runtime acceptance are separate, explicitly requested steps.</p>
+            <p><strong>Build / rebuild:</strong> existing web and mobile preview entrypoints for the same customer, recipe and private instance may be replaced by this regeneration. Versioned preview assets are retained. The saved scrape is updated with the build result; no new branding analysis runs.</p>
+            <label class="recipe-create-check"><input id="recipeConfirmReplace" type="checkbox" required> I confirm this build may replace the existing paired preview entrypoints.</label>
+            <button type="submit" class="dashboard-btn-primary" id="recipeBuild">Build branded preview</button>
+            <p id="recipeBuildStatus" role="status" aria-live="polite"></p>
+            <nav id="recipePreviewLinks" class="recipe-create-actions" aria-label="Built previews" hidden></nav>
+            <p><a id="recipeHistory" href="brand-scraper.html">Review build status in Brand Scraper history</a></p>
+          </fieldset>
+        </form>
+      </main>
+    </div>
+  </div>
+  <script src="aep-access-scope.js"></script>
+  <script src="aep-global-sandbox.js"></script>
+  <script src="firebase-database-config.js?v=20260527"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="aep-lab-sandbox-sync.js?v=20261129-lab-auth-fetch"></script>
+  <script src="aep-access-onboarding.js?v=20261129-sandbox-grants"></script>
+  <script defer src="aep-theme.js?v=20260421-fs-helper"></script>
+  <script defer src="aep-theme-prefs.js?v=20260416d"></script>
+  <script defer src="aep-lab-nav.js?v=20261219-recipe-create"></script>
+  <script defer src="demo-recipe-create.js?v=20261219-shell-confirm"></script>
+</body>
+</html>

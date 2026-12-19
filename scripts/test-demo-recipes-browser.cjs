@@ -16,6 +16,436 @@ const stream = 'a121d2db-5a7c-4017-844e-444444444444';
 const mime = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
   '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 
+async function creationHarness(browser, settings = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, serviceWorkers: 'block' });
+  await context.addInitScript(({ origin, workspace, signedOut, sidebarCollapsed }) => {
+    localStorage.setItem('aepGlobalSandboxName', 'fixture-one');
+    localStorage.setItem('aepDemoNavVisibility', 'all');
+    localStorage.setItem('aepBrandScraperRunOptions', '{"analysis":false,"demoWebsite":false}');
+    localStorage.setItem('aepTheme', 'dark');
+    localStorage.setItem('aepSidebarCollapsed', sidebarCollapsed === false ? '0' : '1');
+    if (workspace) {
+      localStorage.setItem('aepAccessMode', 'workspace');
+      localStorage.setItem('aepWorkspaceSlug', 'fixture-workspace');
+    }
+    window.__AEP_LAB_CLOUD_FUNCTIONS_ORIGIN__ = origin;
+    const callbacks = new Set();
+    const auth = { currentUser: signedOut ? null : { uid: 'fixture-user', email: 'fixture@example.test',
+      isAnonymous: false, getIdToken: async () => 'fixture-only' },
+    onAuthStateChanged(callback) { callbacks.add(callback); queueMicrotask(() => callback(auth.currentUser)); return () => callbacks.delete(callback); },
+    onIdTokenChanged() { return () => {}; } };
+    window.fixtureLogout = () => { auth.currentUser = null; callbacks.forEach(callback => callback(null)); };
+    window.firebase = { apps: [{}], auth: () => auth };
+  }, { origin, workspace: settings.workspace, signedOut: settings.signedOut, sidebarCollapsed: settings.sidebarCollapsed });
+  const page = await context.newPage(), requests = [], errors = [], unexpected = [];
+  const s = settings.workspace ? { scopeType: 'workspace', scopeId: 'fixture-workspace' }
+    : { scopeType: 'sandbox', scopeId: 'fixture-one' };
+  const record = { scrapeId: 'completed', scrapeStatus: 'complete', customerName: 'Fixture Brand',
+    url: 'https://brand.example.test/', ...s,
+    ...(settings.regeneration ? { demoGenerationStatus: 'created', demoWebsite: { status: 'created', path: '/profile-viewer/fixture-demo.html' } } : {}) };
+  let detailCount = 0, releaseDetail, deferDetail = false, detailStarted;
+  const detailWaiting = new Promise(resolve => { detailStarted = resolve; });
+  page.on('pageerror', error => errors.push(error.message));
+  await context.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.origin !== origin) {
+      if (request.resourceType() === 'script' || request.resourceType() === 'stylesheet' || request.resourceType() === 'image') {
+        return route.fulfill({ body: '', contentType: request.resourceType() === 'script' ? 'text/javascript' : 'text/css' });
+      }
+      unexpected.push(request.method() + ' ' + url.href);
+      return route.abort();
+    }
+    if (url.pathname.endsWith('/aep-lab-sandbox-sync.js')) return route.fulfill({
+      contentType: 'text/javascript', body: 'window.AepLabSandboxSync={getAuthHeaders:async()=>({Authorization:"Bearer fixture-only"})};' });
+    if (url.pathname.endsWith('/aep-access-onboarding.js')) return route.fulfill({ contentType: 'text/javascript', body: '' });
+    if (url.pathname.startsWith('/api/') || url.pathname === '/brandScraperAnalyze') {
+      requests.push({ path: url.pathname, method: request.method(), query: Object.fromEntries(url.searchParams),
+        body: request.postData() ? request.postDataJSON() : null, authorization: request.headers().authorization });
+      if (url.pathname === '/brandScraperAnalyze') {
+        if (settings.uncertain) return route.abort('failed');
+        return route.fulfill({ json: { scrapeId: 'completed', demoWebsite: settings.buildFailed
+          ? { status: 'failed', error: 'Fixture build failed' }
+          : { status: 'created', profileViewerDemoHref: 'fixture-demo.html',
+            profileViewerMobileDemoHref: 'fixture-mobile-demo.html' } } });
+      }
+      if (request.method() !== 'GET') {
+        if (url.pathname === '/api/aep' && request.postDataJSON().method === 'GET') {
+          return route.fulfill({ json: { ok: true, data: { sandboxes: [{ name: 'fixture-one', state: 'active' }] } } });
+        }
+        unexpected.push(request.method() + ' ' + url.pathname);
+        return route.fulfill({ status: 403, json: { error: 'Unexpected fixture write' } });
+      }
+      if (url.pathname === '/api/brand-scraper/scrapes') {
+        if (settings.listDenied) return route.fulfill({ status: 403, json: { error: 'Fixture access denied' } });
+        return route.fulfill({ json: { ...s, items: settings.empty ? [] : [record,
+          { ...record, scrapeId: 'running', scrapeStatus: 'running' },
+          { ...record, scrapeId: 'failed', scrapeStatus: 'failed' }] } });
+      }
+      if (url.pathname === '/api/brand-scraper/scrapes/completed') {
+        detailCount++;
+        if (deferDetail) { detailStarted(); await new Promise(resolve => { releaseDetail = resolve; }); }
+        if (settings.detailMissing) return route.fulfill({ status: 404, json: { error: 'Fixture scrape missing' } });
+        return route.fulfill({ json: { ...record,
+          ...(settings.wrongScope ? { scopeId: 'another' } : {}),
+          ...(settings.stale && detailCount > 1 ? { scrapeStatus: 'running' } : {}) } });
+      }
+      if (url.pathname === '/api/image-hosting/sandboxes-used') return route.fulfill({
+        json: { sandboxes: [{ name: 'owned-images' }] } });
+      if (url.pathname === '/api/image-hosting/library') {
+        if (settings.imagesDenied) return route.fulfill({ status: 403, json: { error: 'Fixture image permission denied' } });
+        const second = url.searchParams.has('cursor');
+        return route.fulfill({ json: { items: settings.imagesEmpty ? [] : [{
+          sandbox: settings.wrongImageScope ? 'another' : 'owned-images',
+          relPath: second ? 'brand/logo.png' : 'brand/header.png',
+          contentType: 'image/png', cdnUrl: second ? '/image-hosting/owned-images/library/brand/logo.png'
+            : '/image-hosting/owned-images/library/brand/header.png',
+        }], nextCursor: settings.repeatedCursor || (!second && !settings.imagesEmpty) ? 'page-two' : null } });
+      }
+      return route.fulfill({ json: { ok: true, items: [], sandboxes: [], config: null } });
+    }
+    if (url.pathname.endsWith('/brand-scraper-demo-nav.json')) return route.fulfill({ json: { entries: [] } });
+    const file = path.resolve(root, '.' + url.pathname);
+    assert.ok(file.startsWith(root + path.sep));
+    try { return await route.fulfill({ contentType: mime[path.extname(file)] || 'application/octet-stream', body: await fs.readFile(file) }); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; return route.fulfill({ status: 404, body: '' }); }
+  });
+  await page.goto(origin + '/profile-viewer/' + (settings.path || 'demo-recipe-create.html?recipe=loyalty.v1'));
+  await page.waitForLoadState('networkidle');
+  return { context, page, requests, errors, unexpected, record,
+    deferDetail: () => { deferDetail = true; }, detailWaiting, releaseDetail: () => releaseDetail() };
+}
+
+async function selectCreationSource(fixture) {
+  await fixture.page.locator('#recipeLoadScrapes').click();
+  await fixture.page.locator('#recipeSourceStatus').filter({ hasText: 'Choose a completed' }).waitFor();
+  assert.equal(await fixture.page.locator('#recipeScrape option').count(), 2);
+  await fixture.page.locator('#recipeScrape').selectOption('completed');
+  await fixture.page.locator('#recipeSourceStatus').filter({ hasText: 'Completed scrape loaded' }).waitFor();
+}
+
+test('dedicated recipe handoffs build paired previews from completed scoped scrapes without startup writes', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const recipe of ['loyalty.v1', 'decisioning.v1']) {
+      for (const workspace of [false, true]) {
+        const fixture = await creationHarness(browser, { workspace,
+          path: 'brand-scraper.html?recipe=' + recipe });
+        try {
+          assert.match(fixture.page.url(), /demo-recipe-create.html\?recipe=/);
+          assert.equal(await fixture.page.locator('#recipeCreateHeading').textContent(),
+            recipe === 'loyalty.v1' ? 'Create a Loyalty demo' : 'Create a Decisioning demo');
+          assert.equal(fixture.requests.filter(request => request.path === '/brandScraperAnalyze').length, 0);
+          assert.equal(fixture.requests.filter(request => request.path === '/api/brand-scraper/scrapes').length, 0);
+          await selectCreationSource(fixture);
+          assert.equal(await fixture.page.locator('#recipeWebsite').inputValue(), fixture.record.url);
+          await fixture.page.getByText('Optional logo and reviewed products', { exact: true }).evaluate(element => { element.parentElement.open = true; });
+          await fixture.page.locator('#brandScraperRecipeLogo').fill('https://approved.example.test/logo.png');
+          await fixture.page.locator('#recipeUseImages').check();
+          await fixture.page.locator('#recipeLoadImages').click();
+          await fixture.page.locator('#recipeImageStatus').filter({ hasText: 'Published images' }).waitFor();
+          await fixture.page.locator('#recipeImage').selectOption('brand/logo.png');
+          await fixture.page.locator('#recipeUseImages').uncheck();
+          assert.equal(await fixture.page.locator('#brandScraperRecipeLogo').inputValue(), 'https://approved.example.test/logo.png');
+          await fixture.page.locator('#recipeUseImages').check();
+          assert.equal(await fixture.page.locator('#recipeImage').inputValue(), 'brand/logo.png');
+          if (workspace) await fixture.page.locator('#recipeUseImages').uncheck();
+          await fixture.page.locator('#brandScraperRecipe').selectOption(recipe === 'loyalty.v1' ? 'decisioning.v1' : 'loyalty.v1');
+          await fixture.page.locator('#brandScraperRecipe').selectOption(recipe);
+          assert.equal(await fixture.page.locator('#brandScraperCustomerName').inputValue(), 'Fixture Brand');
+          for (const width of [1440, 390]) {
+            await fixture.page.setViewportSize({ width, height: 1100 });
+            for (const theme of ['light', 'dark']) {
+              await fixture.page.evaluate(theme => window.AepTheme.setMode(theme), theme);
+              assert.equal(await fixture.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+              const captures = process.env.RECIPE_UX_SCREENSHOTS;
+              if (captures && !workspace) {
+                await fs.mkdir(captures, { recursive: true });
+                await fixture.page.evaluate(() => {
+                  document.querySelectorAll('.dashboard-main, .dashboard-main-wrap').forEach(element => { element.scrollTop = 0; });
+                  window.scrollTo(0, 0);
+                });
+                await fixture.page.screenshot({ path: path.join(captures, recipe + '-' + width + '-' + theme + '.png') });
+              }
+            }
+          }
+          await fixture.page.locator('#recipeConfirmReplace').check();
+          await fixture.page.locator('#recipeBuild').click();
+          await fixture.page.locator('#recipeBuildStatus').filter({ hasText: 'Branded preview built.' }).waitFor();
+          const builds = fixture.requests.filter(request => request.path === '/brandScraperAnalyze');
+          assert.equal(builds.length, 1);
+          const body = builds[0].body;
+          assert.equal(body.mode, 'demo_build');
+          assert.equal(body.async, false);
+          assert.equal(body.sync, true);
+          assert.equal(body.existingScrapeId, 'completed');
+          assert.equal(body.regenerateDemoWebsite, true);
+          assert.equal(body.overwriteDemoWebsite, true);
+          const details = fixture.requests.filter(request => request.path === '/api/brand-scraper/scrapes/completed');
+          assert.equal(details.length, 2, 'selection and build both read the actual scoped detail contract');
+          assert.ok(details.every(request => request.method === 'GET' && request.authorization === 'Bearer fixture-only' &&
+            (workspace ? request.query.scopeType === 'workspace' && request.query.scopeId === 'fixture-workspace' &&
+              !request.query.sandbox : request.query.sandbox === 'fixture-one' && !request.query.scopeType)));
+          assert.equal(body.recipe.presentation.recipeId, recipe);
+          assert.equal(body.recipe.reference, undefined);
+          assert.equal(body.recipe.presentation.brand.logoUrl, workspace ? 'https://approved.example.test/logo.png'
+            : origin + '/image-hosting/owned-images/library/brand/logo.png');
+          assert.equal(validatePresentation(body.recipe.presentation).recipeId, recipe);
+          assert.equal(body.sandbox, workspace ? '' : 'fixture-one');
+          assert.equal(body.scopeId, workspace ? 'fixture-workspace' : 'fixture-one');
+          assert.equal(builds[0].authorization, 'Bearer fixture-only');
+          assert.ok(fixture.requests.filter(request => request.path === '/api/image-hosting/library')
+            .every(request => request.query.sandbox === 'owned-images'));
+          assert.equal(await fixture.page.locator('#recipePreviewLinks a').count(), 2);
+          assert.equal(await fixture.page.evaluate(() => localStorage.getItem('aepBrandScraperRunOptions')),
+            '{"analysis":false,"demoWebsite":false}');
+          assert.equal(await fixture.page.evaluate(() => localStorage.getItem('aepSidebarCollapsed')), '1');
+          assert.deepEqual(fixture.errors, []);
+          assert.deepEqual(fixture.unexpected, []);
+          await fixture.page.evaluate(() => window.fixtureLogout());
+          assert.equal(await fixture.page.locator('#recipeImage').inputValue(), '');
+          assert.equal(await fixture.page.locator('#recipeScrape').inputValue(), '');
+          assert.equal(await fixture.page.locator('#recipePreviewLinks').isVisible(), false);
+          assert.equal(await fixture.page.locator('#brandScraperRecipeLogo').inputValue(), 'https://approved.example.test/logo.png');
+        } finally { await fixture.context.close(); }
+      }
+    }
+  } finally { await browser.close(); }
+});
+
+test('recipe shell preserves desktop navigation and opens a default-closed mobile menu without changing saved appearance', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const sidebarCollapsed of [true, false]) {
+      const fixture = await creationHarness(browser, { sidebarCollapsed });
+      try {
+        const sidebar = fixture.page.locator('#recipeSidebar');
+        await sidebar.locator('.dashboard-nav-group-toggle').first().waitFor({ state: 'visible' });
+        assert.equal(await fixture.page.locator('#recipeMobileMenu').isVisible(), false);
+        if (!sidebarCollapsed) {
+          assert.equal(await sidebar.locator('.dashboard-nav-group-label').first().evaluate(element => getComputedStyle(element).opacity), '1');
+          const group = sidebar.locator('.dashboard-nav-group-toggle').first();
+          if (await group.getAttribute('aria-expanded') === 'true') await group.click();
+          await group.click();
+          assert.equal(await group.getAttribute('aria-expanded'), 'true');
+          await group.click();
+          assert.equal(await group.getAttribute('aria-expanded'), 'false');
+          const captures = process.env.RECIPE_UX_SCREENSHOTS;
+          if (captures) for (const theme of ['light', 'dark']) {
+            await fixture.page.evaluate(theme => window.AepTheme.setMode(theme), theme);
+            await fs.mkdir(captures, { recursive: true });
+            await fixture.page.screenshot({ path: path.join(captures, 'shell-1440-' + theme + '.png') });
+          }
+        }
+        await fixture.page.setViewportSize({ width: 390, height: 1100 });
+        const toggle = fixture.page.locator('#recipeMobileMenu');
+        await toggle.waitFor({ state: 'visible' });
+        await fixture.page.waitForFunction(() => document.getElementById('recipeSidebar').inert);
+        assert.equal(await sidebar.isVisible(), false);
+        assert.equal(await sidebar.evaluate(element => element.inert), true);
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+        assert.ok((await fixture.page.locator('#recipeCreateHeading').boundingBox()).y < 250,
+          'closed menu leaves the recipe heading at the top rather than below a static navigation list');
+        await toggle.click();
+        assert.equal(await sidebar.isVisible(), true);
+        assert.equal(await sidebar.evaluate(element => element.inert), false);
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+        assert.equal(await sidebar.locator('.dashboard-nav-group-label').first().evaluate(element => getComputedStyle(element).opacity), '1');
+        const group = sidebar.locator('.dashboard-nav-group-toggle').first();
+        if (await group.getAttribute('aria-expanded') === 'true') await group.click();
+        await group.click();
+        assert.equal(await group.getAttribute('aria-expanded'), 'true');
+        await group.click();
+        await fixture.page.keyboard.press('Escape');
+        assert.equal(await sidebar.isVisible(), false);
+        assert.equal(await toggle.evaluate(element => element === document.activeElement), true);
+        await toggle.click();
+        await toggle.click();
+        assert.equal(await sidebar.isVisible(), false);
+        await toggle.click();
+        await fixture.page.mouse.click(380, 100);
+        assert.equal(await sidebar.isVisible(), false);
+        await fixture.page.setViewportSize({ width: 1440, height: 1100 });
+        await fixture.page.waitForFunction(() => {
+          const sidebar = document.getElementById('recipeSidebar');
+          return getComputedStyle(sidebar).display !== 'none' && !sidebar.inert;
+        });
+        assert.equal(await sidebar.isVisible(), true);
+        assert.equal(await sidebar.evaluate(element => element.inert), false);
+        assert.equal(await sidebar.getAttribute('aria-hidden'), null);
+        assert.equal(await fixture.page.evaluate(() => localStorage.getItem('aepSidebarCollapsed')), sidebarCollapsed ? '1' : '0');
+        assert.equal(fixture.requests.filter(request => request.path === '/brandScraperAnalyze').length, 0);
+        assert.deepEqual(fixture.errors, []);
+        assert.deepEqual(fixture.unexpected, []);
+      } finally { await fixture.context.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('creation rejects missing source, contradictory advanced settings and missing image overrides before building', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const fixture = await creationHarness(browser);
+    try {
+      await fixture.page.locator('#recipeCreateForm').evaluate(form => form.dispatchEvent(new Event('submit', { cancelable: true })));
+      assert.match(await fixture.page.locator('#recipeBuildStatus').textContent(), /completed brand scrape first/);
+      await selectCreationSource(fixture);
+      for (const [field, invalid, expected] of [
+        ['brandScraperCustomerName', '', /customer name/],
+        ['brandScraperRecipeLocale', 'bad_locale', /BCP-47/],
+        ['brandScraperRecipeCurrency', 'gbp', /uppercase/],
+        ['brandScraperRecipeProducts', '{bad', /valid JSON/],
+        ['brandScraperRecipeInstance', id, /positive exact revision/],
+      ]) {
+        const control = fixture.page.locator('#' + field), previous = await control.inputValue();
+        await control.evaluate((element, value) => { element.value = value; }, invalid);
+        await fixture.page.locator('#recipeCreateForm').evaluate(form => form.dispatchEvent(new Event('submit', { cancelable: true })));
+        assert.match(await fixture.page.locator('#recipeBuildStatus').textContent(), expected);
+        await control.evaluate((element, value) => { element.value = value; }, previous);
+      }
+      await fixture.page.locator('#brandScraperRecipeAdapter').selectOption('travel-airline.v1', { force: true });
+      await fixture.page.locator('#recipeCreateForm').evaluate(form => form.dispatchEvent(new Event('submit', { cancelable: true })));
+      assert.match(await fixture.page.locator('#recipeBuildStatus').textContent(), /Decisioning recipe.*Travel industry/);
+      await fixture.page.locator('#brandScraperRecipeAdapter').selectOption('none', { force: true });
+      await fixture.page.locator('#recipeUseImages').evaluate(element => { element.checked = true; });
+      await fixture.page.locator('#recipeCreateForm').evaluate(form => form.dispatchEvent(new Event('submit', { cancelable: true })));
+      assert.match(await fixture.page.locator('#recipeBuildStatus').textContent(), /existing published logo/);
+      assert.equal(fixture.requests.filter(request => request.path === '/brandScraperAnalyze' && request.method === 'POST').length, 0);
+      await fixture.page.locator('#recipeUseImages').evaluate(element => { element.checked = false; });
+      await fixture.page.locator('#brandScraperRecipe').selectOption('decisioning.v1');
+      await fixture.page.locator('#brandScraperRecipeIndustry').selectOption('travel');
+      await fixture.page.locator('#brandScraperRecipeAdapter').selectOption('travel-hospitality.v1', { force: true });
+      await fixture.page.locator('#brandScraperRecipeInstance').evaluate((element, value) => { element.value = value; }, id);
+      await fixture.page.locator('#brandScraperRecipeRevision').evaluate(element => { element.value = '3'; });
+      const beforeConsent = fixture.requests.filter(request => request.path === '/api/brand-scraper/scrapes/completed').length;
+      await fixture.page.locator('#recipeCreateForm').evaluate(form => form.dispatchEvent(new Event('submit', { cancelable: true })));
+      assert.match(await fixture.page.locator('#recipeBuildStatus').textContent(), /Confirm.*replace.*entrypoints/);
+      assert.equal(fixture.requests.filter(request => request.path === '/api/brand-scraper/scrapes/completed').length, beforeConsent);
+      await fixture.page.locator('#recipeConfirmReplace').check();
+      await fixture.page.locator('#brandScraperRecipeCurrency').fill('USD');
+      assert.equal(await fixture.page.locator('#recipeConfirmReplace').isChecked(), false, 'changed build settings require renewed consent');
+      await fixture.page.locator('#recipeConfirmReplace').check();
+      await fixture.page.locator('#recipeBuild').click();
+      await fixture.page.locator('#recipeBuildStatus').filter({ hasText: 'Branded preview built.' }).waitFor();
+      const body = fixture.requests.find(request => request.path === '/brandScraperAnalyze').body;
+      assert.deepEqual(body.recipe.reference, { instanceId: id, revision: 3 });
+      assert.equal(body.recipe.presentation.scenario.adapter, 'travel-hospitality.v1');
+      assert.equal(body.regenerateDemoWebsite, true);
+      assert.equal(body.overwriteDemoWebsite, true);
+    } finally { await fixture.context.close(); }
+  } finally { await browser.close(); }
+});
+
+test('unsupported recipes, source failures, image failures and uncertain builds stay explicit and never fall back to live actions', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const settings of [
+      { path: 'brand-scraper.html?recipe=unknown' }, { listDenied: true }, { empty: true },
+      { detailMissing: true }, { wrongScope: true }, { stale: true },
+      { imagesDenied: true }, { imagesEmpty: true }, { wrongImageScope: true }, { repeatedCursor: true },
+      { signedOut: true }, { uncertain: true }, { buildFailed: true },
+    ]) {
+      const fixture = await creationHarness(browser, settings);
+      try {
+        if (settings.path) {
+          assert.match(await fixture.page.locator('#recipeUnsupported').textContent(), /Unsupported recipe: unknown/);
+          assert.equal(await fixture.page.locator('#recipeCreateForm').isVisible(), false);
+        } else if (settings.listDenied || settings.empty || settings.signedOut) {
+          await fixture.page.locator('#recipeLoadScrapes').click();
+          await fixture.page.locator('#recipeSourceStatus').filter({ hasText: /denied|No completed|Sign in/ }).waitFor();
+        } else if (settings.detailMissing || settings.wrongScope) {
+          await fixture.page.locator('#recipeLoadScrapes').click();
+          await fixture.page.locator('#recipeScrape').selectOption('completed');
+          await fixture.page.locator('#recipeSourceStatus').filter({ hasText: /missing|current authorized scope/ }).waitFor();
+        } else {
+          await selectCreationSource(fixture);
+          if (settings.imagesDenied || settings.imagesEmpty || settings.wrongImageScope || settings.repeatedCursor) {
+            await fixture.page.getByText('Optional logo and reviewed products', { exact: true }).evaluate(element => { element.parentElement.open = true; });
+            await fixture.page.locator('#recipeUseImages').check();
+            await fixture.page.locator('#recipeLoadImages').click();
+            await fixture.page.locator('#recipeImageStatus').filter({ hasText: /permission denied|No published|does not match|pagination cursor/ }).waitFor();
+          }
+          await fixture.page.locator('#recipeConfirmReplace').check();
+          await fixture.page.locator('#recipeBuild').click();
+          await fixture.page.locator('#recipeBuildStatus').filter({ hasText: /completed scrape|published logo|will not be retried/ }).waitFor();
+          assert.equal(await fixture.page.locator('#recipePreviewLinks').isVisible(), false);
+          if (settings.uncertain || settings.buildFailed) {
+            assert.equal(await fixture.page.locator('#recipeBuild').isDisabled(), true);
+            assert.equal(fixture.requests.filter(request => request.path === '/brandScraperAnalyze').length, 1);
+          }
+        }
+        if (!settings.uncertain && !settings.buildFailed) {
+          assert.equal(fixture.requests.filter(request => request.path === '/brandScraperAnalyze').length, 0);
+        }
+        assert.deepEqual(fixture.unexpected, []);
+      } finally { await fixture.context.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('account/scope changes discard delayed sources and ordinary scraper return links preserve analysis preferences', async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const change of ['scope', 'logout']) {
+      const fixture = await creationHarness(browser);
+      try {
+        await fixture.page.locator('#recipeLoadScrapes').click();
+        fixture.deferDetail();
+        await fixture.page.locator('#recipeScrape').selectOption('completed');
+        await fixture.detailWaiting;
+        await fixture.page.evaluate(change => {
+          if (change === 'logout') window.fixtureLogout();
+          else {
+            localStorage.setItem('aepGlobalSandboxName', 'fixture-two');
+            window.dispatchEvent(new CustomEvent('aep-global-sandbox-change'));
+          }
+        }, change);
+        fixture.releaseDetail();
+        await fixture.page.waitForLoadState('networkidle');
+        assert.equal(await fixture.page.locator('#recipeWebsite').inputValue(), '');
+        assert.equal(await fixture.page.locator('#recipeScrape').inputValue(), '');
+        assert.equal(fixture.requests.filter(request => request.path === '/brandScraperAnalyze').length, 0);
+      } finally { await fixture.context.close(); }
+    }
+    const fixture = await creationHarness(browser, {
+      path: 'brand-scraper.html?returnTo=' + encodeURIComponent('demo-recipe-create.html?recipe=decisioning.v1') });
+    try {
+      assert.match(fixture.page.url(), /brand-scraper.html\?returnTo=/);
+      assert.match(await fixture.page.locator('#brandScraperRecipeReturn a').getAttribute('href'), /demo-recipe-create.html\?recipe=decisioning.v1/);
+      assert.equal(await fixture.page.locator('#brandScraperRun').textContent(), 'Analyse');
+      assert.equal(await fixture.page.locator('#brandScraperRecipe').inputValue(), '');
+      assert.equal(await fixture.page.locator('input[data-run-option="demoWebsite"]').isChecked(), false);
+      assert.equal(await fixture.page.evaluate(() => localStorage.getItem('aepBrandScraperRunOptions')), '{"analysis":false,"demoWebsite":false}');
+      assert.equal(fixture.requests.filter(request => request.path === '/brandScraperAnalyze' && request.method === 'POST').length, 0);
+    } finally { await fixture.context.close(); }
+  } finally { await browser.close(); }
+});
+
+test('ordinary Brand Scraper history still regenerates with the selected recipe contract', async () => {
+  const browser = await chromium.launch({ headless: true });
+  const fixture = await creationHarness(browser, { path: 'brand-scraper.html', regeneration: true });
+  try {
+    await fixture.page.locator('#brandScraperRecipePanel').evaluate(element => { element.open = true; });
+    await fixture.page.locator('#brandScraperRecipe').selectOption('decisioning.v1');
+    await fixture.page.locator('#brandScraperRecipeIndustry').selectOption('travel');
+    await fixture.page.locator('#brandScraperRecipeAdapter').selectOption('travel-airline.v1');
+    await fixture.page.locator('#brandScraperRecipeInstance').fill(id);
+    await fixture.page.locator('#brandScraperRecipeRevision').fill('2');
+    fixture.page.on('dialog', dialog => dialog.accept());
+    await fixture.page.locator('#brandScraperHistoryList [data-scrape-id="completed"] button[data-action="regen-demo"]').click();
+    await fixture.page.waitForFunction(() => document.getElementById('brandScraperStatus').textContent.includes('regeneration started'));
+    const calls = fixture.requests.filter(request => request.path === '/brandScraperAnalyze' && request.method === 'POST');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].body.mode, 'demo_build');
+    assert.equal(calls[0].body.existingScrapeId, 'completed');
+    assert.equal(calls[0].body.recipe.presentation.recipeId, 'decisioning.v1');
+    assert.equal(calls[0].body.recipe.presentation.scenario.adapter, 'travel-airline.v1');
+    assert.deepEqual(calls[0].body.recipe.reference, { instanceId: id, revision: 2 });
+    assert.equal(calls[0].body.regenerateDemoWebsite, true);
+    assert.equal(calls[0].body.overwriteDemoWebsite, true);
+    assert.deepEqual(fixture.errors, []);
+  } finally { await fixture.context.close(); await browser.close(); }
+});
+
 async function harness(browser, { presentation, channel = 'web', mode = 'exact', sandbox = 'fixture-one', instanceId = id, editable = false }) {
   presentation = validatePresentation(presentation);
   const slug = 'fixture-' + instanceId.slice(-4) + '-' + presentation.recipeId.split('.')[0];

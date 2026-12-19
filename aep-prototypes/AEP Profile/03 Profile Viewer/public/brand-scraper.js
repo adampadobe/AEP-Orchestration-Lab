@@ -49,6 +49,16 @@
   const deleteSelectedBtn = document.getElementById('brandScraperDeleteSelected');
   if (!form || !urlInput || !statusEl || !resultsEl) return;
 
+  const recipeReturn = new URLSearchParams(location.search).get('returnTo');
+  if (recipeReturn && /^demo-recipe-create\.html(?:\?|$)/.test(recipeReturn)) {
+    const target = new URL(recipeReturn, location.href);
+    if (target.origin === location.origin && target.pathname === '/profile-viewer/demo-recipe-create.html') {
+      const returnEl = document.getElementById('brandScraperRecipeReturn');
+      returnEl.querySelector('a').href = target.href;
+      returnEl.hidden = false;
+    }
+  }
+
   function getScope() {
     try {
       if (window.AepAccessScope && typeof window.AepAccessScope.getScope === 'function') {

@@ -155,7 +155,7 @@
             return item.collection === 'customer-demos' && item.recipeId === record.recipeId;
           });
           previews.forEach(function (preview) { appendLink(links, preview.href, 'Reference preview: ' + preview.label); });
-          appendLink(links, 'brand-scraper.html?recipe=' + encodeURIComponent(record.recipeId), 'Create from recipe');
+          appendLink(links, 'demo-recipe-create.html?recipe=' + encodeURIComponent(record.recipeId), 'Create from recipe');
           destination.appendChild(node('small', 'Sandbox bindings, content publication and runtime acceptance are separate steps. No preview sends automatically.'));
         } else {
           appendLink(links, record.href, 'Open ' + label + ' (' + (record.channel || 'demo') + ')');
