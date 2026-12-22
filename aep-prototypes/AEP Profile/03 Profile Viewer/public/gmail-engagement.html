@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Gmail engagement – AEP Profile Viewer</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="gmail-engagement.css?v=20261222-recipients">
+  <link rel="stylesheet" href="gmail-engagement.css?v=20261222-navigation">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
   <link rel="stylesheet" href="aep-theme.css?v=20260602">
@@ -19,14 +19,13 @@
     <div class="dashboard-main-wrap">
       <header class="dashboard-topbar"><h1 class="dashboard-topbar-title">AEP Profile Viewer</h1><div class="dashboard-topbar-right"><a href="home.html" class="dashboard-topbar-link">Home</a></div></header>
       <main class="dashboard-main app-page">
-        <p><a href="gmail-tools.html" style="color: var(--dash-blue)">Back to Gmail tools</a></p>
+        <p><a href="gmail-tools.html" class="btn btn-secondary gmail-back-link" aria-label="Back to Gmail tools" title="Back to Gmail tools"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></a></p>
         <section class="dashboard-hero dashboard-hero--page-banner"><div class="dashboard-hero-inner"><header class="dashboard-hero-header">
           <h2 class="dashboard-hero-title">Gmail inbox</h2>
           <p class="dashboard-hero-subtitle">Preview safely. Review read mail. Confirm before moving anything to Trash.</p>
         </header></div></section>
         <section class="gmail-engagement-panel" aria-labelledby="connection-heading">
           <h2 id="connection-heading">Connection and status</h2>
-          <p>A verified, non-anonymous authorized Lab owner sign-in is required. The server independently checks ownership.</p>
           <p id="gmail-auth-status" role="status">Checking Lab sign-in…</p>
           <button type="button" class="btn" id="gmail-verify-email" hidden disabled>Send Lab verification email</button>
           <p id="gmail-state" role="status">Unavailable until status is checked. Automation is not assumed to be running.</p>
@@ -36,8 +35,8 @@
             <button type="button" class="btn" id="gmail-disconnect" disabled>Disconnect</button>
             <button type="button" class="btn" id="gmail-refresh" disabled>Refresh status</button>
             <button type="button" class="btn" id="gmail-reconcile-credential" hidden disabled>Recover credential transition</button>
-            <a href="home.html">Sign in to the Lab</a>
-            <a id="gmail-diagnostics-link" href="gmail-diagnostics.html" hidden>Gmail diagnostics</a>
+            <a class="btn btn-secondary" href="home.html">Sign in to the Lab</a>
+            <a class="btn btn-secondary" id="gmail-diagnostics-link" href="gmail-diagnostics.html" hidden>Gmail diagnostics</a>
           </div>
           <p>Disconnect and Google revocation are unavailable during this pilot. Existing Google grants are not revoked by the Lab.</p>
           <p id="gmail-credential-recovery-help" hidden>Recovery can cancel safely fenced connection and invalid-grant attempts or finish safe local outcomes. Sent revocations, pending disconnects and older transitions stay locked, even if Google accepted the revocation. A timeout or retry does not prove safety.</p>
