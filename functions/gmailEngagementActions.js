@@ -1,11 +1,22 @@
 'use strict';
 
+const { createHash } = require('node:crypto');
 const { extractGmailLinks } = require('./gmailLinkExtraction');
 
 const PAGE_SIZE = 10;
 const MAX_PAGES = 10;
 const MAX_MESSAGES_PER_THREAD = 200;
 const MAX_EXAMINED = 200;
+const SENDER_DOMAIN = 'demoemea-ajo.dev.cjmadobe.com';
+const linkId = (url) => createHash('sha256').update(url).digest('hex');
+
+function candidateSender(sender) {
+  if (typeof sender !== 'string' || sender.length > 512 || /[\r\n]/.test(sender)) return false;
+  const value = sender.trim();
+  const match = /^(?:[^<>]*<)?([a-z0-9.!#$%&'*+/=?^_`{|}~-]+)@([a-z0-9.-]+)>?$/i.exec(value);
+  if (!match || (value.includes('<') !== value.endsWith('>'))) return false;
+  return match[2].toLowerCase() === SENDER_DOMAIN;
+}
 
 function failure(code) {
   return Object.assign(new Error(code), { code });
@@ -53,7 +64,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     let incomplete = false;
     for (let page = 0; page < MAX_PAGES && messages.length < maxMessages; page++) {
       const args = {
-        query: `in:inbox newer_than:${Math.ceil(queryWindowHours / 24)}d`,
+        query: `in:inbox from:${SENDER_DOMAIN} newer_than:${Math.ceil(queryWindowHours / 24)}d`,
         pageSize: PAGE_SIZE, view: 'THREAD_VIEW_IDS_ONLY',
         ...(pageToken ? { pageToken } : {}),
       };
@@ -88,7 +99,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
           if (individual.status !== 'complete') return individual;
           if (individual.data.id !== message.id) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
           const metadata = individual.data;
-          if (eligible(metadata, cutoff, current)) {
+          if (eligible(metadata, cutoff, current) && candidateSender(metadata.sender)) {
             messages.push({
               id: metadata.id,
               subject: typeof message.subject === 'string' ? message.subject : '',
@@ -108,9 +119,9 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     return { status: 'complete', messages, incomplete: true };
   }
 
-  async function execute({ ownerId, messageId, kind }) {
+  async function candidates({ ownerId, messageId }) {
     if (typeof ownerId !== 'string' || !ownerId || typeof messageId !== 'string' ||
-        !messageId || messageId.length > 256 || !['click', 'unsubscribe'].includes(kind)) {
+        !messageId || messageId.length > 256) {
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
     const client = await createClient(ownerId);
@@ -119,16 +130,38 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     const data = message.data;
     if (data.id !== messageId || !Array.isArray(data.labelIds) ||
         data.labelIds.some((label) => typeof label !== 'string')) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
-    if (!data.labelIds.includes('INBOX')) return { status: 'unsupported' };
+    if (!data.labelIds.includes('INBOX') || !candidateSender(data.sender)) return { status: 'unsupported' };
+    if (data.omittedContent) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
     const extracted = extractGmailLinks(data);
-    const link = extracted.links.find((candidate) => candidate.kind === kind);
-    if (!link) return { status: 'unsupported' };
-    const response = await executeLink(link.url);
-    if (!response || !Number.isInteger(response.statusCode)) return { status: 'unknown' };
-    return { status: response.statusCode >= 200 && response.statusCode < 300 ? 'completed' : 'failed' };
+    if (extracted.diagnostics.truncated) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
+    return { status: 'complete', links: extracted.links.map((link) => ({ kind: link.kind, id: linkId(link.url) })) };
   }
 
-  return { listMessages, execute };
+  async function execute({ ownerId, messageId, kind, id }) {
+    if (typeof ownerId !== 'string' || !ownerId || typeof messageId !== 'string' ||
+        !messageId || messageId.length > 256 || !['click', 'unsubscribe'].includes(kind) ||
+        typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) {
+      throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
+    }
+    const client = await createClient(ownerId);
+    const message = await read(client, 'get_message', { messageId, messageFormat: 'FULL_CONTENT' });
+    if (message.status !== 'complete') return message;
+    const data = message.data;
+    if (data.id !== messageId || !Array.isArray(data.labelIds) ||
+        data.labelIds.some((label) => typeof label !== 'string')) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
+    if (!data.labelIds.includes('INBOX') || !candidateSender(data.sender)) return { status: 'unsupported' };
+    if (data.omittedContent) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
+    const extracted = extractGmailLinks(data);
+    if (extracted.diagnostics.truncated) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
+    const link = extracted.links.find((candidate) => candidate.kind === kind && linkId(candidate.url) === id);
+    if (!link) return { status: 'unsupported' };
+    const response = await executeLink(link.url);
+    if (!response || !Number.isInteger(response.statusCode) ||
+        response.statusCode < 100 || response.statusCode > 599) return { status: 'unknown' };
+    return { status: response.statusCode >= 200 && response.statusCode < 300 ? 'http_2xx' : 'http_non_2xx' };
+  }
+
+  return { listMessages, candidates, execute };
 }
 
 module.exports = { createGmailEngagementActions };

@@ -207,3 +207,136 @@ test('times out a slow inbox page without starting further reads', async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(f.calls.length, 1);
 });
+
+const twoMessages = () => [
+  ok({ threads: [{ id: 't' }] }), ok({ messages: [{ id: 'm1' }, { id: 'm2' }] }),
+  ok({ id: 'm1', labelIds: ['INBOX'] }), ok({ id: 'm2', labelIds: ['INBOX'] }),
+];
+async function confirmBatch(f, reviewId, messageIds) {
+  const pending = await f.service.requestBatchTrash({ ...ctx, reviewId, messageIds });
+  return f.service.respond({ ...ctx, reviewId, approvalId: pending.approvalId, inputResponses: allow });
+}
+
+test('batch requires one server confirmation and denial or cancel makes no Gmail calls', async () => {
+  for (const [inputResponses, status] of [[deny, 'denied'], [{ approval_choice: { action: 'cancel' } }, 'cancelled']]) {
+    const f = fixture(twoMessages());
+    const { reviewId } = await f.service.startPage(ctx);
+    const pending = await f.service.requestBatchTrash({ ...ctx, reviewId, messageIds: ['m1', 'm2'] });
+    assert.equal(pending.status, 'approval_required');
+    assert.match(pending.inputRequests.approval_choice.params.message, /2 selected messages/);
+    assert.equal(f.calls.length, 4);
+    assert.deepEqual(await f.service.respond({ ...ctx, reviewId, approvalId: pending.approvalId, inputResponses }),
+      { status: 'batch_complete', results: [], stopped: status });
+    assert.equal(f.calls.length, 4);
+  }
+});
+
+test('batch rejects invalid selections and binds the entire selection to owner and account', async () => {
+  const f = fixture(twoMessages());
+  const { reviewId } = await f.service.startPage(ctx);
+  for (const messageIds of [[], ['m1', 'm1'], ['m1', 'missing'], Array(201).fill('m1')]) {
+    await assert.rejects(f.service.requestBatchTrash({ ...ctx, reviewId, messageIds }), { code: 'GMAIL_REVIEW_INVALID_REQUEST' });
+  }
+  for (const identity of [{ ownerId: 'other' }, { accountId: 'other' }]) {
+    await assert.rejects(f.service.requestBatchTrash({ ...ctx, ...identity, reviewId, messageIds: ['m1'] }), { code: 'GMAIL_REVIEW_EXPIRED' });
+  }
+  assert.equal(f.calls.length, 4);
+});
+
+test('batch stops after a stale unread item and preserves earlier success', async () => {
+  const f = fixture([...twoMessages(), ok({ id: 'm1', labelIds: ['INBOX'] }), ok({}),
+    ok({ id: 'm2', labelIds: ['INBOX', 'UNREAD'] })]);
+  const { reviewId } = await f.service.startPage(ctx);
+  const progress = await confirmBatch(f, reviewId, ['m1', 'm2']);
+  assert.equal(progress.status, 'batch_continue');
+  assert.equal(progress.remaining, 1);
+  assert.equal(f.calls.length, 6);
+  const result = await f.service.continueBatchTrash({ ...ctx, reviewId, continuationId: progress.continuationId });
+  assert.deepEqual(result, { status: 'batch_complete', results: [
+    { messageId: 'm1', status: 'trashed' }, { messageId: 'm2', status: 'no_longer_eligible' },
+  ], stopped: 'no_longer_eligible' });
+  assert.deepEqual(f.calls.slice(4).map((call) => [call.name, call.args.messageId]),
+    [['get_message', 'm1'], ['trash_message', 'm1'], ['get_message', 'm2']]);
+});
+
+test('batch pauses after one item even as time advances, and never resumes an expired review', async () => {
+  let time = 0;
+  const f = fixture([...twoMessages(), ok({ id: 'm1', labelIds: ['INBOX'] }),
+    () => { time = 99; return ok({}); }], { now: () => time, ttlMs: 100 });
+  const { reviewId } = await f.service.startPage(ctx);
+  const progress = await confirmBatch(f, reviewId, ['m1', 'm2']);
+  assert.equal(progress.status, 'batch_continue');
+  assert.deepEqual(progress.results, [{ messageId: 'm1', status: 'trashed' }]);
+  assert.deepEqual(await f.service.batchTrashStatus({ ...ctx, reviewId }), progress);
+  assert.equal(f.calls.length, 6);
+  time = 100;
+  await assert.rejects(f.service.continueBatchTrash({ ...ctx, reviewId, continuationId: progress.continuationId }),
+    { code: 'GMAIL_REVIEW_EXPIRED' });
+  assert.equal(f.calls.length, 6);
+});
+
+test('batch stops on unknown trash outcome without retry or subsequent calls', async () => {
+  const f = fixture([...twoMessages(), ok({ id: 'm1', labelIds: ['INBOX'] }), new Error('private')]);
+  const { reviewId } = await f.service.startPage(ctx);
+  const result = await confirmBatch(f, reviewId, ['m1', 'm2']);
+  assert.deepEqual(result, { status: 'batch_complete', results: [{ messageId: 'm1', status: 'unknown' }], stopped: 'unknown' });
+  await assert.rejects(f.service.requestBatchTrash({ ...ctx, reviewId, messageIds: ['m1'] }), { code: 'GMAIL_REVIEW_INVALID_REQUEST' });
+  assert.equal(f.calls.length, 6);
+});
+
+test('batch forwards provider denial and never processes later messages', async () => {
+  const f = fixture([...twoMessages(), ok({ id: 'm1', labelIds: ['INBOX'] }), challenge('batch'), ok({})]);
+  const { reviewId } = await f.service.startPage(ctx);
+  const pending = await confirmBatch(f, reviewId, ['m1', 'm2']);
+  const result = await f.service.respond({ ...ctx, reviewId, approvalId: pending.approvalId, inputResponses: deny });
+  assert.deepEqual(result, { status: 'batch_complete', results: [{ messageId: 'm1', status: 'denied' }], stopped: 'denied' });
+  assert.deepEqual(f.calls.at(-1).continuation, { requestState: 'batch', inputResponses: deny });
+  assert.equal(f.calls.length, 7);
+});
+
+test('batch rechecks after approval, and stops if the message becomes unread', async () => {
+  const f = fixture([...twoMessages(), ok({ id: 'm1', labelIds: ['INBOX'] }), challenge('batch'),
+    ok({ id: 'm1', labelIds: ['INBOX', 'UNREAD'] })]);
+  const { reviewId } = await f.service.startPage(ctx);
+  const pending = await confirmBatch(f, reviewId, ['m1', 'm2']);
+  const result = await f.service.respond({ ...ctx, reviewId, approvalId: pending.approvalId, inputResponses: allow });
+  assert.deepEqual(result, { status: 'batch_complete', results: [{ messageId: 'm1', status: 'no_longer_eligible' }],
+    stopped: 'no_longer_eligible' });
+  assert.equal(f.calls.filter((call) => call.name === 'trash_message').length, 1);
+});
+
+test('batch forwards cancel exactly and stops; a lost cancellation result is unknown', async () => {
+  for (const fail of [false, true]) {
+    const f = fixture([...twoMessages(), ok({ id: 'm1', labelIds: ['INBOX'] }), challenge('batch'),
+      fail ? new Error('lost') : ok({})]);
+    const { reviewId } = await f.service.startPage(ctx);
+    const pending = await confirmBatch(f, reviewId, ['m1', 'm2']);
+    const inputResponses = { approval_choice: { action: 'cancel' } };
+    const status = fail ? 'unknown' : 'cancelled';
+    const result = await f.service.respond({ ...ctx, reviewId, approvalId: pending.approvalId, inputResponses });
+    assert.deepEqual(result, { status: 'batch_complete', results: [{ messageId: 'm1', status }], stopped: status });
+    assert.deepEqual(f.calls.at(-1).continuation, { requestState: 'batch', inputResponses });
+    assert.equal(f.calls.length, 7);
+  }
+});
+
+test('batch resumes a read challenge without implicitly approving a later trash challenge', async () => {
+  const f = fixture([...twoMessages(), challenge('read'),
+    ok({ id: 'm1', labelIds: ['INBOX'] }), challenge('trash'),
+    ok({ id: 'm1', labelIds: ['INBOX'] }), ok({})]);
+  const { reviewId } = await f.service.startPage(ctx);
+  const read = await confirmBatch(f, reviewId, ['m1']);
+  const trash = await f.service.respond({ ...ctx, reviewId, approvalId: read.approvalId, inputResponses: allow });
+  assert.equal(trash.status, 'approval_required');
+  assert.equal(f.calls.at(-1).continuation, undefined);
+  const result = await f.service.respond({ ...ctx, reviewId, approvalId: trash.approvalId, inputResponses: allow });
+  assert.deepEqual(result, { status: 'batch_complete', results: [{ messageId: 'm1', status: 'trashed' }] });
+});
+
+test('batch surfaces read failures as blocked, without sending a trash request', async () => {
+  const f = fixture([...twoMessages(), new Error('private')]);
+  const { reviewId } = await f.service.startPage(ctx);
+  assert.deepEqual(await confirmBatch(f, reviewId, ['m1', 'm2']),
+    { status: 'batch_complete', results: [{ messageId: 'm1', status: 'blocked' }], stopped: 'blocked' });
+  assert.equal(f.calls.length, 5);
+});

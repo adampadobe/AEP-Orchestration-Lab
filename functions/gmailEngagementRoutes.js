@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const { validateGmailSchedulerConfig } = require('./gmailScheduler');
+const { MAX_BATCH_MESSAGES } = require('./gmailReview');
 
 const CALLBACK_PATH = '/profile-viewer/gmail-engagement.html';
 const FIELDS = Object.freeze({
@@ -10,6 +11,9 @@ const FIELDS = Object.freeze({
   reconcile_credential: ['acknowledgeReconciliation'],
   recover: ['acknowledgeUnknownOutcomes'], list_review: ['pageToken'],
   request_trash: ['reviewId', 'messageId'],
+  request_batch_trash: ['reviewId', 'messageIds'],
+  continue_batch_trash: ['reviewId', 'continuationId'],
+  batch_trash_status: ['reviewId'],
   respond_approval: ['reviewId', 'approvalId', 'inputResponses'],
 });
 const ERROR_STATUS = Object.freeze({
@@ -32,7 +36,7 @@ const ERROR_STATUS = Object.freeze({
   GMAIL_SCHEDULER_RECOVERY_UNAVAILABLE: 409,
   GMAIL_SCHEDULER_CREDENTIAL_TRANSITION: 409,
   GMAIL_REVIEW_INVALID_REQUEST: 400, GMAIL_REVIEW_INVALID_RESPONSE: 400,
-  GMAIL_REVIEW_EXPIRED: 409, GMAIL_REVIEW_CHANGED: 409,
+  GMAIL_REVIEW_EXPIRED: 409, GMAIL_REVIEW_CHANGED: 409, GMAIL_REVIEW_BUSY: 409,
   GMAIL_REVIEW_INVALID_CHALLENGE: 502, GMAIL_REVIEW_FAILED: 502, GMAIL_REVIEW_DEADLINE: 504,
   GMAIL_READ_INVALID_REQUEST: 400, GMAIL_READ_FAILED: 502,
   GMAIL_READ_INVALID_RESPONSE: 502, GMAIL_READ_LIMIT_EXCEEDED: 502,
@@ -63,6 +67,14 @@ function validateBody(body) {
       return body.pageToken === undefined || text(body.pageToken, 4096);
     case 'request_trash':
       return id(body.reviewId) && id(body.messageId);
+    case 'request_batch_trash':
+      return id(body.reviewId) && Array.isArray(body.messageIds) && body.messageIds.length > 0 &&
+        body.messageIds.length <= MAX_BATCH_MESSAGES && body.messageIds.every(id) &&
+        new Set(body.messageIds).size === body.messageIds.length;
+    case 'continue_batch_trash':
+      return id(body.reviewId) && id(body.continuationId);
+    case 'batch_trash_status':
+      return id(body.reviewId);
     case 'respond_approval': {
       if (!id(body.reviewId) || !id(body.approvalId) ||
           !keys(body.inputResponses, ['approval_choice'])) return false;
@@ -141,6 +153,35 @@ function reviewResult(result) {
       safe.nextPageToken = result.nextPageToken;
     }
     return safe;
+  }
+  if (result.status === 'batch_continue' || result.status === 'batch_complete') {
+    const statuses = ['trashed', 'denied', 'cancelled', 'no_longer_eligible', 'unknown', 'blocked'];
+    if (!Array.isArray(result.results) || result.results.length > MAX_BATCH_MESSAGES ||
+        (result.stopped !== undefined && !statuses.slice(1).includes(result.stopped))) invalidResult();
+    const seen = new Set();
+    const results = result.results.map((item, index) => {
+      if (!object(item) || !id(item.messageId) || seen.has(item.messageId) ||
+          !statuses.includes(item.status) ||
+          (index < result.results.length - 1 && item.status !== 'trashed')) invalidResult();
+      seen.add(item.messageId);
+      return { messageId: item.messageId, status: item.status };
+    });
+    if (result.status === 'batch_continue') {
+      if (!id(result.reviewId) || !id(result.continuationId) || !results.length ||
+          results.some((item) => item.status !== 'trashed') ||
+          !Number.isInteger(result.remaining) || result.remaining < 1 ||
+          result.remaining + results.length > MAX_BATCH_MESSAGES || result.stopped !== undefined) invalidResult();
+      return { status: 'batch_continue', reviewId: result.reviewId, continuationId: result.continuationId,
+        results, remaining: result.remaining };
+    }
+    if (!results.length) {
+      if (!['denied', 'cancelled'].includes(result.stopped)) invalidResult();
+      return { status: 'batch_complete', results, stopped: result.stopped };
+    }
+    const last = results[results.length - 1].status;
+    if ((last === 'trashed' && result.stopped !== undefined) ||
+        (last !== 'trashed' && result.stopped !== last)) invalidResult();
+    return { status: 'batch_complete', results, ...(result.stopped ? { stopped: result.stopped } : {}) };
   }
   if (!['trashed', 'denied', 'cancelled', 'no_longer_eligible', 'unknown', 'blocked'].includes(result.status)) invalidResult();
   return { status: result.status };
@@ -354,6 +395,21 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
         case 'request_trash':
           result = reviewResult(await call(review, 'requestTrash', {
             ...await account(), reviewId: body.reviewId, messageId: body.messageId,
+          }));
+          break;
+        case 'request_batch_trash':
+          result = reviewResult(await call(review, 'requestBatchTrash', {
+            ...await account(), reviewId: body.reviewId, messageIds: [...body.messageIds],
+          }));
+          break;
+        case 'continue_batch_trash':
+          result = reviewResult(await call(review, 'continueBatchTrash', {
+            ...await account(), reviewId: body.reviewId, continuationId: body.continuationId,
+          }));
+          break;
+        case 'batch_trash_status':
+          result = reviewResult(await call(review, 'batchTrashStatus', {
+            ...await account(), reviewId: body.reviewId,
           }));
           break;
         case 'respond_approval':

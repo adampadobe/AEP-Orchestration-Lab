@@ -47,7 +47,10 @@ function fixture(overrides = {}) {
   const logs = [];
   const actions = {
     listMessages: async () => ({ status: 'complete', messages: [{ id: 'secret-message-id' }] }),
-    execute: async (action) => { calls.push(action); return { status: 'completed' }; },
+    candidates: async () => ({ status: 'complete', links: [
+      { kind: 'click', id: 'a'.repeat(64) }, { kind: 'unsubscribe', id: 'b'.repeat(64) },
+    ] }),
+    execute: async (action) => { calls.push(action); return { status: 'http_2xx' }; },
     ...overrides,
   };
   const scheduler = createGmailScheduler({ store, actions, clock: () => time, random: () => 0.5,
@@ -254,7 +257,7 @@ test('credential change prevents subsequent actions without cancelling an in-fli
   const wait = new Promise((resolve) => { release = resolve; });
   let executed = 0;
   const { scheduler, db } = fixture({
-    execute: async () => { executed++; enter(); await wait; return { status: 'completed' }; },
+    execute: async () => { executed++; enter(); await wait; return { status: 'http_2xx' }; },
   });
   await configureAndStart(scheduler, 'a');
   const run = scheduler.run('a');
@@ -270,19 +273,65 @@ test('credential change prevents subsequent actions without cancelling an in-fli
 test('independent probabilities and durable message/action idempotency', async () => {
   const { scheduler, calls, db, logs, setTime } = fixture();
   await configureAndStart(scheduler, 'owner-a', { ...enabled, unsubscribeProbability: 0 });
-  assert.deepEqual((await scheduler.run('owner-a')).counts, { examined: 1, completed: 1, unsupported: 0, duplicate: 0 });
+  assert.deepEqual((await scheduler.run('owner-a')).counts, { examined: 1, http_2xx: 1, unsupported: 0, duplicate: 0, skipped: 1 });
   assert.equal((await scheduler.run('owner-a')).status, 'backoff');
   setTime(new Date('2026-12-07T12:15:00Z'));
-  assert.equal((await scheduler.run('owner-a')).counts.duplicate, 1);
+  assert.equal((await scheduler.run('owner-a')).counts.duplicate, 2);
   setTime(new Date('2026-12-07T12:30:00Z'));
   await configureAndStart(scheduler, 'owner-a', { ...enabled, clickProbability: 0 });
-  assert.equal((await scheduler.run('owner-a')).counts.completed, 1);
+  assert.equal((await scheduler.run('owner-a')).counts.http_2xx, 0);
   await configureAndStart(scheduler, 'owner-b');
-  assert.equal((await scheduler.run('owner-b')).counts.completed, 2);
-  assert.deepEqual(calls.map((x) => x.kind), ['click', 'unsubscribe', 'click', 'unsubscribe']);
+  assert.equal((await scheduler.run('owner-b')).counts.http_2xx, 2);
+  assert.deepEqual(calls.map((x) => x.kind), ['click', 'click', 'unsubscribe']);
   const stored = JSON.stringify([...db.docs]);
   assert.ok(!stored.includes('secret-message-id'));
   assert.ok(!JSON.stringify(logs).includes('secret-message-id'));
+});
+
+test('per-link decisions including skips persist across concurrent runs and rate changes', async () => {
+  const db = memoryDb();
+  const store = createGmailSchedulerStore(db);
+  let time = new Date('2026-12-07T12:00:00Z');
+  let samples = 0;
+  const values = [0.1, 0.9, 0.2];
+  const executed = [];
+  const scheduler = createGmailScheduler({
+    store, clock: () => time, random: () => { assert.ok(samples < values.length); return values[samples++]; },
+    logger: { info() {} },
+    actions: {
+      listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }] }),
+      candidates: async () => ({ status: 'complete', links: [
+        { kind: 'click', id: '1'.repeat(64) }, { kind: 'click', id: '2'.repeat(64) },
+        { kind: 'unsubscribe', id: '3'.repeat(64) }, { kind: 'unsubscribe', id: '4'.repeat(64) },
+      ] }),
+      execute: async (action) => { executed.push(action); return { status: 'http_2xx' }; },
+    },
+  });
+  await configureAndStart(scheduler, 'owner', { ...enabled, clickProbability: 0.5, unsubscribeProbability: 0.5 });
+  const results = await Promise.all([scheduler.run('owner'), scheduler.run('owner')]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ['busy', 'completed']);
+  const done = results.find((r) => r.status === 'completed');
+  assert.equal(done.counts.http_2xx, 2);
+  assert.equal(done.counts.skipped, 1);
+  assert.deepEqual(executed.map((entry) => entry.id), ['1'.repeat(64), '3'.repeat(64)]);
+  time = new Date('2026-12-07T12:15:00Z');
+  await configureAndStart(scheduler, 'owner', { ...enabled, clickProbability: 1, unsubscribeProbability: 0 });
+  assert.equal((await scheduler.run('owner')).counts.duplicate, 3);
+  assert.equal(samples, 3);
+  assert.equal(executed.length, 2);
+  assert.ok(!JSON.stringify([...db.docs]).includes('https://'));
+});
+
+test('reservations atomically persist skips and never resample existing decisions', async () => {
+  const { scheduler, store } = fixture();
+  await configureAndStart(scheduler, 'owner');
+  const now = new Date('2026-12-07T12:00:00Z');
+  const claim = await store.claim('owner', now);
+  let samples = 0;
+  const reserve = () => store.reserve('owner', claim.lease, 'm', 'click', now, 'a'.repeat(64),
+    0, () => { samples++; return 0.5; });
+  assert.deepEqual((await Promise.all([reserve(), reserve()])).map((r) => r.status).sort(), ['duplicate', 'skipped']);
+  assert.equal(samples, 1);
 });
 
 test('overlapping runs use one lease and changed configuration stops the next action', async () => {
@@ -291,7 +340,7 @@ test('overlapping runs use one lease and changed configuration stops the next ac
   let release;
   const wait = new Promise((resolve) => { release = resolve; });
   const { scheduler } = fixture({
-    execute: async () => { enter(); await wait; return { status: 'completed' }; },
+    execute: async () => { enter(); await wait; return { status: 'http_2xx' }; },
   });
   await configureAndStart(scheduler, 'a');
   const first = scheduler.run('a');
@@ -301,7 +350,7 @@ test('overlapping runs use one lease and changed configuration stops the next ac
   release();
   const result = await first;
   assert.equal(result.status, 'stopped');
-  assert.equal(result.counts.completed, 1);
+  assert.equal(result.counts.http_2xx, 1);
   assert.equal((await scheduler.run('a')).status, 'paused');
 });
 
@@ -315,6 +364,19 @@ test('unknown outcome pauses and cannot be restarted or repeated', async () => {
   await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_ATTENTION_REQUIRED' });
   assert.equal(calls, 1);
   assert.ok(!JSON.stringify(logs).includes('sensitive'));
+});
+
+test('only observed 2xx is counted, while non-2xx or legacy completed outcomes pause', async () => {
+  for (const [result, expected] of [['http_2xx', 'completed'], ['http_non_2xx', 'http_non_2xx'], ['completed', 'unknown']]) {
+    const { scheduler, db } = fixture({ execute: async () => ({ status: result }) });
+    await configureAndStart(scheduler, 'owner', { ...enabled, unsubscribeProbability: 0 });
+    const run = await scheduler.run('owner');
+    assert.equal(run.status, expected);
+    assert.equal(run.counts.http_2xx, result === 'http_2xx' ? 1 : 0);
+    const action = [...db.docs.entries()].find(([path]) => path.includes('/actions/'))[1];
+    assert.equal(action.status, result === 'completed' ? 'unknown' : result);
+    assert.equal((await scheduler.getConfig('owner')).blocked, result !== 'http_2xx');
+  }
 });
 
 test('abandoned lease never replays and pauses on expiry', async () => {
@@ -355,7 +417,7 @@ test('recovery never removes or retries a stale pending action', async () => {
   setTime(new Date(now.getTime() + LEASE_MS));
   assert.equal((await scheduler.run('a')).status, 'attention_required');
   await scheduler.recover('a', { acknowledgeUnknownOutcomes: true });
-  await assert.rejects(() => store.finishAction('a', claim.lease, 'secret-message-id', 'click', 'completed',
+  await assert.rejects(() => store.finishAction('a', claim.lease, 'secret-message-id', 'click', 'http_2xx',
     new Date(now.getTime() + LEASE_MS)), { code: 'GMAIL_SCHEDULER_LEASE_LOST' });
   await configureAndStart(scheduler, 'a', { ...enabled, intervalMinutes: 1, unsubscribeProbability: 0 });
   assert.equal((await scheduler.run('a')).counts.duplicate, 1);
@@ -407,7 +469,8 @@ test('reservation failures and failed outcome persistence fail closed', async ()
       store, clock: () => new Date('2026-12-07T12:00:00Z'), random: () => 0,
       actions: {
         listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }] }),
-        execute: async () => { attempts++; return { status: 'completed' }; },
+        candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+        execute: async () => { attempts++; return { status: 'http_2xx' }; },
       }, logger: { info() {} },
     });
     await configureAndStart(scheduler, 'a');
@@ -432,7 +495,7 @@ test('unsupported is recorded without retry and oversized batches fail closed', 
   await configureAndStart(scheduler, 'a', { ...enabled, unsubscribeProbability: 0 });
   assert.equal((await scheduler.run('a')).counts.unsupported, 1);
   setTime(new Date('2026-12-07T12:15:00Z'));
-  assert.equal((await scheduler.run('a')).counts.duplicate, 1);
+  assert.equal((await scheduler.run('a')).counts.duplicate, 2);
   const second = fixture({ listMessages: async () => ({ status: 'complete', messages: [{ id: 'a' }, { id: 'b' }] }) });
   await configureAndStart(second.scheduler, 'a', { ...enabled, maxMessages: 1 });
   assert.equal((await second.scheduler.run('a')).status, 'internal_error');

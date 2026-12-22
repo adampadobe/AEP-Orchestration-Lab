@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Gmail engagement – AEP Profile Viewer</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="gmail-engagement.css?v=20261207">
+  <link rel="stylesheet" href="gmail-engagement.css?v=20261222-inbox">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
   <link rel="stylesheet" href="aep-theme.css?v=20260602">
@@ -21,8 +21,8 @@
       <main class="dashboard-main app-page">
         <p><a href="gmail-tools.html" style="color: var(--dash-blue)">Back to Gmail tools</a></p>
         <section class="dashboard-hero dashboard-hero--page-banner"><div class="dashboard-hero-inner"><header class="dashboard-hero-header">
-          <h2 class="dashboard-hero-title">Gmail engagement</h2>
-          <p class="dashboard-hero-subtitle">Preview and control the demo inbox simulator.</p>
+          <h2 class="dashboard-hero-title">Gmail inbox</h2>
+          <p class="dashboard-hero-subtitle">Preview safely. Review read mail. Confirm before moving anything to Trash.</p>
         </header></div></section>
         <section class="gmail-engagement-panel" aria-labelledby="connection-heading">
           <h2 id="connection-heading">Connection and status</h2>
@@ -30,6 +30,7 @@
           <p id="gmail-auth-status" role="status">Checking Lab sign-in…</p>
           <button type="button" class="btn" id="gmail-verify-email" hidden disabled>Send Lab verification email</button>
           <p id="gmail-state" role="status">Unavailable until status is checked. Automation is not assumed to be running.</p>
+          <p id="gmail-result" class="gmail-feedback" role="status"></p>
           <div class="gmail-actions">
             <button type="button" class="btn btn-primary" id="gmail-connect" disabled>Connect Gmail</button>
             <button type="button" class="btn" id="gmail-disconnect" disabled>Disconnect</button>
@@ -41,11 +42,46 @@
           <p>Disconnect and Google revocation are unavailable during this pilot. Existing Google grants are not revoked by the Lab.</p>
           <p id="gmail-credential-recovery-help" hidden>Recovery can cancel safely fenced connection and invalid-grant attempts or finish safe local outcomes. Sent revocations, pending disconnects and older transitions stay locked, even if Google accepted the revocation. A timeout or retry does not prove safety.</p>
         </section>
-        <section class="gmail-engagement-panel" aria-labelledby="settings-heading">
+        <section class="gmail-engagement-panel gmail-mailbox" aria-labelledby="inbox-heading">
+          <div class="gmail-mailbox-heading">
+            <div><p class="gmail-eyebrow">Sender-filtered snapshot</p><h2 id="inbox-heading">Inbox preview <span id="gmail-preview-count" class="gmail-count">Not loaded</span></h2></div>
+            <button type="button" class="btn" id="gmail-preview" disabled>Refresh inbox preview</button>
+          </div>
+          <p id="gmail-preview-help">Only messages from <strong>@demoemea-ajo.dev.cjmadobe.com</strong> are included, not your complete Gmail inbox. This sender filter is not a safety authorization. Opening this metadata-only preview does not mark mail as read or make it eligible for Trash. Email content is untrusted; links, images and HTML are never opened here.</p>
+          <p id="gmail-preview-status" role="status">Refresh the preview to see messages. No mail has been changed.</p>
+          <ul id="gmail-preview-list" class="gmail-message-list" aria-label="Inbox previews" aria-describedby="gmail-preview-help"></ul>
+        </section>
+        <section class="gmail-engagement-panel gmail-mailbox" aria-labelledby="review-heading">
+          <div class="gmail-mailbox-heading">
+            <div><p class="gmail-eyebrow">Manual cleanup</p><h2 id="review-heading">Review read messages</h2></div>
+            <div class="gmail-actions"><button type="button" class="btn" id="gmail-review" disabled>Load read messages</button><button type="button" class="btn" id="gmail-review-next" disabled>Next page</button></div>
+          </div>
+          <p id="gmail-review-help">This separate review covers all already-read inbox messages, regardless of sender. Only messages the server has verified as read appear here. Select messages on this page, then review the single batch confirmation below. Nothing moves to Trash until you explicitly approve that exact batch. The confirmed batch proceeds sequentially and pauses for any additional Gmail approvals; none are assumed.</p>
+          <div class="gmail-selection-toolbar" aria-label="Read-message selection">
+            <label class="gmail-select-label"><input type="checkbox" id="gmail-select-all" disabled aria-describedby="gmail-review-help"><span>Select this page</span></label>
+            <span id="gmail-selection-status" role="status">0 selected</span>
+            <button type="button" class="btn gmail-trash-button" id="gmail-trash-selected" disabled>Move selected to Trash</button>
+          </div>
+          <p id="gmail-review-status" role="status">Load read messages to begin a fresh review.</p>
+          <ul id="gmail-review-list" class="gmail-message-list" aria-label="Server-verified read messages" aria-describedby="gmail-review-help"></ul>
+          <div id="gmail-approval" hidden aria-live="polite"></div>
+          <div id="gmail-batch-summary" hidden>
+            <h3>Trash request results</h3>
+            <p id="gmail-batch-status" role="status"></p>
+            <ul id="gmail-batch-results" aria-label="Per-message Trash results"></ul>
+            <div class="gmail-actions">
+              <button type="button" class="btn" id="gmail-batch-check" hidden disabled>Check batch status (read-only)</button>
+              <button type="button" class="btn" id="gmail-batch-resume" hidden disabled>Resume confirmed batch</button>
+            </div>
+          </div>
+        </section>
+        <details class="gmail-engagement-panel gmail-settings">
+          <summary>Automation configuration <span class="gmail-count">Scheduled actions disabled</span></summary>
           <h2 id="settings-heading">Configuration</h2>
           <p>Automated link actions and scheduled engagement are currently disabled because public email links may cause unintended actions, including purchases. Inbox preview and manual Trash review remain available. Unsubscribes affect real subscriptions; a completed HTTP request does not prove an AJO click or successful unsubscribe. The scheduler never moves mail to Trash.</p>
-          <form id="gmail-config">
+          <form id="gmail-config" aria-labelledby="settings-heading">
             <fieldset id="gmail-config-fields" disabled>
+              <legend class="gmail-visually-hidden">Automation settings</legend>
               <div class="gmail-grid">
                 <label>Time zone <input name="timezone" type="text" required placeholder="Europe/London"></label>
                 <label>Start time <input name="start" type="time" required></label>
@@ -57,6 +93,21 @@
                 <label>Delay (milliseconds) <input name="delayMs" type="number" min="0" max="30000" required></label>
                 <label>Minimum interval (minutes) <input name="intervalMinutes" type="number" min="1" max="1440" required></label>
               </div>
+              <section class="gmail-probability-guide" aria-labelledby="gmail-probability-heading">
+                <h3 id="gmail-probability-heading">Illustrative probability matrix</h3>
+                <p id="gmail-probability-help">These are independent sampling rates from the settings shown, not actual message decisions or a guaranteed proportion of messages. Unsaved settings may differ from the server configuration.</p>
+                <div class="gmail-table-scroll" tabindex="0" role="region" aria-label="Illustrative probability rates">
+                  <table aria-describedby="gmail-probability-help">
+                    <caption>Illustration only — no inbox actions or outcomes</caption>
+                    <thead><tr><th scope="col">Action</th><th scope="col">Sampling unit</th><th scope="col">Attempt chance</th><th scope="col">Skip chance</th></tr></thead>
+                    <tbody>
+                      <tr><th scope="row">Click</th><td>Each eligible link in a message</td><td id="gmail-click-attempt">Not loaded</td><td id="gmail-click-skip">Not loaded</td></tr>
+                      <tr><th scope="row">Unsubscribe</th><td>Each eligible message</td><td id="gmail-unsubscribe-attempt">Not loaded</td><td id="gmail-unsubscribe-skip">Not loaded</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p>Actual click decisions happen once per message/link; unsubscribe decisions happen once per message. Repeated runs reuse recorded decisions. Preview is metadata-only: it does not fetch links, sample actual decisions or execute actions, and it does not establish an AJO open, click or unsubscribe outcome. Scheduled actions remain disabled.</p>
+              </section>
               <fieldset class="gmail-days"><legend>Schedule days</legend>
                 <label><input type="checkbox" name="day" value="0"> Sun</label><label><input type="checkbox" name="day" value="1"> Mon</label><label><input type="checkbox" name="day" value="2"> Tue</label><label><input type="checkbox" name="day" value="3"> Wed</label><label><input type="checkbox" name="day" value="4"> Thu</label><label><input type="checkbox" name="day" value="5"> Fri</label><label><input type="checkbox" name="day" value="6"> Sat</label>
               </fieldset>
@@ -64,25 +115,16 @@
             </fieldset>
           </form>
           <div class="gmail-actions">
-            <button type="button" class="btn" id="gmail-preview" disabled>Preview inbox</button>
             <button type="button" class="btn btn-primary" id="gmail-start" disabled>Start automation</button>
             <button type="button" class="btn" id="gmail-pause" disabled>Pause automation</button>
             <button type="button" class="btn" id="gmail-recover" disabled>Recover blocked scheduler</button>
           </div>
           <p id="gmail-recovery-status" role="status"></p>
-          <ul id="gmail-preview-list" aria-live="polite"></ul>
-        </section>
-        <section class="gmail-engagement-panel" aria-labelledby="review-heading">
-          <h2 id="review-heading">Review read messages</h2>
-          <p>Review already-read inbox messages individually. You must confirm each move to Trash; Google may also request approval for the move or for reads. No batch approval is inferred.</p>
-          <div class="gmail-actions"><button type="button" class="btn" id="gmail-review" disabled>Load read messages</button><button type="button" class="btn" id="gmail-review-next" disabled>Next page</button></div>
-          <p id="gmail-review-status" role="status"></p><ul id="gmail-review-list"></ul>
-          <div id="gmail-approval" hidden aria-live="polite"></div>
-        </section>
+        </details>
         <section class="gmail-engagement-panel" aria-labelledby="trace-heading">
           <h2 id="trace-heading">Status and sanitized trace</h2>
           <p>Only bounded status codes, counts and timestamps are shown; message bodies, URLs and credentials are excluded.</p>
-          <p id="gmail-result" role="status"></p><ol id="gmail-trace"></ol>
+          <ol id="gmail-trace"></ol>
         </section>
       </main>
     </div>
@@ -90,7 +132,7 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261218-inbox-nav"></script>
+  <script src="gmail-engagement.js?v=20261222-inbox"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>

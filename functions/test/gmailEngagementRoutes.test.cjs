@@ -21,6 +21,9 @@ const INPUTS = {
   preview: {}, start: {}, pause: {}, recover: { acknowledgeUnknownOutcomes: true },
   reconcile_credential: { acknowledgeReconciliation: true },
   list_review: {}, request_trash: { reviewId: 'review-id', messageId: 'message-id' },
+  request_batch_trash: { reviewId: 'review-id', messageIds: ['message-id'] },
+  continue_batch_trash: { reviewId: 'review-id', continuationId: 'continuation-id' },
+  batch_trash_status: { reviewId: 'review-id' },
   respond_approval: { reviewId: 'review-id', approvalId: 'approval-id',
     inputResponses: { approval_choice: { action: 'accept', content: { approval_choice: 'ALLOW_ONCE' } } } },
 };
@@ -93,6 +96,13 @@ function harness(overrides = {}) {
     review: {
       startPage: record('review.page', () => ({ status: 'complete', reviewId: 'review-id', messages: [{ id: 'message-id', body: SECRET }], incomplete: true, nextPageToken: 'opaque-page' })),
       requestTrash: record('review.trash', () => ({ status: 'unknown', requestState: SECRET })),
+      requestBatchTrash: record('review.batch', () => ({ status: 'batch_complete',
+        results: [{ messageId: 'message-id', status: 'trashed', secret: SECRET }], secret: SECRET })),
+      continueBatchTrash: record('review.continue', () => ({ status: 'batch_continue', reviewId: 'review-id',
+        continuationId: 'next-id', results: [{ messageId: 'message-id', status: 'trashed', secret: SECRET }],
+        remaining: 1, secret: SECRET })),
+      batchTrashStatus: record('review.batchStatus', () => ({ status: 'batch_complete',
+        results: [], stopped: 'denied', secret: SECRET })),
       respond: record('review.respond', () => ({ status: 'denied', requestState: SECRET })),
     },
     log: { error: (...args) => logs.push(args), info: (...args) => logs.push(args) },
@@ -400,6 +410,55 @@ test('disconnected/reconnect-needed credentials cannot preview, start, configure
       assert.deepEqual(h.calls.map((c) => c[0]), ['verify']);
     }
   }
+});
+
+test('batch route validates selections and projects bounded, consistent results', async () => {
+  const h = harness();
+  for (const messageIds of [[], ['message-id', 'message-id'], ['bad id'], Array(201).fill('id')]) {
+    safeFailure(await h.request('request_batch_trash', { reviewId: 'review-id', messageIds }), 400, 'INVALID_REQUEST');
+  }
+  assert.equal(h.calls.some((c) => c[0] === 'review.batch'), false);
+  const response = await h.request('request_batch_trash');
+  assert.equal(response.httpStatus, 200);
+  assert.deepEqual(response.body.results, [{ messageId: 'message-id', status: 'trashed' }]);
+  assert.equal(JSON.stringify(response.body).includes(SECRET), false);
+  assert.deepEqual(h.calls.find((c) => c[0] === 'review.batch')[1], {
+    ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, reviewId: 'review-id', messageIds: ['message-id'],
+  });
+  for (const result of [
+    { status: 'batch_complete', results: [] },
+    { status: 'batch_complete', results: [{ messageId: 'x', status: 'unknown' }] },
+    { status: 'batch_complete', results: [{ messageId: 'x', status: 'trashed' }], stopped: 'unknown' },
+    { status: 'batch_complete', results: [{ messageId: 'x', status: 'unknown' }, { messageId: 'y', status: 'trashed' }], stopped: 'unknown' },
+    { status: 'batch_complete', results: [{ messageId: 'x', status: 'trashed' }, { messageId: 'x', status: 'trashed' }] },
+  ]) {
+    h.deps.review.requestBatchTrash = async () => result;
+    safeFailure(await h.request('request_batch_trash'), 500, 'GMAIL_ENGAGEMENT_FAILED');
+  }
+});
+
+test('batch continuation and read-only recovery are identity-bound and sanitized', async () => {
+  const h = harness();
+  const progress = await h.request('continue_batch_trash');
+  assert.equal(progress.httpStatus, 200);
+  assert.deepEqual({ ...progress.body, requestId: undefined, ok: undefined }, {
+    status: 'batch_continue', reviewId: 'review-id', continuationId: 'next-id',
+    results: [{ messageId: 'message-id', status: 'trashed' }], remaining: 1,
+    requestId: undefined, ok: undefined,
+  });
+  assert.deepEqual(h.calls.find((c) => c[0] === 'review.continue')[1], {
+    ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, reviewId: 'review-id', continuationId: 'continuation-id',
+  });
+  const status = await h.request('batch_trash_status');
+  assert.deepEqual(status.body.results, []);
+  assert.equal(status.body.stopped, 'denied');
+  assert.equal(JSON.stringify([progress.body, status.body]).includes(SECRET), false);
+  assert.deepEqual(h.calls.find((c) => c[0] === 'review.batchStatus')[1],
+    { ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, reviewId: 'review-id' });
+  safeFailure(await h.request('continue_batch_trash', { reviewId: 'review-id', continuationId: 'bad id' }), 400, 'INVALID_REQUEST');
+  h.deps.review.continueBatchTrash = async () => ({ status: 'batch_continue', reviewId: 'review-id',
+    continuationId: 'next', results: [{ messageId: 'm', status: 'unknown' }], remaining: 1 });
+  safeFailure(await h.request('continue_batch_trash'), 500, 'GMAIL_ENGAGEMENT_FAILED');
 });
 
 test('manual input validation rejects empty, oversized, forged and extra approval data', async () => {
