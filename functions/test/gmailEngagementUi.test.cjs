@@ -18,10 +18,12 @@ class Element {
   constructor(tag = '') { this.tag = tag; this.children = []; this.listeners = {}; this.textContent = ''; this.disabled = false; this.value = ''; this.hidden = false; this.checked = false; }
   appendChild(child) { this.children.push(child); return child; }
   replaceChildren(...children) { this.children = children; }
+  focus() { this.focused = true; }
   addEventListener(type, fn) { this.listeners[type] = fn; }
   querySelectorAll(selector) {
     const all = this.children.flatMap((child) => [child, ...child.querySelectorAll(selector)]);
     if (selector === 'button') return all.filter((child) => child.tag === 'button');
+    if (selector === 'input') return all.filter((child) => child.tag === 'input');
     if (selector === 'input[name="day"]') return all.filter((child) => child.name === 'day');
     if (selector === 'input[name="day"]:checked') return all.filter((child) => child.name === 'day' && child.checked);
     return [];
@@ -31,14 +33,16 @@ class Element {
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function setup({ verified = true, replies = {}, confirm = true, verificationError = false, callback, oauthPending } = {}) {
   const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
-  const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link').map((id) => [id, new Element()]));
+  const inboxIds = ['gmail-preview-count', 'gmail-preview-status', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip'];
+  const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link', inboxIds).map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
   form.elements = Object.fromEntries(['timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
   for (let i = 0; i < 7; i++) { const day = new Element('input'); day.name = 'day'; day.value = String(i); form.appendChild(day); }
   let verificationRequests = 0;
   const user = { emailVerified: verified, isAnonymous: false, getIdToken: async () => 'firebase-token',
     sendEmailVerification: async () => { verificationRequests++; if (verificationError) throw new Error('private'); } };
-  const auth = { onAuthStateChanged(fn) { fn(user); } };
+  let authChanged, authError;
+  const auth = { onAuthStateChanged(fn, onError) { authChanged = fn; authError = onError; fn(user); } };
   const firebase = { apps: [{}], auth: () => auth };
   const location = { origin: 'https://lab.example', assign(url) { this.assigned = url; } };
   const storage = new Map();
@@ -52,16 +56,42 @@ function setup({ verified = true, replies = {}, confirm = true, verificationErro
     return { ok: reply.httpStatus ? reply.httpStatus < 400 : true, status: reply.httpStatus || 200, json: async () => reply };
   };
   const windowListeners = {};
-  const window = { firebase, firebaseDatabaseConfig: {}, confirm: () => confirm, gmailEngagementCallback: callback,
+  const confirmations = [];
+  const window = { firebase, firebaseDatabaseConfig: {}, confirm: (message) => { confirmations.push(message); return confirm; }, gmailEngagementCallback: callback,
     addEventListener(type, fn) { windowListeners[type] = fn; } };
   vm.runInNewContext(script, {
     window, firebase, fetch, URL,
     document: { getElementById: (id) => elements[id], createElement: (tag) => new Element(tag) },
     sessionStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); } }, location,
   });
-  return { elements, calls, storage, location, window, windowListeners, verificationRequests: () => verificationRequests };
+  return { elements, calls, storage, location, window, windowListeners, confirmations, authChanged: (value) => authChanged(value), authError: () => authError(), verificationRequests: () => verificationRequests };
 }
 function descendants(element) { return element.children.flatMap((child) => [child, ...descendants(child)]); }
+function chooseMessage(ui, id, checked = true) {
+  const input = descendants(ui.elements['gmail-review-list']).find((node) => node.tag === 'input' && node.value === id);
+  assert.ok(input, 'review checkbox exists for ' + id);
+  input.checked = checked; input.fire('change');
+  return input;
+}
+function chooseAll(ui, checked = true) {
+  const input = ui.elements['gmail-select-all']; input.checked = checked; input.fire('change');
+}
+function elementText(element) { return [element.textContent, ...element.children.map(elementText)].join(' '); }
+function approvalChallenge(approvalId, message = 'Confirm this batch before moving anything to Trash.') {
+  return { ok: true, status: 'approval_required', reviewId: 'review', approvalId, inputRequests: {
+    approval_choice: { method: 'elicitation/create', params: { mode: 'form', message, requestedSchema: {
+      properties: { approval_choice: { enum: ['allow_once', 'deny_once'] } },
+    } } },
+  } };
+}
+async function answerApproval(ui, value = 'allow_once') {
+  const nodes = descendants(ui.elements['gmail-approval']);
+  const radio = nodes.find((node) => node.tag === 'input' && node.value === value);
+  assert.ok(radio, 'explicit approval choice is displayed');
+  radio.fire('change');
+  nodes.find((node) => node.textContent === 'Submit selected response').fire();
+  await settle();
+}
 
 test('diagnostics shortcut fails closed before navigation and follows its current eligibility without Gmail requests', async () => {
   const ui = setup({ verified: false });
@@ -136,18 +166,21 @@ test('paused status and configuration render safely, including midnight and prob
   assert.equal(request.init.headers.Authorization, 'Bearer firebase-token');
 });
 
-test('renders messages as text and asks Google for a specific message only', async () => {
+test('renders untrusted messages as text and submits only the confirmed selected read messages', async () => {
   const ui = setup({ replies: {
     list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1', subject: '<img src=x onerror=alert(1)>', from: 'sender' }], nextPageToken: 'next', incomplete: true },
-    request_trash: { ok: true, status: 'stale' },
+    request_batch_trash: { ok: true, status: 'batch_complete', results: [{ messageId: 'm1', status: 'no_longer_eligible' }], stopped: 'no_longer_eligible' },
   } });
   await settle(); ui.elements['gmail-review'].fire(); await settle();
   const list = ui.elements['gmail-review-list'];
-  assert.equal(list.children[0].children[0].textContent, '<img src=x onerror=alert(1)> · sender');
+  assert.ok(descendants(list).some((node) => node.textContent === '<img src=x onerror=alert(1)>'));
+  assert.equal(descendants(list).some((node) => ['img', 'script', 'iframe', 'a'].includes(node.tag)), false);
   assert.equal(ui.elements['gmail-review-next'].disabled, false);
-  list.children[0].children[1].fire(); await settle();
-  assert.deepEqual(ui.calls.find((call) => call.body.action === 'request_trash').body, { action: 'request_trash', reviewId: 'review', messageId: 'm1' });
-  assert.match(ui.elements['gmail-result'].textContent, /no longer eligible/);
+  chooseMessage(ui, 'm1'); ui.elements['gmail-trash-selected'].fire(); await settle();
+  assert.deepEqual(ui.calls.find((call) => call.body.action === 'request_batch_trash').body, { action: 'request_batch_trash', reviewId: 'review', messageIds: ['m1'] });
+  assert.equal(ui.confirmations.length, 0, 'batch confirmation is server-provided, not an additional browser dialog');
+  assert.match(ui.elements['gmail-result'].textContent, /no longer eligible/i);
+  assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
 });
 
 test('Google approval choices are rendered verbatim and never sent without explicit selection', async () => {
@@ -189,16 +222,19 @@ test('start requires explicit confirmation and a blocked scheduler cannot be sta
   assert.match(blocked.elements['gmail-state'].textContent, /blocked/);
 });
 
-test('uncertain trash outcome requires a fresh review rather than silently retrying', async () => {
+test('uncertain Trash outcome disables mutations and exposes only read-only recovery', async () => {
   const ui = setup({ replies: {
     list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }], incomplete: false },
-    request_trash: new Error('network failure'),
+    request_batch_trash: new Error('network failure'),
   } });
   await settle(); ui.elements['gmail-review'].fire(); await settle();
-  ui.elements['gmail-review-list'].children[0].children[1].fire(); await settle();
+  chooseMessage(ui, 'm1'); ui.elements['gmail-trash-selected'].fire(); await settle();
   assert.match(ui.elements['gmail-result'].textContent, /outcome is unknown/);
   assert.equal(ui.elements['gmail-review-list'].children.length, 0);
-  assert.equal(ui.calls.filter((call) => call.body.action === 'request_trash').length, 1);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'request_batch_trash').length, 1);
+  assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
+  assert.equal(ui.elements['gmail-batch-check'].disabled, false);
+  assert.equal(ui.elements['gmail-review'].disabled, true);
 });
 
 test('OAuth redirects only to Google with the same-origin engagement callback', async () => {
@@ -469,4 +505,323 @@ test('disconnect is unavailable throughout the pilot and cannot issue a request'
   }
   assert.match(html, /Disconnect and Google revocation are unavailable during this pilot/);
   assert.match(html, /Existing Google grants are not revoked by the Lab/);
+});
+
+test('previews stay text-only and never enable read-message selection or Trash', async () => {
+  const ui = setup({ replies: {
+    preview: { ok: true, status: 'complete', messages: [{ id: 'preview-1', subject: '<svg/onload=alert(1)>', sender: '<sender>', snippet: '<a href="https://example.test">Untrusted preview</a>' }] },
+  } });
+  await settle(); ui.elements['gmail-preview'].fire(); await settle();
+  const nodes = descendants(ui.elements['gmail-preview-list']);
+  assert.ok(nodes.some((node) => node.tag === 'summary'));
+  assert.ok(nodes.some((node) => node.textContent === '<a href="https://example.test">Untrusted preview</a>'));
+  assert.equal(nodes.some((node) => ['input', 'a', 'img', 'svg', 'iframe'].includes(node.tag)), false);
+  assert.match(elementText(ui.elements['gmail-preview-list']), /does not mark the message as read/);
+  assert.equal(ui.elements['gmail-preview-count'].textContent, '1 message');
+  assert.equal(ui.elements['gmail-select-all'].disabled, true);
+  assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
+  assert.equal(ui.elements['gmail-review-list'].children.length, 0);
+  assert.deepEqual(ui.calls.map((call) => call.body.action), ['status', 'preview', 'status']);
+});
+
+test('page selection has a native indeterminate state and preparing a batch never answers its confirmation', async () => {
+  const ui = setup({ confirm: false, replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }, { id: 'm2' }, { id: 'm2' }] },
+    request_batch_trash: approvalChallenge('local', 'Move exactly 2 selected read messages to Gmail Trash? Additional Gmail approvals may still be required.'),
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle();
+  assert.equal(ui.elements['gmail-review-list'].children.length, 2);
+  chooseMessage(ui, 'm1');
+  assert.equal(ui.elements['gmail-select-all'].indeterminate, true);
+  assert.equal(ui.elements['gmail-select-all'].checked, false);
+  chooseAll(ui);
+  assert.equal(ui.elements['gmail-select-all'].indeterminate, false);
+  assert.equal(ui.elements['gmail-select-all'].checked, true);
+  assert.ok(descendants(ui.elements['gmail-review-list']).filter((node) => node.tag === 'input').every((node) => node.checked));
+  assert.match(ui.elements['gmail-selection-status'].textContent, /2 of 2 selected/);
+  assert.equal(ui.calls.some((call) => call.body.action === 'request_batch_trash'), false);
+  chooseMessage(ui, 'm2', false);
+  assert.equal(ui.elements['gmail-select-all'].indeterminate, true);
+  chooseAll(ui, false);
+  assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
+  chooseAll(ui);
+  ui.elements['gmail-trash-selected'].fire(); await settle();
+  assert.equal(ui.calls.filter((call) => call.body.action === 'request_batch_trash').length, 1);
+  assert.equal(ui.confirmations.length, 0);
+  assert.match(elementText(ui.elements['gmail-approval']), /exactly 2 selected read messages/);
+  assert.equal(ui.calls.some((call) => call.body.action === 'respond_approval'), false);
+});
+
+test('pagination, status refresh and failed review loads invalidate stale selections', async () => {
+  let page = 0;
+  const ui = setup({ replies: {
+    list_review: (body) => {
+      if (page++ === 0) return { ok: true, status: 'complete', reviewId: 'old', nextPageToken: 'next', messages: [{ id: 'm1' }] };
+      assert.equal(body.pageToken, 'next');
+      return { ok: true, status: 'complete', reviewId: 'new', messages: [{ id: 'm2' }] };
+    },
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle();
+  const stale = chooseMessage(ui, 'm1');
+  ui.elements['gmail-review-next'].fire(); await settle();
+  assert.match(ui.elements['gmail-selection-status'].textContent, /0 of 1/);
+  assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
+  stale.checked = true; stale.fire('change');
+  assert.match(ui.elements['gmail-selection-status'].textContent, /0 of 1/);
+  chooseMessage(ui, 'm2');
+  ui.elements['gmail-refresh'].fire(); await settle();
+  assert.equal(ui.elements['gmail-review-list'].children.length, 0);
+  assert.equal(ui.elements['gmail-select-all'].disabled, true);
+  ui.elements['gmail-trash-selected'].fire(); await settle();
+  assert.equal(ui.calls.some((call) => call.body.action === 'request_batch_trash'), false);
+
+  let reads = 0;
+  const failed = setup({ replies: {
+    list_review: () => reads++ ? { ok: false, httpStatus: 503 } : { ok: true, status: 'complete', reviewId: 'r', messages: [{ id: 'm1' }] },
+  } });
+  await settle(); failed.elements['gmail-review'].fire(); await settle();
+  chooseMessage(failed, 'm1'); failed.elements['gmail-review'].fire(); await settle();
+  assert.equal(failed.elements['gmail-review-list'].children.length, 0);
+  assert.equal(failed.elements['gmail-trash-selected'].disabled, true);
+});
+
+test('review without server proof of a review ID cannot expose selectable messages', async () => {
+  const ui = setup({ replies: { list_review: { ok: true, status: 'complete', messages: [{ id: 'm1' }] } } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /did not confirm a read-message review/);
+  assert.equal(ui.elements['gmail-review-list'].children.length, 0);
+  assert.equal(ui.elements['gmail-select-all'].disabled, true);
+});
+
+test('batch Trash requires its local confirmation then every Google challenge explicitly', async () => {
+  const ui = setup({ replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }, { id: 'm2' }] },
+    request_batch_trash: approvalChallenge('local'),
+    respond_approval: (body) => body.approvalId === 'local' ? approvalChallenge('first', 'Google approval first') : body.approvalId === 'first' ? approvalChallenge('second', 'Google approval second') : { ok: true, status: 'batch_complete', results: [{ messageId: 'm1', status: 'trashed' }, { messageId: 'm2', status: 'trashed' }] },
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+  ui.elements['gmail-trash-selected'].fire(); await settle();
+  assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
+  assert.equal(ui.calls.some((call) => call.body.action === 'respond_approval'), false);
+  ui.elements['gmail-refresh'].fire(); await settle();
+  assert.equal(ui.elements['gmail-approval'].hidden, false);
+  for (const approvalId of ['local', 'first', 'second']) {
+    const nodes = descendants(ui.elements['gmail-approval']);
+    const submit = nodes.find((node) => node.textContent === 'Submit selected response');
+    const before = ui.calls.filter((call) => call.body.action === 'respond_approval').length;
+    submit.fire(); await settle();
+    assert.equal(ui.calls.filter((call) => call.body.action === 'respond_approval').length, before);
+    nodes.find((node) => node.tag === 'input' && node.value === 'allow_once').fire('change');
+    submit.fire(); await settle();
+    assert.equal(ui.calls.filter((call) => call.body.action === 'respond_approval').at(-1).body.approvalId, approvalId);
+  }
+  assert.equal(ui.confirmations.length, 0);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'request_batch_trash').length, 1);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /2 of 2 messages confirmed moved/);
+  assert.equal(ui.elements['gmail-approval'].hidden, true);
+  assert.equal(ui.elements['gmail-review-list'].children.length, 0);
+});
+
+test('partial, malformed and omitted batch outcomes are not reported as successful moves', async () => {
+  const ui = setup({ replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1', subject: 'Moved' }, { id: 'm2', subject: 'Denied' }, { id: 'm3', subject: '<script>Missing</script>' }, { id: 'm4', subject: 'Invalid' }] },
+    request_batch_trash: { ok: true, status: 'batch_complete', stopped: 'denied', results: [{ messageId: 'm1', status: 'trashed' }, { messageId: 'm2', status: 'denied' }, { messageId: 'm4', status: '<script>secret</script>' }, { messageId: 'other', status: 'trashed' }] },
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+  ui.elements['gmail-trash-selected'].fire(); await settle();
+  assert.match(ui.elements['gmail-batch-status'].textContent, /1 of 4 messages confirmed moved/);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /Batch stopped: approval denied/);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /2 outcome\(s\) unknown or not reported/);
+  assert.equal(ui.elements['gmail-batch-results'].children.length, 4);
+  assert.ok(descendants(ui.elements['gmail-batch-results']).some((node) => node.textContent === '<script>Missing</script>'));
+  assert.doesNotMatch(elementText(ui.elements['gmail-batch-results']), /secret/);
+  assert.equal(ui.elements['gmail-select-all'].disabled, true);
+});
+
+test('auth changes erase inbox previews, selections, approval forms and previous results', async () => {
+  for (const fail of [false, true]) {
+    const ui = setup({ replies: {
+      preview: { ok: true, status: 'complete', messages: [{ id: 'm1', subject: 'Private preview' }] },
+      list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }] },
+    } });
+    await settle(); ui.elements['gmail-preview'].fire(); await settle();
+    ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+    if (fail) ui.authError(); else ui.authChanged(null);
+    assert.equal(ui.elements['gmail-preview-list'].children.length, 0);
+    assert.equal(ui.elements['gmail-review-list'].children.length, 0);
+    assert.equal(ui.elements['gmail-approval'].hidden, true);
+    assert.equal(ui.elements['gmail-batch-summary'].hidden, true);
+    assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
+  }
+});
+
+test('cancelling the server batch confirmation sends only that explicit cancellation', async () => {
+  const ui = setup({ replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1', subject: 'Selected mail' }] },
+    request_batch_trash: approvalChallenge('local'),
+    respond_approval: { ok: true, status: 'batch_complete', results: [{ messageId: 'm1', status: 'cancelled' }], stopped: 'cancelled' },
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+  ui.elements['gmail-trash-selected'].fire(); await settle();
+  assert.match(elementText(ui.elements['gmail-approval']), /exactly 1 selected read message/);
+  assert.match(elementText(ui.elements['gmail-approval']), /Selected mail/);
+  assert.equal(ui.calls.some((call) => call.body.action === 'respond_approval'), false);
+  descendants(ui.elements['gmail-approval']).find((node) => node.textContent === 'Cancel approval').fire(); await settle();
+  assert.deepEqual(ui.calls.find((call) => call.body.action === 'respond_approval').body, {
+    action: 'respond_approval', reviewId: 'review', approvalId: 'local',
+    inputResponses: { approval_choice: { action: 'cancel' } },
+  });
+  assert.match(ui.elements['gmail-batch-status'].textContent, /0 of 1 messages confirmed moved/);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /approval cancelled/);
+  assert.equal(ui.confirmations.length, 0);
+});
+
+test('preview failures remove old snapshots and end the loading status', async () => {
+  let previews = 0;
+  const ui = setup({ replies: {
+    preview: () => previews++ ? new Error('network failure') : { ok: true, status: 'complete', messages: [{ id: 'm1', subject: 'Old preview' }] },
+  } });
+  await settle(); ui.elements['gmail-preview'].fire(); await settle();
+  assert.equal(ui.elements['gmail-preview-list'].children.length, 1);
+  ui.elements['gmail-preview'].fire(); await settle();
+  assert.equal(ui.elements['gmail-preview-list'].children.length, 0);
+  assert.equal(ui.elements['gmail-preview-count'].textContent, 'Not loaded');
+  assert.match(ui.elements['gmail-preview-status'].textContent, /Preview unavailable/);
+  assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
+});
+
+test('duplicate or absent batch result entries remain unknown rather than being counted twice', async () => {
+  for (const results of [null, [{ messageId: 'm1', status: 'trashed' }, { messageId: 'm1', status: 'trashed' }]]) {
+    const ui = setup({ replies: {
+      list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }] },
+      request_batch_trash: { ok: true, status: 'batch_complete', results },
+    } });
+    await settle(); ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+    ui.elements['gmail-trash-selected'].fire(); await settle();
+    assert.match(ui.elements['gmail-batch-status'].textContent, /0 of 1 messages confirmed moved/);
+    assert.match(ui.elements['gmail-batch-status'].textContent, /1 outcome\(s\) unknown or not reported/);
+    assert.match(elementText(ui.elements['gmail-batch-results']), /Outcome unknown/);
+  }
+});
+
+test('probability matrix illustrates settings without fabricating or requesting real link decisions', async () => {
+  const ui = setup();
+  await settle();
+  assert.equal(ui.elements['gmail-click-attempt'].textContent, '0%');
+  assert.equal(ui.elements['gmail-click-skip'].textContent, '100%');
+  assert.equal(ui.elements['gmail-unsubscribe-attempt'].textContent, '100%');
+  assert.equal(ui.elements['gmail-unsubscribe-skip'].textContent, '0%');
+  const input = ui.elements['gmail-config'].elements.clickProbability;
+  input.value = '33.3'; input.fire('input');
+  assert.equal(ui.elements['gmail-click-attempt'].textContent, '33.3%');
+  assert.equal(ui.elements['gmail-click-skip'].textContent, '66.7%');
+  input.value = ''; input.fire('input');
+  assert.equal(ui.elements['gmail-click-attempt'].textContent, 'Enter 0–100%');
+  assert.deepEqual(ui.calls.map((call) => call.body.action), ['status']);
+  assert.match(html, /Illustration only — no inbox actions or outcomes/);
+  assert.match(html, /once per message\/link/);
+  assert.match(html, /does not fetch links, sample actual decisions or execute actions/);
+  assert.match(html, /Scheduled actions remain disabled/);
+});
+
+test('confirmed batches continue sequentially once per definitive token and pause for provider approval', async () => {
+  const ui = setup({ replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }, { id: 'm2' }] },
+    request_batch_trash: approvalChallenge('local'),
+    respond_approval: (body) => body.approvalId === 'local'
+      ? { ok: true, status: 'batch_continue', reviewId: 'review', continuationId: 'next-message', remaining: 1, results: [{ messageId: 'm1', status: 'trashed' }] }
+      : { ok: true, status: 'batch_complete', results: [{ messageId: 'm1', status: 'trashed' }, { messageId: 'm2', status: 'trashed' }] },
+    continue_batch_trash: approvalChallenge('google'),
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+  ui.elements['gmail-trash-selected'].fire(); await settle();
+  assert.equal(ui.calls.some((call) => call.body.action === 'continue_batch_trash'), false);
+  await answerApproval(ui);
+  assert.deepEqual(ui.calls.find((call) => call.body.action === 'continue_batch_trash').body, {
+    action: 'continue_batch_trash', reviewId: 'review', continuationId: 'next-message',
+  });
+  assert.equal(ui.calls.filter((call) => call.body.action === 'respond_approval').length, 1);
+  assert.equal(ui.elements['gmail-batch-resume'].hidden, true, 'normal processing needs no extra Continue click');
+  assert.match(ui.elements['gmail-batch-status'].textContent, /1 of 2 messages confirmed moved/);
+  await settle();
+  assert.equal(ui.calls.filter((call) => call.body.action === 'continue_batch_trash').length, 1);
+  await answerApproval(ui);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /2 of 2 messages confirmed moved/);
+});
+
+test('uncertain continuation stops without retry and read-only recovery never resumes automatically', async () => {
+  let checks = 0;
+  const ui = setup({ replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }, { id: 'm2' }] },
+    request_batch_trash: approvalChallenge('local'),
+    respond_approval: { ok: true, status: 'batch_continue', reviewId: 'review', continuationId: 'first-token', remaining: 1, results: [{ messageId: 'm1', status: 'trashed' }] },
+    continue_batch_trash: (body) => body.continuationId === 'first-token' ? new Error('lost response') : { ok: true, status: 'batch_complete', results: [{ messageId: 'm1', status: 'trashed' }, { messageId: 'm2', status: 'trashed' }] },
+    batch_trash_status: () => checks++ === 0 ? { ok: true, status: 'batch_busy' } : { ok: true, status: 'batch_continue', reviewId: 'review', continuationId: 'fresh-token', remaining: 1, results: [{ messageId: 'm1', status: 'trashed' }] },
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+  ui.elements['gmail-trash-selected'].fire(); await settle(); await answerApproval(ui);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /1 of 2 messages confirmed moved/);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /Processing stopped/);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'continue_batch_trash').length, 1);
+  assert.equal(ui.elements['gmail-review'].disabled, true, 'a new mutation cannot replace an uncertain batch');
+  ui.elements['gmail-batch-check'].fire(); await settle();
+  assert.equal(ui.elements['gmail-batch-resume'].disabled, true);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'continue_batch_trash').length, 1);
+  ui.elements['gmail-batch-check'].fire(); await settle();
+  assert.equal(ui.elements['gmail-batch-resume'].disabled, false);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'continue_batch_trash').length, 1);
+  ui.elements['gmail-batch-resume'].fire(); await settle();
+  assert.equal(ui.calls.filter((call) => call.body.action === 'continue_batch_trash').length, 2);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /2 of 2 messages confirmed moved/);
+});
+
+test('duplicate continuation responses are not replayed and preserve confirmed progress', async () => {
+  const progress = { ok: true, status: 'batch_continue', reviewId: 'review', continuationId: 'one-use', remaining: 1, results: [{ messageId: 'm1', status: 'trashed' }] };
+  const ui = setup({ replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }, { id: 'm2' }] },
+    request_batch_trash: approvalChallenge('local'), respond_approval: progress, continue_batch_trash: progress,
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+  ui.elements['gmail-trash-selected'].fire(); await settle(); await answerApproval(ui);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'continue_batch_trash').length, 1);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /1 of 2 messages confirmed moved/);
+  assert.match(ui.elements['gmail-batch-status'].textContent, /Processing stopped/);
+  assert.equal(ui.elements['gmail-batch-resume'].disabled, true);
+});
+
+test('denied or cancelled local confirmation has zero unreported mutation outcomes', async () => {
+  for (const stopped of ['denied', 'cancelled']) {
+    const ui = setup({ replies: {
+      list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }, { id: 'm2' }] },
+      request_batch_trash: approvalChallenge('local'),
+      respond_approval: { ok: true, status: 'batch_complete', results: [], stopped },
+    } });
+    await settle(); ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+    ui.elements['gmail-trash-selected'].fire(); await settle(); await answerApproval(ui, 'deny_once');
+    assert.match(ui.elements['gmail-batch-status'].textContent, /0 of 2 messages confirmed moved/);
+    assert.doesNotMatch(ui.elements['gmail-batch-status'].textContent, /outcome\(s\) unknown/);
+    assert.match(elementText(ui.elements['gmail-batch-results']), /Not processed; batch confirmation cancelled or denied/);
+    assert.equal(ui.calls.some((call) => call.body.action === 'continue_batch_trash'), false);
+  }
+});
+
+test('preview and review clearly disclose their different sender scopes', () => {
+  assert.match(html, /@demoemea-ajo\.dev\.cjmadobe\.com/);
+  assert.match(html, /not your complete Gmail inbox/);
+  assert.match(html, /all already-read inbox messages, regardless of sender/);
+});
+
+test('a continuation carrying unknown or denied results never authorizes another mutation', async () => {
+  for (const status of ['unknown', 'denied', 'cancelled', 'blocked']) {
+    const ui = setup({ replies: {
+      list_review: { ok: true, status: 'complete', reviewId: 'review', messages: [{ id: 'm1' }, { id: 'm2' }] },
+      request_batch_trash: approvalChallenge('local'),
+      respond_approval: { ok: true, status: 'batch_continue', reviewId: 'review', continuationId: 'unsafe', remaining: 1, results: [{ messageId: 'm1', status }] },
+    } });
+    await settle(); ui.elements['gmail-review'].fire(); await settle(); chooseAll(ui);
+    ui.elements['gmail-trash-selected'].fire(); await settle(); await answerApproval(ui);
+    assert.equal(ui.calls.some((call) => call.body.action === 'continue_batch_trash'), false, status);
+    assert.match(ui.elements['gmail-batch-status'].textContent, /Processing stopped/);
+    assert.equal(ui.elements['gmail-batch-resume'].disabled, true);
+  }
 });

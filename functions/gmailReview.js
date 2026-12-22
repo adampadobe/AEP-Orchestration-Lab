@@ -5,6 +5,7 @@ const { listReadInboxPage, verifyReadInboxMessage } = require('./gmailReadInbox'
 
 const TTL_MS = 10 * 60 * 1000;
 const PAGE_DEADLINE_MS = 75 * 1000;
+const MAX_BATCH_MESSAGES = 200;
 
 function failure(code, message) {
   return Object.assign(new Error(message), { code });
@@ -219,6 +220,42 @@ function createGmailReviewService({ client, store, now = Date.now, logger, ttlMs
     diagnostic('trash', result.isError ? 'blocked' : 'completed');
     return { status: result.isError ? 'blocked' : 'trashed', reviewId: s.id };
   }
+  function finishBatch(s, stopped) {
+    const results = s.batch.results;
+    const result = { status: 'batch_complete', results, ...(stopped ? { stopped } : {}) };
+    s.batch = null;
+    s.pending = null;
+    s.trashContinuation = null;
+    s.phase = 'ready';
+    s.batchResult = result;
+    return result;
+  }
+  function batchContinuation(s) {
+    return { status: 'batch_continue', reviewId: s.id, continuationId: s.batch.continuationId,
+      results: structuredClone(s.batch.results), remaining: s.batch.messageIds.length - s.batch.results.length };
+  }
+  async function advanceBatch(s, outcome) {
+    if (outcome) {
+      if (outcome.status === 'approval_required') return outcome;
+      const status = outcome.status;
+      s.batch.results.push({ messageId: s.messageId, status });
+      if (status !== 'trashed') return finishBatch(s, status);
+      if (s.batch.results.length === s.batch.messageIds.length) return finishBatch(s);
+      s.phase = 'batch_wait';
+      s.batch.continuationId = id();
+      return batchContinuation(s);
+    }
+    s.messageId = s.batch.messageIds[s.batch.results.length];
+    s.phase = 'batch';
+    try {
+      outcome = await recheck(s, 'before_trash');
+    } catch (error) {
+      if (error?.code === 'GMAIL_REVIEW_EXPIRED') throw error;
+      diagnostic('batch', 'blocked');
+      outcome = { status: 'blocked' };
+    }
+    return advanceBatch(s, outcome);
+  }
   async function startPage({ ownerId, accountId, pageToken } = {}) {
     principal(ownerId, accountId);
     const s = { id: id(), ownerId, accountId, expiresAt: now() + ttlMs, pageToken, cache: [], phase: 'page' };
@@ -248,6 +285,57 @@ function createGmailReviewService({ client, store, now = Date.now, logger, ttlMs
       return { status: 'approval_required', reviewId: s.id, approvalId, tool: 'trash_message', inputRequests };
     });
   }
+  async function requestBatchTrash({ ownerId, accountId, reviewId, messageIds } = {}) {
+    principal(ownerId, accountId);
+    return store.run({ ownerId, accountId, reviewId }, (s) => {
+      if (s.phase !== 'ready' || s.pending || !Array.isArray(messageIds) ||
+          !messageIds.length || messageIds.length > MAX_BATCH_MESSAGES ||
+          new Set(messageIds).size !== messageIds.length ||
+          messageIds.some((messageId) => typeof messageId !== 'string' || !s.allowed.includes(messageId))) {
+        throw failure('GMAIL_REVIEW_INVALID_REQUEST', 'Messages are not available for review.');
+      }
+      s.batchResult = null;
+      s.batch = { messageIds: [...messageIds], results: [] };
+      s.phase = 'batch';
+      const approvalId = id();
+      const inputRequests = { approval_choice: {
+        method: 'elicitation/create',
+        params: { mode: 'form',
+          message: `Move ${messageIds.length} selected message${messageIds.length === 1 ? '' : 's'} to Trash? Gmail may ask for additional approvals.`,
+          requestedSchema: { type: 'object', properties: { approval_choice: {
+            title: 'Confirm selected messages', enum: ['ALLOW_ONCE', 'DENY_ONCE'],
+            enumNames: ['Move to Trash', 'Do not move'],
+          } } },
+        },
+      } };
+      s.pending = { name: 'trash_message', args: {}, phase: 'local_batch', approvalId,
+        result: { inputRequests } };
+      return { status: 'approval_required', reviewId: s.id, approvalId, tool: 'trash_message', inputRequests };
+    });
+  }
+  async function continueBatchTrash({ ownerId, accountId, reviewId, continuationId } = {}) {
+    principal(ownerId, accountId);
+    return store.run({ ownerId, accountId, reviewId }, (s) => {
+      if (s.phase !== 'batch_wait' || !s.batch || s.pending ||
+          typeof continuationId !== 'string' || s.batch.continuationId !== continuationId) {
+        throw failure('GMAIL_REVIEW_INVALID_REQUEST', 'Batch continuation is unavailable.');
+      }
+      s.batch.continuationId = null;
+      return locked(s, () => advanceBatch(s));
+    });
+  }
+  async function batchTrashStatus({ ownerId, accountId, reviewId } = {}) {
+    principal(ownerId, accountId);
+    return store.run({ ownerId, accountId, reviewId }, (s) => {
+      if (s.batch && s.pending) {
+        return { status: 'approval_required', reviewId: s.id, approvalId: s.pending.approvalId,
+          tool: s.pending.name, inputRequests: structuredClone(s.pending.result.inputRequests) };
+      }
+      if (s.batch && s.phase === 'batch_wait') return batchContinuation(s);
+      if (s.batchResult) return structuredClone(s.batchResult);
+      throw failure('GMAIL_REVIEW_INVALID_REQUEST', 'Batch is unavailable.');
+    });
+  }
   async function respond({ ownerId, accountId, reviewId, approvalId, inputResponses } = {}) {
     principal(ownerId, accountId);
     return store.run({ ownerId, accountId, reviewId }, (s) => {
@@ -260,12 +348,26 @@ function createGmailReviewService({ client, store, now = Date.now, logger, ttlMs
     s.pending = null;
     return locked(s, async () => {
       if (!approved) {
+        if (pending.phase === 'local_batch') {
+          return finishBatch(s, response.approval_choice.action === 'cancel' ? 'cancelled' : 'denied');
+        }
         if (pending.phase === 'local_trash') {
           s.phase = 'ready';
           diagnostic('trash', 'denied');
           return { status: 'denied', reviewId: s.id };
         }
         // Send the user's exact negative response to Google; never continue the review.
+        if (s.batch) {
+          let status = response.approval_choice.action === 'cancel' ? 'cancelled' : 'denied';
+          try {
+            await client.callTool(pending.name, pending.args, {
+              requestState: pending.result.requestState, inputResponses: response,
+            });
+          } catch {
+            status = 'unknown';
+          }
+          return advanceBatch(s, { status });
+        }
         try {
           await client.callTool(pending.name, pending.args, {
             requestState: pending.result.requestState, inputResponses: response,
@@ -277,6 +379,23 @@ function createGmailReviewService({ client, store, now = Date.now, logger, ttlMs
         return { status: 'denied' };
       }
       const continuation = { pending, inputResponses: response };
+      if (s.batch) {
+        if (pending.phase === 'local_batch') return advanceBatch(s);
+        let outcome;
+        try {
+          if (pending.phase === 'trash') {
+            s.trashContinuation = continuation;
+            outcome = await recheck(s, 'after_trash_approval');
+          } else {
+            outcome = await recheck(s, pending.phase, continuation);
+          }
+        } catch (error) {
+          if (error?.code === 'GMAIL_REVIEW_EXPIRED') throw error;
+          diagnostic('batch', 'blocked');
+          outcome = { status: 'blocked' };
+        }
+        return advanceBatch(s, outcome);
+      }
       if (pending.phase === 'local_trash') return recheck(s, 'before_trash');
       if (pending.phase === 'page') return page(s, continuation);
       if (pending.phase === 'trash') {
@@ -287,7 +406,7 @@ function createGmailReviewService({ client, store, now = Date.now, logger, ttlMs
     });
     });
   }
-  return { startPage, requestTrash, respond };
+  return { startPage, requestTrash, requestBatchTrash, continueBatchTrash, batchTrashStatus, respond };
 }
 
-module.exports = { createGmailReviewService };
+module.exports = { createGmailReviewService, MAX_BATCH_MESSAGES };

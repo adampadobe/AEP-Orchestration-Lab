@@ -13,17 +13,85 @@
 .gmail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .75rem 0; }
 #gmail-reconcile-credential[hidden] { display: none; }
 .gmail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }
-.gmail-grid label { display: grid; gap: .35rem; }
+.gmail-grid label { display: grid; gap: .35rem; min-inline-size: 0; }
 .gmail-grid input {
   width: 100%;
+  min-inline-size: 0;
+  min-block-size: 48px;
+  box-sizing: border-box;
+  font: inherit;
   padding: .5rem;
   color: var(--dash-text);
   background: var(--dash-input-bg);
   border: 1px solid var(--dash-input-border);
   border-radius: var(--dash-radius-sm);
 }
-.gmail-engagement-panel fieldset { border: 0; padding: 0; margin: 0; }
+.gmail-probability-guide { margin-block: 1.5rem; }
+.gmail-table-scroll { max-inline-size: 100%; overflow-x: auto; }
+.gmail-probability-guide table { inline-size: 100%; border-collapse: collapse; text-align: start; font-size: .875rem; }
+.gmail-probability-guide :is(th, td) { padding: .75rem; border-block-end: 1px solid var(--dash-border); }
+.gmail-probability-guide th { color: var(--dash-text); background: var(--dash-surface-alt); text-align: start; }
+.gmail-probability-guide td, .gmail-probability-guide caption { color: var(--dash-text-secondary); }
+.gmail-probability-guide caption { padding-block-end: .75rem; text-align: start; }
+.gmail-engagement-panel fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .gmail-engagement-panel .gmail-days { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
 .gmail-days legend { margin-bottom: .5rem; }
 #gmail-approval { border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); padding: 1rem; margin-top: 1rem; }
 #gmail-approval label { display: block; margin: .5rem 0; overflow-wrap: anywhere; }
+.gmail-engagement-page .dashboard-main { min-inline-size: 0; }
+.gmail-engagement-page { color-scheme: light; }
+html[data-aep-theme="dark"] .gmail-engagement-page { color-scheme: dark; }
+.gmail-engagement-panel .gmail-feedback:not(:empty) { padding: .75rem 1rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); background: var(--dash-surface-alt); color: var(--dash-text); overflow-wrap: anywhere; }
+.gmail-engagement-page .gmail-mailbox { padding: 0; overflow: hidden; }
+.gmail-mailbox-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 1.5rem 0; }
+.gmail-mailbox-heading h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block-end: .5rem; }
+.gmail-mailbox > p { padding-inline: 1.5rem; }
+.gmail-engagement-panel .gmail-eyebrow { margin: 0 0 .4rem; color: var(--dash-text-secondary); font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.gmail-count { display: inline-block; padding: .3rem .6rem; border: 1px solid var(--dash-border); border-radius: 2rem; background: var(--dash-surface-alt); color: var(--dash-text-secondary); font-size: .75rem; font-weight: 500; }
+.gmail-selection-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding: .5rem 1.5rem; background: var(--dash-surface-alt); border-block: 1px solid var(--dash-border); }
+.gmail-selection-toolbar > span { color: var(--dash-text-secondary); font-size: .875rem; }
+.gmail-engagement-page .gmail-trash-button { margin-inline-start: auto; color: var(--dash-text); border: 1px solid var(--dash-border); }
+.gmail-select-label { display: inline-flex; align-items: center; gap: .65rem; min-block-size: 48px; min-inline-size: 48px; cursor: pointer; }
+.gmail-select-label input { inline-size: 1.15rem; block-size: 1.15rem; margin: 0; accent-color: var(--dash-blue); }
+.gmail-select-label:has(input:disabled) { cursor: not-allowed; }
+.gmail-select-label input:disabled { opacity: .5; cursor: not-allowed; }
+.gmail-engagement-page .gmail-message-list { list-style: none; padding: 0; margin: 0; }
+.gmail-engagement-page .gmail-message-row { display: flex; align-items: flex-start; gap: .5rem; margin: 0; padding: .25rem 1rem .25rem 1.5rem; border-block-start: 1px solid var(--dash-border); background: var(--dash-surface); }
+.gmail-engagement-page .gmail-message-row:hover { background: var(--dash-hover); }
+.gmail-engagement-page .gmail-message-row:has(input:checked) { background: var(--dash-surface-alt); box-shadow: inset 3px 0 var(--dash-blue); }
+.gmail-message { flex: 1; min-inline-size: 0; }
+.gmail-message summary { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 3fr) auto; align-items: center; gap: .5rem 1rem; min-block-size: 48px; padding: .5rem; cursor: pointer; list-style: none; border-radius: .25rem; }
+.gmail-message summary::-webkit-details-marker { display: none; }
+.gmail-message-sender, .gmail-message-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dash-text); font-size: .875rem; }
+.gmail-message-sender { font-weight: 600; }
+.gmail-message-date { color: var(--dash-text-secondary); font-size: .75rem; }
+.gmail-message-subject::after { content: " ＋"; color: var(--dash-blue); }
+.gmail-message[open] .gmail-message-subject::after { content: " −"; }
+.gmail-message-excerpt { padding: 0 .5rem .75rem; overflow-wrap: anywhere; }
+.gmail-message-excerpt p { margin-block: .5rem; white-space: pre-wrap; }
+.gmail-message-excerpt .gmail-message-note { font-size: .8rem; }
+.gmail-engagement-page :is(button, input, summary, a):focus-visible { outline: 3px solid var(--dash-blue); outline-offset: 3px; }
+.gmail-table-scroll:focus-visible { outline: 3px solid var(--dash-blue); outline-offset: 3px; }
+.gmail-engagement-page .gmail-actions .btn, .gmail-engagement-page .gmail-selection-toolbar .btn, .gmail-mailbox-heading > .btn { min-block-size: 48px; white-space: normal; }
+.gmail-engagement-page [hidden] { display: none !important; }
+.gmail-settings > summary { cursor: pointer; min-block-size: 48px; font-size: 1rem; font-weight: 600; }
+.gmail-settings > summary .gmail-count { margin-inline-start: .5rem; }
+.gmail-settings[open] > summary { margin-block-end: 1rem; }
+#gmail-approval, #gmail-batch-summary { margin: 1rem 1.5rem; }
+#gmail-approval label { display: flex; align-items: center; gap: .65rem; min-block-size: 48px; cursor: pointer; }
+#gmail-approval button { min-block-size: 48px; margin: .25rem .5rem .25rem 0; }
+.gmail-batch-outcome { color: var(--dash-text-secondary); }
+.gmail-visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 700px) {
+  .gmail-engagement-panel { padding: 1rem; }
+  .gmail-mailbox-heading { padding: 1rem 1rem 0; }
+  .gmail-mailbox > p { padding-inline: 1rem; }
+  .gmail-selection-toolbar { padding-inline: 1rem; }
+  .gmail-engagement-page .gmail-message-row { padding-inline: 1rem .5rem; }
+  .gmail-message summary { grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .5rem; }
+  .gmail-message-subject { grid-column: 1 / -1; grid-row: 2; white-space: normal; overflow-wrap: anywhere; }
+  .gmail-message-date { max-inline-size: 8rem; overflow-wrap: anywhere; text-align: end; }
+  .gmail-engagement-page .gmail-trash-button { margin-inline-start: 0; inline-size: 100%; }
+  #gmail-approval, #gmail-batch-summary { margin-inline: 1rem; }
+  .gmail-grid { grid-template-columns: minmax(0, 1fr); }
+}

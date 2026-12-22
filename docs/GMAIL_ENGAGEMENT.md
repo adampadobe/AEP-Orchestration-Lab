@@ -9,11 +9,23 @@ the pilot does not provide an in-app way to do so.
 The simulator must start paused and requires a fresh preview before starting.
 Google may request approval for reads. The preview does not yet support
 continuing an approval-required read; it must not treat one as a completed
-preview. The review flow requires an explicit confirmation for each message
-before requesting Trash, presents any additional Google approval, and rechecks
-that each message is read and in the inbox. It never automatically approves
-Trash or deletes messages permanently. A slow review page fails closed before
+preview. In the review flow, an explicit server-side confirmation covers only
+the selected batch of already-read inbox messages. Each message is rechecked
+before Trash, and any additional Google approval is presented separately.
+Processing stops on denial, stale eligibility, errors, or an unknown outcome.
+It never automatically grants Google approval or deletes messages permanently.
+Batch progress is persisted between bounded calls; an interrupted or locked
+operation must not be blindly retried. A slow review page fails closed before
 the Function deadline; refresh the review if this occurs.
+
+The dormant scheduler considers messages from
+`@demoemea-ajo.dev.cjmadobe.com`. It records a single click decision per message
+and link and one separate unsubscribe decision per message; both probabilities
+default to 0%. Recorded decisions, including skips, remain fixed across later
+runs and configuration changes. Existing legacy action records also prevent
+repeat actions. These settings do not enable the scheduler or prove that a
+message's sender or destination is safe. A successful HTTP response is recorded
+as such, not as verified engagement or changed consent.
 
 Public HTTPS and DNS restrictions prevent access to private network
 destinations, but do not establish that an email link is harmless. An
@@ -22,6 +34,67 @@ scheduled link execution until the user chooses a policy compatible with the
 requirement not to automate purchases and that policy is implemented and
 verified. A successful HTTP response alone does not confirm an AJO click or an
 unsubscribe.
+
+## Proposed link-safety policy (not implemented)
+
+This policy is a prerequisite for enabling automation, not authorization to do so.
+The default is deny: there are no approved automated destinations yet. A sender
+address, public IP, or HTTPS URL is not sufficient evidence that a request cannot
+purchase something or cause another unintended side effect.
+
+1. Restrict any future execution to explicitly authorized test profiles,
+   mailboxes, sandboxes, and campaign content. An independent reviewer must
+   approve a versioned destination manifest and its scope before use.
+2. Admit only individually reviewed endpoints whose owners attest that the
+   exact method, path, permitted parameters, and any tracking hops cannot cause
+   purchases or other unintended state changes. A domain-wide allowlist or
+   general-purpose redirect is not enough. Query parameters may carry identity
+   or change behavior, so define and validate their semantics; never treat
+   arbitrary query strings as safe.
+3. Validate URLs before any network request: require HTTPS and exact normalized
+   hosts, fixed approved ports and route/parameter rules; reject credentials,
+   malformed or ambiguous URLs, and anything outside the manifest. Validate
+   IPv4 and IPv6 destinations and bind each connection to an address validated
+   at connection time. Never use an unchecked second DNS lookup.
+4. Disable automatic redirects. Follow a redirect only if its source and
+   destination match separately reviewed rules and the next request passes
+   the same checks. Do not probe an untrusted link to discover whether it is
+   safe: the first request itself may already have side effects. An opaque
+   tracking redirect remains blocked unless its provider and complete relevant
+   behavior are independently reviewed.
+5. Treat unsubscribe as a separate, explicitly authorized consent-changing
+   operation for test profiles only. Implement only a documented provider flow
+   with a verifiable consent postcondition; a landing-page visit or HTTP 2xx
+   is not an unsubscribe. Stop on unknown outcomes, denial or changed policy;
+   never automatically retry an uncertain operation.
+6. Require bounded execution, stable per-link decisions, least-privilege
+   credentials, revocable approvals, and a kill switch. Log only sanitized
+   outcomes and policy version; do not log raw URLs, message content, personal
+   data, or credentials.
+
+Before any activation, implement these controls and independently review them;
+test malformed URLs, redirect chains, DNS rebinding, changing destinations,
+account and sandbox boundaries, denied approvals, duplicate execution and
+unknown outcomes using fixtures. Separately verify actual open/click attribution
+and unsubscribe consent in an authorized test environment. Re-review on any
+destination or provider behavior change. Until then, scheduler registration,
+start, and live link execution remain disabled.
+
+References: [OWASP SSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
+and [Adobe email opt-out](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/channels/email/email-opt-out).
+
+Gmail MCP's `get_message` is a read-only metadata/content API; the integration
+does not establish that fetching a message records an AJO open. Open tracking
+depends on the email and client, including whether tracking is enabled and
+images are loaded. See Google's [message tool reference](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/get_message)
+and Adobe's [tracking overview](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/monitor/get-started-tracking).
+Do not mark an open as recorded without verifying the actual tracking outcome.
+
+An unsubscribe link may lead to a preference page that requires a further form
+submission rather than immediately changing consent. See Adobe's
+[email opt-out documentation](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/channels/email/email-opt-out).
+Check the applicable profile consent or provider outcome before reporting a
+completed unsubscribe or promising that future marketing emails will stop.
 
 Before any hosted use, complete the endpoint and secure recovery integration,
 verify a non-anonymous, verified Lab owner, register the exact hosted OAuth

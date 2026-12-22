@@ -2,10 +2,14 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { createGmailEngagementActions } = require('../gmailEngagementActions');
 
 const now = new Date('2026-12-07T10:00:00Z');
-const complete = (data) => ({ resultType: 'complete', structuredContent: data });
+const sender = 'Demo <sender@demoemea-ajo.dev.cjmadobe.com>';
+const id = (url) => createHash('sha256').update(url).digest('hex');
+const complete = (data) => ({ resultType: 'complete', structuredContent:
+  data.labelIds && data.sender === undefined ? { ...data, sender } : data });
 
 function fixture(replies) {
   const calls = [];
@@ -31,9 +35,9 @@ test('selects only individually eligible inbox messages in the configured time w
     complete({ id: 'moved', date: '2026-12-07T09:00:00Z', labelIds: ['TRASH'] }),
   ]);
   assert.deepEqual(await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 10 }), {
-    status: 'complete', messages: [{ id: 'yes', subject: 'Demo', sender: '', date: '2026-12-07T09:00:00Z' }], incomplete: false,
+    status: 'complete', messages: [{ id: 'yes', subject: 'Demo', sender, date: '2026-12-07T09:00:00Z' }], incomplete: false,
   });
-  assert.equal(f.calls[0].args.query, 'in:inbox newer_than:1d');
+  assert.equal(f.calls[0].args.query, 'in:inbox from:demoemea-ajo.dev.cjmadobe.com newer_than:1d');
   assert.equal(f.links.length, 0);
 });
 
@@ -50,9 +54,9 @@ test('rechecks the message before executing one matching link', async () => {
     complete({ id: 'm', labelIds: ['INBOX'], htmlBody: '<a href="https://example.test/a">Read more</a><a href="https://example.test/u">Unsubscribe</a>' }),
     complete({ id: 'm', labelIds: ['TRASH'], htmlBody: '<a href="https://example.test/a">Read more</a>' }),
   ]);
-  assert.deepEqual(await f.service.execute({ ownerId: 'owner', messageId: 'm', kind: 'unsubscribe' }), { status: 'completed' });
+  assert.deepEqual(await f.service.execute({ ownerId: 'owner', messageId: 'm', kind: 'unsubscribe', id: id('https://example.test/u') }), { status: 'http_2xx' });
   assert.deepEqual(f.links, ['https://example.test/u']);
-  assert.deepEqual(await f.service.execute({ ownerId: 'owner', messageId: 'm', kind: 'click' }), { status: 'unsupported' });
+  assert.deepEqual(await f.service.execute({ ownerId: 'owner', messageId: 'm', kind: 'click', id: id('https://example.test/a') }), { status: 'unsupported' });
   assert.equal(f.links.length, 1);
 });
 
@@ -106,5 +110,63 @@ test('treats a non-success HTTP response as failure, not a confirmed outcome', a
     }) }),
     executeLink: async () => ({ statusCode: 404 }),
   });
-  assert.deepEqual(await service.execute({ ownerId: 'owner', messageId: 'm', kind: 'click' }), { status: 'failed' });
+
+  assert.deepEqual(await service.execute({ ownerId: 'owner', messageId: 'm', kind: 'click', id: id('https://example.test/a') }), { status: 'http_non_2xx' });
+});
+
+test('reports only HTTP response categories for either link kind', async () => {
+  for (const kind of ['click', 'unsubscribe']) {
+    for (const [statusCode, status] of [[204, 'http_2xx'], [302, 'http_non_2xx'], [503, 'http_non_2xx'], [999, 'unknown'], [null, 'unknown']]) {
+      const label = kind === 'click' ? 'Read' : 'Unsubscribe';
+      const service = createGmailEngagementActions({
+        createClient: async () => ({ callTool: async () => complete({
+          id: 'm', labelIds: ['INBOX'], htmlBody: `<a href="https://example.test/a">${label}</a>`,
+        }) }),
+        executeLink: async () => ({ statusCode }),
+      });
+      assert.deepEqual(await service.execute({ ownerId: 'owner', messageId: 'm', kind, id: id('https://example.test/a') }), { status });
+    }
+  }
+});
+
+test('only exact candidate sender addresses are selected, not lookalikes or malformed headers', async () => {
+  const senders = [sender, 'demo@demoemea-ajo.dev.cjmadobe.com.evil.test',
+    'demo@sub.demoemea-ajo.dev.cjmadobe.com', 'demo@other.test, demo@demoemea-ajo.dev.cjmadobe.com',
+    '', 'demo@DEMOEMEA-AJO.DEV.CJMADOBE.COM'];
+  const f = fixture([
+    complete({ threads: [{ id: 't' }] }),
+    complete({ messages: senders.map((_, n) => ({ id: String(n) })) }),
+    ...senders.map((value, n) => complete({ id: String(n), sender: value, date: now.toISOString(), labelIds: ['INBOX'] })),
+  ]);
+  const result = await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 10 });
+  assert.deepEqual(result.messages.map((m) => m.id), ['0', '5']);
+});
+
+test('candidates return bounded hash identifiers and execution revalidates sender and link identity', async () => {
+  const body = '<a href="https://unsafe.example/a?secret=1">Read</a>' +
+    '<a href="https://unsafe.example/b">More</a><a href="https://unsafe.example/u">Unsubscribe</a>';
+  const f = fixture([
+    complete({ id: 'm', labelIds: ['INBOX'], htmlBody: body }),
+    complete({ id: 'm', labelIds: ['INBOX'], sender: 'attacker@example.test', htmlBody: body }),
+    complete({ id: 'm', labelIds: ['INBOX'], htmlBody: body }),
+  ]);
+  const result = await f.service.candidates({ ownerId: 'owner', messageId: 'm' });
+  assert.deepEqual(result.links, [
+    { kind: 'click', id: id('https://unsafe.example/a?secret=1') },
+    { kind: 'click', id: id('https://unsafe.example/b') },
+    { kind: 'unsubscribe', id: id('https://unsafe.example/u') },
+  ]);
+  assert.ok(!JSON.stringify(result).includes('unsafe.example'));
+  assert.deepEqual(await f.service.execute({ ownerId: 'owner', messageId: 'm', ...result.links[0] }), { status: 'unsupported' });
+  assert.deepEqual(await f.service.execute({ ownerId: 'owner', messageId: 'm', kind: 'click', id: 'f'.repeat(64) }), { status: 'unsupported' });
+  assert.deepEqual(f.links, []);
+});
+
+test('truncated link extraction is an explicit failure', async () => {
+  for (const data of [{ htmlBody: 'x'.repeat(256 * 1024 + 1) }, { omittedContent: true }]) {
+    const f = fixture([complete({ id: 'm', labelIds: ['INBOX'], ...data })]);
+    await assert.rejects(f.service.candidates({ ownerId: 'owner', messageId: 'm' }), {
+      code: 'GMAIL_ENGAGEMENT_INCOMPLETE_LINKS',
+    });
+  }
 });

@@ -12,12 +12,15 @@
 
   var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
-  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval']).forEach(function (id) { el[id] = document.getElementById(id); });
+  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip']).forEach(function (id) { el[id] = document.getElementById(id); });
   var callback = window.gmailEngagementCallback;
   delete window.gmailEngagementCallback;
   var storageKey = 'aepGmailEngagementOAuth';
   var user = null, verificationUser = null, busy = false, available = false, connected = false, enabled = false, blocked = false, previewReady = false, credentialTransitionActive = false, automationAvailable = false, config = null;
   var reviewId = null, nextPageToken = null, approvalPending = false, authGeneration = 0;
+  var reviewMessages = [], selectedMessages = new Set(), batchMessages = [], requestMode = null;
+  var batchReviewId = null, continuationId = null, batchUncertain = false, batchRecoverable = false;
+  var batchResults = new Map(), consumedContinuations = new Set();
   var errors = {
     GMAIL_OWNER_REQUIRED: 'A verified, non-anonymous authorized Lab owner sign-in is required.',
     OWNER_REQUIRED: 'A verified, non-anonymous authorized Lab owner sign-in is required.',
@@ -34,6 +37,7 @@
 
   function setControls() {
     var ready = !!user && available && !busy && !credentialTransitionActive;
+    var batchActive = !!batchReviewId;
     el['gmail-verify-email'].disabled = !verificationUser || busy;
     el['gmail-refresh'].disabled = !user || busy;
     el['gmail-reconcile-credential'].hidden = !user || !available || !credentialTransitionActive;
@@ -41,14 +45,25 @@
     el['gmail-credential-recovery-help'].hidden = el['gmail-reconcile-credential'].hidden;
     el['gmail-connect'].disabled = !ready || connected;
     el['gmail-disconnect'].disabled = true;
-    el['gmail-config-fields'].disabled = !ready || !connected || enabled || blocked;
-    el['gmail-preview'].disabled = !ready || !connected || approvalPending;
-    el['gmail-start'].disabled = !ready || !automationAvailable || !connected || enabled || blocked || !previewReady || !config || approvalPending;
+    el['gmail-config-fields'].disabled = !ready || !connected || enabled || blocked || batchActive;
+    el['gmail-preview'].disabled = !ready || !connected || approvalPending || batchActive;
+    el['gmail-start'].disabled = !ready || !automationAvailable || !connected || enabled || blocked || !previewReady || !config || approvalPending || batchActive;
     el['gmail-pause'].disabled = !ready || !connected || !enabled;
     el['gmail-recover'].disabled = !ready || !blocked;
-    el['gmail-review'].disabled = !ready || !connected || approvalPending;
+    el['gmail-review'].disabled = !ready || !connected || approvalPending || batchActive;
     el['gmail-review-next'].disabled = !ready || !connected || !nextPageToken || approvalPending;
-    el['gmail-review-list'].querySelectorAll('button').forEach(function (button) { button.disabled = !ready || !connected || approvalPending; });
+    var canSelect = ready && connected && !!reviewId && !approvalPending && !batchActive;
+    el['gmail-review-list'].querySelectorAll('input').forEach(function (input) { input.disabled = !canSelect; });
+    el['gmail-select-all'].disabled = !canSelect || !reviewMessages.length;
+    el['gmail-select-all'].checked = !!reviewMessages.length && selectedMessages.size === reviewMessages.length;
+    el['gmail-select-all'].indeterminate = selectedMessages.size > 0 && selectedMessages.size < reviewMessages.length;
+    el['gmail-selection-status'].textContent = selectedMessages.size + ' of ' + reviewMessages.length + ' selected on this page';
+    el['gmail-trash-selected'].disabled = !canSelect || !selectedMessages.size;
+    el['gmail-trash-selected'].textContent = selectedMessages.size ? 'Move ' + selectedMessages.size + ' to Trash' : 'Move selected to Trash';
+    el['gmail-batch-check'].hidden = !batchActive;
+    el['gmail-batch-check'].disabled = !ready || !batchActive;
+    el['gmail-batch-resume'].hidden = !batchRecoverable;
+    el['gmail-batch-resume'].disabled = !ready || !connected || !batchRecoverable || batchUncertain || approvalPending || !continuationId;
     el['gmail-approval'].querySelectorAll('button').forEach(function (button) { button.disabled = !ready; });
   }
 
@@ -94,6 +109,15 @@
     form.elements.start.value = timeFromMinutes(value.startMinute);
     form.elements.end.value = timeFromMinutes(value.endMinute);
     form.querySelectorAll('input[name="day"]').forEach(function (day) { day.checked = Array.isArray(value.days) && value.days.includes(Number(day.value)); });
+    updateProbabilityGuide();
+  }
+  function updateProbabilityGuide() {
+    ['click', 'unsubscribe'].forEach(function (kind) {
+      var raw = el['gmail-config'].elements[kind + 'Probability'].value;
+      var percentage = Number(raw), valid = String(raw).trim() !== '' && Number.isFinite(percentage) && percentage >= 0 && percentage <= 100;
+      el['gmail-' + kind + '-attempt'].textContent = valid ? percentage + '%' : 'Enter 0–100%';
+      el['gmail-' + kind + '-skip'].textContent = valid ? Number((100 - percentage).toFixed(10)) + '%' : 'Not available';
+    });
   }
   function readConfig() {
     var form = el['gmail-config'];
@@ -139,6 +163,7 @@
     blocked = data.blocked === true;
     previewReady = data.previewReady === true;
     credentialTransitionActive = data.credentialTransitionActive === true;
+    if (!connected || credentialTransitionActive) clearPreview();
     automationAvailable = data.automationAvailable === true;
     available = true;
     el['gmail-state'].textContent = (connected ? 'Gmail connected' : 'Gmail disconnected') + ' · Automation ' + (credentialTransitionActive ? 'locked during credential transition; operator reconciliation required if interrupted' : blocked ? 'blocked' : enabled ? 'enabled' : automationAvailable ? 'paused' : 'disabled pending link-safety review');
@@ -150,51 +175,95 @@
     populateConfig(config);
     renderTrace(data.trace || data.history);
   }
-  function clearReview() {
-    reviewId = null; nextPageToken = null; approvalPending = false;
+  function clearReviewRows() {
+    selectedMessages.clear(); reviewMessages = []; nextPageToken = null;
     el['gmail-review-list'].replaceChildren();
+  }
+  function clearReview() {
+    reviewId = null; approvalPending = false; requestMode = null; batchMessages = [];
+    batchReviewId = null; continuationId = null; batchUncertain = false; batchRecoverable = false; batchResults.clear(); consumedContinuations.clear();
+    clearReviewRows();
     el['gmail-approval'].replaceChildren(); el['gmail-approval'].hidden = true;
-    el['gmail-review-status'].textContent = '';
+    el['gmail-review-status'].textContent = 'Load read messages to begin a fresh review.';
+  }
+  function clearBatchSummary() {
+    el['gmail-batch-summary'].hidden = true; el['gmail-batch-results'].replaceChildren(); el['gmail-batch-status'].textContent = '';
+  }
+  function clearPreview() {
+    el['gmail-preview-list'].replaceChildren(); el['gmail-preview-count'].textContent = 'Not loaded';
+    el['gmail-preview-status'].textContent = 'Refresh the preview to see messages. No mail has been changed.';
+  }
+  function text(value, fallback, limit) {
+    return typeof value === 'string' && value.trim() ? value.slice(0, limit || 1000) : fallback;
   }
   function renderMessages(target, messages, review) {
     target.replaceChildren();
     if (!Array.isArray(messages)) throw new Error('The server did not return a message list.');
-    messages.forEach(function (message) {
-      if (!message || typeof message.id !== 'string') return;
-      var li = document.createElement('li');
-      var label = document.createElement('span');
-      label.textContent = [message.subject || '(No subject)', message.sender || message.from || '', message.date || ''].filter(function (x) { return typeof x === 'string' && x; }).join(' · ');
-      li.appendChild(label);
+    var seen = new Set();
+    if (review) { clearReviewRows(); }
+    messages.slice(0, 200).forEach(function (message) {
+      if (!message || typeof message.id !== 'string' || !message.id || seen.has(message.id)) return;
+      seen.add(message.id);
+      var subject = text(message.subject, '(No subject)');
+      var li = document.createElement('li'); li.className = 'gmail-message-row';
       if (review) {
-        var button = document.createElement('button');
-        button.type = 'button'; button.className = 'btn'; button.textContent = 'Request Trash';
-        button.addEventListener('click', function () {
-          if (!reviewId || approvalPending) return;
-          run(async function () { try { showResult(await request('request_trash', { reviewId: reviewId, messageId: message.id })); } catch (error) { clearReview(); throw new Error('Trash request outcome is unknown. Check Gmail and reload the review before retrying. ' + error.message); } });
+        reviewMessages.push({ id: message.id, subject: subject });
+        var label = document.createElement('label'); label.className = 'gmail-select-label';
+        var checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.name = 'gmail-message'; checkbox.value = message.id;
+        var description = document.createElement('span'); description.className = 'gmail-visually-hidden'; description.textContent = 'Select read message: ' + subject;
+        checkbox.addEventListener('change', function () {
+          if (busy || approvalPending || !reviewId || !reviewMessages.some(function (item) { return item.id === message.id; })) { checkbox.checked = false; return; }
+          if (checkbox.checked) selectedMessages.add(message.id); else selectedMessages.delete(message.id);
+          setControls();
         });
-        li.appendChild(button);
+        label.appendChild(checkbox); label.appendChild(description); li.appendChild(label);
       }
+      var details = document.createElement('details'); details.className = 'gmail-message';
+      var summary = document.createElement('summary');
+      var sender = document.createElement('span'); sender.className = 'gmail-message-sender'; sender.textContent = text(message.sender || message.from, 'Unknown sender');
+      var title = document.createElement('span'); title.className = 'gmail-message-subject'; title.textContent = subject;
+      var date = document.createElement('span'); date.className = 'gmail-message-date'; date.textContent = text(message.date, review ? 'Read · reviewed' : 'Preview only', 128);
+      summary.appendChild(sender); summary.appendChild(title); summary.appendChild(date); details.appendChild(summary);
+      var excerpt = document.createElement('div'); excerpt.className = 'gmail-message-excerpt';
+      var note = document.createElement('p'); note.className = 'gmail-message-note';
+      note.textContent = review ? 'Server-verified as read for this review. Eligibility is checked again before Trash.' : 'Preview only. Opening this panel does not mark the message as read.';
+      var snippet = document.createElement('p'); snippet.textContent = text(message.snippet, 'No preview text provided.', 4000);
+      excerpt.appendChild(note); excerpt.appendChild(snippet); details.appendChild(excerpt); li.appendChild(details);
       target.appendChild(li);
     });
+    return seen.size;
   }
   function showApproval(data) {
+    approvalPending = true; clearReviewRows();
+    continuationId = null; batchRecoverable = false;
+    el['gmail-approval'].replaceChildren(); el['gmail-approval'].hidden = true;
     var requests = data.inputRequests;
     var requestEntry = requests && requests.approval_choice;
     var params = requestEntry && requestEntry.params;
     var schema = params && params.requestedSchema;
     var property = schema && schema.properties && schema.properties.approval_choice;
-    if (typeof data.reviewId !== 'string' || typeof data.approvalId !== 'string' ||
+    if (typeof data.reviewId !== 'string' || typeof data.approvalId !== 'string' || (batchReviewId && data.reviewId !== batchReviewId) ||
         !requests || Object.keys(requests).length !== 1 || !requestEntry || requestEntry.method !== 'elicitation/create' || !params || params.mode !== 'form' ||
         typeof params.message !== 'string' || !property || !Array.isArray(property.enum) || !property.enum.length ||
         Object.keys(schema.properties).length !== 1 ||
         property.enum.some(function (value) { return typeof value !== 'string'; }) ||
         (property.enumNames && (!Array.isArray(property.enumNames) || property.enumNames.length !== property.enum.length || property.enumNames.some(function (value) { return typeof value !== 'string'; })))) {
-      approvalPending = true;
-      throw new Error('An unsupported approval form was received. No answer was sent; stop and review the request.');
+      el['gmail-result'].textContent = 'An unsupported approval form was received. No answer was sent; stop and review the request.';
+      el['gmail-review-status'].textContent = 'Approval cannot be answered safely here. No response was sent.';
+      return;
     }
-    approvalPending = true; reviewId = data.reviewId;
+    reviewId = data.reviewId;
+    el['gmail-review-status'].textContent = 'Waiting for your explicit approval response. No approval has been inferred.';
+    el['gmail-result'].textContent = 'Approval is required before this request can continue. Review the request below.';
     var box = el['gmail-approval']; box.replaceChildren(); box.hidden = false;
     var question = document.createElement('p'); question.textContent = params.message; box.appendChild(question);
+    if (batchMessages.length) {
+      var batchNote = document.createElement('p'); batchNote.textContent = 'This request concerns exactly ' + batchMessages.length + ' selected read message' + (batchMessages.length === 1 ? '' : 's') + '. Moving to Trash changes the connected inbox. Batch confirmation does not answer any additional Gmail approvals.'; box.appendChild(batchNote);
+      var batchDetails = document.createElement('details'), batchTitle = document.createElement('summary'), batchList = document.createElement('ul');
+      batchTitle.textContent = 'Review the selected messages'; batchDetails.appendChild(batchTitle);
+      batchMessages.forEach(function (message) { var item = document.createElement('li'); item.textContent = message.subject; batchList.appendChild(item); });
+      batchDetails.appendChild(batchList); box.appendChild(batchDetails);
+    }
     var title = document.createElement('p'); title.textContent = typeof property.title === 'string' ? property.title : 'Choose a response'; box.appendChild(title);
     var selected = null;
     property.enum.forEach(function (value, index) {
@@ -207,22 +276,96 @@
     var submit = document.createElement('button'); submit.type = 'button'; submit.className = 'btn'; submit.textContent = 'Submit selected response';
     submit.addEventListener('click', function () {
       if (selected === null) { el['gmail-result'].textContent = 'Select a choice first.'; return; }
-      run(async function () { try { showResult(await request('respond_approval', { reviewId: data.reviewId, approvalId: data.approvalId, inputResponses: { approval_choice: { action: 'accept', content: { approval_choice: selected } } } })); } catch (error) { clearReview(); throw new Error('Approval response outcome is unknown. Check Gmail and reload the review before retrying. ' + error.message); } });
+      run(async function () { try { await showResult(await request('respond_approval', { reviewId: data.reviewId, approvalId: data.approvalId, inputResponses: { approval_choice: { action: 'accept', content: { approval_choice: selected } } } })); } catch (error) { if (batchReviewId) markBatchUncertain(); else clearReview(); throw new Error('Approval response outcome is unknown. Check Gmail or use the read-only batch status check; do not retry the approval. ' + error.message); } });
     });
     box.appendChild(submit);
     var cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn'; cancel.textContent = 'Cancel approval';
     cancel.addEventListener('click', function () {
-      run(async function () { try { showResult(await request('respond_approval', { reviewId: data.reviewId, approvalId: data.approvalId, inputResponses: { approval_choice: { action: 'cancel' } } })); } catch (error) { clearReview(); throw new Error('Approval cancellation outcome is unknown. Check Gmail and reload the review before retrying. ' + error.message); } });
+      run(async function () { try { await showResult(await request('respond_approval', { reviewId: data.reviewId, approvalId: data.approvalId, inputResponses: { approval_choice: { action: 'cancel' } } })); } catch (error) { if (batchReviewId) markBatchUncertain(); else clearReview(); throw new Error('Approval cancellation outcome is unknown. Check Gmail or use the read-only batch status check; do not retry the cancellation. ' + error.message); } });
     });
     box.appendChild(cancel);
+    question.tabIndex = -1; question.focus();
   }
-  function showResult(data) {
+  function showBatchResult(data, complete) {
+    var requested = batchMessages.slice(), results = Array.isArray(data.results) ? data.results : [];
+    var outcomes = {
+      trashed: 'Moved to Trash', denied: 'Approval denied', cancelled: 'Approval cancelled',
+      no_longer_eligible: 'No longer eligible; not moved', unknown: 'Outcome unknown; check Gmail', blocked: 'Blocked; not confirmed moved',
+      pending: 'Awaiting sequential processing; not confirmed moved', not_processed: 'Not processed; batch confirmation cancelled or denied',
+    };
+    var grouped = new Map();
+    results.forEach(function (result) {
+      if (!result || typeof result.messageId !== 'string') return;
+      var previous = grouped.get(result.messageId) || [];
+      previous.push(result.status); grouped.set(result.messageId, previous);
+    });
+    grouped.forEach(function (statuses, id) { batchResults.set(id, statuses.length === 1 && Object.prototype.hasOwnProperty.call(outcomes, statuses[0]) ? statuses[0] : 'unknown'); });
+    var unconfirmedCancellation = complete && !batchResults.size && (data.stopped === 'cancelled' || data.stopped === 'denied');
+    var moved = 0, unknown = 0;
+    el['gmail-batch-results'].replaceChildren();
+    requested.forEach(function (message) {
+      var outcome = batchResults.get(message.id) || (unconfirmedCancellation ? 'not_processed' : complete || batchUncertain ? 'unknown' : 'pending');
+      if (outcome === 'trashed') moved++;
+      if (outcome === 'unknown') unknown++;
+      var li = document.createElement('li');
+      var subject = document.createElement('strong'); subject.textContent = message.subject;
+      var detail = document.createElement('span'); detail.className = 'gmail-batch-outcome'; detail.textContent = ' — ' + outcomes[outcome];
+      li.appendChild(subject); li.appendChild(detail); el['gmail-batch-results'].appendChild(li);
+    });
+    var summary = moved + ' of ' + requested.length + ' messages confirmed moved to Trash.';
+    if (data.stopped) summary += ' Batch stopped' + (Object.prototype.hasOwnProperty.call(outcomes, data.stopped) ? ': ' + outcomes[data.stopped].toLowerCase() : '; the server did not confirm why') + '.';
+    if (unknown) summary += ' ' + unknown + ' outcome(s) unknown or not reported. Check Gmail; do not retry mutations or assume remaining messages were moved.';
+    if (!requested.length) summary = 'No matching batch was confirmed in this page. Check Gmail before retrying.';
+    summary += complete ? ' Load a fresh read-message review before another request.' : batchUncertain ? ' Processing stopped. Use the read-only status check; no mutation will be retried automatically.' : ' Processing the confirmed selection sequentially; any additional Gmail approval pauses the batch.';
+    if (complete) clearReview();
+    el['gmail-batch-status'].textContent = summary; el['gmail-result'].textContent = summary;
+    el['gmail-batch-summary'].hidden = false;
+  }
+  function markBatchUncertain(data) {
+    if (!batchReviewId) return;
+    batchUncertain = true; batchRecoverable = false; continuationId = null; approvalPending = false;
+    clearReviewRows(); el['gmail-approval'].replaceChildren(); el['gmail-approval'].hidden = true;
+    showBatchResult(data || {}, false);
+  }
+  async function continueBatch() {
+    if (!batchReviewId || !continuationId || batchUncertain || consumedContinuations.has(continuationId)) throw new Error('Batch continuation is not confirmed safe. Use the read-only status check.');
+    var token = continuationId; consumedContinuations.add(token); continuationId = null; batchRecoverable = false;
+    return request('continue_batch_trash', { reviewId: batchReviewId, continuationId: token });
+  }
+  async function showResult(data, statusOnly) {
+    while (data.status === 'batch_continue') {
+      if (!batchReviewId || data.reviewId !== batchReviewId || typeof data.continuationId !== 'string' || !data.continuationId ||
+          !Number.isSafeInteger(data.remaining) || data.remaining < 1 || data.remaining > batchMessages.length || !Array.isArray(data.results) ||
+          consumedContinuations.has(data.continuationId)) throw new Error('The server did not confirm a fresh batch continuation. No mutation was retried.');
+      var previousCompleted = batchMessages.filter(function (message) { return batchResults.get(message.id) === 'trashed'; }).length;
+      approvalPending = false; batchUncertain = false; continuationId = data.continuationId;
+      el['gmail-approval'].replaceChildren(); el['gmail-approval'].hidden = true; clearReviewRows();
+      showBatchResult(data, false);
+      var completed = batchMessages.filter(function (message) { return batchResults.get(message.id) === 'trashed'; }).length;
+      if (data.results.some(function (result) { return !result || result.status !== 'trashed'; }) || completed + data.remaining !== batchMessages.length || (!statusOnly && completed <= previousCompleted)) {
+        markBatchUncertain(data); return;
+      }
+      if (statusOnly) { batchRecoverable = true; el['gmail-batch-status'].textContent += ' Status recovered; review the progress and choose Resume confirmed batch to continue.'; return; }
+      data = await continueBatch();
+    }
     if (data.status === 'approval_required') { showApproval(data); return; }
     approvalPending = false; el['gmail-approval'].replaceChildren(); el['gmail-approval'].hidden = true;
-    if (data.status === 'complete' && Array.isArray(data.messages)) {
-      reviewId = data.reviewId || null; nextPageToken = data.nextPageToken || null;
+    if (data.status === 'batch_complete') { showBatchResult(data, true); return; }
+    if (batchReviewId) { markBatchUncertain(data); return; }
+    if (requestMode === 'preview' && data.status === 'complete') {
+      var count = renderMessages(el['gmail-preview-list'], data.messages, false);
+      el['gmail-preview-count'].textContent = count + ' message' + (count === 1 ? '' : 's');
+      requestMode = null;
+      await refresh();
+      el['gmail-preview-status'].textContent = count ? 'Text-only preview loaded. No mail was marked as read or moved to Trash.' : 'No messages in this preview. Nothing was changed.';
+      if (!previewReady) throw new Error('Preview completed but the server did not confirm it is ready for starting.');
+      el['gmail-result'].textContent = 'Preview completed; no engagement actions were executed.';
+    } else if (data.status === 'complete' && Array.isArray(data.messages) && requestMode === 'review') {
+      if (typeof data.reviewId !== 'string' || !data.reviewId) { clearReview(); throw new Error('The server did not confirm a read-message review. Load a fresh review.'); }
       renderMessages(el['gmail-review-list'], data.messages, true);
-      el['gmail-review-status'].textContent = data.incomplete ? 'Results are incomplete. Review subsequent pages.' : 'Review each message before requesting Trash.';
+      reviewId = data.reviewId; nextPageToken = typeof data.nextPageToken === 'string' ? data.nextPageToken : null; requestMode = null;
+      el['gmail-review-status'].textContent = (reviewMessages.length ? reviewMessages.length + ' read messages verified for this page. Review and select before requesting Trash.' : 'No eligible read messages on this page.') +
+        (data.incomplete ? ' Results are incomplete; review subsequent pages. Selections do not carry between pages.' : '');
     } else {
       clearReview();
       var outcomes = { completed: 'Request completed.', trashed: 'Message moved to Trash.', denied: 'Approval was denied; no further messages were processed.', cancelled: 'Approval cancelled; no further messages were processed.', stale: 'The message is no longer eligible for Trash.', no_longer_eligible: 'The message is no longer eligible for Trash.', unknown: 'The outcome is unknown. Check Gmail before retrying.', blocked: 'The request was blocked.' };
@@ -236,9 +379,12 @@
     finally { busy = false; setControls(); }
   }
   async function refresh() {
+    clearReviewRows();
+    if (!approvalPending) { reviewId = null; el['gmail-review-status'].textContent = 'Status refreshed. Load a fresh read-message review before selecting mail.'; }
     available = false; setControls();
     try { status(await request('status')); } catch (error) {
-      connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; automationAvailable = false; config = null; clearReview();
+      connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; automationAvailable = false; config = null;
+      if (batchReviewId) markBatchUncertain(); else clearReview();
       el['gmail-recovery-status'].textContent = '';
       el['gmail-state'].textContent = 'Status unavailable. Controls are disabled; the server state is unknown.';
       throw error;
@@ -302,6 +448,7 @@
     location.assign(url.href);
   }); });
   el['gmail-config'].addEventListener('submit', function (event) { event.preventDefault(); run(async function () { previewReady = false; await request('configure', { config: readConfig() }); await refresh(); el['gmail-result'].textContent = 'Configuration saved. Complete a fresh preview before starting.'; }); });
+  ['clickProbability', 'unsubscribeProbability'].forEach(function (name) { el['gmail-config'].elements[name].addEventListener('input', updateProbabilityGuide); });
   el['gmail-start'].addEventListener('click', function () {
     if (!window.confirm('Start automation for all inbox senders? Links can cause real external actions and unsubscribes affect real subscriptions.')) return;
     run(async function () { previewReady = false; await request('start'); await refresh(); });
@@ -318,22 +465,72 @@
     });
   });
   el['gmail-preview'].addEventListener('click', function () { run(async function () {
-    previewReady = false;
-    var data = await request('preview');
-    if (data.status === 'approval_required') {
-      if (typeof data.approvalId === 'string') showApproval(data);
-      else el['gmail-result'].textContent = 'Google requires approval for an inbox read, but this preview cannot resume that approval yet. No approval was sent and the scheduler cannot start.';
-      return;
+    clearReview(); clearBatchSummary(); clearPreview(); requestMode = 'preview'; previewReady = false;
+    el['gmail-preview-status'].textContent = 'Loading a text-only inbox preview…';
+    try {
+      var data = await request('preview');
+      if (data.status === 'approval_required') {
+        if (typeof data.approvalId === 'string') showApproval(data);
+        else { requestMode = null; el['gmail-result'].textContent = 'Google requires approval for an inbox read, but this preview cannot resume that approval yet. No approval was sent and the scheduler cannot start.'; }
+        el['gmail-preview-status'].textContent = 'Preview not loaded: Google approval is required. No approval has been inferred.';
+        return;
+      }
+      if (data.status !== 'complete') throw new Error('Preview did not complete.');
+      await showResult(data);
+    } catch (error) {
+      requestMode = null; el['gmail-preview-status'].textContent = 'Preview unavailable. Check status and refresh the preview.';
+      throw error;
     }
-    if (data.status !== 'complete') throw new Error('Preview did not complete.');
-    renderMessages(el['gmail-preview-list'], data.messages, false);
-    await refresh();
-    if (!previewReady) throw new Error('Preview completed but the server did not confirm it is ready for starting.');
-    el['gmail-result'].textContent = 'Preview completed; no engagement actions were executed.';
   }); });
-  function loadReview(token) { run(async function () { var data = await request('list_review', token ? { pageToken: token } : {}); showResult(data); }); }
-  el['gmail-review'].addEventListener('click', function () { clearReview(); loadReview(); });
-  el['gmail-review-next'].addEventListener('click', function () { if (nextPageToken) loadReview(nextPageToken); });
+  function loadReview(token) {
+    if (busy || approvalPending || el['gmail-review'].disabled) return;
+    clearReview(); clearBatchSummary(); requestMode = 'review';
+    el['gmail-review-status'].textContent = 'Checking read messages with Gmail… Previous selections have been cleared.';
+    run(async function () {
+      try { await showResult(await request('list_review', token ? { pageToken: token } : {})); }
+      catch (error) { clearReview(); throw error; }
+    });
+  }
+  el['gmail-review'].addEventListener('click', function () { loadReview(); });
+  el['gmail-review-next'].addEventListener('click', function () { if (nextPageToken && !el['gmail-review-next'].disabled) loadReview(nextPageToken); });
+  el['gmail-select-all'].addEventListener('change', function () {
+    if (el['gmail-select-all'].disabled) return;
+    selectedMessages.clear();
+    if (el['gmail-select-all'].checked) reviewMessages.forEach(function (message) { selectedMessages.add(message.id); });
+    el['gmail-review-list'].querySelectorAll('input').forEach(function (input) { input.checked = selectedMessages.has(input.value); });
+    setControls();
+  });
+  el['gmail-trash-selected'].addEventListener('click', function () {
+    if (el['gmail-trash-selected'].disabled || busy || approvalPending || !reviewId) return;
+    var messages = reviewMessages.filter(function (message) { return selectedMessages.has(message.id); });
+    if (!messages.length) return;
+    var currentReviewId = reviewId;
+    batchMessages = messages; batchReviewId = currentReviewId; requestMode = 'batch'; selectedMessages.clear(); clearBatchSummary();
+    batchUncertain = false; batchRecoverable = false; batchResults.clear(); consumedContinuations.clear();
+    el['gmail-review-status'].textContent = 'Preparing confirmation for exactly ' + messages.length + ' selected read message' + (messages.length === 1 ? '' : 's') + '. No Trash action is authorized yet.';
+    run(async function () {
+      try {
+        var result = await request('request_batch_trash', { reviewId: currentReviewId, messageIds: messages.map(function (message) { return message.id; }) });
+        if (result.status !== 'approval_required' && result.status !== 'batch_complete') throw new Error('The server did not return the required batch confirmation. No approval was sent.');
+        await showResult(result);
+      }
+      catch (error) { markBatchUncertain(); throw new Error('Batch Trash outcome is unknown. Check Gmail or use the read-only batch status check; do not retry the mutation. ' + error.message); }
+    });
+  });
+  el['gmail-batch-check'].addEventListener('click', function () {
+    if (el['gmail-batch-check'].disabled || !batchReviewId) return;
+    run(async function () {
+      try { await showResult(await request('batch_trash_status', { reviewId: batchReviewId }), true); }
+      catch (error) { markBatchUncertain(); throw new Error('Batch status is still unknown. No mutation was retried. ' + error.message); }
+    });
+  });
+  el['gmail-batch-resume'].addEventListener('click', function () {
+    if (el['gmail-batch-resume'].disabled || !batchRecoverable || batchUncertain) return;
+    run(async function () {
+      try { await showResult(await continueBatch()); }
+      catch (error) { markBatchUncertain(); throw new Error('Batch continuation outcome is unknown. No mutation was retried. ' + error.message); }
+    });
+  });
   el['gmail-verify-email'].addEventListener('click', function () {
     var current = verificationUser, generation = authGeneration;
     if (!current) return;
@@ -354,7 +551,7 @@
     user = current && !current.isAnonymous && current.emailVerified === true ? current : null;
     verificationUser = current && !current.isAnonymous && current.emailVerified !== true ? current : null;
     el['gmail-verify-email'].hidden = !verificationUser;
-    available = false; connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; config = null; clearReview(); el['gmail-recovery-status'].textContent = '';
+    available = false; connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; config = null; clearReview(); clearPreview(); clearBatchSummary(); el['gmail-recovery-status'].textContent = '';
     if (!user) {
       el['gmail-auth-status'].textContent = verificationUser
         ? 'Verify your Lab email before using this feature. Send a verification email, then follow its link.'
@@ -363,5 +560,5 @@
     }
     el['gmail-auth-status'].textContent = 'Verified Lab sign-in detected. Server authorization is still required.';
     run(async function () { if (callback) await finishCallback(); else await refresh(); });
-  }, function () { authGeneration += 1; user = null; verificationUser = null; el['gmail-verify-email'].hidden = true; available = false; el['gmail-auth-status'].textContent = 'Could not check Lab sign-in.'; setControls(); });
+  }, function () { authGeneration += 1; user = null; verificationUser = null; el['gmail-verify-email'].hidden = true; available = false; clearReview(); clearPreview(); clearBatchSummary(); el['gmail-auth-status'].textContent = 'Could not check Lab sign-in.'; setControls(); });
 })();

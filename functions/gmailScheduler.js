@@ -212,36 +212,52 @@ function createGmailSchedulerStore(db) {
       return { status: 'claimed', lease, config: state.config };
     });
   }
-  async function reserve(ownerId, lease, messageId, kind, now) {
+  async function reserve(ownerId, lease, messageId, kind, now, id, probability = 1, random = Math.random) {
     const time = nowMs(now);
     if (typeof messageId !== 'string' || !messageId || messageId.length > 256 ||
-        !['click', 'unsubscribe'].includes(kind)) throw error('GMAIL_SCHEDULER_INVALID_ACTION');
+        !['click', 'unsubscribe'].includes(kind) ||
+        (id !== undefined && (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id))) ||
+        typeof probability !== 'number' || !Number.isFinite(probability) || probability < 0 || probability > 1 ||
+        typeof random !== 'function') throw error('GMAIL_SCHEDULER_INVALID_ACTION');
     return db.runTransaction(async (tx) => {
       const ref = root(ownerId);
-      const actionRef = ref.collection('actions').doc(hash(JSON.stringify([messageId, kind])));
-      const [snapshot, action] = await Promise.all([tx.get(ref), tx.get(actionRef)]);
+      const legacyRef = ref.collection('actions').doc(hash(JSON.stringify([messageId, kind])));
+      const actionRef = kind === 'click' && id !== undefined
+        ? ref.collection('actions').doc(hash(JSON.stringify([messageId, kind, id]))) : legacyRef;
+      const [snapshot, action, legacy] = await Promise.all([
+        tx.get(ref), tx.get(actionRef), actionRef === legacyRef ? Promise.resolve(null) : tx.get(legacyRef),
+      ]);
       const state = ensure(snapshot.data() || {});
       if (!state.lease || state.lease.id !== lease.id || state.lease.expiresAt <= time ||
           state.blocked || state.credentialTransition || !state.config.enabled ||
           state.revision !== lease.revision || !inWindow(state.config, now)) {
         return { status: 'stopped' };
       }
-      if (action.exists) return { status: 'duplicate' };
-      tx.set(actionRef, { status: 'pending', kind, at: now.toISOString() });
-      return { status: 'reserved' };
+      if (action.exists || legacy?.exists) return { status: 'duplicate' };
+      const sample = random();
+      if (typeof sample !== 'number' || !Number.isFinite(sample) || sample < 0 || sample >= 1) {
+        throw error('GMAIL_SCHEDULER_INVALID_RANDOM');
+      }
+      const selected = sample < probability;
+      tx.set(actionRef, { status: selected ? 'pending' : 'skipped', kind, at: now.toISOString() });
+      return { status: selected ? 'reserved' : 'skipped' };
     });
   }
-  async function finishAction(ownerId, lease, messageId, kind, outcome, now) {
+  async function finishAction(ownerId, lease, messageId, kind, outcome, now, id) {
     nowMs(now);
+    if (id !== undefined && (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id))) {
+      throw error('GMAIL_SCHEDULER_INVALID_ACTION');
+    }
     return db.runTransaction(async (tx) => {
       const ref = root(ownerId);
-      const actionRef = ref.collection('actions').doc(hash(JSON.stringify([messageId, kind])));
+      const actionRef = ref.collection('actions').doc(hash(JSON.stringify(
+        kind === 'click' && id !== undefined ? [messageId, kind, id] : [messageId, kind])));
       const [snapshot, action] = await Promise.all([tx.get(ref), tx.get(actionRef)]);
       const state = ensure(snapshot.data() || {});
       if (!state.lease || state.lease.id !== lease.id || !action.exists || action.data().status !== 'pending') {
         throw error('GMAIL_SCHEDULER_LEASE_LOST');
       }
-      const safe = ['completed', 'unsupported'].includes(outcome);
+      const safe = ['http_2xx', 'unsupported'].includes(outcome);
       tx.set(actionRef, { status: outcome, kind, at: now.toISOString() });
       if (!safe) tx.set(ref, block(state, outcome, now));
     });
@@ -290,7 +306,7 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
   async function run(ownerId) {
     ownerKey(ownerId);
     let lease;
-    const counts = { examined: 0, completed: 0, unsupported: 0, duplicate: 0 };
+    const counts = { examined: 0, http_2xx: 0, unsupported: 0, duplicate: 0, skipped: 0 };
     try {
       const claim = await store.claim(ownerId, clock());
       if (claim.status !== 'claimed') {
@@ -315,12 +331,27 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
         if (seen.has(message.id)) continue;
         seen.add(message.id);
         counts.examined++;
-        for (const [kind, probability] of [['click', config.clickProbability], ['unsubscribe', config.unsubscribeProbability]]) {
-          const sample = random();
-          if (typeof sample !== 'number' || !Number.isFinite(sample) || sample < 0 || sample >= 1) throw error('GMAIL_SCHEDULER_INVALID_RANDOM');
-          if (sample >= probability) continue;
-          const reservation = await store.reserve(ownerId, lease, message.id, kind, clock());
+        const candidates = await actions.candidates({ ownerId, messageId: message.id });
+        if (candidates?.status === 'unsupported') { counts.unsupported++; continue; }
+        if (candidates?.status !== 'complete') {
+          const status = candidates?.status === 'approval_required' ? 'approval_required' : 'list_failed';
+          await store.end(ownerId, lease, status, clock());
+          return { status, counts };
+        }
+        if (!Array.isArray(candidates.links) || candidates.links.length > 50 ||
+            candidates.links.some((link) => !link || !['click', 'unsubscribe'].includes(link.kind) ||
+              typeof link.id !== 'string' || !/^[0-9a-f]{64}$/.test(link.id)) ||
+            new Set(candidates.links.map((link) => link.id)).size !== candidates.links.length) {
+          throw error('GMAIL_SCHEDULER_INVALID_LINKS');
+        }
+        let unsubscribeSeen = false;
+        for (const { kind, id } of candidates.links) {
+          if (kind === 'unsubscribe' && unsubscribeSeen) continue;
+          if (kind === 'unsubscribe') unsubscribeSeen = true;
+          const probability = kind === 'click' ? config.clickProbability : config.unsubscribeProbability;
+          const reservation = await store.reserve(ownerId, lease, message.id, kind, clock(), id, probability, random);
           if (reservation.status === 'duplicate') { counts.duplicate++; continue; }
+          if (reservation.status === 'skipped') { counts.skipped++; continue; }
           if (reservation.status !== 'reserved') {
             await store.end(ownerId, lease, 'stopped', clock());
             log('run', 'stopped', counts);
@@ -328,12 +359,12 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
           }
           let outcome;
           try {
-            const result = await actions.execute({ ownerId, messageId: message.id, kind });
-            outcome = ['completed', 'unsupported', 'approval_required', 'failed', 'unknown'].includes(result?.status)
+            const result = await actions.execute({ ownerId, messageId: message.id, kind, id });
+            outcome = ['http_2xx', 'unsupported', 'approval_required', 'http_non_2xx', 'unknown'].includes(result?.status)
               ? result.status : 'unknown';
           } catch { outcome = 'unknown'; }
-          await store.finishAction(ownerId, lease, message.id, kind, outcome, clock());
-          if (outcome !== 'completed' && outcome !== 'unsupported') {
+          await store.finishAction(ownerId, lease, message.id, kind, outcome, clock(), id);
+          if (outcome !== 'http_2xx' && outcome !== 'unsupported') {
             log('run', outcome, counts);
             return { status: outcome, counts };
           }

@@ -250,6 +250,8 @@ test('review sessions cannot cross Google account reconnection', async () => {
   const before = f.calls.length;
   const result = await f.request({ action: 'request_trash', reviewId: page.body.reviewId, messageId: 'message' });
   assert.notEqual(result.statusCode, 200);
+  const batch = await f.request({ action: 'request_batch_trash', reviewId: page.body.reviewId, messageIds: ['message'] });
+  assert.notEqual(batch.statusCode, 200);
   assert.equal(f.calls.length, before);
 });
 

@@ -122,7 +122,8 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
     const credential = await credentials.getServerCredential(principal);
     return { reviewAccountBinding: accountBinding(credential) };
   } };
-  const review = Object.fromEntries(['startPage', 'requestTrash', 'respond'].map((method) => [method, async (input) => {
+  const review = Object.fromEntries(['startPage', 'requestTrash', 'requestBatchTrash',
+    'continueBatchTrash', 'batchTrashStatus', 'respond'].map((method) => [method, async (input) => {
     const client = await clientFor(input?.ownerId, input?.accountId);
     return createGmailReviewService({ client, store: reviewStore })[method](input);
   }]));

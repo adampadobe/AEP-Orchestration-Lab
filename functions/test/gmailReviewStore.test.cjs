@@ -149,3 +149,76 @@ test('caches only required Gmail fields and never persists incidental token fiel
   assert.equal(JSON.stringify(cached).includes('secret'), false);
   assert.deepEqual(cached[0].result.structuredContent.threads, [{ id: 't' }]);
 });
+
+test('batch persists partial progress and requires each provider approval across instances', async () => {
+  const f = services([
+    ok({ threads: [{ id: 't' }] }), ok({ messages: [{ id: 'm1' }, { id: 'm2' }] }),
+    ok({ id: 'm1', labelIds: ['INBOX'] }), ok({ id: 'm2', labelIds: ['INBOX'] }),
+    ok({ id: 'm1', labelIds: ['INBOX'] }), challenge,
+    ok({ id: 'm1', labelIds: ['INBOX'] }), ok({}),
+    ok({ id: 'm2', labelIds: ['INBOX'] }), challenge,
+    ok({ id: 'm2', labelIds: ['INBOX'] }), ok({}),
+  ]);
+  const { reviewId } = await f.a.startPage(ctx);
+  const local = await f.a.requestBatchTrash({ ...ctx, reviewId, messageIds: ['m1', 'm2'] });
+  assert.equal(f.calls.length, 4);
+  const first = await f.a.respond({ ...ctx, reviewId, approvalId: local.approvalId, inputResponses: allow });
+  assert.equal(first.status, 'approval_required');
+  await assert.rejects(f.b.respond({ ...ctx, accountId: 'wrong', reviewId, approvalId: first.approvalId, inputResponses: allow }),
+    { code: 'GMAIL_REVIEW_EXPIRED' });
+  const progress = await f.b.respond({ ...ctx, reviewId, approvalId: first.approvalId, inputResponses: allow });
+  assert.equal(progress.status, 'batch_continue');
+  assert.equal(progress.remaining, 1);
+  assert.deepEqual(await f.a.batchTrashStatus({ ...ctx, reviewId }), progress);
+  assert.equal(f.calls.length, 8);
+  const second = await f.a.continueBatchTrash({ ...ctx, reviewId, continuationId: progress.continuationId });
+  assert.equal(second.status, 'approval_required');
+  assert.notEqual(first.approvalId, second.approvalId);
+  await assert.rejects(f.a.respond({ ...ctx, reviewId, approvalId: first.approvalId, inputResponses: allow }),
+    { code: 'GMAIL_REVIEW_INVALID_REQUEST' });
+  const result = await f.a.respond({ ...ctx, reviewId, approvalId: second.approvalId, inputResponses: allow });
+  assert.deepEqual(result, { status: 'batch_complete', results: [
+    { messageId: 'm1', status: 'trashed' }, { messageId: 'm2', status: 'trashed' },
+  ] });
+  assert.equal(f.calls.filter((call) => call.name === 'trash_message').length, 4);
+  assert.deepEqual(await f.b.batchTrashStatus({ ...ctx, reviewId }), result);
+  await assert.rejects(f.b.continueBatchTrash({ ...ctx, reviewId, continuationId: progress.continuationId }),
+    { code: 'GMAIL_REVIEW_INVALID_REQUEST' });
+});
+
+test('batch continuation is transactionally locked across instances', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const f = services([
+    ok({ threads: [{ id: 't' }] }), ok({ messages: [{ id: 'm' }] }),
+    ok({ id: 'm', labelIds: ['INBOX'] }), ok({ id: 'm', labelIds: ['INBOX'] }), challenge,
+    () => gate, ok({}),
+  ]);
+  const { reviewId } = await f.a.startPage(ctx);
+  const local = await f.a.requestBatchTrash({ ...ctx, reviewId, messageIds: ['m'] });
+  const pending = await f.a.respond({ ...ctx, reviewId, approvalId: local.approvalId, inputResponses: allow });
+  const args = { ...ctx, reviewId, approvalId: pending.approvalId, inputResponses: allow };
+  const active = f.a.respond(args);
+  while (f.calls.length < 6) await new Promise((resolve) => setImmediate(resolve));
+  await assert.rejects(f.b.respond(args), { code: 'GMAIL_REVIEW_BUSY' });
+  release(ok({ id: 'm', labelIds: ['INBOX'] }));
+  assert.equal((await active).status, 'batch_complete');
+  assert.equal(f.calls.filter((call) => call.name === 'trash_message').length, 2);
+});
+
+test('an uncommitted batch outcome remains locked and cannot be replayed or recovered as success', async () => {
+  let f;
+  f = services([
+    ok({ threads: [{ id: 't' }] }), ok({ messages: [{ id: 'm' }] }),
+    ok({ id: 'm', labelIds: ['INBOX'] }), ok({ id: 'm', labelIds: ['INBOX'] }),
+    () => { f.db.failNextTransaction(); return ok({}); },
+  ]);
+  const { reviewId } = await f.a.startPage(ctx);
+  const local = await f.a.requestBatchTrash({ ...ctx, reviewId, messageIds: ['m'] });
+  await assert.rejects(f.a.respond({ ...ctx, reviewId, approvalId: local.approvalId, inputResponses: allow }),
+    { code: 'GMAIL_REVIEW_STORE_FAILED' });
+  await assert.rejects(f.b.batchTrashStatus({ ...ctx, reviewId }), { code: 'GMAIL_REVIEW_BUSY' });
+  await assert.rejects(f.b.respond({ ...ctx, reviewId, approvalId: local.approvalId, inputResponses: allow }),
+    { code: 'GMAIL_REVIEW_BUSY' });
+  assert.equal(f.calls.filter((call) => call.name === 'trash_message').length, 1);
+});
