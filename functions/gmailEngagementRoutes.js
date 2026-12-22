@@ -100,6 +100,13 @@ function messages(value, max) {
         result[key] = message[key];
       }
     }
+    for (const key of ['toRecipients', 'ccRecipients', 'bccRecipients']) {
+      if (message[key] !== undefined) {
+        if (!Array.isArray(message[key]) || message[key].length > 200 ||
+            message[key].some((address) => typeof address !== 'string' || !address.trim() || address.length > 320)) invalidResult();
+        result[key] = [...message[key]];
+      }
+    }
     return result;
   });
 }

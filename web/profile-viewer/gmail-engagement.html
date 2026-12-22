@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Gmail engagement – AEP Profile Viewer</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="gmail-engagement.css?v=20261222-inbox">
+  <link rel="stylesheet" href="gmail-engagement.css?v=20261222-recipients">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
   <link rel="stylesheet" href="aep-theme.css?v=20260602">
@@ -56,7 +56,7 @@
             <div><p class="gmail-eyebrow">Manual cleanup</p><h2 id="review-heading">Review read messages</h2></div>
             <div class="gmail-actions"><button type="button" class="btn" id="gmail-review" disabled>Load read messages</button><button type="button" class="btn" id="gmail-review-next" disabled>Next page</button></div>
           </div>
-          <p id="gmail-review-help">This separate review covers all already-read inbox messages, regardless of sender. Only messages the server has verified as read appear here. Select messages on this page, then review the single batch confirmation below. Nothing moves to Trash until you explicitly approve that exact batch. The confirmed batch proceeds sequentially and pauses for any additional Gmail approvals; none are assumed.</p>
+          <p id="gmail-review-help">This separate review covers all already-read inbox messages, regardless of sender. Only messages the server has verified as read appear here. Recipient addresses come from message headers and do not identify the connected Gmail account. Select messages on this page, then review the single batch confirmation below. Nothing moves to Trash until you explicitly approve that exact batch. The confirmed batch proceeds sequentially and pauses for any additional Gmail approvals; none are assumed.</p>
           <div class="gmail-selection-toolbar" aria-label="Read-message selection">
             <label class="gmail-select-label"><input type="checkbox" id="gmail-select-all" disabled aria-describedby="gmail-review-help"><span>Select this page</span></label>
             <span id="gmail-selection-status" role="status">0 selected</span>
@@ -132,7 +132,7 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261222-inbox"></script>
+  <script src="gmail-engagement.js?v=20261222-recipients"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>

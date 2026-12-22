@@ -383,6 +383,21 @@ test('review and manual responses bind account only to server credential; never 
   assert.equal(JSON.stringify([page.body, h.logs]).includes(SECRET), false);
 });
 
+test('review exposes bounded recipient metadata and rejects malformed addresses', async () => {
+  const h = harness();
+  const page = (toRecipients) => ({ status: 'complete', reviewId: 'review-id', incomplete: false,
+    messages: [{ id: 'message-id', toRecipients, ccRecipients: ['cc@example.test'], bccRecipients: ['bcc@example.test'], body: SECRET }] });
+  h.deps.review.startPage = async () => page(['to@example.test']);
+  const response = await h.request('list_review');
+  assert.deepEqual(response.body.messages[0], { id: 'message-id', toRecipients: ['to@example.test'],
+    ccRecipients: ['cc@example.test'], bccRecipients: ['bcc@example.test'] });
+  assert.equal(JSON.stringify(response.body).includes(SECRET), false);
+  for (const invalid of ['to@example.test', [null], [''], ['x'.repeat(321)], Array(201).fill('a@example.test')]) {
+    h.deps.review.startPage = async () => page(invalid);
+    assert.equal((await h.request('list_review')).httpStatus, 500);
+  }
+});
+
 test('review continuations use current credential binding, never a client-supplied prior binding', async () => {
   const h = harness();
   let binding = ACCOUNT_BINDING;

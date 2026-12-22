@@ -183,6 +183,20 @@ test('renders untrusted messages as text and submits only the confirmed selected
   assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
 });
 
+test('displays recipient headers safely and makes missing addresses explicit', async () => {
+  const ui = setup({ replies: {
+    list_review: { ok: true, status: 'complete', reviewId: 'review', incomplete: false, messages: [
+      { id: 'm1', subject: 'Test', toRecipients: ['to@example.test'], ccRecipients: ['<img>'], bccRecipients: ['bcc@example.test'] },
+      { id: 'm2', subject: 'No recipients' },
+    ] },
+  } });
+  await settle(); ui.elements['gmail-review'].fire(); await settle();
+  const list = ui.elements['gmail-review-list'];
+  assert.match(elementText(list), /To: to@example\.test · Cc: <img> · Bcc: bcc@example\.test/);
+  assert.match(elementText(list), /Recipients unavailable/);
+  assert.equal(descendants(list).some((node) => ['img', 'script', 'iframe', 'a'].includes(node.tag)), false);
+});
+
 test('Google approval choices are rendered verbatim and never sent without explicit selection', async () => {
   const challenge = { ok: true, status: 'approval_required', reviewId: 'review', approvalId: 'approval', inputRequests: {
     approval_choice: { method: 'elicitation/create', params: { mode: 'form', message: '<b>Google question</b>', requestedSchema: { properties: {

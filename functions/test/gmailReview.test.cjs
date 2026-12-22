@@ -114,6 +114,18 @@ test('preserves thread subject when an individual message read requires approval
   assert.equal(result.messages[0].subject, 'Thread subject');
 });
 
+test('preserves recipient metadata when a later message read requires approval', async () => {
+  const f = fixture([ok({ threads: [{ id: 't' }] }),
+    ok({ messages: [{ id: 'm1' }, { id: 'm2' }] }),
+    ok({ id: 'm1', labelIds: ['INBOX'], toRecipients: ['to@example.test'], ccRecipients: ['cc@example.test'] }),
+    challenge(), ok({ id: 'm2', labelIds: ['INBOX'], bccRecipients: ['bcc@example.test'] })]);
+  const pending = await f.service.startPage(ctx);
+  const result = await f.service.respond({ ...ctx, reviewId: pending.reviewId, approvalId: pending.approvalId, inputResponses: allow });
+  assert.deepEqual(result.messages[0].toRecipients, ['to@example.test']);
+  assert.deepEqual(result.messages[0].ccRecipients, ['cc@example.test']);
+  assert.deepEqual(result.messages[1].bccRecipients, ['bcc@example.test']);
+});
+
 test('handles read approval during the post-approval recheck', async () => {
   const f = fixture([...firstPage(), ok({ id: 'm', labelIds: ['INBOX'] }), challenge('trash'),
     challenge('read'), ok({ id: 'm', labelIds: ['INBOX'] }), ok({})]);

@@ -96,7 +96,8 @@ function createGmailReviewService({ client, store, now = Date.now, logger, ttlMs
       selected = { messages: Array.isArray(data.messages) ? data.messages.map((m) => m && { id: m.id, subject: m.subject }) : data.messages,
         messageCount: data.messageCount, omittedContent: Boolean(data.omittedContent) };
     } else {
-      selected = { id: data.id, labelIds: data.labelIds, subject: data.subject, sender: data.sender, date: data.date };
+      selected = { id: data.id, labelIds: data.labelIds, subject: data.subject, sender: data.sender, date: data.date,
+        toRecipients: data.toRecipients, ccRecipients: data.ccRecipients, bccRecipients: data.bccRecipients };
     }
     return { resultType: result.resultType, isError: result.isError, structuredContent: selected };
   }
