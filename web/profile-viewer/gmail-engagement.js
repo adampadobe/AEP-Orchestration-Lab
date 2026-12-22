@@ -223,7 +223,16 @@
       var sender = document.createElement('span'); sender.className = 'gmail-message-sender'; sender.textContent = text(message.sender || message.from, 'Unknown sender');
       var title = document.createElement('span'); title.className = 'gmail-message-subject'; title.textContent = subject;
       var date = document.createElement('span'); date.className = 'gmail-message-date'; date.textContent = text(message.date, review ? 'Read · reviewed' : 'Preview only', 128);
-      summary.appendChild(sender); summary.appendChild(title); summary.appendChild(date); details.appendChild(summary);
+      summary.appendChild(sender); summary.appendChild(title); summary.appendChild(date);
+      if (review) {
+        var recipient = document.createElement('span'); recipient.className = 'gmail-message-recipient';
+        var groups = [['To', message.toRecipients], ['Cc', message.ccRecipients], ['Bcc', message.bccRecipients]]
+          .filter(function (group) { return Array.isArray(group[1]) && group[1].length; })
+          .map(function (group) { return group[0] + ': ' + group[1].join(', '); });
+        recipient.textContent = groups.length ? groups.join(' · ') : 'Recipients unavailable';
+        summary.appendChild(recipient);
+      }
+      details.appendChild(summary);
       var excerpt = document.createElement('div'); excerpt.className = 'gmail-message-excerpt';
       var note = document.createElement('p'); note.className = 'gmail-message-note';
       note.textContent = review ? 'Server-verified as read for this review. Eligibility is checked again before Trash.' : 'Preview only. Opening this panel does not mark the message as read.';

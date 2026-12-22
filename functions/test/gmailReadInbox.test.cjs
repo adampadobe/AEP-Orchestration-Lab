@@ -28,7 +28,8 @@ test('expands threads and selects only individually read inbox messages', async 
       { id: 'unread', labelIds: ['INBOX', 'UNREAD'] },
       { id: 'archived', labelIds: [] },
     ] }),
-    complete({ id: 'read', labelIds: ['INBOX'] }),
+    complete({ id: 'read', labelIds: ['INBOX'], toRecipients: ['to@example.test'],
+      ccRecipients: ['cc@example.test'], bccRecipients: ['bcc@example.test'] }),
     complete({ id: 'unread', labelIds: ['INBOX', 'UNREAD'] }),
     complete({ id: 'archived', labelIds: [] }),
     complete({ messages: [
@@ -40,6 +41,10 @@ test('expands threads and selects only individually read inbox messages', async 
   const page = await listReadInboxPage(c, 'previous');
   assert.deepEqual(page.messages.map((m) => m.id), ['read', 'read2']);
   assert.equal(page.messages[0].subject, 'Thread subject');
+  assert.deepEqual(page.messages[0].toRecipients, ['to@example.test']);
+  assert.deepEqual(page.messages[0].ccRecipients, ['cc@example.test']);
+  assert.deepEqual(page.messages[0].bccRecipients, ['bcc@example.test']);
+  assert.deepEqual(page.messages[1].toRecipients, []);
   assert.equal(page.nextPageToken, 'next');
   assert.equal(page.incomplete, false);
   assert.deepEqual(c.calls[0].args, {
@@ -47,6 +52,16 @@ test('expands threads and selects only individually read inbox messages', async 
   });
   assert.deepEqual(c.calls[1], { name: 'get_thread', args: { threadId: 't1', messageFormat: 'MINIMAL' } });
   assert.ok(c.calls.every((call) => ['search_threads', 'get_thread', 'get_message'].includes(call.name)));
+});
+
+test('rejects malformed or oversized recipient metadata', async () => {
+  for (const toRecipients of ['not-an-array', [null], [''], ['x'.repeat(321)], Array(201).fill('a@example.test')]) {
+    await assert.rejects(listReadInboxPage(client([
+      complete({ threads: [{ id: 't' }] }),
+      complete({ messages: [{ id: 'm' }] }),
+      complete({ id: 'm', labelIds: ['INBOX'], toRecipients }),
+    ])), { code: 'GMAIL_READ_INVALID_RESPONSE' });
+  }
 });
 
 test('returns an empty result for Gmail empty search responses and flags omitted content', async () => {

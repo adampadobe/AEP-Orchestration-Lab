@@ -65,6 +65,7 @@ html[data-aep-theme="dark"] .gmail-engagement-page { color-scheme: dark; }
 .gmail-message-sender, .gmail-message-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dash-text); font-size: .875rem; }
 .gmail-message-sender { font-weight: 600; }
 .gmail-message-date { color: var(--dash-text-secondary); font-size: .75rem; }
+.gmail-message-recipient { grid-column: 1 / -1; color: var(--dash-text-secondary); font-size: .75rem; overflow-wrap: anywhere; }
 .gmail-message-subject::after { content: " ＋"; color: var(--dash-blue); }
 .gmail-message[open] .gmail-message-subject::after { content: " −"; }
 .gmail-message-excerpt { padding: 0 .5rem .75rem; overflow-wrap: anywhere; }
@@ -90,6 +91,7 @@ html[data-aep-theme="dark"] .gmail-engagement-page { color-scheme: dark; }
   .gmail-engagement-page .gmail-message-row { padding-inline: 1rem .5rem; }
   .gmail-message summary { grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .5rem; }
   .gmail-message-subject { grid-column: 1 / -1; grid-row: 2; white-space: normal; overflow-wrap: anywhere; }
+  .gmail-message-recipient { grid-row: 3; }
   .gmail-message-date { max-inline-size: 8rem; overflow-wrap: anywhere; text-align: end; }
   .gmail-engagement-page .gmail-trash-button { margin-inline-start: 0; inline-size: 100%; }
   #gmail-approval, #gmail-batch-summary { margin-inline: 1rem; }

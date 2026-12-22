@@ -14,6 +14,9 @@ the selected batch of already-read inbox messages. Each message is rechecked
 before Trash, and any additional Google approval is presented separately.
 Processing stops on denial, stale eligibility, errors, or an unknown outcome.
 It never automatically grants Google approval or deletes messages permanently.
+The read-message review displays available To, Cc and Bcc header addresses.
+Missing addresses are reported as unavailable; they do not prove which Gmail
+account is connected or that a message was delivered to a particular alias.
 Batch progress is persisted between bounded calls; an interrupted or locked
 operation must not be blindly retried. A slow review page fails closed before
 the Function deadline; refresh the review if this occurs.

@@ -2,6 +2,7 @@
 
 const MAX_THREADS = 10;
 const MAX_MESSAGES = 200;
+const MAX_RECIPIENTS = 200;
 
 function failure(code, message) {
   return Object.assign(new Error(message), { code });
@@ -15,6 +16,16 @@ function isReadInboxMessage(message) {
   }
   const labels = message.labelIds || [];
   return labels.includes('INBOX') && !labels.includes('UNREAD');
+}
+
+function recipients(message, key) {
+  const value = message[key];
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_RECIPIENTS ||
+      value.some((address) => typeof address !== 'string' || !address.trim() || address.length > 320)) {
+    throw failure('GMAIL_READ_INVALID_RESPONSE', 'Gmail returned invalid recipient metadata.');
+  }
+  return value;
 }
 
 async function callReadTool(client, name, args) {
@@ -94,6 +105,9 @@ async function listReadInboxPage(client, pageToken) {
         subject: typeof message.subject === 'string' ? message.subject : '',
         sender: typeof individual.data.sender === 'string' ? individual.data.sender : '',
         date: typeof individual.data.date === 'string' ? individual.data.date : '',
+        toRecipients: recipients(individual.data, 'toRecipients'),
+        ccRecipients: recipients(individual.data, 'ccRecipients'),
+        bccRecipients: recipients(individual.data, 'bccRecipients'),
       });
     }
   }
