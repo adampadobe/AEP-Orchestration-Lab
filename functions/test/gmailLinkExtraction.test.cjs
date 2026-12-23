@@ -34,7 +34,31 @@ test('does not extract resources or anchors inside inert content', () => {
     <img src="https://example.test/tracker">
     <a href="https://example.test/image"><img src="https://example.test/pixel"></a>
     <a href="https://example.test/visible">Read more</a>` });
-  assert.deepEqual(result.links, [{ url: 'https://example.test/visible', kind: 'click', source: 'html' }]);
+  assert.deepEqual(result.links, [
+    { url: 'https://example.test/image', kind: 'click', source: 'html' },
+    { url: 'https://example.test/visible', kind: 'click', source: 'html' },
+  ]);
+});
+
+test('extracts image and unlabeled anchor links without including image resources', () => {
+  const result = extractGmailLinks({ htmlBody: `
+    <a href="https://example.test/offer"><img src="https://example.test/pixel" alt="View offer"></a>
+    <a href="https://example.test/settings"><img alt="Unsubscribe from emails" src="https://example.test/u.png"></a>
+    <a href="https://example.test/about" aria-label="Learn more"><img src="https://example.test/logo"></a>
+    <a href="https://example.test/unknown"><img src="https://example.test/unknown.png"></a>
+    <a href="https://example.test/tracking"><img src="https://example.test/tracker"></a>
+    <a href="https://example.test/empty"></a>
+    <a href="https://example.test/ambiguous"><img alt="View" alt="Unsubscribe"></a>
+    <template><a href="https://example.test/hidden"><img alt="View"></a></template>` });
+  assert.deepEqual(result.links, [
+    { url: 'https://example.test/offer', kind: 'click', source: 'html' },
+    { url: 'https://example.test/settings', kind: 'unsubscribe', source: 'html' },
+    { url: 'https://example.test/about', kind: 'click', source: 'html' },
+    { url: 'https://example.test/unknown', kind: 'click', source: 'html' },
+    { url: 'https://example.test/tracking', kind: 'click', source: 'html' },
+    { url: 'https://example.test/empty', kind: 'click', source: 'html' },
+    { url: 'https://example.test/ambiguous', kind: 'click', source: 'html' },
+  ]);
 });
 
 test('recognizes supplied List-Unsubscribe mailto and one-click POST without treating it as GET', () => {

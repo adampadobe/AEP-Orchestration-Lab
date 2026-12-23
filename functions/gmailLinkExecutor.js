@@ -105,6 +105,8 @@ function createGmailLinkExecutor(dependencies = {}) {
   const request = dependencies.request || https.request;
   const connect = dependencies.connect || net.connect;
   const tlsConnect = dependencies.tlsConnect || tls.connect;
+  const authorize = dependencies.authorize === undefined ? () => false : dependencies.authorize;
+  if (typeof authorize !== 'function') throw new TypeError('Invalid Gmail link authorization dependency.');
 
   async function resolveTarget(target, signal) {
     let records;
@@ -227,8 +229,18 @@ function createGmailLinkExecutor(dependencies = {}) {
       const controller = new AbortController();
       timer = setTimeout(() => controller.abort(), timeoutMs);
       let target = parseTarget(input);
+      let redirectFrom = null;
       let redirects = 0;
       for (let count = 1; count <= maxRequests; count += 1) {
+        let allowed = false;
+        try {
+          allowed = (await withAbort(Promise.resolve().then(
+            () => authorize({ url: target.url.href, redirectFrom }),
+          ), controller.signal)) === true;
+        } catch {
+          throw failure(controller.signal.aborted ? 'TIMEOUT' : 'POLICY_DENIED');
+        }
+        if (!allowed) throw failure('POLICY_DENIED');
         const address = await resolveTarget(target, controller.signal);
         const result = await withAbort(requestOnce(target, address, controller.signal, maxBytes), controller.signal);
         if (!REDIRECTS.has(result.statusCode)) {
@@ -237,6 +249,7 @@ function createGmailLinkExecutor(dependencies = {}) {
           return outcome;
         }
         if (redirects >= maxRedirects || count >= maxRequests) throw failure('REDIRECT_LIMIT');
+        redirectFrom = target.url.href;
         target = parseTarget(result.location, target.url);
         redirects += 1;
       }

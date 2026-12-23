@@ -66,6 +66,17 @@ test('simulation reads keep the same credential binding for list and link inspec
   assert.deepEqual(bindings, [['owner', 'binding'], ['owner', 'binding']]);
 });
 
+test('samples labeled image links without executing them', async () => {
+  const f = fixture([complete({
+    id: 'm', labelIds: ['INBOX'],
+    htmlBody: '<a href="https://example.test/offer"><img alt="View offer" src="https://example.test/image"></a>',
+  })]);
+  assert.deepEqual(await f.service.candidates({ ownerId: 'owner', messageId: 'm' }), {
+    status: 'complete', links: [{ kind: 'click', id: id('https://example.test/offer') }],
+  });
+  assert.deepEqual(f.links, []);
+});
+
 test('rechecks the message before executing one matching link', async () => {
   const f = fixture([
     complete({ id: 'm', labelIds: ['INBOX'], htmlBody: '<a href="https://example.test/a">Read more</a><a href="https://example.test/u">Unsubscribe</a>' }),
