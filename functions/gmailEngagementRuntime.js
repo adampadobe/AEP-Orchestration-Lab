@@ -106,7 +106,7 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
   }
 
   const actions = createGmailEngagementActions({
-    createClient: (ownerId) => clientFor(ownerId),
+    createClient: (ownerId, accountId) => clientFor(ownerId, accountId),
     executeLink: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); },
   });
   const scheduler = createGmailScheduler({ store: schedulerStore, actions, logger: log });

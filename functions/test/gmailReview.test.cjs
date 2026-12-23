@@ -229,6 +229,29 @@ async function confirmBatch(f, reviewId, messageIds) {
   return f.service.respond({ ...ctx, reviewId, approvalId: pending.approvalId, inputResponses: allow });
 }
 
+test('a direct batch starts from the selected messages and still requires provider approval', async () => {
+  const f = fixture([...twoMessages(), ok({ id: 'm1', labelIds: ['INBOX'] }), challenge('provider'),
+    ok({ id: 'm1', labelIds: ['INBOX'] }), ok({})]);
+  const { reviewId } = await f.service.startPage(ctx);
+  const pending = await f.service.requestBatchTrash({ ...ctx, reviewId, messageIds: ['m1'], startImmediately: true });
+  assert.equal(pending.status, 'approval_required');
+  assert.deepEqual(f.calls.slice(4).map((call) => call.name), ['get_message', 'trash_message']);
+  assert.equal(f.calls.at(-1).continuation, undefined);
+  const result = await f.service.respond({ ...ctx, reviewId, approvalId: pending.approvalId, inputResponses: allow });
+  assert.deepEqual(result, { status: 'batch_complete', results: [{ messageId: 'm1', status: 'trashed' }] });
+  assert.deepEqual(f.calls.at(-1).continuation, { requestState: 'provider', inputResponses: allow });
+});
+
+test('a direct batch reports an unchallenged move and does not retry unknown outcomes', async () => {
+  for (const [reply, expected] of [[ok({}), 'trashed'], [new Error('lost'), 'unknown']]) {
+    const f = fixture([...twoMessages(), ok({ id: 'm1', labelIds: ['INBOX'] }), reply]);
+    const { reviewId } = await f.service.startPage(ctx);
+    const result = await f.service.requestBatchTrash({ ...ctx, reviewId, messageIds: ['m1'], startImmediately: true });
+    assert.equal(result.results[0].status, expected);
+    assert.equal(f.calls.filter((call) => call.name === 'trash_message').length, 1);
+  }
+});
+
 test('batch requires one server confirmation and denial or cancel makes no Gmail calls', async () => {
   for (const [inputResponses, status] of [[deny, 'denied'], [{ approval_choice: { action: 'cancel' } }, 'cancelled']]) {
     const f = fixture(twoMessages());
@@ -247,7 +270,9 @@ test('batch rejects invalid selections and binds the entire selection to owner a
   const f = fixture(twoMessages());
   const { reviewId } = await f.service.startPage(ctx);
   for (const messageIds of [[], ['m1', 'm1'], ['m1', 'missing'], Array(201).fill('m1')]) {
-    await assert.rejects(f.service.requestBatchTrash({ ...ctx, reviewId, messageIds }), { code: 'GMAIL_REVIEW_INVALID_REQUEST' });
+    for (const startImmediately of [false, true]) {
+      await assert.rejects(f.service.requestBatchTrash({ ...ctx, reviewId, messageIds, startImmediately }), { code: 'GMAIL_REVIEW_INVALID_REQUEST' });
+    }
   }
   for (const identity of [{ ownerId: 'other' }, { accountId: 'other' }]) {
     await assert.rejects(f.service.requestBatchTrash({ ...ctx, ...identity, reviewId, messageIds: ['m1'] }), { code: 'GMAIL_REVIEW_EXPIRED' });

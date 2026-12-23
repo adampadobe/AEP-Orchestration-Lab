@@ -10,9 +10,22 @@ const { createGmailCredentialStore } = require('../gmailCredentialStore');
 function memoryDb() {
   const docs = new Map();
   let queue = Promise.resolve();
+  const collection = (path, filters = [], direction = 'asc', size = Infinity) => ({
+    doc: (id) => ref(`${path}/${id}`),
+    where: (field, op, value) => collection(path, [...filters, [field, op, value]], direction, size),
+    orderBy: (_, value) => collection(path, filters, value, size),
+    limit: (value) => collection(path, filters, direction, value),
+    async get() {
+      const entries = [...docs.entries()].filter(([key, value]) => key.startsWith(`${path}/`) &&
+        !key.slice(path.length + 1).includes('/') && filters.every(([field, op, bound]) =>
+          op === '>=' ? value[field] >= bound : value[field] < bound));
+      entries.sort((a, b) => direction === 'desc' ? b[1].at.localeCompare(a[1].at) : a[1].at.localeCompare(b[1].at));
+      return { docs: entries.slice(0, size).map(([key]) => snapshot(key)) };
+    },
+  });
   const ref = (path) => ({
     path,
-    collection: (name) => ({ doc: (id) => ref(`${path}/${name}/${id}`) }),
+    collection: (name) => collection(`${path}/${name}`),
     async get() { return snapshot(path); },
   });
   const snapshot = (path) => ({
@@ -21,7 +34,7 @@ function memoryDb() {
   });
   return {
     docs,
-    collection: (name) => ({ doc: (id) => ref(`${name}/${id}`) }),
+    collection: (name) => collection(name),
     runTransaction(fn) {
       const execute = async () => {
         const writes = [];
@@ -84,6 +97,40 @@ test('default is paused, owners isolated, and config validated', async () => {
     { maxMessages: 51 }, { queryWindowHours: 0 }, { delayMs: -1 }, { intervalMinutes: 0 }, { extra: true }]) {
     assert.throws(() => validateGmailSchedulerConfig(invalid), { code: 'GMAIL_SCHEDULER_INVALID_CONFIG' });
   }
+});
+
+test('run archive is owner-scoped, bounded and contains only aggregate outcomes', async () => {
+  const { scheduler, db } = fixture();
+  await configureAndStart(scheduler, 'owner-a');
+  assert.equal((await scheduler.run('owner-a')).status, 'completed');
+  const result = await scheduler.getHistory('owner-a', 2026, 12);
+  assert.equal(result.entries.length, 1);
+  assert.equal(result.entries[0].status, 'completed');
+  assert.equal(result.entries[0].counts.examined, 1);
+  assert.doesNotMatch(JSON.stringify(result), /secret-message-id|owner-a/);
+  assert.equal((await scheduler.getHistory('owner-b', 2026, 12)).entries.length, 0);
+  assert.equal((await scheduler.getHistory('owner-a', 2026, 10)).entries.length, 0);
+  await assert.rejects(() => scheduler.getHistory('owner-a', 2026, 13), { code: 'GMAIL_SCHEDULER_INVALID_HISTORY' });
+  const archivePath = [...db.docs.keys()].find((key) => key.includes('/runs/')).split('/runs/')[0];
+  for (let i = 0; i < 501; i++) {
+    db.docs.set(`${archivePath}/runs/test-${i}`, { at: '2026-12-10T00:00:00.000Z', event: 'run', runType: 'scheduled', status: 'completed' });
+  }
+  const limited = await scheduler.getHistory('owner-a', 2026, 12);
+  assert.equal(limited.entries.length, 500);
+  assert.equal(limited.incomplete, true);
+});
+
+test('sample archive persists only validated aggregate counts for the owner', async () => {
+  const { scheduler } = fixture();
+  const counts = { examined: 2, unsupported: 1, clickCandidates: 3, clickSelected: 1,
+    unsubscribeCandidates: 2, unsubscribeSelected: 0 };
+  await scheduler.recordSample('owner-a', 'incomplete', counts);
+  const result = await scheduler.getHistory('owner-a', 2026, 12);
+  assert.deepEqual(result.entries[0], { at: '2026-12-07T12:00:00.000Z', event: 'run',
+    runType: 'sample', status: 'incomplete', counts });
+  assert.equal((await scheduler.getHistory('owner-b', 2026, 12)).entries.length, 0);
+  await assert.rejects(() => scheduler.recordSample('owner-a', 'complete', { ...counts, url: 'secret' }),
+    { code: 'GMAIL_SCHEDULER_INVALID_SAMPLE' });
 });
 
 test('start requires a completed preview for the exact current revision', async () => {
@@ -293,7 +340,7 @@ test('per-link decisions including skips persist across concurrent runs and rate
   const store = createGmailSchedulerStore(db);
   let time = new Date('2026-12-07T12:00:00Z');
   let samples = 0;
-  const values = [0.1, 0.9, 0.2];
+  const values = [0.1, 0.9, 0.2, 0.8];
   const executed = [];
   const scheduler = createGmailScheduler({
     store, clock: () => time, random: () => { assert.ok(samples < values.length); return values[samples++]; },
@@ -312,12 +359,12 @@ test('per-link decisions including skips persist across concurrent runs and rate
   assert.deepEqual(results.map((r) => r.status).sort(), ['busy', 'completed']);
   const done = results.find((r) => r.status === 'completed');
   assert.equal(done.counts.http_2xx, 2);
-  assert.equal(done.counts.skipped, 1);
+  assert.equal(done.counts.skipped, 2);
   assert.deepEqual(executed.map((entry) => entry.id), ['1'.repeat(64), '3'.repeat(64)]);
   time = new Date('2026-12-07T12:15:00Z');
   await configureAndStart(scheduler, 'owner', { ...enabled, clickProbability: 1, unsubscribeProbability: 0 });
-  assert.equal((await scheduler.run('owner')).counts.duplicate, 3);
-  assert.equal(samples, 3);
+  assert.equal((await scheduler.run('owner')).counts.duplicate, 4);
+  assert.equal(samples, 4);
   assert.equal(executed.length, 2);
   assert.ok(!JSON.stringify([...db.docs]).includes('https://'));
 });
@@ -332,6 +379,19 @@ test('reservations atomically persist skips and never resample existing decision
     0, () => { samples++; return 0.5; });
   assert.deepEqual((await Promise.all([reserve(), reserve()])).map((r) => r.status).sort(), ['duplicate', 'skipped']);
   assert.equal(samples, 1);
+});
+
+test('legacy unsubscribe decisions prevent per-link retries and new links honor 0% and 100%', async () => {
+  const { scheduler, store } = fixture();
+  await configureAndStart(scheduler, 'owner');
+  const now = new Date('2026-12-07T12:00:00Z');
+  const { lease } = await store.claim('owner', now);
+  assert.equal((await store.reserve('owner', lease, 'old', 'unsubscribe', now, undefined, 0, () => 0.5)).status, 'skipped');
+  for (const id of ['a'.repeat(64), 'b'.repeat(64)]) {
+    assert.equal((await store.reserve('owner', lease, 'old', 'unsubscribe', now, id, 1, () => 0.5)).status, 'duplicate');
+  }
+  assert.equal((await store.reserve('owner', lease, 'new', 'unsubscribe', now, 'a'.repeat(64), 0, () => 0.5)).status, 'skipped');
+  assert.equal((await store.reserve('owner', lease, 'new', 'unsubscribe', now, 'b'.repeat(64), 1, () => 0.5)).status, 'reserved');
 });
 
 test('overlapping runs use one lease and changed configuration stops the next action', async () => {
@@ -364,6 +424,24 @@ test('unknown outcome pauses and cannot be restarted or repeated', async () => {
   await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_ATTENTION_REQUIRED' });
   assert.equal(calls, 1);
   assert.ok(!JSON.stringify(logs).includes('sensitive'));
+  const history = (await scheduler.getConfig('a')).history;
+  assert.equal(history.at(-1).event, 'run');
+  assert.equal(history.at(-1).status, 'unknown');
+  assert.equal(history.at(-1).counts.examined, 1);
+  assert.ok(!JSON.stringify(history).includes('sensitive'));
+});
+
+test('completed attempts persist sanitized counts without message identifiers', async () => {
+  const { scheduler } = fixture();
+  await configureAndStart(scheduler, 'a', { ...enabled, unsubscribeProbability: 0 });
+  await scheduler.run('a');
+  const entry = (await scheduler.getConfig('a')).history.at(-1);
+  assert.equal(entry.event, 'run');
+  assert.equal(entry.runType, 'scheduled');
+  assert.equal(entry.status, 'completed');
+  assert.equal(entry.counts.http_2xx, 1);
+  assert.equal(entry.counts.skipped, 1);
+  assert.ok(!JSON.stringify(entry).includes('secret-message-id'));
 });
 
 test('only observed 2xx is counted, while non-2xx or legacy completed outcomes pause', async () => {
@@ -437,6 +515,16 @@ test('read approval, action approval, and malformed results pause rather than su
     assert.equal((await scheduler.run('a')).status, expected);
     assert.equal((await scheduler.getConfig('a')).blocked, true);
   }
+});
+
+test('incomplete message listings stop before any link action and are recorded distinctly', async () => {
+  const { scheduler, calls } = fixture({
+    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: true }),
+  });
+  await configureAndStart(scheduler, 'a');
+  assert.equal((await scheduler.run('a')).status, 'incomplete');
+  assert.equal((await scheduler.getConfig('a')).history.at(-1).status, 'incomplete');
+  assert.equal(calls.length, 0);
 });
 
 test('schedule honors timezone and bounds, including day and end-exclusive minute', async () => {

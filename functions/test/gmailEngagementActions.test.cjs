@@ -49,6 +49,23 @@ test('preserves Google approval requirements and does not execute links during l
   assert.equal(f.links.length, 0);
 });
 
+test('simulation reads keep the same credential binding for list and link inspection', async () => {
+  const bindings = [];
+  const service = createGmailEngagementActions({
+    clock: () => now,
+    createClient: async (ownerId, accountId) => {
+      bindings.push([ownerId, accountId]);
+      return { callTool: async (name) => name === 'search_threads'
+        ? complete({ threads: [] })
+        : complete({ id: 'm', labelIds: ['INBOX'], htmlBody: '<a href="https://example.test/a">Read more</a>' }) };
+    },
+    executeLink: async () => { throw new Error('must not execute'); },
+  });
+  await service.listMessages({ ownerId: 'owner', accountId: 'binding', queryWindowHours: 24, maxMessages: 10 });
+  await service.candidates({ ownerId: 'owner', accountId: 'binding', messageId: 'm' });
+  assert.deepEqual(bindings, [['owner', 'binding'], ['owner', 'binding']]);
+});
+
 test('rechecks the message before executing one matching link', async () => {
   const f = fixture([
     complete({ id: 'm', labelIds: ['INBOX'], htmlBody: '<a href="https://example.test/a">Read more</a><a href="https://example.test/u">Unsubscribe</a>' }),
@@ -89,6 +106,18 @@ test('paginates threads, deduplicates messages and reports incomplete results', 
   assert.equal(result.incomplete, true);
   assert.equal(f.calls[3].args.pageToken, 'next');
   assert.equal(f.calls.filter((call) => call.name === 'get_message').length, 2);
+});
+
+test('reaching the requested message limit is not an incomplete provider response', async () => {
+  const f = fixture([
+    complete({ threads: [{ id: 'a' }], nextPageToken: 'next' }),
+    complete({ messages: [{ id: 'm' }, { id: 'n' }] }),
+    complete({ id: 'm', date: '2026-12-07T09:00:00Z', labelIds: ['INBOX'] }),
+  ]);
+  const result = await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 1 });
+  assert.deepEqual(result.messages.map((message) => message.id), ['m']);
+  assert.equal(result.incomplete, false);
+  assert.equal(f.calls.length, 3);
 });
 
 test('does not execute a link when individual message approval is required', async () => {
