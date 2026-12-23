@@ -9,9 +9,9 @@ the pilot does not provide an in-app way to do so.
 The simulator must start paused and requires a fresh preview before starting.
 Google may request approval for reads. The preview does not yet support
 continuing an approval-required read; it must not treat one as a completed
-preview. In the review flow, an explicit server-side confirmation covers only
-the selected batch of already-read inbox messages. Each message is rechecked
-before Trash, and any additional Google approval is presented separately.
+preview. In the review flow, selecting messages and choosing **Move to Trash**
+starts only that batch of already-read inbox messages. Each message is rechecked
+before Trash, and any Google connector approval is presented separately.
 Processing stops on denial, stale eligibility, errors, or an unknown outcome.
 It never automatically grants Google approval or deletes messages permanently.
 The read-message review displays available To, Cc and Bcc header addresses.
@@ -22,11 +22,12 @@ operation must not be blindly retried. A slow review page fails closed before
 the Function deadline; refresh the review if this occurs.
 
 The dormant scheduler considers messages from
-`@demoemea-ajo.dev.cjmadobe.com`. It records a single click decision per message
-and link and one separate unsubscribe decision per message; both probabilities
-default to 0%. Recorded decisions, including skips, remain fixed across later
-runs and configuration changes. Existing legacy action records also prevent
-repeat actions. These settings do not enable the scheduler or prove that a
+`@demoemea-ajo.dev.cjmadobe.com`. It records a separate decision for each
+eligible link, using the click or unsubscribe probability as appropriate; both
+probabilities default to 0%. Recorded decisions, including skips, remain fixed
+across later runs and configuration changes. Older message-level unsubscribe
+records block all unsubscribe links for that message to avoid repeat actions.
+These settings do not enable the scheduler or prove that a
 message's sender or destination is safe. A successful HTTP response is recorded
 as such, not as verified engagement or changed consent.
 
@@ -37,6 +38,29 @@ scheduled link execution until the user chooses a policy compatible with the
 requirement not to automate purchases and that policy is implemented and
 verified. A successful HTTP response alone does not confirm an AJO click or an
 unsubscribe.
+
+The optional **Sample link decisions** control reads full content for up to
+10 matching messages and samples each eligible link using the saved
+probabilities. It follows no links, changes no mail and does not establish an
+open, click or unsubscribe. Sample decisions are temporary and do not reserve
+or override actual future scheduler decisions. Google may require read approval;
+the control stops and reports partial results instead of answering on the
+user's behalf. Only aggregate counts and the outcome are saved, not message
+content, identifiers or links. The immediate result temporarily displays each
+inspected message's subject, sender and selected counts; these details are not
+stored in the history and are cleared on sign-out. Failures after sampling starts are recorded
+when the archive is available; preflight failures, interruptions and archive
+write failures may not appear.
+
+The history calendar reads an owner-scoped archive of sanitized scheduled
+attempts and explicitly labeled samples, grouped in the configured time zone. Archive writes and run status
+updates are atomic. Timestamps are completion or interruption-detection times,
+not scheduled start times. Attempts predating the archive are not migrated and
+may be missing. Each month query returns at most 500 records and discloses
+truncation; the range includes two days on either side for time-zone boundaries.
+Manual and batch engagement runs are not implemented. No mock activity is
+displayed. The calendar does not mean scheduling is enabled. An incomplete
+provider listing stops a dormant scheduler attempt rather than reporting completion.
 
 ## Proposed link-safety policy (not implemented)
 

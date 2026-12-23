@@ -6,12 +6,12 @@ const { MAX_BATCH_MESSAGES } = require('./gmailReview');
 
 const CALLBACK_PATH = '/profile-viewer/gmail-engagement.html';
 const FIELDS = Object.freeze({
-  status: [], start_oauth: [], finish_oauth: ['code', 'state', 'verifier'],
-  disconnect: [], configure: ['config'], preview: [], start: [], pause: [],
+  status: [], history: ['year', 'month'], start_oauth: [], finish_oauth: ['code', 'state', 'verifier'],
+  disconnect: [], configure: ['config'], preview: [], simulate_preview: [], start: [], pause: [],
   reconcile_credential: ['acknowledgeReconciliation'],
   recover: ['acknowledgeUnknownOutcomes'], list_review: ['pageToken'],
   request_trash: ['reviewId', 'messageId'],
-  request_batch_trash: ['reviewId', 'messageIds'],
+  request_batch_trash: ['reviewId', 'messageIds', 'startImmediately'],
   continue_batch_trash: ['reviewId', 'continuationId'],
   batch_trash_status: ['reviewId'],
   respond_approval: ['reviewId', 'approvalId', 'inputResponses'],
@@ -34,6 +34,7 @@ const ERROR_STATUS = Object.freeze({
   GMAIL_SCHEDULER_PREVIEW_STALE: 409, GMAIL_SCHEDULER_ATTENTION_REQUIRED: 409,
   GMAIL_SCHEDULER_START_UNAVAILABLE: 409, GMAIL_SCHEDULER_ACK_REQUIRED: 400,
   GMAIL_SCHEDULER_RECOVERY_UNAVAILABLE: 409,
+  GMAIL_SCHEDULER_INVALID_HISTORY: 400,
   GMAIL_SCHEDULER_CREDENTIAL_TRANSITION: 409,
   GMAIL_REVIEW_INVALID_REQUEST: 400, GMAIL_REVIEW_INVALID_RESPONSE: 400,
   GMAIL_REVIEW_EXPIRED: 409, GMAIL_REVIEW_CHANGED: 409, GMAIL_REVIEW_BUSY: 409,
@@ -54,6 +55,9 @@ function validateBody(body) {
   if (!object(body) || !Object.hasOwn(FIELDS, body.action) ||
       !keys(body, ['action', ...FIELDS[body.action]])) return false;
   switch (body.action) {
+    case 'history':
+      return Number.isInteger(body.year) && body.year >= 1970 && body.year <= 9998 &&
+        Number.isInteger(body.month) && body.month >= 1 && body.month <= 12;
     case 'finish_oauth':
       return text(body.code, 4096) && text(body.state, 200) &&
         typeof body.verifier === 'string' && /^[A-Za-z0-9_-]{43}$/.test(body.verifier);
@@ -70,7 +74,8 @@ function validateBody(body) {
     case 'request_batch_trash':
       return id(body.reviewId) && Array.isArray(body.messageIds) && body.messageIds.length > 0 &&
         body.messageIds.length <= MAX_BATCH_MESSAGES && body.messageIds.every(id) &&
-        new Set(body.messageIds).size === body.messageIds.length;
+        new Set(body.messageIds).size === body.messageIds.length &&
+        (body.startImmediately === undefined || body.startImmediately === true);
     case 'continue_batch_trash':
       return id(body.reviewId) && id(body.continuationId);
     case 'batch_trash_status':
@@ -208,14 +213,52 @@ function safeSchedule(state) {
   safe.trace = (Array.isArray(state.history) ? state.history : []).slice(-30).map((entry) => {
     const out = {};
     if (!object(entry)) return out;
-    if (['paused', 'recovered', 'completed', 'started', 'configured', 'previewed'].includes(entry.event)) out.event = entry.event;
+    if (['paused', 'recovered', 'completed', 'started', 'configured', 'previewed', 'run'].includes(entry.event)) out.event = entry.event;
+    if (entry.event === 'run' && entry.runType === 'scheduled') out.runType = entry.runType;
+    if (entry.event === 'run' && ['completed', 'stopped', 'interrupted', 'approval_required',
+      'list_failed', 'incomplete', 'http_non_2xx', 'unknown', 'internal_error'].includes(entry.status)) out.status = entry.status;
     if (typeof entry.at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(entry.at)) out.timestamp = entry.at;
     for (const key of ['count', 'processed', 'completed', 'failed']) {
       if (Number.isSafeInteger(entry[key]) && entry[key] >= 0) out[key] = entry[key];
     }
+    if (entry.event === 'run' && object(entry.counts)) {
+      out.counts = {};
+      for (const key of ['examined', 'http_2xx', 'unsupported', 'duplicate', 'skipped']) {
+        if (Number.isSafeInteger(entry.counts[key]) && entry.counts[key] >= 0) out.counts[key] = entry.counts[key];
+      }
+    }
     return out;
   }).filter((entry) => Object.keys(entry).length);
   return safe;
+}
+
+function safeHistory(result) {
+  const statuses = ['complete', 'completed', 'failed', 'stopped', 'interrupted', 'approval_required', 'list_failed',
+    'incomplete', 'http_non_2xx', 'unknown', 'internal_error'];
+  if (!object(result) || !Array.isArray(result.entries) || result.entries.length > 500 ||
+      typeof result.incomplete !== 'boolean') invalidResult();
+  return {
+    entries: result.entries.map((entry) => {
+      if (!object(entry) || entry.event !== 'run' || !['scheduled', 'sample'].includes(entry.runType) ||
+          !statuses.includes(entry.status) || typeof entry.at !== 'string' ||
+          !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(entry.at) ||
+          !Number.isFinite(Date.parse(entry.at))) invalidResult();
+      const out = { event: 'run', runType: entry.runType, status: entry.status, timestamp: entry.at };
+      if (entry.counts !== undefined) {
+        if (!object(entry.counts)) invalidResult();
+        out.counts = {};
+        for (const key of ['examined', 'http_2xx', 'unsupported', 'duplicate', 'skipped',
+          'clickCandidates', 'clickSelected', 'unsubscribeCandidates', 'unsubscribeSelected']) {
+          if (entry.counts[key] !== undefined) {
+            if (!Number.isSafeInteger(entry.counts[key]) || entry.counts[key] < 0) invalidResult();
+            out.counts[key] = entry.counts[key];
+          }
+        }
+      }
+      return out;
+    }),
+    incomplete: result.incomplete,
+  };
 }
 
 /**
@@ -232,7 +275,7 @@ function safeSchedule(state) {
  * A failed credential transition intentionally stays gated. Integration must
  * securely retain/recover the transition ID, never log or return it to clients.
  */
-function createGmailEngagementHandler({ getConfig, verifyToken, credentials, connection, scheduler, actions, review, log = console } = {}) {
+function createGmailEngagementHandler({ getConfig, verifyToken, credentials, connection, scheduler, actions, review, log = console, random = Math.random } = {}) {
   async function call(service, name, ...args) {
     if (typeof service?.[name] !== 'function') fail('CONFIGURATION_REQUIRED');
     return service[name](...args);
@@ -310,6 +353,9 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
             ...safeSchedule(await call(scheduler, 'getConfig', ownerId)) };
           break;
         }
+        case 'history':
+          result = safeHistory(await call(scheduler, 'getHistory', ownerId, body.year, body.month));
+          break;
         case 'start_oauth': {
             await invalidate();
             const before = await call(scheduler, 'beginPreview', ownerId);
@@ -379,6 +425,62 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           }
           break;
         }
+        case 'simulate_preview': {
+          const binding = await account();
+          const snapshot = await call(scheduler, 'beginPreview', ownerId);
+          if (!object(snapshot?.config) || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0) invalidResult();
+          const settings = validateGmailSchedulerConfig(snapshot?.config);
+          if (settings.enabled) fail('GMAIL_SCHEDULER_PAUSE_REQUIRED');
+          const limit = Math.min(settings.maxMessages, 10);
+          const counts = { examined: 0, unsupported: 0, clickCandidates: 0, clickSelected: 0,
+            unsubscribeCandidates: 0, unsubscribeSelected: 0 };
+          const sampleMessages = [];
+          let state = 'complete', failure = null;
+          try {
+            const listing = await call(actions, 'listMessages', {
+              ...binding, queryWindowHours: settings.queryWindowHours, maxMessages: limit,
+            });
+            if (listing?.status === 'approval_required') state = 'approval_required';
+            else {
+              if (listing?.status !== 'complete' || typeof listing.incomplete !== 'boolean') invalidResult();
+              const items = messages(listing.messages, limit);
+              if (listing.incomplete) state = 'incomplete';
+              for (const item of items) {
+                const candidates = await call(actions, 'candidates', { ...binding, messageId: item.id });
+                if (candidates?.status === 'approval_required') { state = 'approval_required'; break; }
+                const detail = { subject: item.subject || '', sender: item.sender || '', status: 'inspected',
+                  clickCandidates: 0, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0 };
+                if (candidates?.status === 'unsupported') {
+                  counts.unsupported++; state = 'incomplete'; detail.status = 'unsupported'; sampleMessages.push(detail); continue;
+                }
+                if (candidates?.status !== 'complete' || !Array.isArray(candidates.links) ||
+                    candidates.links.length > 50 || candidates.links.some((link) =>
+                      !object(link) || !['click', 'unsubscribe'].includes(link.kind) ||
+                      typeof link.id !== 'string' || !/^[0-9a-f]{64}$/.test(link.id)) ||
+                    new Set(candidates.links.map((link) => link.id)).size !== candidates.links.length) invalidResult();
+                counts.examined++;
+                for (const link of candidates.links) {
+                  const sample = random();
+                  if (!Number.isFinite(sample) || sample < 0 || sample >= 1) invalidResult();
+                  const prefix = link.kind === 'click' ? 'click' : 'unsubscribe';
+                  counts[prefix + 'Candidates']++;
+                  detail[prefix + 'Candidates']++;
+                  if (sample < settings[prefix + 'Probability']) {
+                    counts[prefix + 'Selected']++;
+                    detail[prefix + 'Selected']++;
+                  }
+                }
+                sampleMessages.push(detail);
+              }
+            }
+          } catch (error) {
+            state = 'failed'; failure = error;
+          }
+          await call(scheduler, 'recordSample', ownerId, state, counts);
+          if (failure) throw failure;
+          result = { status: state, counts, messages: sampleMessages, limit };
+          break;
+        }
         case 'start':
           await account();
           if ((await call(scheduler, 'start', ownerId))?.status !== 'started') invalidResult();
@@ -407,6 +509,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
         case 'request_batch_trash':
           result = reviewResult(await call(review, 'requestBatchTrash', {
             ...await account(), reviewId: body.reviewId, messageIds: [...body.messageIds],
+            ...(body.startImmediately === true ? { startImmediately: true } : {}),
           }));
           break;
         case 'continue_batch_trash':

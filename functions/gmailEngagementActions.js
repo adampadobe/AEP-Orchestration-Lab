@@ -46,7 +46,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     return message.labelIds.includes('INBOX') && time >= cutoff && time <= upperBound;
   }
 
-  async function listMessages({ ownerId, queryWindowHours, maxMessages }) {
+  async function listMessages({ ownerId, accountId, queryWindowHours, maxMessages }) {
     if (typeof ownerId !== 'string' || !ownerId ||
         !Number.isInteger(queryWindowHours) || queryWindowHours < 1 || queryWindowHours > 168 ||
         !Number.isInteger(maxMessages) || maxMessages < 1 || maxMessages > 50) {
@@ -55,7 +55,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     const current = clock().getTime();
     if (!Number.isFinite(current)) throw failure('GMAIL_ENGAGEMENT_INVALID_TIME');
     const cutoff = current - queryWindowHours * 3600000;
-    const client = await createClient(ownerId);
+    const client = await createClient(ownerId, accountId);
     const messages = [];
     const seenMessages = new Set();
     const seenPages = new Set();
@@ -106,7 +106,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
               sender: typeof metadata.sender === 'string' ? metadata.sender : '',
               date: metadata.date,
             });
-            if (messages.length === maxMessages) break;
+            if (messages.length === maxMessages) return { status: 'complete', messages, incomplete };
           }
         }
         if (messages.length === maxMessages) break;
@@ -119,12 +119,12 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     return { status: 'complete', messages, incomplete: true };
   }
 
-  async function candidates({ ownerId, messageId }) {
+  async function candidates({ ownerId, accountId, messageId }) {
     if (typeof ownerId !== 'string' || !ownerId || typeof messageId !== 'string' ||
         !messageId || messageId.length > 256) {
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
-    const client = await createClient(ownerId);
+    const client = await createClient(ownerId, accountId);
     const message = await read(client, 'get_message', { messageId, messageFormat: 'FULL_CONTENT' });
     if (message.status !== 'complete') return message;
     const data = message.data;

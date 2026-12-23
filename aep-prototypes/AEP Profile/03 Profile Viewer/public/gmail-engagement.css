@@ -44,6 +44,33 @@
 .gmail-engagement-page { color-scheme: light; }
 html[data-aep-theme="dark"] .gmail-engagement-page { color-scheme: dark; }
 .gmail-engagement-panel .gmail-feedback:not(:empty) { padding: .75rem 1rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); background: var(--dash-surface-alt); color: var(--dash-text); overflow-wrap: anywhere; }
+.gmail-history-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.gmail-history-heading .btn { min-inline-size: 48px; }
+.gmail-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
+.gmail-calendar-day, .gmail-calendar-weekday { padding: .5rem; text-align: center; }
+.gmail-calendar-weekday { color: var(--dash-text-secondary); font-size: .75rem; font-weight: 600; }
+.gmail-calendar-day { min-block-size: 4rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); background: var(--dash-surface-alt); }
+.gmail-calendar-day.is-outside { opacity: .55; }
+.gmail-calendar-day > span { display: block; font-size: .75rem; overflow-wrap: anywhere; }
+.gmail-calendar-legend { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-block: .75rem; color: var(--dash-text-secondary); font-size: .8rem; }
+.gmail-calendar-legend > span { display: inline-flex; align-items: center; gap: .35rem; }
+.gmail-calendar-markers { display: flex; flex-wrap: wrap; justify-content: center; }
+.gmail-calendar-marker { position: relative; display: inline-flex; }
+.gmail-calendar-marker:focus-within, .gmail-calendar-marker:hover { z-index: 2; }
+.gmail-engagement-page .gmail-calendar-dot { display: grid; place-items: center; inline-size: 24px; block-size: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.gmail-calendar-dot::before, .gmail-legend-dot { content: ''; display: block; box-sizing: border-box; inline-size: 12px; block-size: 12px; border: 2px solid currentColor; border-radius: 50%; background: currentColor; }
+.gmail-calendar-dot.is-complete, .gmail-legend-dot.is-complete { color: var(--dash-success-text); }
+.gmail-calendar-dot.is-failed, .gmail-legend-dot.is-failed { color: var(--dash-error-text); }
+.gmail-calendar-dot.is-failed::before, .gmail-legend-dot.is-failed { border-style: dashed; }
+.gmail-calendar-dot.is-attention, .gmail-legend-dot.is-attention { color: var(--dash-warning-text); }
+.gmail-calendar-dot.is-attention::before, .gmail-legend-dot.is-attention { background: transparent; }
+.gmail-legend-dot.is-upcoming { color: var(--dash-blue); }
+.gmail-calendar-tooltip { position: absolute; inset-block-end: 100%; inset-inline-start: 0; inline-size: max-content; max-inline-size: min(18rem, calc(100vw - 3rem)); padding: .75rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); background: var(--dash-surface); color: var(--dash-text); box-shadow: var(--dash-shadow); font-size: .8rem; line-height: 1.5; text-align: start; white-space: pre-line; overflow-wrap: anywhere; }
+.gmail-calendar-marker.is-right .gmail-calendar-tooltip { inset-inline-start: auto; inset-inline-end: 0; }
+.gmail-history-complete { color: var(--dash-success-text); }
+.gmail-history-failed { color: var(--dash-error-text); }
+.gmail-history-attention { color: var(--dash-warning-text); }
+.gmail-history-outcome { color: var(--dash-text-secondary); }
 .gmail-engagement-page .gmail-mailbox { padding: 0; overflow: hidden; }
 .gmail-mailbox-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 1.5rem 0; }
 .gmail-mailbox-heading h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block-end: .5rem; }
@@ -98,4 +125,6 @@ html[data-aep-theme="dark"] .gmail-engagement-page { color-scheme: dark; }
   .gmail-engagement-page .gmail-trash-button { margin-inline-start: 0; inline-size: 100%; }
   #gmail-approval, #gmail-batch-summary { margin-inline: 1rem; }
   .gmail-grid { grid-template-columns: minmax(0, 1fr); }
+  .gmail-calendar-day, .gmail-calendar-weekday { padding: .25rem .1rem; }
+  .gmail-calendar-day { min-block-size: 3.5rem; }
 }

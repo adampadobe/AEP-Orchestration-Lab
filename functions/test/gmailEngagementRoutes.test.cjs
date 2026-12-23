@@ -16,9 +16,9 @@ const CLAIMS = {
   firebase: { sign_in_provider: 'google.com' },
 };
 const INPUTS = {
-  status: {}, start_oauth: {}, finish_oauth: { code: 'oauth-code', state: 'oauth-state', verifier: 'v'.repeat(43) },
+  status: {}, history: { year: 2026, month: 12 }, start_oauth: {}, finish_oauth: { code: 'oauth-code', state: 'oauth-state', verifier: 'v'.repeat(43) },
   disconnect: {}, configure: { config: { ...DEFAULT_CONFIG, days: [...DEFAULT_CONFIG.days] } },
-  preview: {}, start: {}, pause: {}, recover: { acknowledgeUnknownOutcomes: true },
+  preview: {}, simulate_preview: {}, start: {}, pause: {}, recover: { acknowledgeUnknownOutcomes: true },
   reconcile_credential: { acknowledgeReconciliation: true },
   list_review: {}, request_trash: { reviewId: 'review-id', messageId: 'message-id' },
   request_batch_trash: { reviewId: 'review-id', messageIds: ['message-id'] },
@@ -52,6 +52,8 @@ function harness(overrides = {}) {
       complete: record('connection.complete', () => ({ status: 'connected', refreshToken: SECRET })),
     },
     scheduler: {
+      getHistory: record('schedule.history', () => ({ entries: [], incomplete: false })),
+      recordSample: record('schedule.recordSample'),
       getConfig: record('schedule.get', () => ({
         config: state.config, blocked: state.blocked, previewReady: state.previewReady,
         credentialTransitionActive: state.gate !== null,
@@ -91,6 +93,7 @@ function harness(overrides = {}) {
         status: 'complete', messages: [{ id: 'message-id', subject: 'Hello', sender: 'sender@example.test', date: '2026-12-07', body: SECRET, html: SECRET, url: SECRET }],
         incomplete: false, accessToken: SECRET,
       })),
+      candidates: record('actions.candidates', () => ({ status: 'complete', links: [] })),
       execute: record('actions.execute'),
     },
     review: {
@@ -154,6 +157,103 @@ test('status projects only safe fields; verifies revocation and never starts or 
   assert.deepEqual(h.calls.map((c) => c[0]), ['verify', 'credential.status', 'schedule.get']);
   assert.deepEqual(h.calls[0], ['verify', SECRET, true]);
   assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
+});
+
+test('status exposes only allowlisted run outcomes and aggregate counts', async () => {
+  const h = harness();
+  h.deps.scheduler.getConfig = async () => ({
+    config: { ...DEFAULT_CONFIG }, blocked: false, previewReady: false,
+    history: [{ event: 'run', runType: 'scheduled', status: 'unknown',
+      at: '2026-12-07T12:00:00.000Z', counts: { examined: 2, skipped: 1, url: SECRET }, body: SECRET }],
+  });
+  const res = await h.request();
+  assert.deepEqual(res.body.trace, [{ event: 'run', runType: 'scheduled', status: 'unknown',
+    timestamp: '2026-12-07T12:00:00.000Z', counts: { examined: 2, skipped: 1 } }]);
+  assert.ok(!JSON.stringify(res.body).includes(SECRET));
+});
+
+test('history validates the month and projects only owner-scoped sanitized records', async () => {
+  const h = harness();
+  h.deps.scheduler.getHistory = h.record('schedule.history', () => ({
+    entries: [{ at: '2026-12-07T12:00:00.000Z', event: 'run', runType: 'scheduled', status: 'completed',
+      body: SECRET, counts: { examined: 2, url: SECRET } }], incomplete: true,
+  }));
+  const res = await h.request('history');
+  assert.equal(res.httpStatus, 200);
+  assert.deepEqual(res.body.entries, [{ timestamp: '2026-12-07T12:00:00.000Z', event: 'run',
+    runType: 'scheduled', status: 'completed', counts: { examined: 2 } }]);
+  assert.equal(res.body.incomplete, true);
+  assert.deepEqual(h.calls.find((call) => call[0] === 'schedule.history'), ['schedule.history', CONFIG.ownerUid, 2026, 12]);
+  assert.ok(!JSON.stringify(res.body).includes(SECRET));
+  safeFailure(await h.request('history', { year: 2026, month: 13 }), 400, 'INVALID_REQUEST');
+});
+
+test('history labels hypothetical samples separately from scheduled engagement', async () => {
+  const h = harness();
+  h.deps.scheduler.getHistory = h.record('schedule.history', () => ({
+    entries: [{ at: '2026-12-07T12:00:00.000Z', event: 'run', runType: 'sample', status: 'complete',
+      counts: { examined: 1, clickCandidates: 2, clickSelected: 1, unsubscribeCandidates: 1, unsubscribeSelected: 0 } }],
+    incomplete: false,
+  }));
+  const res = await h.request('history');
+  assert.equal(res.body.entries[0].runType, 'sample');
+  assert.equal(res.body.entries[0].counts.clickSelected, 1);
+});
+
+test('sample uses independent link probabilities without executing or returning links', async () => {
+  const h = harness();
+  h.state.config = { ...DEFAULT_CONFIG, clickProbability: 0, unsubscribeProbability: 1 };
+  h.deps.actions.candidates = h.record('actions.candidates', () => ({ status: 'complete', links: [
+    { kind: 'click', id: 'a'.repeat(64), url: SECRET }, { kind: 'click', id: 'b'.repeat(64) },
+    { kind: 'unsubscribe', id: 'c'.repeat(64) }, { kind: 'unsubscribe', id: 'd'.repeat(64) },
+  ] }));
+  const res = await h.request('simulate_preview');
+  assert.equal(res.httpStatus, 200);
+  assert.deepEqual(res.body.counts, { examined: 1, unsupported: 0, clickCandidates: 2, clickSelected: 0,
+    unsubscribeCandidates: 2, unsubscribeSelected: 2 });
+  assert.deepEqual(res.body.messages, [{ subject: 'Hello', sender: 'sender@example.test', status: 'inspected',
+    clickCandidates: 2, clickSelected: 0, unsubscribeCandidates: 2, unsubscribeSelected: 2 }]);
+  assert.equal(res.body.status, 'complete');
+  assert.equal(h.calls.some((item) => item[0] === 'actions.execute'), false);
+  assert.equal(h.calls.some((item) => item[0] === 'schedule.mark'), false);
+  assert.equal(h.calls.find((item) => item[0] === 'schedule.recordSample')[2], 'complete');
+  assert.doesNotMatch(JSON.stringify(h.calls.find((item) => item[0] === 'schedule.recordSample')), /Hello|sender@example|message-id|sensitive-refresh/);
+  assert.equal(h.calls.find((item) => item[0] === 'actions.candidates')[1].accountId, ACCOUNT_BINDING);
+  assert.doesNotMatch(JSON.stringify(res.body), /sensitive-refresh|message-id|aaaaaaaa/);
+});
+
+test('a failed sample archive write is reported as an error rather than a saved sample', async () => {
+  const h = harness();
+  h.deps.scheduler.recordSample = async () => { throw error('GMAIL_CREDENTIAL_STORAGE'); };
+  safeFailure(await h.request('simulate_preview'), 503, 'GMAIL_CREDENTIAL_STORAGE');
+});
+
+test('sample reports incomplete and approval-required reads without execution', async () => {
+  for (const status of ['approval_required', 'incomplete', 'unsupported']) {
+    const h = harness();
+    if (status === 'approval_required') h.deps.actions.candidates = h.record('actions.candidates', () => ({ status }));
+    else if (status === 'unsupported') h.deps.actions.candidates = h.record('actions.candidates', () => ({ status }));
+    else h.deps.actions.listMessages = h.record('actions.list', () => ({
+      status: 'complete', messages: [{ id: 'message-id' }], incomplete: true,
+    }));
+    const res = await h.request('simulate_preview');
+    assert.equal(res.body.status, status === 'unsupported' ? 'incomplete' : status);
+    if (status === 'unsupported') assert.deepEqual(res.body.messages, [{ subject: 'Hello', sender: 'sender@example.test',
+      status: 'unsupported', clickCandidates: 0, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0 }]);
+    if (status === 'approval_required') assert.deepEqual(res.body.messages, []);
+    assert.equal(h.calls.some((item) => item[0] === 'actions.execute'), false);
+  }
+});
+
+test('sample read failures are recorded without leaking error content or retrying archive writes', async () => {
+  const h = harness();
+  h.deps.actions.candidates = async () => { throw error('GMAIL_ENGAGEMENT_READ_FAILED'); };
+  const res = await h.request('simulate_preview');
+  safeFailure(res, 502, 'GMAIL_ENGAGEMENT_READ_FAILED');
+  const writes = h.calls.filter((item) => item[0] === 'schedule.recordSample');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0][2], 'failed');
+  assert.doesNotMatch(JSON.stringify(writes), /sensitive-refresh/);
 });
 
 test('wrong method, origin, bearer, content type and configuration fail closed', async () => {
@@ -440,6 +540,11 @@ test('batch route validates selections and projects bounded, consistent results'
   assert.deepEqual(h.calls.find((c) => c[0] === 'review.batch')[1], {
     ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, reviewId: 'review-id', messageIds: ['message-id'],
   });
+  assert.equal((await h.request('request_batch_trash', { ...INPUTS.request_batch_trash, startImmediately: true })).httpStatus, 200);
+  assert.equal(h.calls.filter((c) => c[0] === 'review.batch').at(-1)[1].startImmediately, true);
+  for (const startImmediately of [false, 'true', null]) {
+    safeFailure(await h.request('request_batch_trash', { ...INPUTS.request_batch_trash, startImmediately }), 400, 'INVALID_REQUEST');
+  }
   for (const result of [
     { status: 'batch_complete', results: [] },
     { status: 'batch_complete', results: [{ messageId: 'x', status: 'unknown' }] },

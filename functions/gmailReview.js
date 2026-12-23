@@ -286,10 +286,10 @@ function createGmailReviewService({ client, store, now = Date.now, logger, ttlMs
       return { status: 'approval_required', reviewId: s.id, approvalId, tool: 'trash_message', inputRequests };
     });
   }
-  async function requestBatchTrash({ ownerId, accountId, reviewId, messageIds } = {}) {
+  async function requestBatchTrash({ ownerId, accountId, reviewId, messageIds, startImmediately = false } = {}) {
     principal(ownerId, accountId);
     return store.run({ ownerId, accountId, reviewId }, (s) => {
-      if (s.phase !== 'ready' || s.pending || !Array.isArray(messageIds) ||
+      if (s.phase !== 'ready' || s.pending || typeof startImmediately !== 'boolean' || !Array.isArray(messageIds) ||
           !messageIds.length || messageIds.length > MAX_BATCH_MESSAGES ||
           new Set(messageIds).size !== messageIds.length ||
           messageIds.some((messageId) => typeof messageId !== 'string' || !s.allowed.includes(messageId))) {
@@ -298,6 +298,7 @@ function createGmailReviewService({ client, store, now = Date.now, logger, ttlMs
       s.batchResult = null;
       s.batch = { messageIds: [...messageIds], results: [] };
       s.phase = 'batch';
+      if (startImmediately) return locked(s, () => advanceBatch(s));
       const approvalId = id();
       const inputRequests = { approval_choice: {
         method: 'elicitation/create',

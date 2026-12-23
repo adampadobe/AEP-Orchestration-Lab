@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Gmail engagement – AEP Profile Viewer</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="gmail-engagement.css?v=20261222-navigation">
+  <link rel="stylesheet" href="gmail-engagement.css?v=20261223-calendar-dots">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
   <link rel="stylesheet" href="aep-theme.css?v=20260602">
@@ -22,7 +22,7 @@
         <p><a href="gmail-tools.html" class="btn btn-secondary gmail-back-link" aria-label="Back to Gmail tools" title="Back to Gmail tools"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></a></p>
         <section class="dashboard-hero dashboard-hero--page-banner"><div class="dashboard-hero-inner"><header class="dashboard-hero-header">
           <h2 class="dashboard-hero-title">Gmail inbox</h2>
-          <p class="dashboard-hero-subtitle">Preview safely. Review read mail. Confirm before moving anything to Trash.</p>
+          <p class="dashboard-hero-subtitle">Preview your inbox and move selected read messages to Trash.</p>
         </header></div></section>
         <section class="gmail-engagement-panel" aria-labelledby="connection-heading">
           <h2 id="connection-heading">Connection and status</h2>
@@ -55,7 +55,7 @@
             <div><p class="gmail-eyebrow">Manual cleanup</p><h2 id="review-heading">Review read messages</h2></div>
             <div class="gmail-actions"><button type="button" class="btn" id="gmail-review" disabled>Load read messages</button><button type="button" class="btn" id="gmail-review-next" disabled>Next page</button></div>
           </div>
-          <p id="gmail-review-help">This separate review covers all already-read inbox messages, regardless of sender. Only messages the server has verified as read appear here. Recipient addresses come from message headers and do not identify the connected Gmail account. Select messages on this page, then review the single batch confirmation below. Nothing moves to Trash until you explicitly approve that exact batch. The confirmed batch proceeds sequentially and pauses for any additional Gmail approvals; none are assumed.</p>
+          <p id="gmail-review-help">Select read messages to move them to Trash. This view includes messages from all senders. Recipient headers do not identify the connected Gmail account. Gmail may ask for approval before moving a message.</p>
           <div class="gmail-selection-toolbar" aria-label="Read-message selection">
             <label class="gmail-select-label"><input type="checkbox" id="gmail-select-all" disabled aria-describedby="gmail-review-help"><span>Select this page</span></label>
             <span id="gmail-selection-status" role="status">0 selected</span>
@@ -101,11 +101,18 @@
                     <thead><tr><th scope="col">Action</th><th scope="col">Sampling unit</th><th scope="col">Attempt chance</th><th scope="col">Skip chance</th></tr></thead>
                     <tbody>
                       <tr><th scope="row">Click</th><td>Each eligible link in a message</td><td id="gmail-click-attempt">Not loaded</td><td id="gmail-click-skip">Not loaded</td></tr>
-                      <tr><th scope="row">Unsubscribe</th><td>Each eligible message</td><td id="gmail-unsubscribe-attempt">Not loaded</td><td id="gmail-unsubscribe-skip">Not loaded</td></tr>
+                      <tr><th scope="row">Unsubscribe</th><td>Each eligible link in a message</td><td id="gmail-unsubscribe-attempt">Not loaded</td><td id="gmail-unsubscribe-skip">Not loaded</td></tr>
                     </tbody>
                   </table>
                 </div>
-                <p>Actual click decisions happen once per message/link; unsubscribe decisions happen once per message. Repeated runs reuse recorded decisions. Preview is metadata-only: it does not fetch links, sample actual decisions or execute actions, and it does not establish an AJO open, click or unsubscribe outcome. Scheduled actions remain disabled.</p>
+                <p>Click and unsubscribe decisions are made separately for each eligible link. Repeated runs reuse recorded decisions; older message-level unsubscribe decisions prevent repeats. Preview is metadata-only: it does not fetch links, sample actual decisions or execute actions, and it does not establish an AJO open, click or unsubscribe outcome. Scheduled actions remain disabled.</p>
+              </section>
+              <section aria-labelledby="gmail-simulation-heading">
+                <h3 id="gmail-simulation-heading">Try the probabilities</h3>
+                <p id="gmail-simulation-help">Inspect up to 10 matching emails using saved settings. This reads their content to find links, but does not visit links, change mail or record real engagement. The sample is temporary and does not reserve future decisions. Google may request approval to read.</p>
+                <button type="button" class="btn" id="gmail-simulate" aria-describedby="gmail-simulation-help" disabled>Sample link decisions</button>
+                <p id="gmail-simulation-status" role="status">No sample run yet.</p>
+                <ul id="gmail-simulation-list" aria-label="Sample decisions by email"></ul>
               </section>
               <fieldset class="gmail-days"><legend>Schedule days</legend>
                 <label><input type="checkbox" name="day" value="0"> Sun</label><label><input type="checkbox" name="day" value="1"> Mon</label><label><input type="checkbox" name="day" value="2"> Tue</label><label><input type="checkbox" name="day" value="3"> Wed</label><label><input type="checkbox" name="day" value="4"> Thu</label><label><input type="checkbox" name="day" value="5"> Fri</label><label><input type="checkbox" name="day" value="6"> Sat</label>
@@ -120,6 +127,33 @@
           </div>
           <p id="gmail-recovery-status" role="status"></p>
         </details>
+        <section class="gmail-engagement-panel" aria-labelledby="history-heading">
+          <div class="gmail-history-heading">
+            <div>
+              <p class="gmail-eyebrow">Recorded activity</p>
+              <h2 id="history-heading">Engagement history</h2>
+            </div>
+            <div class="gmail-actions">
+              <button type="button" class="btn" id="gmail-history-previous" aria-label="Previous month">←</button>
+              <button type="button" class="btn" id="gmail-history-today">Today</button>
+              <button type="button" class="btn" id="gmail-history-next" aria-label="Next month">→</button>
+            </div>
+          </div>
+          <p>Recorded scheduled attempts and link-decision samples are shown by completion or interruption-detection time. Samples do not execute actions. Older attempts may be missing; manual and batch engagement histories are not available yet.</p>
+          <p id="gmail-history-status" role="status">Sign in and refresh status to load recorded activity.</p>
+          <h3 id="gmail-history-month"></h3>
+          <p id="gmail-history-timezone"></p>
+          <p>Hover, focus or select a dot for details. Blue indicates upcoming scheduled runs; none are available while scheduling is disabled.</p>
+          <div class="gmail-calendar-legend" aria-label="Calendar legend">
+            <span><i class="gmail-legend-dot is-complete" aria-hidden="true"></i>Completed</span>
+            <span><i class="gmail-legend-dot is-failed" aria-hidden="true"></i>Failed</span>
+            <span><i class="gmail-legend-dot is-attention" aria-hidden="true"></i>Needs attention</span>
+            <span><i class="gmail-legend-dot is-upcoming" aria-hidden="true"></i>Upcoming</span>
+          </div>
+          <div class="gmail-calendar" id="gmail-calendar" aria-labelledby="gmail-history-month"></div>
+          <h3>Attempts this month</h3>
+          <ol id="gmail-history-list"></ol>
+        </section>
         <section class="gmail-engagement-panel" aria-labelledby="trace-heading">
           <h2 id="trace-heading">Status and sanitized trace</h2>
           <p>Only bounded status codes, counts and timestamps are shown; message bodies, URLs and credentials are excluded.</p>
@@ -131,7 +165,7 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261222-recipients"></script>
+  <script src="gmail-engagement.js?v=20261223-calendar-dots"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>
