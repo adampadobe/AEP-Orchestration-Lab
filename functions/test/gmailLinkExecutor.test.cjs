@@ -5,8 +5,10 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { Duplex } = require('node:stream');
 const { createGmailLinkExecutor } = require('../gmailLinkExecutor');
+const { createGmailDestinationPolicy } = require('../gmailDestinationPolicy');
 
-function harness({ records = {}, responses = [], connectedAddress, hangDns = false, hangConnection = false } = {}) {
+function harness({ records = {}, responses = [], connectedAddress, hangDns = false, hangConnection = false,
+  authorize = () => true } = {}) {
   const calls = [];
   const lookups = [];
   const connections = [];
@@ -57,12 +59,64 @@ function harness({ records = {}, responses = [], connectedAddress, hangDns = fal
     });
     return req;
   };
-  return { execute: createGmailLinkExecutor({ lookup, request, connect, tlsConnect }), calls, lookups, connections, tlsOptions };
+  return { execute: createGmailLinkExecutor({ lookup, request, connect, tlsConnect, authorize }), calls, lookups, connections, tlsOptions };
 }
 
 async function rejectsCode(promise, code) {
   await assert.rejects(promise, error => error.code === code && error.message === `Gmail link request failed: ${code}`);
 }
+
+test('default policy denies requests before DNS or network access', async () => {
+  let lookedUp = false;
+  const execute = createGmailLinkExecutor({ lookup: async () => { lookedUp = true; return []; } });
+  await rejectsCode(execute('https://public.example/path?secret=1'), 'POLICY_DENIED');
+  assert.equal(lookedUp, false);
+  const nonBoolean = harness({ authorize: () => 'approved' });
+  await rejectsCode(nonBoolean.execute('https://public.example/path'), 'POLICY_DENIED');
+  assert.equal(nonBoolean.lookups.length, 0);
+});
+
+test('authorizes every redirect before DNS, and sanitizes policy failures', async () => {
+  const seen = [];
+  const events = [];
+  const h = harness({
+    responses: [{ status: 302, location: 'https://next.example/path?secret=1' }],
+    authorize: input => { seen.push(input); return input.redirectFrom === null; },
+  });
+  await rejectsCode(h.execute('https://first.example/start', { onDiagnostic: e => events.push(e) }), 'POLICY_DENIED');
+  assert.deepEqual(seen, [
+    { url: 'https://first.example/start', redirectFrom: null },
+    { url: 'https://next.example/path?secret=1', redirectFrom: 'https://first.example/start' },
+  ]);
+  assert.deepEqual(h.lookups, ['first.example']);
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(events, [{ event: 'request_failed', code: 'POLICY_DENIED' }]);
+  const throws = harness({ authorize: () => { throw new Error('sensitive policy detail'); } });
+  await rejectsCode(throws.execute('https://first.example'), 'POLICY_DENIED');
+  assert.equal(throws.lookups.length, 0);
+  const rejects = harness({ authorize: async () => { throw new Error('sensitive policy detail'); } });
+  await rejectsCode(rejects.execute('https://first.example'), 'POLICY_DENIED');
+  assert.equal(rejects.lookups.length, 0);
+  const pending = harness({ authorize: () => new Promise(() => {}) });
+  await rejectsCode(pending.execute('https://first.example', { timeoutMs: 20 }), 'TIMEOUT');
+  assert.equal(pending.lookups.length, 0);
+});
+
+test('enforces explicit destination-policy edges during redirect execution', async () => {
+  const first = 'https://first.example/start';
+  const next = 'https://next.example/landing';
+  const policy = createGmailDestinationPolicy({
+    version: 'fixture-v1', entrypoints: [first], redirects: [{ from: first, to: next }],
+  });
+  const approved = harness({ authorize: policy.authorize,
+    responses: [{ status: 302, location: next }, { status: 200, body: 'ok' }] });
+  assert.equal((await approved.execute(first)).statusCode, 200);
+  assert.deepEqual(approved.lookups, ['first.example', 'next.example']);
+  const denied = harness({ authorize: policy.authorize,
+    responses: [{ status: 302, location: 'https://next.example/other' }] });
+  await rejectsCode(denied.execute(first), 'POLICY_DENIED');
+  assert.deepEqual(denied.lookups, ['first.example']);
+});
 
 test('only HTTPS public targets without userinfo or local names are allowed', async () => {
   const h = harness();
@@ -117,6 +171,7 @@ test('uses GET and authenticated TLS without cookies or ambient authorization', 
 test('native HTTPS transport sends the request only through the validated pinned socket', async () => {
   let wire = '';
   const execute = createGmailLinkExecutor({
+    authorize: () => true,
     lookup: async () => [{ address: '8.8.8.8', family: 4 }],
     connect: options => {
       assert.equal(options.host, '8.8.8.8');
@@ -163,6 +218,7 @@ test('re-resolves and pins every redirect and blocks a rebinding target', async 
 test('rejects a same-host DNS rebind and accepts a globally routable IPv6 peer', async () => {
   let count = 0;
   const execute = createGmailLinkExecutor({
+    authorize: () => true,
     lookup: async () => [{ address: ++count === 1 ? '8.8.8.8' : '127.0.0.1', family: 4 }],
     request: (_url, _options, callback) => {
       const req = new EventEmitter();

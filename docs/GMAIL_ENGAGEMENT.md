@@ -39,10 +39,29 @@ requirement not to automate purchases and that policy is implemented and
 verified. A successful HTTP response alone does not confirm an AJO click or an
 unsubscribe.
 
+The standalone link executor now defaults to denying every URL before DNS or a
+network request. An explicitly supplied authorization function must approve
+each request and redirect destination. This hook is only a safety foundation:
+it is not a reviewed destination manifest, does not verify consent or
+attribution, and is not connected to the disabled production runtime.
+
+The local destination-policy prototype supports versioned, exact HTTPS
+entrypoints and explicit source-to-destination redirect edges. It intentionally
+rejects query strings, fragments, non-default ports and encoded paths; therefore
+it does not yet support typical personalized tracking links. It has no approved
+production entries and does not establish mailbox, campaign or unsubscribe
+authorization. A matching rule alone is not proof that a request is safe.
+
 The optional **Sample link decisions** control reads full content for up to
 10 matching messages and samples each eligible link using the saved
 probabilities. It follows no links, changes no mail and does not establish an
-open, click or unsubscribe. Sample decisions are temporary and do not reserve
+open, click or unsubscribe. The local extractor includes valid anchor hrefs
+even when the anchor has no text, so image-only buttons without accessible
+labels are still counted as links. Image resource URLs (`img src`) are never
+treated as links, and an opaque unlabeled URL cannot be reliably classified as
+an unsubscribe. This does not establish why a particular message yielded no
+links or authorize a destination.
+Sample decisions are temporary and do not reserve
 or override actual future scheduler decisions. Google may require read approval;
 the control stops and reports partial results instead of answering on the
 user's behalf. Only aggregate counts and the outcome are saved, not message

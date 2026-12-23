@@ -60,19 +60,19 @@ function tagEnd(html, start) {
   return -1;
 }
 
-function hrefAttribute(tag) {
-  const attrs = tag.replace(/^<\s*a\b/i, '').replace(/\/?>$/, '');
+function attribute(tag, name) {
+  const attrs = tag.replace(/^<\s*[a-z][a-z0-9:-]*/i, '').replace(/\/?>$/, '');
   const pattern = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`=<>]+)))?/g;
   let match;
-  let href = null;
+  let value = null;
   let count = 0;
   while ((match = pattern.exec(attrs))) {
-    if (match[1].toLowerCase() === 'href') {
+    if (match[1].toLowerCase() === name) {
       count++;
-      href = match[2] ?? match[3] ?? match[4] ?? '';
+      value = match[2] ?? match[3] ?? match[4] ?? '';
     }
   }
-  return count === 1 ? href : null;
+  return count === 1 ? value : null;
 }
 
 function headerValues(headers, name) {
@@ -140,13 +140,15 @@ function extractGmailLinks(message, options = {}) {
     let tags = 0;
     let anchor = null;
     const inert = [];
+    function appendText(text) {
+      if (anchor.text.length + text.length > 512) anchor.oversized = true;
+      anchor.text += text.slice(0, Math.max(0, 512 - anchor.text.length));
+    }
     while (position < body.length) {
       const start = body.indexOf('<', position);
       if (start < 0) break;
       if (anchor && !inert.length) {
-        const text = body.slice(position, start);
-        if (anchor.text.length + text.length > 512) anchor.oversized = true;
-        anchor.text += text.slice(0, Math.max(0, 512 - anchor.text.length));
+        appendText(body.slice(position, start));
       }
       if (body.startsWith('<!--', start)) {
         const end = body.indexOf('-->', start + 4);
@@ -190,12 +192,18 @@ function extractGmailLinks(message, options = {}) {
         }
         continue;
       }
+      if (name === 'img' && !closing && anchor) {
+        const alt = attribute(tag, 'alt');
+        if (alt) appendText(` ${alt} `);
+      }
       if (name !== 'a') continue;
       if (!closing) {
-        anchor = { href: hrefAttribute(tag), text: '' };
+        anchor = { href: attribute(tag, 'href'), text: '' };
+        const label = attribute(tag, 'aria-label');
+        if (label) appendText(` ${label} `);
       } else if (anchor) {
         const text = decodeEntities(anchor.text).replace(/\s+/g, ' ').trim();
-        if (text && !anchor.oversized && anchor.href !== null) {
+        if (!anchor.oversized && anchor.href !== null) {
           const classification = isUnsubscribe(text) || isUnsubscribe(anchor.href)
             ? 'unsubscribe' : 'click';
           add(anchor.href, classification, 'html');
