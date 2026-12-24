@@ -604,6 +604,30 @@
   el['gmail-simulate'].addEventListener('click', function () {
     if (el['gmail-simulate'].disabled) return;
     run(async function () {
+      function safeSampleLabel(value) {
+        return typeof value === 'string' && value.length > 0 && value.length <= 120 &&
+          value === value.trim() &&
+          !/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value) &&
+          !/(?:https?:\/\/|www\.|mailto:)\S+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:^|[\s(])[A-Z0-9.-]+\.[A-Z]{2,}(?::\d+)?(?:[/?#][^\s)]*)?/i.test(value);
+      }
+      function validSampleMessage(message, keys) {
+        if (!message || typeof message.subject !== 'string' || typeof message.sender !== 'string' ||
+            !['inspected', 'unsupported'].includes(message.status) ||
+            !keys.slice(2).every(function (key) { return Number.isSafeInteger(message[key]) && message[key] >= 0; }) ||
+            message.clickSelected > message.clickCandidates || message.unsubscribeSelected > message.unsubscribeCandidates ||
+            !Array.isArray(message.links) || message.links.length > 50) return false;
+        var observed = { clickCandidates: 0, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0 };
+        for (var i = 0; i < message.links.length; i++) {
+          var link = message.links[i];
+          if (!link || !['click', 'unsubscribe'].includes(link.kind) || !safeSampleLabel(link.label) ||
+              !['would_attempt', 'would_skip'].includes(link.decision)) return false;
+          var prefix = link.kind === 'click' ? 'click' : 'unsubscribe';
+          observed[prefix + 'Candidates']++;
+          if (link.decision === 'would_attempt') observed[prefix + 'Selected']++;
+        }
+        return keys.slice(2).every(function (key) { return observed[key] === message[key]; }) &&
+          (message.status !== 'unsupported' || message.links.length === 0);
+      }
       var generation = authGeneration, current = user;
       el['gmail-simulation-list'].replaceChildren();
       el['gmail-simulation-status'].textContent = 'Inspecting links; no links are visited.';
@@ -614,27 +638,63 @@
             counts.clickSelected > counts.clickCandidates || counts.unsubscribeSelected > counts.unsubscribeCandidates ||
             !['complete', 'incomplete', 'approval_required'].includes(data.status) ||
             !Array.isArray(data.messages) || data.messages.length > 10 ||
-            !data.messages.every(function (message) {
-              return message && typeof message.subject === 'string' && typeof message.sender === 'string' &&
-                ['inspected', 'unsupported'].includes(message.status) &&
-                keys.slice(2).every(function (key) { return Number.isSafeInteger(message[key]) && message[key] >= 0; }) &&
-                message.clickSelected <= message.clickCandidates && message.unsubscribeSelected <= message.unsubscribeCandidates;
-            })) throw new Error('The sample response was invalid.');
+            !data.messages.every(function (message) { return validSampleMessage(message, keys); }))
+          throw new Error('The sample response was invalid.');
         var prefix = data.status === 'complete' ? 'Sample complete.' : data.status === 'approval_required'
           ? 'Sample stopped: Google approval required; results are partial.' : 'Sample incomplete; results are partial.';
         el['gmail-simulation-status'].textContent = prefix + ' ' + counts.examined + ' emails inspected; ' +
           counts.clickSelected + ' of ' + counts.clickCandidates + ' click links and ' +
-          counts.unsubscribeSelected + ' of ' + counts.unsubscribeCandidates + ' unsubscribe links selected. ' +
+          counts.unsubscribeSelected + ' of ' + counts.unsubscribeCandidates + ' unsubscribe links would be attempted. ' +
           counts.unsupported + ' emails could not be inspected. No links were visited.';
         data.messages.forEach(function (message) {
           var row = document.createElement('li');
           var title = document.createElement('strong');
           title.textContent = text(message.subject, '(No subject)') + ' — ' + text(message.sender, '(Sender unavailable)');
-          var details = document.createElement('p');
-          details.textContent = message.status === 'unsupported' ? 'Could not inspect this email.' :
-            'Sample only: ' + message.clickSelected + ' of ' + message.clickCandidates + ' click links selected; ' +
-            message.unsubscribeSelected + ' of ' + message.unsubscribeCandidates + ' unsubscribe links selected.';
-          row.appendChild(title); row.appendChild(details); el['gmail-simulation-list'].appendChild(row);
+          if (message.status === 'unsupported') {
+            var unavailable = document.createElement('p');
+            unavailable.textContent = 'Could not inspect this email.';
+            row.appendChild(title); row.appendChild(unavailable);
+          } else {
+            var disclosure = document.createElement('details');
+            disclosure.setAttribute('class', 'gmail-sample-email');
+            var summary = document.createElement('summary');
+            var outcome = document.createElement('span');
+            outcome.setAttribute('class', 'gmail-sample-summary-count');
+            outcome.textContent = message.clickSelected + ' of ' + message.clickCandidates + ' click links; ' +
+              message.unsubscribeSelected + ' of ' + message.unsubscribeCandidates + ' unsubscribe links would be attempted';
+            summary.appendChild(title); summary.appendChild(outcome);
+            disclosure.appendChild(summary);
+
+            var content = document.createElement('div');
+            content.setAttribute('class', 'gmail-sample-content');
+            var note = document.createElement('p');
+            note.textContent = message.links.length ? 'Hypothetical only — no link was visited.' :
+              'No eligible links were found. No link was visited.';
+            content.appendChild(note);
+            if (message.links.length) {
+              var links = document.createElement('ul');
+              links.setAttribute('class', 'gmail-sample-link-list');
+              links.setAttribute('role', 'list');
+              message.links.forEach(function (link) {
+                var linkRow = document.createElement('li');
+                var label = document.createElement('span');
+                label.setAttribute('class', 'gmail-sample-link-label');
+                label.textContent = link.label;
+                var kind = document.createElement('span');
+                kind.setAttribute('class', 'gmail-sample-link-kind');
+                kind.textContent = link.kind === 'unsubscribe' ? 'Unsubscribe' : 'Click';
+                var decision = document.createElement('span');
+                decision.setAttribute('class', 'gmail-sample-link-decision');
+                decision.textContent = link.decision === 'would_attempt' ? 'Would attempt' : 'Would skip';
+                linkRow.appendChild(label); linkRow.appendChild(kind); linkRow.appendChild(decision);
+                links.appendChild(linkRow);
+              });
+              content.appendChild(links);
+            }
+            disclosure.appendChild(content);
+            row.appendChild(disclosure);
+          }
+          el['gmail-simulation-list'].appendChild(row);
         });
         await loadHistory();
       } catch (error) {

@@ -2,7 +2,32 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { extractGmailLinks } = require('../gmailLinkExtraction');
+const { extractGmailLinks, isSafeGmailLinkLabel } = require('../gmailLinkExtraction');
+
+test('exposes bounded, URL-free labels only when requested', () => {
+  const message = { htmlBody: `
+    <a href="https://example.test/shop">Shop now</a>
+    <a href="https://example.test/alt"><img alt="See offer"></a>
+    <a href="https://example.test/aria" aria-label="Manage preferences"><img alt="Settings"></a>
+    <a href="https://example.test/url">https://example.test/private?token=secret</a>
+    <a href="https://example.test/empty"></a>
+    <a href="https://example.test/long">${'x'.repeat(140)}</a>` };
+  const result = extractGmailLinks(message, { includeLabels: true });
+  assert.deepEqual(result.links.map(({ kind, label }) => ({ kind, label })), [
+    { kind: 'click', label: 'Shop now' },
+    { kind: 'click', label: 'See offer' },
+    { kind: 'unsubscribe', label: 'Manage preferences' },
+    { kind: 'click', label: 'Link 4' },
+    { kind: 'click', label: 'Link 5' },
+    { kind: 'click', label: `${'x'.repeat(119)}…` },
+  ]);
+  assert.equal(result.links.some((link) => link.label.includes('private?token=secret')), false);
+  assert.equal(isSafeGmailLinkLabel('Shop now'), true);
+  assert.equal(isSafeGmailLinkLabel('https://example.test/private'), false);
+  assert.equal(isSafeGmailLinkLabel('example.test/private'), false);
+  assert.equal(isSafeGmailLinkLabel('Contact me at person@example.test'), false);
+  assert.equal(extractGmailLinks(message).links[0].label, undefined);
+});
 
 test('extracts readable anchors, decodes entities and classifies unsubscribe independently', () => {
   const result = extractGmailLinks({

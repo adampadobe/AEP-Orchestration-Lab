@@ -6,6 +6,10 @@ const MAX_HEADER_CHARS = 8192;
 const MAX_URL_CHARS = 4096;
 const MAX_LINKS = 50;
 const MAX_TAGS = 10000;
+const MAX_LABEL_CHARS = 120;
+const DISPLAY_CONTROLS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const HAS_DISPLAY_CONTROLS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
+const URL_TEXT = /(?:https?:\/\/|www\.|mailto:)\S+|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:^|[\s(])[A-Z0-9.-]+\.[A-Z]{2,}(?::\d+)?(?:[/?#][^\s)]*)?/i;
 const UNSUBSCRIBE = /\b(?:unsubscribe|un[\s_-]+subscribe|opt[\s_-]*out|manage\s+(?:email\s+)?preferences|email\s+preferences|stop\s+(?:receiving|emails?)|remove\s+me|cancel\s+(?:my\s+)?subscription)\b/i;
 const INERT = new Set(['script', 'style', 'form', 'textarea', 'title', 'template', 'noscript', 'svg', 'math', 'iframe', 'object', 'xmp', 'plaintext']);
 const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe']);
@@ -43,6 +47,23 @@ function isUnsubscribe(text) {
   } catch {
     return false;
   }
+}
+
+function isSafeGmailLinkLabel(value) {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_LABEL_CHARS &&
+    value === value.trim() && !HAS_DISPLAY_CONTROLS.test(value) && !URL_TEXT.test(value);
+}
+
+function displayLabel(value, kind, index) {
+  const decoded = typeof value === 'string' ? decodeEntities(value) : '';
+  const normalized = decoded.replace(DISPLAY_CONTROLS, ' ').replace(/\s+/g, ' ').trim();
+  if (!normalized || URL_TEXT.test(normalized)) {
+    return kind === 'unsubscribe' ? `Unsubscribe link ${index}` : `Link ${index}`;
+  }
+  const label = normalized.length <= MAX_LABEL_CHARS
+    ? normalized : `${normalized.slice(0, MAX_LABEL_CHARS - 1).trimEnd()}…`;
+  return isSafeGmailLinkLabel(label)
+    ? label : (kind === 'unsubscribe' ? `Unsubscribe link ${index}` : `Link ${index}`);
 }
 
 function tagEnd(html, start) {
@@ -99,7 +120,7 @@ function extractGmailLinks(message, options = {}) {
   const listHeaders = headerValues(headers, 'list-unsubscribe');
   diagnostics.unsupportedOneClickPost = oneClick;
 
-  function add(raw, kind, source) {
+  function add(raw, kind, source, label = '') {
     const url = httpsUrl(raw);
     if (!url) {
       diagnostics.invalidLinks++;
@@ -109,7 +130,7 @@ function extractGmailLinks(message, options = {}) {
     if (old) {
       if (kind === 'unsubscribe') old.kind = kind;
     } else if (links.size < MAX_LINKS) {
-      links.set(url, { url, kind, source });
+      links.set(url, { url, kind, source, label: displayLabel(label, kind, links.size + 1) });
     } else {
       diagnostics.truncated = true;
     }
@@ -125,7 +146,7 @@ function extractGmailLinks(message, options = {}) {
         const url = httpsUrl(value);
         if (url) postUrls.add(url);
       } else {
-        add(value, 'unsubscribe', 'list-unsubscribe');
+        add(value, 'unsubscribe', 'list-unsubscribe', 'Unsubscribe from email list');
       }
     }
   }
@@ -140,15 +161,16 @@ function extractGmailLinks(message, options = {}) {
     let tags = 0;
     let anchor = null;
     const inert = [];
-    function appendText(text) {
-      if (anchor.text.length + text.length > 512) anchor.oversized = true;
-      anchor.text += text.slice(0, Math.max(0, 512 - anchor.text.length));
+    function appendText(target, text) {
+      if (anchor.text.length + anchor.altText.length + text.length > 512) anchor.oversized = true;
+      const currentLength = anchor.text.length + anchor.altText.length;
+      anchor[target] += text.slice(0, Math.max(0, 512 - currentLength));
     }
     while (position < body.length) {
       const start = body.indexOf('<', position);
       if (start < 0) break;
       if (anchor && !inert.length) {
-        appendText(body.slice(position, start));
+        appendText('text', body.slice(position, start));
       }
       if (body.startsWith('<!--', start)) {
         const end = body.indexOf('-->', start + 4);
@@ -194,19 +216,19 @@ function extractGmailLinks(message, options = {}) {
       }
       if (name === 'img' && !closing && anchor) {
         const alt = attribute(tag, 'alt');
-        if (alt) appendText(` ${alt} `);
+        if (alt) appendText('altText', ` ${alt} `);
       }
       if (name !== 'a') continue;
       if (!closing) {
-        anchor = { href: attribute(tag, 'href'), text: '' };
-        const label = attribute(tag, 'aria-label');
-        if (label) appendText(` ${label} `);
+        anchor = { href: attribute(tag, 'href'), ariaLabel: attribute(tag, 'aria-label'), text: '', altText: '' };
       } else if (anchor) {
         const text = decodeEntities(anchor.text).replace(/\s+/g, ' ').trim();
+        const altText = decodeEntities(anchor.altText).replace(/\s+/g, ' ').trim();
+        const ariaLabel = decodeEntities(anchor.ariaLabel || '').replace(/\s+/g, ' ').trim();
         if (!anchor.oversized && anchor.href !== null) {
-          const classification = isUnsubscribe(text) || isUnsubscribe(anchor.href)
+          const classification = isUnsubscribe(`${ariaLabel} ${text} ${altText}`) || isUnsubscribe(anchor.href)
             ? 'unsubscribe' : 'click';
-          add(anchor.href, classification, 'html');
+          add(anchor.href, classification, 'html', ariaLabel || text || altText);
         }
         anchor = null;
       }
@@ -218,7 +240,8 @@ function extractGmailLinks(message, options = {}) {
     for (const line of body.split(/\r?\n/)) {
       const text = line.trim();
       if (/^https:\/\/\S+$/i.test(text)) {
-        add(text, isUnsubscribe(text) || isUnsubscribe(previousLine) ? 'unsubscribe' : 'click', 'plaintext');
+        const kind = isUnsubscribe(text) || isUnsubscribe(previousLine) ? 'unsubscribe' : 'click';
+        add(text, kind, 'plaintext', previousLine);
       }
       previousLine = text;
     }
@@ -230,7 +253,13 @@ function extractGmailLinks(message, options = {}) {
       if (link.kind === 'unsubscribe') links.delete(url);
     }
   }
-  return { links: [...links.values()], diagnostics };
+  const resultLinks = [...links.values()];
+  return {
+    links: options?.includeLabels === true
+      ? resultLinks
+      : resultLinks.map(({ url, kind, source }) => ({ url, kind, source })),
+    diagnostics,
+  };
 }
 
-module.exports = { extractGmailLinks };
+module.exports = { extractGmailLinks, isSafeGmailLinkLabel };

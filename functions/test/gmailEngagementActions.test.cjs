@@ -72,7 +72,7 @@ test('samples labeled image links without executing them', async () => {
     htmlBody: '<a href="https://example.test/offer"><img alt="View offer" src="https://example.test/image"></a>',
   })]);
   assert.deepEqual(await f.service.candidates({ ownerId: 'owner', messageId: 'm' }), {
-    status: 'complete', links: [{ kind: 'click', id: id('https://example.test/offer') }],
+    status: 'complete', links: [{ kind: 'click', id: id('https://example.test/offer'), label: 'View offer' }],
   });
   assert.deepEqual(f.links, []);
 });
@@ -192,9 +192,9 @@ test('candidates return bounded hash identifiers and execution revalidates sende
   ]);
   const result = await f.service.candidates({ ownerId: 'owner', messageId: 'm' });
   assert.deepEqual(result.links, [
-    { kind: 'click', id: id('https://unsafe.example/a?secret=1') },
-    { kind: 'click', id: id('https://unsafe.example/b') },
-    { kind: 'unsubscribe', id: id('https://unsafe.example/u') },
+    { kind: 'click', id: id('https://unsafe.example/a?secret=1'), label: 'Read' },
+    { kind: 'click', id: id('https://unsafe.example/b'), label: 'More' },
+    { kind: 'unsubscribe', id: id('https://unsafe.example/u'), label: 'Unsubscribe' },
   ]);
   assert.ok(!JSON.stringify(result).includes('unsafe.example'));
   assert.deepEqual(await f.service.execute({ ownerId: 'owner', messageId: 'm', ...result.links[0] }), { status: 'unsupported' });

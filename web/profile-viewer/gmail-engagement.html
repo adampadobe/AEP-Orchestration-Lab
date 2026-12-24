@@ -109,10 +109,10 @@
               </section>
               <section aria-labelledby="gmail-simulation-heading">
                 <h3 id="gmail-simulation-heading">Try the probabilities</h3>
-                <p id="gmail-simulation-help">Inspect up to 10 matching emails using saved settings. This reads their content to find links, but does not visit links, change mail or record real engagement. The sample is temporary and does not reserve future decisions. Google may request approval to read.</p>
+                <p id="gmail-simulation-help">Inspect up to 10 matching emails using saved settings. Expand an email to see its link labels and hypothetical per-link decisions. Destinations are not shown; no links are visited, mail is not changed and real engagement is not recorded. The sample is temporary and does not reserve future decisions. Google may request approval to read.</p>
                 <button type="button" class="btn" id="gmail-simulate" aria-describedby="gmail-simulation-help" disabled>Sample link decisions</button>
                 <p id="gmail-simulation-status" role="status">No sample run yet.</p>
-                <ul id="gmail-simulation-list" aria-label="Sample decisions by email"></ul>
+                <ul id="gmail-simulation-list" role="list" aria-label="Sample decisions by email"></ul>
               </section>
               <fieldset class="gmail-days"><legend>Schedule days</legend>
                 <label><input type="checkbox" name="day" value="0"> Sun</label><label><input type="checkbox" name="day" value="1"> Mon</label><label><input type="checkbox" name="day" value="2"> Tue</label><label><input type="checkbox" name="day" value="3"> Wed</label><label><input type="checkbox" name="day" value="4"> Thu</label><label><input type="checkbox" name="day" value="5"> Fri</label><label><input type="checkbox" name="day" value="6"> Sat</label>

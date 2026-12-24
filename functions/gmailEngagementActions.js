@@ -132,9 +132,10 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
         data.labelIds.some((label) => typeof label !== 'string')) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
     if (!data.labelIds.includes('INBOX') || !candidateSender(data.sender)) return { status: 'unsupported' };
     if (data.omittedContent) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
-    const extracted = extractGmailLinks(data);
+    const extracted = extractGmailLinks(data, { includeLabels: true });
     if (extracted.diagnostics.truncated) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
-    return { status: 'complete', links: extracted.links.map((link) => ({ kind: link.kind, id: linkId(link.url) })) };
+    return { status: 'complete', links: extracted.links.map((link) =>
+      ({ kind: link.kind, id: linkId(link.url), label: link.label })) };
   }
 
   async function execute({ ownerId, messageId, kind, id }) {
