@@ -1,0 +1,61 @@
+'use strict';
+
+const { createGmailScheduler, createGmailImmediateRunner } = require('./gmailScheduler');
+
+const fail = (code) => Object.assign(new Error(code), { code });
+
+// The injected executor must enforce the destination and network policy.
+function createGmailClickOnlyExecutor({ execute } = {}) {
+  if (typeof execute !== 'function') throw fail('CONFIGURATION_REQUIRED');
+  return (url, context) => {
+    if (context?.kind !== 'click') throw fail('POLICY_DENIED');
+    return execute(url, { redirectMode: 'stop' });
+  };
+}
+
+// Unregistered composition: the caller must supply independently authorized actions.
+function createGmailEngagementExecution({ ownerId, verifyOwner, getAccountBinding, store, actions,
+  clock, random, sleep, logger } = {}) {
+  if (typeof ownerId !== 'string' || !ownerId || ownerId.length > 256 ||
+      typeof verifyOwner !== 'function' || typeof getAccountBinding !== 'function' ||
+      !store || !actions || ['listMessages', 'candidates', 'execute'].some((key) => typeof actions[key] !== 'function')) {
+    throw fail('CONFIGURATION_REQUIRED');
+  }
+  const options = { store, clock, random, sleep, logger };
+  const scheduler = createGmailScheduler({ ...options, actions });
+  const immediate = createGmailImmediateRunner({ ...options, actions });
+  const routeScheduler = { ...scheduler };
+  delete routeScheduler.run;
+
+  async function dispatch() {
+    let verified;
+    try { verified = await verifyOwner(ownerId); }
+    catch {
+      await scheduler.invalidatePreview(ownerId);
+      throw fail('GMAIL_DISPATCH_OWNER_UNAVAILABLE');
+    }
+    if (verified !== true) {
+      await scheduler.invalidatePreview(ownerId);
+      throw fail('GMAIL_OWNER_REQUIRED');
+    }
+    const state = await scheduler.getConfig(ownerId);
+    if (!state.config.enabled) return { status: 'paused' };
+    let accountId;
+    try { accountId = await getAccountBinding(ownerId); }
+    catch {
+      await scheduler.invalidatePreview(ownerId);
+      throw fail('GMAIL_DISPATCH_ACCOUNT_UNAVAILABLE');
+    }
+    if (typeof accountId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(accountId)) {
+      await scheduler.invalidatePreview(ownerId);
+      throw fail('GMAIL_REVIEW_EXPIRED');
+    }
+    const boundActions = Object.fromEntries(['listMessages', 'candidates', 'execute'].map((name) =>
+      [name, (input) => actions[name]({ ...input, accountId })]));
+    return createGmailScheduler({ ...options, actions: boundActions }).run(ownerId);
+  }
+
+  return { scheduler: routeScheduler, immediate, dispatch };
+}
+
+module.exports = { createGmailClickOnlyExecutor, createGmailEngagementExecution };

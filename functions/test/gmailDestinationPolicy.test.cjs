@@ -67,3 +67,17 @@ test('snapshots policy and denies unapproved URLs before any network access', as
   assert.equal(lookups, 0);
   assert.equal(policy.authorize({ url: destination, redirectFrom: entry }), true);
 });
+
+test('a personalized click-shaped query remains denied before DNS', async () => {
+  const policy = createGmailDestinationPolicy({ version: 'fixture', entrypoints: [
+    'https://example.test/ee/v1/click',
+  ], redirects: [] });
+  let lookups = 0;
+  const execute = createGmailLinkExecutor({
+    authorize: policy.authorize,
+    lookup: async () => { lookups++; return []; },
+  });
+  const synthetic = 'https://example.test/ee/v1/click?params=x&pid=x&tuid=x&configId=x';
+  await assert.rejects(execute(synthetic), { code: 'POLICY_DENIED' });
+  assert.equal(lookups, 0);
+});

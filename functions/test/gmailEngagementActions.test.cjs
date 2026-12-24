@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { createGmailEngagementActions } = require('../gmailEngagementActions');
+const { createGmailClickOnlyExecutor } = require('../gmailEngagementExecution');
 
 const now = new Date('2026-12-07T10:00:00Z');
 const sender = 'Demo <sender@demoemea-ajo.dev.cjmadobe.com>';
@@ -64,6 +65,31 @@ test('simulation reads keep the same credential binding for list and link inspec
   await service.listMessages({ ownerId: 'owner', accountId: 'binding', queryWindowHours: 24, maxMessages: 10 });
   await service.candidates({ ownerId: 'owner', accountId: 'binding', messageId: 'm' });
   assert.deepEqual(bindings, [['owner', 'binding'], ['owner', 'binding']]);
+});
+
+test('link execution binds its message read to the same account', async () => {
+  const bindings = [];
+  const service = createGmailEngagementActions({
+    createClient: async (...args) => { bindings.push(args); return { callTool: async () => complete({
+      id: 'm', labelIds: ['INBOX'], htmlBody: '<a href="https://example.test/a">Read</a>',
+    }) }; },
+    executeLink: async () => ({ statusCode: 200 }),
+  });
+  await service.execute({ ownerId: 'owner', accountId: 'binding', messageId: 'm', kind: 'click', id: id('https://example.test/a') });
+  assert.deepEqual(bindings, [['owner', 'binding']]);
+});
+
+test('click-only execution rejects unsubscribe candidates before the executor is called', async () => {
+  let requests = 0;
+  const service = createGmailEngagementActions({
+    createClient: async () => ({ callTool: async () => complete({
+      id: 'm', labelIds: ['INBOX'], htmlBody: '<a href="https://example.test/u">Unsubscribe</a>',
+    }) }),
+    executeLink: createGmailClickOnlyExecutor({ execute: async () => { requests++; return { statusCode: 200 }; } }),
+  });
+  await assert.rejects(service.execute({ ownerId: 'owner', messageId: 'm', kind: 'unsubscribe',
+    id: id('https://example.test/u') }), { code: 'POLICY_DENIED' });
+  assert.equal(requests, 0);
 });
 
 test('samples labeled image links without executing them', async () => {
@@ -166,6 +192,24 @@ test('reports only HTTP response categories for either link kind', async () => {
       });
       assert.deepEqual(await service.execute({ ownerId: 'owner', messageId: 'm', kind, id: id('https://example.test/a') }), { status });
     }
+  }
+});
+
+test('a stopped click redirect is observed, not reported as a successful click', async () => {
+  for (const [kind, response, expected] of [
+    ['click', { statusCode: 302, stoppedAtRedirect: true, redirectCount: 0, responseBytes: 0 }, 'http_redirect'],
+    ['unsubscribe', { statusCode: 302, stoppedAtRedirect: true, redirectCount: 0, responseBytes: 0 }, 'http_non_2xx'],
+    ['click', { statusCode: 200, stoppedAtRedirect: true, redirectCount: 0, responseBytes: 0 }, 'unknown'],
+    ['click', { statusCode: 302, stoppedAtRedirect: true, redirectCount: 1, responseBytes: 0 }, 'unknown'],
+    ['click', { statusCode: 302, stoppedAtRedirect: false, redirectCount: 0, responseBytes: 0 }, 'unknown'],
+  ]) {
+    const service = createGmailEngagementActions({
+      createClient: async () => ({ callTool: async () => complete({
+        id: 'm', labelIds: ['INBOX'], htmlBody: `<a href="https://example.test/a">${kind === 'click' ? 'Read' : 'Unsubscribe'}</a>`,
+      }) }),
+      executeLink: async () => response,
+    });
+    assert.deepEqual(await service.execute({ ownerId: 'owner', messageId: 'm', kind, id: id('https://example.test/a') }), { status: expected });
   }
 });
 

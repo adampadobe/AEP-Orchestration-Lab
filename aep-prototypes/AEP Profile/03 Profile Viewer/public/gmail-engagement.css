@@ -16,7 +16,7 @@
 #gmail-reconcile-credential[hidden] { display: none; }
 .gmail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }
 .gmail-grid label { display: grid; gap: .35rem; min-inline-size: 0; }
-.gmail-grid input {
+.gmail-grid input, .gmail-grid select {
   width: 100%;
   min-inline-size: 0;
   min-block-size: 48px;

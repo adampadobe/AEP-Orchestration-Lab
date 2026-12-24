@@ -52,6 +52,76 @@ it does not yet support typical personalized tracking links. It has no approved
 production entries and does not establish mailbox, campaign or unsubscribe
 authorization. A matching rule alone is not proof that a request is safe.
 
+One supplied click-link **structure** uses the HTTPS host
+`data.demoemea-ajo.dev.cjmadobe.com`, path `/ee/v1/click`, and query keys
+`params`, `pid`, `tuid`, and `configId`. This is evidence of syntax only: the
+parameter meanings, endpoint ownership, redirect destinations, and unsubscribe
+behavior remain unverified. The user approved the host for their test emails;
+that does not establish those missing details. No parameter values are recorded
+here. The current policy rejects this query-bearing shape before making a
+network request.
+
+A future parameterized policy would need an individually reviewed exact host
+and path, documented per-parameter semantics and bounds, rejection of duplicate
+or ambiguous parameters, and separately reviewed redirect edges checked at
+every hop. Syntax alone cannot establish that opaque values are authorized or
+that a redirect is safe. Do not copy personalized values into a manifest,
+fixtures, logs, or documentation.
+
+For a **click-only, first-hop candidate**, a narrow reviewable policy could
+identify the approved test host, exact `/ee/v1/click` path, GET method, exactly
+the four observed parameter names, and a stop-at-first-redirect requirement.
+The query values must remain opaque and must not be decoded or persisted.
+Duplicate, missing, unexpected, malformed or ambiguously encoded names or
+values would be rejected. Parameter order should not be assumed: Adobe says
+that [email channel URL tracking parameters may be appended in random order](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/channels/email/configure-email/url-tracking);
+that documentation does not establish this endpoint's parameter contract.
+The endpoint owner still needs to provide the permitted value encodings,
+lengths and behavior of the four fields, and confirm the GET's behavior for the
+test scope. These constraints are not yet known and must not be invented.
+
+The proposed activation policy below requires endpoint-owner attestation for
+the method, path, parameters and behavior and independent review of the
+manifest. User approval of a test host alone does not provide that attestation,
+including that the first GET cannot trigger purchases or other unintended state
+changes. This requirement does not require decoding individual values. For
+first-hop-only mode, no redirect
+destination is contacted, so a redirect-edge allowlist is not needed for that
+mode. An owner or Adobe support can provide a documented contract or a
+test-scoped attestation without sharing link values. Adobe's
+[tracking overview](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/monitor/get-started-tracking)
+describes email clicks generally but does not document this specific endpoint
+or prove a first-hop response records a click.
+
+The standalone executor also has an offline-tested `redirectMode: 'stop'`
+option. It performs no request to a redirect target and reports the observed
+redirect status without returning its location. The initial request still
+requires destination authorization, public DNS and pinned TLS checks. A 3xx
+response does not prove a click was recorded, and the initial GET may itself
+have side effects. This option is not connected to the runtime and does not
+permit the query-bearing example under the current exact-URL policy. A
+click-only deployment still needs reviewed endpoint and parameter semantics,
+approved test scope, and verification of provider behavior; unsubscribe
+authorization must be considered separately. Offline runners record a stopped
+first-hop redirect distinctly and stop further processing; they do not count it
+as an HTTP 2xx or a confirmed click.
+
+Before any activation, remaining engineering work includes a reviewed
+parameterized policy that leaves the existing exact-URL policy unchanged,
+production composition with the first-hop-only executor, account-bound manual
+and batch UI activation, a registered dispatcher, and integration tests for policy
+changes, duplicate runs, interruption and truthful 3xx histories. Manual
+start must remain explicit; unsubscribe is outside this click-only scope.
+An unregistered execution composition is available for offline integration
+tests with injected actions and policy. It binds scheduled reads and actions to
+one server-derived account identifier per dispatch. The production runtime uses
+its scheduler-state interface but continues to reject start and manual/batch
+execution and does not invoke its dispatcher. The composition does not
+authorize destinations or register a schedule. Its click-only executor adapter
+rejects unsubscribe candidates and forces first-hop redirect stopping; its
+injected executor must still enforce the reviewed destination and network
+policy.
+
 The optional **Sample link decisions** control reads full content for up to
 10 matching messages and samples each eligible link using the saved
 probabilities. It follows no links, changes no mail and does not establish an
@@ -77,9 +147,11 @@ updates are atomic. Timestamps are completion or interruption-detection times,
 not scheduled start times. Attempts predating the archive are not migrated and
 may be missing. Each month query returns at most 500 records and discloses
 truncation; the range includes two days on either side for time-zone boundaries.
-Manual and batch engagement runs are not implemented. No mock activity is
-displayed. The calendar does not mean scheduling is enabled. An incomplete
-provider listing stops a dormant scheduler attempt rather than reporting completion.
+Manual and batch selection controls and an internal runner are implemented for
+offline testing, but the production runtime rejects engagement requests and
+the controls remain disabled. No mock activity is displayed. The calendar does
+not mean scheduling is enabled. An incomplete provider listing stops a dormant
+scheduler attempt rather than reporting completion.
 
 ## Proposed link-safety policy (not implemented)
 

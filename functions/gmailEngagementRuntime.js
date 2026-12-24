@@ -7,7 +7,8 @@ const { createGmailTokenProvider } = require('./gmailTokenProvider');
 const { createGmailConnection } = require('./gmailConnection');
 const { createGmailReviewStore } = require('./gmailReviewStore');
 const { createGmailReviewService } = require('./gmailReview');
-const { createGmailScheduler, createGmailSchedulerStore } = require('./gmailScheduler');
+const { createGmailSchedulerStore } = require('./gmailScheduler');
+const { createGmailClickOnlyExecutor, createGmailEngagementExecution } = require('./gmailEngagementExecution');
 const { createGmailEngagementActions } = require('./gmailEngagementActions');
 const { createGmailMcpClient } = require('./gmailMcpClient');
 const { createGmailEngagementHandler } = require('./gmailEngagementRoutes');
@@ -107,9 +108,17 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
 
   const actions = createGmailEngagementActions({
     createClient: (ownerId, accountId) => clientFor(ownerId, accountId),
-    executeLink: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); },
+    executeLink: createGmailClickOnlyExecutor({
+      execute: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); },
+    }),
   });
-  const scheduler = createGmailScheduler({ store: schedulerStore, actions, logger: log });
+  const execution = createGmailEngagementExecution({
+    ownerId: c.ownerUid, store: schedulerStore, actions, logger: log,
+    verifyOwner: async (ownerId) => { await verifiedOwner(ownerId); return true; },
+    getAccountBinding: async (ownerId) => accountBinding(
+      await credentials.getServerCredential(await verifiedOwner(ownerId))),
+  });
+  const scheduler = execution.scheduler;
   const routeScheduler = { ...scheduler,
     getConfig: async (ownerId) => ({
       ...await scheduler.getConfig(ownerId),
@@ -134,7 +143,8 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
       await verifiedOwner(claims?.uid);
       return claims;
     },
-    credentials: routeCredentials, connection, scheduler: routeScheduler, actions, review, log,
+    credentials: routeCredentials, connection, scheduler: routeScheduler, actions,
+    immediate: { run: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); } }, review, log,
   });
 
   async function dispatch() {
@@ -145,8 +155,6 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
       await scheduler.invalidatePreview(c.ownerUid);
       throw fail('GMAIL_OWNER_REQUIRED');
     }
-    // Arbitrary GET requests may purchase or otherwise mutate state. Do not run
-    // the scheduler until a separate reviewed policy makes such actions safe.
     await scheduler.invalidatePreview(c.ownerUid);
     return { status: 'automation_disabled' };
   }

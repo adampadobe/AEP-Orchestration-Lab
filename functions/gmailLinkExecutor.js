@@ -226,6 +226,8 @@ function createGmailLinkExecutor(dependencies = {}) {
       const maxRedirects = bounded('maxRedirects', 0);
       const maxRequests = bounded('maxRequests', 1);
       const maxBytes = bounded('maxBytes', 0);
+      const redirectMode = options.redirectMode === undefined ? 'follow' : options.redirectMode;
+      if (!['follow', 'stop'].includes(redirectMode)) throw failure('INVALID_LIMIT');
       const controller = new AbortController();
       timer = setTimeout(() => controller.abort(), timeoutMs);
       let target = parseTarget(input);
@@ -245,6 +247,11 @@ function createGmailLinkExecutor(dependencies = {}) {
         const result = await withAbort(requestOnce(target, address, controller.signal, maxBytes), controller.signal);
         if (!REDIRECTS.has(result.statusCode)) {
           const outcome = { statusCode: result.statusCode, redirectCount: redirects, responseBytes: result.responseBytes };
+          diagnostic({ event: 'request_completed', ...outcome });
+          return outcome;
+        }
+        if (redirectMode === 'stop') {
+          const outcome = { statusCode: result.statusCode, redirectCount: redirects, responseBytes: 0, stoppedAtRedirect: true };
           diagnostic({ event: 'request_completed', ...outcome });
           return outcome;
         }

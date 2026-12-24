@@ -9,6 +9,7 @@ const CALLBACK_PATH = '/profile-viewer/gmail-engagement.html';
 const FIELDS = Object.freeze({
   status: [], history: ['year', 'month'], start_oauth: [], finish_oauth: ['code', 'state', 'verifier'],
   disconnect: [], configure: ['config'], preview: [], simulate_preview: [], start: [], pause: [],
+  engage_manual: ['messageIds'], engage_batch: ['messageIds'],
   reconcile_credential: ['acknowledgeReconciliation'],
   recover: ['acknowledgeUnknownOutcomes'], list_review: ['pageToken'],
   request_trash: ['reviewId', 'messageId'],
@@ -31,6 +32,7 @@ const ERROR_STATUS = Object.freeze({
   GMAIL_CREDENTIAL_REVOCATION_PENDING: 409,
   GMAIL_SCHEDULER_TRANSITION_UNRESOLVED: 409,
   GMAIL_SCHEDULER_INVALID_CONFIG: 400, GMAIL_SCHEDULER_START_REQUIRED: 409,
+  GMAIL_SCHEDULER_INVALID_SELECTION: 400,
   GMAIL_SCHEDULER_PAUSE_REQUIRED: 409, GMAIL_SCHEDULER_PREVIEW_REQUIRED: 409,
   GMAIL_SCHEDULER_PREVIEW_STALE: 409, GMAIL_SCHEDULER_ATTENTION_REQUIRED: 409,
   GMAIL_SCHEDULER_START_UNAVAILABLE: 409, GMAIL_SCHEDULER_ACK_REQUIRED: 400,
@@ -64,6 +66,11 @@ function validateBody(body) {
         typeof body.verifier === 'string' && /^[A-Za-z0-9_-]{43}$/.test(body.verifier);
     case 'configure':
       return object(body.config) && body.config.enabled === false;
+    case 'engage_manual':
+    case 'engage_batch':
+      return Array.isArray(body.messageIds) && body.messageIds.length > 0 &&
+        body.messageIds.length <= 50 && (body.action !== 'engage_manual' || body.messageIds.length === 1) &&
+        body.messageIds.every(id) && new Set(body.messageIds).size === body.messageIds.length;
     case 'recover':
       return body.acknowledgeUnknownOutcomes === true;
     case 'reconcile_credential':
@@ -215,9 +222,9 @@ function safeSchedule(state) {
     const out = {};
     if (!object(entry)) return out;
     if (['paused', 'recovered', 'completed', 'started', 'configured', 'previewed', 'run'].includes(entry.event)) out.event = entry.event;
-    if (entry.event === 'run' && entry.runType === 'scheduled') out.runType = entry.runType;
+    if (entry.event === 'run' && ['scheduled', 'manual', 'batch'].includes(entry.runType)) out.runType = entry.runType;
     if (entry.event === 'run' && ['completed', 'stopped', 'interrupted', 'approval_required',
-      'list_failed', 'incomplete', 'http_non_2xx', 'unknown', 'internal_error'].includes(entry.status)) out.status = entry.status;
+      'list_failed', 'incomplete', 'http_non_2xx', 'http_redirect', 'policy_denied', 'unknown', 'internal_error'].includes(entry.status)) out.status = entry.status;
     if (typeof entry.at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(entry.at)) out.timestamp = entry.at;
     for (const key of ['count', 'processed', 'completed', 'failed']) {
       if (Number.isSafeInteger(entry[key]) && entry[key] >= 0) out[key] = entry[key];
@@ -235,12 +242,12 @@ function safeSchedule(state) {
 
 function safeHistory(result) {
   const statuses = ['complete', 'completed', 'failed', 'stopped', 'interrupted', 'approval_required', 'list_failed',
-    'incomplete', 'http_non_2xx', 'unknown', 'internal_error'];
+    'incomplete', 'http_non_2xx', 'http_redirect', 'policy_denied', 'unknown', 'internal_error'];
   if (!object(result) || !Array.isArray(result.entries) || result.entries.length > 500 ||
       typeof result.incomplete !== 'boolean') invalidResult();
   return {
     entries: result.entries.map((entry) => {
-      if (!object(entry) || entry.event !== 'run' || !['scheduled', 'sample'].includes(entry.runType) ||
+      if (!object(entry) || entry.event !== 'run' || !['scheduled', 'manual', 'batch', 'sample'].includes(entry.runType) ||
           !statuses.includes(entry.status) || typeof entry.at !== 'string' ||
           !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(entry.at) ||
           !Number.isFinite(Date.parse(entry.at))) invalidResult();
@@ -276,7 +283,7 @@ function safeHistory(result) {
  * A failed credential transition intentionally stays gated. Integration must
  * securely retain/recover the transition ID, never log or return it to clients.
  */
-function createGmailEngagementHandler({ getConfig, verifyToken, credentials, connection, scheduler, actions, review, log = console, random = Math.random } = {}) {
+function createGmailEngagementHandler({ getConfig, verifyToken, credentials, connection, scheduler, actions, immediate, review, log = console, random = Math.random } = {}) {
   async function call(service, name, ...args) {
     if (typeof service?.[name] !== 'function') fail('CONFIGURATION_REQUIRED');
     return service[name](...args);
@@ -401,7 +408,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           break;
         }
         case 'preview': {
-          await account();
+          const binding = await account();
           // Clear an earlier preview before reading, including when this attempt fails.
           const state = await call(scheduler, 'getConfig', ownerId);
           if (state?.config?.enabled !== false) fail('GMAIL_SCHEDULER_PAUSE_REQUIRED');
@@ -411,7 +418,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
               snapshot.revision < 0 || snapshot.config.enabled !== false) invalidResult();
           const previewConfig = validateGmailSchedulerConfig(snapshot.config);
           const preview = await call(actions, 'listMessages', {
-            ownerId, queryWindowHours: previewConfig.queryWindowHours, maxMessages: previewConfig.maxMessages,
+            ...binding, queryWindowHours: previewConfig.queryWindowHours, maxMessages: previewConfig.maxMessages,
           });
           if (preview?.status === 'approval_required') {
             result = { status: 'approval_required', previewReady: false };
@@ -491,6 +498,23 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           if ((await call(scheduler, 'start', ownerId))?.status !== 'started') invalidResult();
           result = { status: 'started' };
           break;
+        case 'engage_manual':
+        case 'engage_batch': {
+          const outcome = await call(immediate, 'run', {
+            ...await account(), runType: body.action === 'engage_manual' ? 'manual' : 'batch',
+            messageIds: [...body.messageIds],
+          });
+          if (!object(outcome) || !['completed', 'stopped', 'selection_changed', 'preview_required', 'pause_required',
+            'busy', 'attention_required', 'credential_transition', 'approval_required', 'list_failed', 'incomplete',
+            'http_non_2xx', 'http_redirect', 'policy_denied', 'unknown', 'internal_error'].includes(outcome.status) || !object(outcome.counts)) invalidResult();
+          const counts = {};
+          for (const key of ['examined', 'http_2xx', 'unsupported', 'duplicate', 'skipped']) {
+            if (!Number.isSafeInteger(outcome.counts[key]) || outcome.counts[key] < 0) invalidResult();
+            counts[key] = outcome.counts[key];
+          }
+          result = { status: outcome.status, counts };
+          break;
+        }
         case 'pause':
           await invalidate();
           result = { status: 'paused' };
