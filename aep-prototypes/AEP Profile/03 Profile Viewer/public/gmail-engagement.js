@@ -12,7 +12,7 @@
 
   var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-simulate', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
-  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list']).forEach(function (id) { el[id] = document.getElementById(id); });
+  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-schedule-mode-status', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list']).forEach(function (id) { el[id] = document.getElementById(id); });
   var callback = window.gmailEngagementCallback;
   delete window.gmailEngagementCallback;
   var storageKey = 'aepGmailEngagementOAuth';
@@ -120,7 +120,12 @@
   }
   function populateConfig(value) {
     var form = el['gmail-config'];
+    var supportsScheduleMode = Object.prototype.hasOwnProperty.call(value, 'scheduleMode');
     form.elements.scheduleMode.value = value.scheduleMode || 'fixed';
+    form.elements.scheduleMode.disabled = !supportsScheduleMode;
+    el['gmail-schedule-mode-status'].textContent = supportsScheduleMode
+      ? 'Schedule mode can be saved; link actions and scheduling may still be disabled.'
+      : 'This server supports only a fixed schedule window. Automatic scheduling is unavailable.';
     ['timezone', 'maxMessages', 'queryWindowHours', 'delayMs', 'intervalMinutes'].forEach(function (name) { form.elements[name].value = value[name] == null ? '' : value[name]; });
     ['clickProbability', 'unsubscribeProbability'].forEach(function (name) { form.elements[name].value = typeof value[name] === 'number' ? value[name] * 100 : ''; });
     form.elements.start.value = timeFromMinutes(value.startMinute);
@@ -139,7 +144,7 @@
   function readConfig() {
     var form = el['gmail-config'];
     var value = {
-      enabled: false, scheduleMode: form.elements.scheduleMode.value, timezone: form.elements.timezone.value.trim(),
+      enabled: false, timezone: form.elements.timezone.value.trim(),
       days: Array.from(form.querySelectorAll('input[name="day"]:checked')).map(function (day) { return Number(day.value); }),
       startMinute: minutes(form.elements.start.value), endMinute: form.elements.end.value === '00:00' ? 1440 : minutes(form.elements.end.value),
       maxMessages: Number(form.elements.maxMessages.value), queryWindowHours: Number(form.elements.queryWindowHours.value),
@@ -147,7 +152,14 @@
       unsubscribeProbability: Number(form.elements.unsubscribeProbability.value) / 100,
       delayMs: Number(form.elements.delayMs.value), intervalMinutes: Number(form.elements.intervalMinutes.value),
     };
-    if (!['automatic', 'fixed'].includes(value.scheduleMode) || !value.timezone || !value.days.length || !Number.isInteger(value.startMinute) || !Number.isInteger(value.endMinute) || value.startMinute >= value.endMinute ||
+    var scheduleMode = form.elements.scheduleMode.value;
+    if (!config || !Object.prototype.hasOwnProperty.call(config, 'scheduleMode')) {
+      if (scheduleMode !== 'fixed') throw new Error('Automatic scheduling is unavailable on this server.');
+    } else {
+      if (!['automatic', 'fixed'].includes(scheduleMode)) throw new Error('Choose a valid schedule mode.');
+      value.scheduleMode = scheduleMode;
+    }
+    if (!value.timezone || !value.days.length || !Number.isInteger(value.startMinute) || !Number.isInteger(value.endMinute) || value.startMinute >= value.endMinute ||
         !Number.isInteger(value.maxMessages) || value.maxMessages < 1 || value.maxMessages > 50 ||
         !Number.isInteger(value.queryWindowHours) || value.queryWindowHours < 1 || value.queryWindowHours > 168 ||
         !Number.isFinite(value.clickProbability) || value.clickProbability < 0 || value.clickProbability > 1 ||
