@@ -10,15 +10,15 @@
   window.addEventListener('aep-lab-nav-updated', updateDiagnosticsShortcut);
   updateDiagnosticsShortcut();
 
-  var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-simulate', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
+  var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-simulate', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
-  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-calendar', 'gmail-history-list']).forEach(function (id) { el[id] = document.getElementById(id); });
+  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list']).forEach(function (id) { el[id] = document.getElementById(id); });
   var callback = window.gmailEngagementCallback;
   delete window.gmailEngagementCallback;
   var storageKey = 'aepGmailEngagementOAuth';
   var user = null, verificationUser = null, busy = false, available = false, connected = false, enabled = false, blocked = false, previewReady = false, credentialTransitionActive = false, automationAvailable = false, config = null;
   var reviewId = null, nextPageToken = null, approvalPending = false, authGeneration = 0;
-  var reviewMessages = [], selectedMessages = new Set(), batchMessages = [], requestMode = null;
+  var reviewMessages = [], selectedMessages = new Set(), selectedEngagement = new Set(), batchMessages = [], requestMode = null;
   var batchReviewId = null, continuationId = null, batchUncertain = false, batchRecoverable = false;
   var batchResults = new Map(), consumedContinuations = new Set();
   var historyEntries = [], historyLoaded = false, historyMonth = null, historyIncomplete = false, historyError = '', historyRequestId = 0;
@@ -52,6 +52,16 @@
     el['gmail-disconnect'].disabled = true;
     el['gmail-config-fields'].disabled = !ready || !connected || enabled || blocked || batchActive;
     el['gmail-preview'].disabled = !ready || !connected || approvalPending || batchActive;
+    var canEngage = ready && automationAvailable && connected && !enabled && !blocked && previewReady && !approvalPending && !batchActive;
+    el['gmail-engagement-availability'].textContent = !available
+      ? 'Link action availability is unknown. Controls are disabled.'
+      : automationAvailable
+        ? 'When available, manual and batch processing can visit authorized links, use saved probabilities and stop on an unconfirmed outcome. An HTTP response does not prove an AJO event or completed unsubscribe.'
+        : 'Manual, batch and scheduled link actions are disabled pending endpoint review and production integration. Inbox preview and sample decisions remain available when connected.';
+    el['gmail-preview-list'].querySelectorAll('input').forEach(function (input) { input.disabled = !canEngage; });
+    el['gmail-engagement-selection'].textContent = selectedEngagement.size + ' selected';
+    el['gmail-engage-manual'].disabled = !canEngage || selectedEngagement.size !== 1;
+    el['gmail-engage-batch'].disabled = !canEngage || !selectedEngagement.size;
     el['gmail-simulate'].disabled = !ready || !connected || enabled || blocked || approvalPending || batchActive;
     el['gmail-start'].disabled = !ready || !automationAvailable || !connected || enabled || blocked || !previewReady || !config || approvalPending || batchActive;
     el['gmail-pause'].disabled = !ready || !connected || !enabled;
@@ -110,6 +120,7 @@
   }
   function populateConfig(value) {
     var form = el['gmail-config'];
+    form.elements.scheduleMode.value = value.scheduleMode || 'fixed';
     ['timezone', 'maxMessages', 'queryWindowHours', 'delayMs', 'intervalMinutes'].forEach(function (name) { form.elements[name].value = value[name] == null ? '' : value[name]; });
     ['clickProbability', 'unsubscribeProbability'].forEach(function (name) { form.elements[name].value = typeof value[name] === 'number' ? value[name] * 100 : ''; });
     form.elements.start.value = timeFromMinutes(value.startMinute);
@@ -128,7 +139,7 @@
   function readConfig() {
     var form = el['gmail-config'];
     var value = {
-      enabled: false, timezone: form.elements.timezone.value.trim(),
+      enabled: false, scheduleMode: form.elements.scheduleMode.value, timezone: form.elements.timezone.value.trim(),
       days: Array.from(form.querySelectorAll('input[name="day"]:checked')).map(function (day) { return Number(day.value); }),
       startMinute: minutes(form.elements.start.value), endMinute: form.elements.end.value === '00:00' ? 1440 : minutes(form.elements.end.value),
       maxMessages: Number(form.elements.maxMessages.value), queryWindowHours: Number(form.elements.queryWindowHours.value),
@@ -136,7 +147,7 @@
       unsubscribeProbability: Number(form.elements.unsubscribeProbability.value) / 100,
       delayMs: Number(form.elements.delayMs.value), intervalMinutes: Number(form.elements.intervalMinutes.value),
     };
-    if (!value.timezone || !value.days.length || !Number.isInteger(value.startMinute) || !Number.isInteger(value.endMinute) || value.startMinute >= value.endMinute ||
+    if (!['automatic', 'fixed'].includes(value.scheduleMode) || !value.timezone || !value.days.length || !Number.isInteger(value.startMinute) || !Number.isInteger(value.endMinute) || value.startMinute >= value.endMinute ||
         !Number.isInteger(value.maxMessages) || value.maxMessages < 1 || value.maxMessages > 50 ||
         !Number.isInteger(value.queryWindowHours) || value.queryWindowHours < 1 || value.queryWindowHours > 168 ||
         !Number.isFinite(value.clickProbability) || value.clickProbability < 0 || value.clickProbability > 1 ||
@@ -169,11 +180,11 @@
     return { year: part('year'), month: part('month'), day: part('day') };
   }
   var historyLabels = { complete: 'Complete', completed: 'Completed', failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted — outcome unknown',
-    approval_required: 'Approval required', list_failed: 'Message listing failed', incomplete: 'Incomplete message list', http_non_2xx: 'HTTP request failed',
+    approval_required: 'Approval required', list_failed: 'Message listing failed', incomplete: 'Incomplete message list', http_non_2xx: 'HTTP request failed', http_redirect: 'First-hop redirect observed; click not confirmed', policy_denied: 'Destination or redirect denied; earlier requests may have occurred',
     unknown: 'Outcome unknown', internal_error: 'Internal error' };
   function historyDetails(entry, zone) {
     var lines = [
-      (entry.runType === 'sample' ? 'Sample only' : 'Scheduled attempt') + ' · ' + (historyLabels[entry.status] || 'Status unavailable'),
+      ({ sample: 'Sample only', scheduled: 'Scheduled attempt', manual: 'Manual attempt', batch: 'Batch attempt' }[entry.runType] || 'Attempt') + ' · ' + (historyLabels[entry.status] || 'Status unavailable'),
       new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.timestamp)) + ' (' + zone + ')',
     ];
     var counts = entry.counts || {};
@@ -236,7 +247,7 @@
       }).format(historyMonth);
       el['gmail-history-timezone'].textContent = (config ? 'Time zone: ' : 'Browser time zone until status is loaded: ') + zone;
       var runs = (historyLoaded ? historyEntries : []).filter(function (entry) {
-        return entry && entry.event === 'run' && ['scheduled', 'sample'].includes(entry.runType) &&
+        return entry && entry.event === 'run' && ['scheduled', 'manual', 'batch', 'sample'].includes(entry.runType) &&
           typeof entry.timestamp === 'string' && Number.isFinite(Date.parse(entry.timestamp));
       }).map(function (entry) {
         return { entry: entry, date: zonedParts(new Date(entry.timestamp), zone) };
@@ -270,6 +281,27 @@
       }
       var monthRuns = runs.filter(function (run) { return run.date.year === year && run.date.month === month + 1; });
       monthRuns.sort(function (a, b) { return Date.parse(b.entry.timestamp) - Date.parse(a.entry.timestamp); });
+      var scheduled = monthRuns.filter(function (run) { return run.entry.runType === 'scheduled'; });
+      var manual = monthRuns.filter(function (run) { return run.entry.runType === 'manual'; });
+      var batch = monthRuns.filter(function (run) { return run.entry.runType === 'batch'; });
+      var samples = monthRuns.filter(function (run) { return run.entry.runType === 'sample'; });
+      function total(records, key) {
+        var sum = 0;
+        for (var i = 0; i < records.length; i++) {
+          var count = records[i].entry.counts && records[i].entry.counts[key];
+          if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(sum + count)) return 'unavailable';
+          sum += count;
+        }
+        return String(sum);
+      }
+      el['gmail-history-overview'].textContent = historyLoaded && !historyError
+        ? (historyIncomplete ? 'Partial history — ' : '') + scheduled.length + ' scheduled, ' +
+          manual.length + ' manual, ' + batch.length + ' batch attempts · ' +
+          total(scheduled.concat(manual, batch), 'http_2xx') + ' HTTP 2xx responses · ' +
+          samples.length + (samples.length === 1 ? ' hypothetical sample · ' : ' hypothetical samples · ') +
+          total(samples, 'clickSelected') + ' hypothetical click selections · ' +
+          total(samples, 'unsubscribeSelected') + ' hypothetical unsubscribe selections.'
+        : 'Monthly counts are unavailable until history is loaded.';
       monthRuns.forEach(function (run) {
         var entry = run.entry, li = document.createElement('li');
         li.textContent = historyDetails(entry, zone).join(' · '); list.appendChild(li);
@@ -284,6 +316,7 @@
       calendar.replaceChildren(); list.replaceChildren();
       el['gmail-history-month'].textContent = '';
       el['gmail-history-timezone'].textContent = '';
+      el['gmail-history-overview'].textContent = 'Monthly counts are unavailable.';
       el['gmail-history-status'].textContent = 'History could not be displayed for the configured time zone.';
     }
   }
@@ -314,10 +347,11 @@
     blocked = data.blocked === true;
     previewReady = data.previewReady === true;
     credentialTransitionActive = data.credentialTransitionActive === true;
-    if (!connected || credentialTransitionActive) { clearPreview(); clearSample(); }
+    if (!connected || credentialTransitionActive || !previewReady) clearPreview();
+    if (!connected || credentialTransitionActive) clearSample();
     automationAvailable = data.automationAvailable === true;
     available = true;
-    el['gmail-state'].textContent = (connected ? 'Gmail connected' : 'Gmail disconnected') + ' · Automation ' + (credentialTransitionActive ? 'locked during credential transition; operator reconciliation required if interrupted' : blocked ? 'blocked' : enabled ? 'enabled' : automationAvailable ? 'paused' : 'disabled pending link-safety review');
+    el['gmail-state'].textContent = (connected ? 'Gmail connected' : 'Gmail disconnected') + ' · Automation ' + (credentialTransitionActive ? 'locked during credential transition; operator reconciliation required if interrupted' : blocked ? 'blocked' : !automationAvailable ? 'disabled pending endpoint review and production integration' : enabled ? 'enabled' : 'paused');
     var eligible = data.recoveryEligibleAt;
     el['gmail-recovery-status'].textContent = blocked
       ? 'Review any unknown prior actions before recovery. Pausing or recovery cannot cancel an HTTP request already in flight.' +
@@ -342,6 +376,7 @@
     el['gmail-batch-summary'].hidden = true; el['gmail-batch-results'].replaceChildren(); el['gmail-batch-status'].textContent = '';
   }
   function clearPreview() {
+    selectedEngagement.clear();
     el['gmail-preview-list'].replaceChildren(); el['gmail-preview-count'].textContent = 'Not loaded';
     el['gmail-preview-status'].textContent = 'Refresh the preview to see messages. No mail has been changed.';
   }
@@ -362,6 +397,18 @@
       seen.add(message.id);
       var subject = text(message.subject, '(No subject)');
       var li = document.createElement('li'); li.className = 'gmail-message-row';
+      if (!review) {
+        var selectLabel = document.createElement('label'); selectLabel.className = 'gmail-select-label';
+        var select = document.createElement('input'); select.type = 'checkbox'; select.value = message.id;
+        var selectDescription = document.createElement('span'); selectDescription.className = 'gmail-visually-hidden';
+        selectDescription.textContent = 'Select message for engagement: ' + subject;
+        select.addEventListener('change', function () {
+          if (busy || !previewReady || !automationAvailable) { select.checked = false; return; }
+          if (select.checked) selectedEngagement.add(message.id); else selectedEngagement.delete(message.id);
+          setControls();
+        });
+        selectLabel.appendChild(select); selectLabel.appendChild(selectDescription); li.appendChild(selectLabel);
+      }
       if (review) {
         reviewMessages.push({ id: message.id, subject: subject });
         var label = document.createElement('label'); label.className = 'gmail-select-label';
@@ -749,8 +796,26 @@
   }); });
   el['gmail-config'].addEventListener('submit', function (event) { event.preventDefault(); run(async function () { previewReady = false; await request('configure', { config: readConfig() }); await refresh(); el['gmail-result'].textContent = 'Configuration saved. Complete a fresh preview before starting.'; }); });
   ['clickProbability', 'unsubscribeProbability'].forEach(function (name) { el['gmail-config'].elements[name].addEventListener('input', updateProbabilityGuide); });
+  function engageSelected(action) {
+    var messageIds = Array.from(selectedEngagement);
+    if (!automationAvailable || !previewReady || !messageIds.length ||
+        (action === 'engage_manual' && messageIds.length !== 1)) return;
+    if (!window.confirm('Process ' + messageIds.length + ' selected message(s)? Authorized links may cause real external actions and unsubscribes affect real subscriptions.')) return;
+    run(async function () {
+      previewReady = false; clearPreview();
+      var result;
+      try { result = await request(action, { messageIds: messageIds }); }
+      catch (_) { throw new Error('The processing outcome is unknown. Check history and external systems before retrying.'); }
+      await refresh();
+      var counts = result.counts || {};
+      el['gmail-result'].textContent = 'Processing status: ' + (historyLabels[result.status] || result.status) + '. HTTP 2xx responses: ' +
+        counts.http_2xx + '. A response does not prove an AJO event or completed unsubscribe. Refresh the inbox preview before another selection.';
+    });
+  }
+  el['gmail-engage-manual'].addEventListener('click', function () { engageSelected('engage_manual'); });
+  el['gmail-engage-batch'].addEventListener('click', function () { engageSelected('engage_batch'); });
   el['gmail-start'].addEventListener('click', function () {
-    if (!window.confirm('Start automation for all inbox senders? Links can cause real external actions and unsubscribes affect real subscriptions.')) return;
+    if (!window.confirm('Before starting, pause the older simulator on this mailbox. Links may cause real external actions, including purchases. Unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. Start automation?')) return;
     run(async function () { previewReady = false; await request('start'); await refresh(); });
   });
   el['gmail-pause'].addEventListener('click', function () { run(async function () { await request('pause'); await refresh(); }); });

@@ -19,6 +19,7 @@ const INPUTS = {
   status: {}, history: { year: 2026, month: 12 }, start_oauth: {}, finish_oauth: { code: 'oauth-code', state: 'oauth-state', verifier: 'v'.repeat(43) },
   disconnect: {}, configure: { config: { ...DEFAULT_CONFIG, days: [...DEFAULT_CONFIG.days] } },
   preview: {}, simulate_preview: {}, start: {}, pause: {}, recover: { acknowledgeUnknownOutcomes: true },
+  engage_manual: { messageIds: ['message-id'] }, engage_batch: { messageIds: ['message-id', 'message-two'] },
   reconcile_credential: { acknowledgeReconciliation: true },
   list_review: {}, request_trash: { reviewId: 'review-id', messageId: 'message-id' },
   request_batch_trash: { reviewId: 'review-id', messageIds: ['message-id'] },
@@ -96,6 +97,8 @@ function harness(overrides = {}) {
       candidates: record('actions.candidates', () => ({ status: 'complete', links: [] })),
       execute: record('actions.execute'),
     },
+    immediate: { run: record('immediate.run', () => ({ status: 'completed',
+      counts: { examined: 1, http_2xx: 1, unsupported: 0, duplicate: 0, skipped: 0, secret: SECRET }, secret: SECRET })) },
     review: {
       startPage: record('review.page', () => ({ status: 'complete', reviewId: 'review-id', messages: [{ id: 'message-id', body: SECRET }], incomplete: true, nextPageToken: 'opaque-page' })),
       requestTrash: record('review.trash', () => ({ status: 'unknown', requestState: SECRET })),
@@ -144,6 +147,23 @@ test('credential reconciliation requires explicit acknowledgement and exposes no
   assert.equal(result.body.status, 'reconciled');
   assert.equal(result.body.enabled, false);
   assert.doesNotMatch(JSON.stringify([result.body, h.logs]), /private-transition-id|sensitive-refresh/);
+});
+
+test('manual and batch use server-bound account and validated explicit message selection', async () => {
+  const h = harness();
+  for (const [action, type] of [['engage_manual', 'manual'], ['engage_batch', 'batch']]) {
+    const res = await h.request(action);
+    assert.equal(res.httpStatus, 200);
+    assert.equal(res.body.status, 'completed');
+    assert.equal(res.body.counts.http_2xx, 1);
+    assert.equal(JSON.stringify(res.body).includes(SECRET), false);
+    const input = h.calls.filter((call) => call[0] === 'immediate.run').at(-1)[1];
+    assert.deepEqual(input, { ownerId: CONFIG.ownerUid, accountId: ACCOUNT_BINDING,
+      runType: type, messageIds: INPUTS[action].messageIds });
+  }
+  safeFailure(await h.request('engage_manual', { messageIds: ['a', 'b'] }), 400, 'INVALID_REQUEST');
+  safeFailure(await h.request('engage_batch', { messageIds: ['a', 'a'] }), 400, 'INVALID_REQUEST');
+  safeFailure(await h.request('engage_manual', { messageIds: ['a'], accountId: ACCOUNT_BINDING }), 400, 'INVALID_REQUEST');
 });
 
 test('status projects only safe fields; verifies revocation and never starts or reads mail', async () => {
@@ -198,6 +218,31 @@ test('history labels hypothetical samples separately from scheduled engagement',
   const res = await h.request('history');
   assert.equal(res.body.entries[0].runType, 'sample');
   assert.equal(res.body.entries[0].counts.clickSelected, 1);
+});
+
+test('history projects manual and batch attempts without exposing private fields', async () => {
+  const h = harness();
+  h.deps.scheduler.getHistory = h.record('schedule.history', () => ({
+    entries: ['manual', 'batch'].map((runType) => ({ at: '2026-12-07T12:00:00.000Z',
+      event: 'run', runType, status: 'interrupted', counts: { examined: 1, url: SECRET }, body: SECRET })),
+    incomplete: false,
+  }));
+  const res = await h.request('history');
+  assert.equal(res.httpStatus, 200);
+  assert.deepEqual(res.body.entries.map((entry) => entry.runType), ['manual', 'batch']);
+  assert.ok(!JSON.stringify(res.body).includes(SECRET));
+});
+
+test('history exposes a stopped redirect as an observation without destination data', async () => {
+  const h = harness();
+  h.deps.scheduler.getHistory = h.record('schedule.history', () => ({
+    entries: [{ at: '2026-12-07T12:00:00.000Z', event: 'run', runType: 'manual',
+      status: 'http_redirect', url: SECRET, counts: { http_2xx: 0 } }], incomplete: false,
+  }));
+  const response = await h.request('history');
+  assert.equal(response.httpStatus, 200);
+  assert.equal(response.body.entries[0].status, 'http_redirect');
+  assert.equal(JSON.stringify(response.body).includes(SECRET), false);
 });
 
 test('sample returns URL-free per-link outcomes from independent probabilities without executing', async () => {
@@ -360,7 +405,9 @@ test('preview uses trusted owner/config, surfaces incomplete and gates start on 
   const preview = await h.request('preview');
   assert.equal(preview.body.incomplete, false); assert.equal(preview.body.previewReady, true);
   assert.equal(JSON.stringify(preview.body).includes(SECRET), false);
-  assert.deepEqual(h.calls.find((c) => c[0] === 'actions.list')[1], { ownerId: CLAIMS.uid, queryWindowHours: 24, maxMessages: 10 });
+  assert.deepEqual(h.calls.find((c) => c[0] === 'actions.list')[1], {
+    ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, queryWindowHours: 24, maxMessages: 10,
+  });
   assert.deepEqual(h.calls.find((c) => c[0] === 'schedule.mark'), ['schedule.mark', CLAIMS.uid, 7]);
   assert.equal((await h.request('start')).body.status, 'started');
   safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_PREVIEW_REQUIRED');
@@ -388,6 +435,19 @@ test('approval-required, incomplete, invalid or failed previews never authorize 
   const h = harness();
   h.deps.actions.listMessages = async () => { throw error('GMAIL_ENGAGEMENT_READ_FAILED'); };
   safeFailure(await h.request('preview'), 502, 'GMAIL_ENGAGEMENT_READ_FAILED');
+});
+
+test('a changed account binding during preview cannot authorize a start', async () => {
+  const h = harness();
+  h.state.previewReady = true;
+  h.deps.actions.listMessages = async ({ accountId }) => {
+    assert.equal(accountId, ACCOUNT_BINDING);
+    throw error('GMAIL_REVIEW_EXPIRED');
+  };
+  safeFailure(await h.request('preview'), 409, 'GMAIL_REVIEW_EXPIRED');
+  assert.equal(h.state.previewReady, false);
+  assert.equal(h.calls.some((c) => c[0] === 'schedule.mark'), false);
+  safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_PREVIEW_REQUIRED');
 });
 
 test('changed revision rejects marking preview; enabled scheduler must first be paused', async () => {

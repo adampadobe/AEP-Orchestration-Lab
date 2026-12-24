@@ -138,13 +138,13 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
       ({ kind: link.kind, id: linkId(link.url), label: link.label })) };
   }
 
-  async function execute({ ownerId, messageId, kind, id }) {
+  async function execute({ ownerId, accountId, messageId, kind, id }) {
     if (typeof ownerId !== 'string' || !ownerId || typeof messageId !== 'string' ||
         !messageId || messageId.length > 256 || !['click', 'unsubscribe'].includes(kind) ||
         typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)) {
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
-    const client = await createClient(ownerId);
+    const client = await createClient(ownerId, accountId);
     const message = await read(client, 'get_message', { messageId, messageFormat: 'FULL_CONTENT' });
     if (message.status !== 'complete') return message;
     const data = message.data;
@@ -156,9 +156,14 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     if (extracted.diagnostics.truncated) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
     const link = extracted.links.find((candidate) => candidate.kind === kind && linkId(candidate.url) === id);
     if (!link) return { status: 'unsupported' };
-    const response = await executeLink(link.url);
+    const response = await executeLink(link.url, { kind });
     if (!response || !Number.isInteger(response.statusCode) ||
         response.statusCode < 100 || response.statusCode > 599) return { status: 'unknown' };
+    if (response.stoppedAtRedirect !== undefined) {
+      if (response.stoppedAtRedirect !== true || response.redirectCount !== 0 || response.responseBytes !== 0 ||
+          ![301, 302, 303, 307, 308].includes(response.statusCode)) return { status: 'unknown' };
+      return { status: kind === 'click' ? 'http_redirect' : 'http_non_2xx' };
+    }
     return { status: response.statusCode >= 200 && response.statusCode < 300 ? 'http_2xx' : 'http_non_2xx' };
   }
 

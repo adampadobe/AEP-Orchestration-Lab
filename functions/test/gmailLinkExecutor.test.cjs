@@ -118,6 +118,39 @@ test('enforces explicit destination-policy edges during redirect execution', asy
   assert.deepEqual(denied.lookups, ['first.example']);
 });
 
+test('stop mode observes the first redirect without following it or exposing its location', async () => {
+  for (const status of [301, 302, 303, 307, 308]) {
+    const events = [];
+    const h = harness({
+      responses: [{ status, location: 'https://next.example/path?secret=private' }],
+      authorize: ({ redirectFrom }) => redirectFrom === null,
+    });
+    const result = await h.execute('https://first.example/start', {
+      redirectMode: 'stop', onDiagnostic: (event) => events.push(event),
+    });
+    assert.deepEqual(result, { statusCode: status, redirectCount: 0, responseBytes: 0, stoppedAtRedirect: true });
+    assert.deepEqual(h.lookups, ['first.example']);
+    assert.equal(h.calls.length, 1);
+    assert.doesNotMatch(JSON.stringify({ result, events }), /next\.example|secret|private/);
+  }
+  const missingLocation = harness({ responses: [{ status: 302 }] });
+  await rejectsCode(missingLocation.execute('https://first.example', { redirectMode: 'stop' }), 'INVALID_REDIRECT');
+});
+
+test('stop mode retains initial authorization, address validation, and option validation', async () => {
+  const denied = harness({ authorize: () => false });
+  await rejectsCode(denied.execute('https://first.example', { redirectMode: 'stop' }), 'POLICY_DENIED');
+  assert.equal(denied.lookups.length, 0);
+  const privateAddress = harness({ records: { 'first.example': [{ address: '127.0.0.1', family: 4 }] } });
+  await rejectsCode(privateAddress.execute('https://first.example', { redirectMode: 'stop' }), 'BLOCKED_DESTINATION');
+  assert.equal(privateAddress.calls.length, 0);
+  const mismatch = harness({ connectedAddress: '1.1.1.1' });
+  await rejectsCode(mismatch.execute('https://first.example', { redirectMode: 'stop' }), 'CONNECTED_ADDRESS_MISMATCH');
+  const invalid = harness();
+  await rejectsCode(invalid.execute('https://first.example', { redirectMode: true }), 'INVALID_LIMIT');
+  assert.equal(invalid.calls.length, 0);
+});
+
 test('only HTTPS public targets without userinfo or local names are allowed', async () => {
   const h = harness();
   for (const url of [

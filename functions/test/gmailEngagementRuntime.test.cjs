@@ -226,6 +226,18 @@ test('OAuth, review and refresh use owner-bound encrypted state and never return
   assert.equal((await createGmailSchedulerStore(f.db).getConfig('owner')).config.enabled, false);
 });
 
+test('production manual and batch remain disabled without reading Gmail or executing links', async () => {
+  const f = fixture();
+  await f.connect();
+  const before = f.calls.length;
+  for (const action of ['engage_manual', 'engage_batch']) {
+    const result = await f.request({ action, messageIds: ['message'] });
+    assert.equal(result.statusCode, 409);
+    assert.equal(result.body.code, 'GMAIL_ENGAGEMENT_AUTOMATION_DISABLED');
+  }
+  assert.equal(f.calls.length, before);
+});
+
 test('invalid_grant gates credential mutation and leaves scheduler paused', async () => {
   const f = fixture();
   await f.connect();

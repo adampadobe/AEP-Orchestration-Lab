@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Gmail engagement – AEP Profile Viewer</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="gmail-engagement.css?v=20261223-calendar-dots">
+  <link rel="stylesheet" href="gmail-engagement.css?v=20261224-schedule-mode">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
   <link rel="stylesheet" href="aep-theme.css?v=20260602">
@@ -48,6 +48,12 @@
           </div>
           <p id="gmail-preview-help">Only messages from <strong>@demoemea-ajo.dev.cjmadobe.com</strong> are included, not your complete Gmail inbox. This sender filter is not a safety authorization. Opening this metadata-only preview does not mark mail as read or make it eligible for Trash. Email content is untrusted; links, images and HTML are never opened here.</p>
           <p id="gmail-preview-status" role="status">Refresh the preview to see messages. No mail has been changed.</p>
+          <div class="gmail-selection-toolbar" aria-label="Engagement selection">
+            <span id="gmail-engagement-selection" role="status">0 selected</span>
+            <button type="button" class="btn" id="gmail-engage-manual" disabled>Process one selected</button>
+            <button type="button" class="btn" id="gmail-engage-batch" disabled>Process selected batch</button>
+          </div>
+          <p id="gmail-engagement-availability" role="status">Manual, batch and scheduled link actions are disabled pending endpoint review and production integration. Inbox preview and sample decisions remain available.</p>
           <ul id="gmail-preview-list" class="gmail-message-list" aria-label="Inbox previews" aria-describedby="gmail-preview-help"></ul>
         </section>
         <section class="gmail-engagement-panel gmail-mailbox" aria-labelledby="review-heading">
@@ -75,16 +81,21 @@
           </div>
         </section>
         <details class="gmail-engagement-panel gmail-settings">
-          <summary>Automation configuration <span class="gmail-count">Scheduled actions disabled</span></summary>
+          <summary>Automation configuration</summary>
           <h2 id="settings-heading">Configuration</h2>
-          <p>Automated link actions and scheduled engagement are currently disabled because public email links may cause unintended actions, including purchases. Inbox preview and manual Trash review remain available. Unsubscribes affect real subscriptions; a completed HTTP request does not prove an AJO click or successful unsubscribe. The scheduler never moves mail to Trash.</p>
+          <p>Link actions require an explicit server-side destination policy, review and integration; scheduling is not registered. Before starting, pause the older simulator using this mailbox to prevent duplicate activity. Visiting links can cause real actions including purchases; unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. The scheduler never moves mail to Trash.</p>
           <form id="gmail-config" aria-labelledby="settings-heading">
             <fieldset id="gmail-config-fields" disabled>
               <legend class="gmail-visually-hidden">Automation settings</legend>
+              <div class="gmail-grid"><label>Schedule mode
+                <select name="scheduleMode">
+                  <option value="automatic">Automatic randomized schedule</option>
+                  <option value="fixed">Fixed schedule window</option>
+                </select>
+              </label></div>
+              <p>Automatic mode needs no timetable: after each run it chooses a random delay between the minimum interval and almost twice that interval, capped at 24 hours. Timing also depends on the dispatcher.</p>
               <div class="gmail-grid">
                 <label>Time zone <input name="timezone" type="text" required placeholder="Europe/London"></label>
-                <label>Start time <input name="start" type="time" required></label>
-                <label>End time (00:00 means midnight) <input name="end" type="time" required></label>
                 <label>Maximum messages <input name="maxMessages" type="number" min="1" max="50" required></label>
                 <label>Lookback (hours) <input name="queryWindowHours" type="number" min="1" max="168" required></label>
                 <label>Click probability (%) <input name="clickProbability" type="number" min="0" max="100" step="any" required></label>
@@ -105,7 +116,7 @@
                     </tbody>
                   </table>
                 </div>
-                <p>Click and unsubscribe decisions are made separately for each eligible link. Repeated runs reuse recorded decisions; older message-level unsubscribe decisions prevent repeats. Preview is metadata-only: it does not fetch links, sample actual decisions or execute actions, and it does not establish an AJO open, click or unsubscribe outcome. Scheduled actions remain disabled.</p>
+                <p>Click and unsubscribe decisions are made separately for each eligible link. Repeated runs reuse recorded decisions; older message-level unsubscribe decisions prevent repeats. Preview is metadata-only: it does not fetch links, sample actual decisions or execute actions, and it does not establish an AJO open, click or unsubscribe outcome.</p>
               </section>
               <section aria-labelledby="gmail-simulation-heading">
                 <h3 id="gmail-simulation-heading">Try the probabilities</h3>
@@ -114,9 +125,15 @@
                 <p id="gmail-simulation-status" role="status">No sample run yet.</p>
                 <ul id="gmail-simulation-list" role="list" aria-label="Sample decisions by email"></ul>
               </section>
+              <details><summary>Fixed schedule window (ignored in automatic mode)</summary>
+              <div class="gmail-grid">
+                <label>Start time <input name="start" type="time" required></label>
+                <label>End time (00:00 means midnight) <input name="end" type="time" required></label>
+              </div>
               <fieldset class="gmail-days"><legend>Schedule days</legend>
                 <label><input type="checkbox" name="day" value="0"> Sun</label><label><input type="checkbox" name="day" value="1"> Mon</label><label><input type="checkbox" name="day" value="2"> Tue</label><label><input type="checkbox" name="day" value="3"> Wed</label><label><input type="checkbox" name="day" value="4"> Thu</label><label><input type="checkbox" name="day" value="5"> Fri</label><label><input type="checkbox" name="day" value="6"> Sat</label>
               </fieldset>
+              </details>
               <div class="gmail-actions"><button type="submit" class="btn">Save configuration</button></div>
             </fieldset>
           </form>
@@ -139,10 +156,12 @@
               <button type="button" class="btn" id="gmail-history-next" aria-label="Next month">→</button>
             </div>
           </div>
-          <p>Recorded scheduled attempts and link-decision samples are shown by completion or interruption-detection time. Samples do not execute actions. Older attempts may be missing; manual and batch engagement histories are not available yet.</p>
+          <p>Recorded engagement attempts and link-decision samples are shown by completion or interruption-detection time. Samples do not execute actions. Older attempts may be missing.</p>
           <p id="gmail-history-status" role="status">Sign in and refresh status to load recorded activity.</p>
           <h3 id="gmail-history-month"></h3>
           <p id="gmail-history-timezone"></p>
+          <p id="gmail-history-overview" role="status">Monthly counts are unavailable until history is loaded.</p>
+          <p>These counts cover only the available records for the selected month, not all-time activity. Sample decisions are hypothetical; HTTP 2xx responses do not prove an AJO event or completed unsubscribe.</p>
           <p>Hover, focus or select a dot for details. Blue indicates upcoming scheduled runs; none are available while scheduling is disabled.</p>
           <div class="gmail-calendar-legend" aria-label="Calendar legend">
             <span><i class="gmail-legend-dot is-complete" aria-hidden="true"></i>Completed</span>
@@ -165,7 +184,7 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261223-calendar-dots"></script>
+  <script src="gmail-engagement.js?v=20261224-run-history"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>
