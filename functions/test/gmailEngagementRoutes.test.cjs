@@ -200,26 +200,47 @@ test('history labels hypothetical samples separately from scheduled engagement',
   assert.equal(res.body.entries[0].counts.clickSelected, 1);
 });
 
-test('sample uses independent link probabilities without executing or returning links', async () => {
+test('sample returns URL-free per-link outcomes from independent probabilities without executing', async () => {
   const h = harness();
   h.state.config = { ...DEFAULT_CONFIG, clickProbability: 0, unsubscribeProbability: 1 };
   h.deps.actions.candidates = h.record('actions.candidates', () => ({ status: 'complete', links: [
-    { kind: 'click', id: 'a'.repeat(64), url: SECRET }, { kind: 'click', id: 'b'.repeat(64) },
-    { kind: 'unsubscribe', id: 'c'.repeat(64) }, { kind: 'unsubscribe', id: 'd'.repeat(64) },
+    { kind: 'click', id: 'a'.repeat(64), label: 'Read more', url: 'https://private.example/landing?token=secret' },
+    { kind: 'click', id: 'b'.repeat(64), label: 'View offer' },
+    { kind: 'unsubscribe', id: 'c'.repeat(64), label: 'Unsubscribe' },
+    { kind: 'unsubscribe', id: 'd'.repeat(64), label: 'Manage preferences' },
   ] }));
   const res = await h.request('simulate_preview');
   assert.equal(res.httpStatus, 200);
   assert.deepEqual(res.body.counts, { examined: 1, unsupported: 0, clickCandidates: 2, clickSelected: 0,
     unsubscribeCandidates: 2, unsubscribeSelected: 2 });
   assert.deepEqual(res.body.messages, [{ subject: 'Hello', sender: 'sender@example.test', status: 'inspected',
-    clickCandidates: 2, clickSelected: 0, unsubscribeCandidates: 2, unsubscribeSelected: 2 }]);
+    clickCandidates: 2, clickSelected: 0, unsubscribeCandidates: 2, unsubscribeSelected: 2,
+    links: [
+      { kind: 'click', label: 'Read more', decision: 'would_skip' },
+      { kind: 'click', label: 'View offer', decision: 'would_skip' },
+      { kind: 'unsubscribe', label: 'Unsubscribe', decision: 'would_attempt' },
+      { kind: 'unsubscribe', label: 'Manage preferences', decision: 'would_attempt' },
+    ] }]);
   assert.equal(res.body.status, 'complete');
   assert.equal(h.calls.some((item) => item[0] === 'actions.execute'), false);
   assert.equal(h.calls.some((item) => item[0] === 'schedule.mark'), false);
   assert.equal(h.calls.find((item) => item[0] === 'schedule.recordSample')[2], 'complete');
-  assert.doesNotMatch(JSON.stringify(h.calls.find((item) => item[0] === 'schedule.recordSample')), /Hello|sender@example|message-id|sensitive-refresh/);
+  assert.doesNotMatch(JSON.stringify(h.calls.find((item) => item[0] === 'schedule.recordSample')),
+    /Hello|sender@example|message-id|sensitive-refresh|Read more|View offer|Unsubscribe|Manage preferences/);
   assert.equal(h.calls.find((item) => item[0] === 'actions.candidates')[1].accountId, ACCOUNT_BINDING);
-  assert.doesNotMatch(JSON.stringify(res.body), /sensitive-refresh|message-id|aaaaaaaa/);
+  assert.doesNotMatch(JSON.stringify(res.body), /sensitive-refresh|message-id|aaaaaaaa|https?:\/\/|private\.example/);
+});
+
+test('sample rejects destination-like labels instead of returning a URL', async () => {
+  const h = harness();
+  h.deps.actions.candidates = h.record('actions.candidates', () => ({ status: 'complete', links: [
+    { kind: 'click', id: 'a'.repeat(64), label: 'https://example.test/private?token=secret' },
+  ] }));
+  const res = await h.request('simulate_preview');
+  assert.equal(res.httpStatus, 500);
+  assert.equal(res.body.code, 'GMAIL_ENGAGEMENT_FAILED');
+  assert.doesNotMatch(JSON.stringify(res.body), /example\.test|private|secret/);
+  assert.equal(h.calls.find((item) => item[0] === 'schedule.recordSample')[2], 'failed');
 });
 
 test('a failed sample archive write is reported as an error rather than a saved sample', async () => {
@@ -239,7 +260,7 @@ test('sample reports incomplete and approval-required reads without execution', 
     const res = await h.request('simulate_preview');
     assert.equal(res.body.status, status === 'unsupported' ? 'incomplete' : status);
     if (status === 'unsupported') assert.deepEqual(res.body.messages, [{ subject: 'Hello', sender: 'sender@example.test',
-      status: 'unsupported', clickCandidates: 0, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0 }]);
+      status: 'unsupported', clickCandidates: 0, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0, links: [] }]);
     if (status === 'approval_required') assert.deepEqual(res.body.messages, []);
     assert.equal(h.calls.some((item) => item[0] === 'actions.execute'), false);
   }

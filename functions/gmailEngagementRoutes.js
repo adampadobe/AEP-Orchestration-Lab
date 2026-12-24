@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const { validateGmailSchedulerConfig } = require('./gmailScheduler');
 const { MAX_BATCH_MESSAGES } = require('./gmailReview');
+const { isSafeGmailLinkLabel } = require('./gmailLinkExtraction');
 
 const CALLBACK_PATH = '/profile-viewer/gmail-engagement.html';
 const FIELDS = Object.freeze({
@@ -449,14 +450,15 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
                 const candidates = await call(actions, 'candidates', { ...binding, messageId: item.id });
                 if (candidates?.status === 'approval_required') { state = 'approval_required'; break; }
                 const detail = { subject: item.subject || '', sender: item.sender || '', status: 'inspected',
-                  clickCandidates: 0, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0 };
+                  clickCandidates: 0, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0, links: [] };
                 if (candidates?.status === 'unsupported') {
                   counts.unsupported++; state = 'incomplete'; detail.status = 'unsupported'; sampleMessages.push(detail); continue;
                 }
                 if (candidates?.status !== 'complete' || !Array.isArray(candidates.links) ||
                     candidates.links.length > 50 || candidates.links.some((link) =>
                       !object(link) || !['click', 'unsubscribe'].includes(link.kind) ||
-                      typeof link.id !== 'string' || !/^[0-9a-f]{64}$/.test(link.id)) ||
+                      typeof link.id !== 'string' || !/^[0-9a-f]{64}$/.test(link.id) ||
+                      !isSafeGmailLinkLabel(link.label)) ||
                     new Set(candidates.links.map((link) => link.id)).size !== candidates.links.length) invalidResult();
                 counts.examined++;
                 for (const link of candidates.links) {
@@ -465,7 +467,10 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
                   const prefix = link.kind === 'click' ? 'click' : 'unsubscribe';
                   counts[prefix + 'Candidates']++;
                   detail[prefix + 'Candidates']++;
-                  if (sample < settings[prefix + 'Probability']) {
+                  const wouldAttempt = sample < settings[prefix + 'Probability'];
+                  detail.links.push({ kind: link.kind, label: link.label,
+                    decision: wouldAttempt ? 'would_attempt' : 'would_skip' });
+                  if (wouldAttempt) {
                     counts[prefix + 'Selected']++;
                     detail[prefix + 'Selected']++;
                   }

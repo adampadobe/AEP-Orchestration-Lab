@@ -238,9 +238,16 @@ test('sample results distinguish hypothetical decisions from real engagement', a
     unsubscribeCandidates: 2, unsubscribeSelected: 0,
   }, messages: [
     { subject: '<img src=x onerror=alert(1)>', sender: 'sender@example.test', status: 'inspected',
-      clickCandidates: 3, clickSelected: 1, unsubscribeCandidates: 2, unsubscribeSelected: 0 },
+      clickCandidates: 3, clickSelected: 1, unsubscribeCandidates: 2, unsubscribeSelected: 0,
+      links: [
+        { kind: 'click', label: '<b>View offer</b>', decision: 'would_attempt' },
+        { kind: 'click', label: 'Read more', decision: 'would_skip' },
+        { kind: 'click', label: 'More details', decision: 'would_skip' },
+        { kind: 'unsubscribe', label: 'Unsubscribe', decision: 'would_skip' },
+        { kind: 'unsubscribe', label: 'Manage preferences', decision: 'would_skip' },
+      ] },
     { subject: 'Unreadable', sender: '', status: 'unsupported',
-      clickCandidates: 0, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0 },
+      clickCandidates: 0, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0, links: [] },
   ] } } });
   await settle();
   ui.elements['gmail-simulate'].fire();
@@ -252,10 +259,35 @@ test('sample results distinguish hypothetical decisions from real engagement', a
   assert.equal(list.children.length, 2);
   assert.match(elementText(list), /<img src=x onerror=alert\(1\)>/);
   assert.equal(descendants(list).some((node) => node.tag === 'img'), false);
+  assert.match(elementText(list), /<b>View offer<\/b>/);
+  assert.match(elementText(list), /Would attempt/);
+  assert.match(elementText(list), /Would skip/);
+  assert.equal(descendants(list).some((node) => node.tag === 'a'), false);
+  const disclosure = descendants(list).find((node) => node.tag === 'details');
+  assert.equal(disclosure.children[0].tag, 'summary');
+  const linkList = descendants(disclosure).find((node) => node.tag === 'ul');
+  assert.equal(linkList.role, 'list');
+  assert.doesNotMatch(elementText(list), /https?:\/\//);
   assert.match(elementText(list), /Could not inspect this email/);
   ui.authChanged(null);
   assert.match(ui.elements['gmail-simulation-status'].textContent, /No sample run yet/);
   assert.equal(list.children.length, 0);
+});
+
+test('sample UI rejects destination-like labels before rendering them', async () => {
+  const ui = setup({ replies: { simulate_preview: { ok: true, status: 'complete', counts: {
+    examined: 1, unsupported: 0, clickCandidates: 1, clickSelected: 0,
+    unsubscribeCandidates: 0, unsubscribeSelected: 0,
+  }, messages: [{
+    subject: 'Offer', sender: 'sender@example.test', status: 'inspected',
+    clickCandidates: 1, clickSelected: 0, unsubscribeCandidates: 0, unsubscribeSelected: 0,
+    links: [{ kind: 'click', label: 'https://private.example/landing', decision: 'would_skip' }],
+  }] } } });
+  await settle();
+  ui.elements['gmail-simulate'].fire();
+  await settle();
+  assert.match(ui.elements['gmail-simulation-status'].textContent, /sample response was invalid/i);
+  assert.equal(ui.elements['gmail-simulation-list'].children.length, 0);
 });
 
 test('calendar labels recorded samples as hypothetical', async () => {
