@@ -10,7 +10,7 @@
   window.addEventListener('aep-lab-nav-updated', updateDiagnosticsShortcut);
   updateDiagnosticsShortcut();
 
-  var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-simulate', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
+  var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-simulate', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
   ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-schedule-mode-status', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list']).forEach(function (id) { el[id] = document.getElementById(id); });
   var callback = window.gmailEngagementCallback;
@@ -18,6 +18,7 @@
   var storageKey = 'aepGmailEngagementOAuth';
   var user = null, verificationUser = null, busy = false, available = false, connected = false, enabled = false, blocked = false, previewReady = false, credentialTransitionActive = false, automationAvailable = false, config = null;
   var reviewId = null, nextPageToken = null, approvalPending = false, authGeneration = 0;
+  var mailboxNext = null, mailboxRevision = null, viewingMailboxPage = false, seenMailboxTokens = new Set();
   var reviewMessages = [], selectedMessages = new Set(), selectedEngagement = new Set(), batchMessages = [], requestMode = null;
   var batchReviewId = null, continuationId = null, batchUncertain = false, batchRecoverable = false;
   var batchResults = new Map(), consumedContinuations = new Set();
@@ -31,6 +32,9 @@
     OWNER_REQUIRED: 'A verified, non-anonymous authorized Lab owner sign-in is required.',
     GMAIL_RECONNECT_NEEDED: 'Gmail needs to be reconnected. Automation must remain paused.',
     GMAIL_NOT_CONNECTED: 'Connect Gmail before continuing.',
+    GMAIL_SEARCH_INVALID_QUERY: 'Gmail rejected the search query. Check the filter and try again.',
+    GMAIL_SEARCH_ACCESS_DENIED: 'Gmail message search was denied. Check the connected account and Gmail API access.',
+    GMAIL_SEARCH_HTTP_ERROR: 'Gmail message search failed. Try again after checking Gmail service access.',
     GMAIL_ENGAGEMENT_AUTOMATION_DISABLED: 'Automated link actions and scheduled engagement are disabled.',
     GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE: 'Credential recovery is unavailable for this transition. Sent revocations, pending disconnects and legacy transitions cannot be safely reconciled, even if Google accepted the request. Check the refreshed status; do not clear any remaining lock manually or rely on a timeout or retry.',
     GMAIL_CREDENTIAL_REVOCATION_UNKNOWN: 'Google revocation was not confirmed. The credential transition remains locked; do not clear it manually or rely on a timeout or retry.',
@@ -52,18 +56,19 @@
     el['gmail-disconnect'].disabled = true;
     el['gmail-config-fields'].disabled = !ready || !connected || enabled || blocked || batchActive;
     el['gmail-preview'].disabled = !ready || !connected || approvalPending || batchActive;
-    var canEngage = ready && automationAvailable && connected && !enabled && !blocked && previewReady && !approvalPending && !batchActive;
+    el['gmail-preview-next'].disabled = !ready || !connected || !mailboxNext || approvalPending || batchActive;
+    var canEngage = ready && automationAvailable && connected && !enabled && !blocked && previewReady && !viewingMailboxPage && !approvalPending && !batchActive;
     el['gmail-engagement-availability'].textContent = !available
       ? 'Link action availability is unknown. Controls are disabled.'
       : automationAvailable
-        ? 'When available, manual and batch processing can visit authorized links, use saved probabilities and stop on an unconfirmed outcome. An HTTP response does not prove an AJO event or completed unsubscribe.'
-        : 'Manual, batch and scheduled link actions are disabled pending endpoint review and production integration. Inbox preview and sample decisions remain available when connected.';
+        ? 'Manual and batch processing can visit public HTTPS links and redirects, use saved probabilities and stop on an unconfirmed outcome. An HTTP response does not prove an AJO event or completed unsubscribe.'
+        : 'Manual, batch and scheduled link actions are disabled on this server. Inbox preview and sample decisions remain available when connected.';
     el['gmail-preview-list'].querySelectorAll('input').forEach(function (input) { input.disabled = !canEngage; });
     el['gmail-engagement-selection'].textContent = selectedEngagement.size + ' selected';
     el['gmail-engage-manual'].disabled = !canEngage || selectedEngagement.size !== 1;
     el['gmail-engage-batch'].disabled = !canEngage || !selectedEngagement.size;
     el['gmail-simulate'].disabled = !ready || !connected || enabled || blocked || approvalPending || batchActive;
-    el['gmail-start'].disabled = !ready || !automationAvailable || !connected || enabled || blocked || !previewReady || !config || approvalPending || batchActive;
+    el['gmail-start'].disabled = !ready || !automationAvailable || !connected || enabled || blocked || !previewReady || viewingMailboxPage || !config || approvalPending || batchActive;
     el['gmail-pause'].disabled = !ready || !connected || !enabled;
     el['gmail-recover'].disabled = !ready || !blocked;
     el['gmail-review'].disabled = !ready || !connected || approvalPending || batchActive;
@@ -121,6 +126,22 @@
   function populateConfig(value) {
     var form = el['gmail-config'];
     var supportsScheduleMode = Object.prototype.hasOwnProperty.call(value, 'scheduleMode');
+    var supportsSearch = Object.prototype.hasOwnProperty.call(value, 'searchQuery');
+    var supportsMarkAsRead = Object.prototype.hasOwnProperty.call(value, 'markAsRead');
+    form.elements.markAsRead.disabled = !supportsMarkAsRead;
+    form.elements.markAsRead.checked = supportsMarkAsRead && value.markAsRead === true;
+    document.getElementById('gmail-mark-read-help').textContent = supportsMarkAsRead
+      ? 'After processing an eligible inbox message, remove its UNREAD label. This does not delete mail; delete read messages manually. Preview and samples never change mail. Off unless enabled and saved.'
+      : 'Mark as read is unavailable on this server. Preview and samples never change mail.';
+    form.elements.searchQuery.disabled = !supportsSearch;
+    form.elements.searchQuery.value = supportsSearch ? value.searchQuery : '';
+    form.elements.queryWindowHours.min = supportsSearch ? '0' : '1';
+    document.getElementById('gmail-preview-help').textContent = supportsSearch
+      ? 'Each page shows up to the saved message limit (50 maximum), using the saved Gmail search and lookback. Spam and Trash are excluded. Later pages are read-only; refresh the preview to select engagement messages. Link actions apply only to inbox messages. Preview does not mark mail as read or open links, images or HTML.'
+      : 'This server only previews messages from @demoemea-ajo.dev.cjmadobe.com, not the complete mailbox. Preview does not mark mail as read or open links, images or HTML.';
+    document.getElementById('gmail-search-help').textContent = supportsSearch
+      ? 'Leave blank for all mail (excluding Spam and Trash). Gmail search narrows the preview and future automation; it does not authorize destinations.'
+      : 'This server does not support mailbox search. Preview remains restricted to the demo sender.';
     form.elements.scheduleMode.value = value.scheduleMode || 'fixed';
     form.elements.scheduleMode.disabled = !supportsScheduleMode;
     el['gmail-schedule-mode-status'].textContent = supportsScheduleMode
@@ -153,6 +174,13 @@
       delayMs: Number(form.elements.delayMs.value), intervalMinutes: Number(form.elements.intervalMinutes.value),
     };
     var scheduleMode = form.elements.scheduleMode.value;
+    if (config && Object.prototype.hasOwnProperty.call(config, 'markAsRead')) {
+      value.markAsRead = form.elements.markAsRead.checked;
+    }
+    if (config && Object.prototype.hasOwnProperty.call(config, 'searchQuery')) {
+      value.searchQuery = form.elements.searchQuery.value.trim();
+      if (value.searchQuery.length > 1024 || /[\r\n]/.test(value.searchQuery)) throw new Error('Check the Gmail search filter.');
+    }
     if (!config || !Object.prototype.hasOwnProperty.call(config, 'scheduleMode')) {
       if (scheduleMode !== 'fixed') throw new Error('Automatic scheduling is unavailable on this server.');
     } else {
@@ -161,7 +189,7 @@
     }
     if (!value.timezone || !value.days.length || !Number.isInteger(value.startMinute) || !Number.isInteger(value.endMinute) || value.startMinute >= value.endMinute ||
         !Number.isInteger(value.maxMessages) || value.maxMessages < 1 || value.maxMessages > 50 ||
-        !Number.isInteger(value.queryWindowHours) || value.queryWindowHours < 1 || value.queryWindowHours > 168 ||
+        !Number.isInteger(value.queryWindowHours) || value.queryWindowHours < (Object.hasOwn(value, 'searchQuery') ? 0 : 1) || value.queryWindowHours > 168 ||
         !Number.isFinite(value.clickProbability) || value.clickProbability < 0 || value.clickProbability > 1 ||
         !Number.isFinite(value.unsubscribeProbability) || value.unsubscribeProbability < 0 || value.unsubscribeProbability > 1 ||
         !Number.isInteger(value.delayMs) || value.delayMs < 0 || value.delayMs > 30000 ||
@@ -363,7 +391,7 @@
     if (!connected || credentialTransitionActive) clearSample();
     automationAvailable = data.automationAvailable === true;
     available = true;
-    el['gmail-state'].textContent = (connected ? 'Gmail connected' : 'Gmail disconnected') + ' · Automation ' + (credentialTransitionActive ? 'locked during credential transition; operator reconciliation required if interrupted' : blocked ? 'blocked' : !automationAvailable ? 'disabled pending endpoint review and production integration' : enabled ? 'enabled' : 'paused');
+    el['gmail-state'].textContent = (connected ? 'Gmail connected' : 'Gmail disconnected') + ' · Automation ' + (credentialTransitionActive ? 'locked during credential transition; operator reconciliation required if interrupted' : blocked ? 'blocked' : !automationAvailable ? 'disabled on this server' : enabled ? 'enabled' : 'paused');
     var eligible = data.recoveryEligibleAt;
     el['gmail-recovery-status'].textContent = blocked
       ? 'Review any unknown prior actions before recovery. Pausing or recovery cannot cancel an HTTP request already in flight.' +
@@ -389,6 +417,7 @@
   }
   function clearPreview() {
     selectedEngagement.clear();
+    mailboxNext = null; mailboxRevision = null; viewingMailboxPage = false; seenMailboxTokens.clear();
     el['gmail-preview-list'].replaceChildren(); el['gmail-preview-count'].textContent = 'Not loaded';
     el['gmail-preview-status'].textContent = 'Refresh the preview to see messages. No mail has been changed.';
   }
@@ -415,7 +444,7 @@
         var selectDescription = document.createElement('span'); selectDescription.className = 'gmail-visually-hidden';
         selectDescription.textContent = 'Select message for engagement: ' + subject;
         select.addEventListener('change', function () {
-          if (busy || !previewReady || !automationAvailable) { select.checked = false; return; }
+          if (busy || !previewReady || !automationAvailable || viewingMailboxPage) { select.checked = false; return; }
           if (select.checked) selectedEngagement.add(message.id); else selectedEngagement.delete(message.id);
           setControls();
         });
@@ -598,13 +627,20 @@
     if (data.status === 'batch_complete') { showBatchResult(data, true); return; }
     if (batchReviewId) { markBatchUncertain(data); return; }
     if (requestMode === 'preview' && data.status === 'complete') {
-      var count = renderMessages(el['gmail-preview-list'], data.messages, false);
-      el['gmail-preview-count'].textContent = count + ' message' + (count === 1 ? '' : 's');
       requestMode = null;
       await refresh();
+      var count = renderMessages(el['gmail-preview-list'], data.messages, false);
+      el['gmail-preview-count'].textContent = count + ' message' + (count === 1 ? '' : 's');
+      if (data.nextPageToken !== undefined) {
+        if (typeof data.nextPageToken !== 'string' || !data.nextPageToken || data.nextPageToken.length > 4096 ||
+            !Number.isSafeInteger(data.pageRevision) || data.pageRevision < 0) throw new Error('Mailbox pagination was not confirmed.');
+        mailboxNext = data.nextPageToken; mailboxRevision = data.pageRevision;
+      }
       el['gmail-preview-status'].textContent = count ? 'Text-only preview loaded. No mail was marked as read or moved to Trash.' : 'No messages in this preview. Nothing was changed.';
-      if (!previewReady) throw new Error('Preview completed but the server did not confirm it is ready for starting.');
-      el['gmail-result'].textContent = 'Preview completed; no engagement actions were executed.';
+      if (!previewReady && data.incomplete !== true) throw new Error('Preview completed but the server did not confirm it is ready for starting.');
+      el['gmail-result'].textContent = data.incomplete
+        ? 'Preview is incomplete; starting and engagement remain unavailable. Continue browsing or refresh.'
+        : 'Preview completed; no engagement actions were executed.';
     } else if (data.status === 'complete' && Array.isArray(data.messages) && requestMode === 'review') {
       if (typeof data.reviewId !== 'string' || !data.reviewId) { clearReview(); throw new Error('The server did not confirm a read-message review. Load a fresh review.'); }
       renderMessages(el['gmail-review-list'], data.messages, true);
@@ -810,9 +846,9 @@
   ['clickProbability', 'unsubscribeProbability'].forEach(function (name) { el['gmail-config'].elements[name].addEventListener('input', updateProbabilityGuide); });
   function engageSelected(action) {
     var messageIds = Array.from(selectedEngagement);
-    if (!automationAvailable || !previewReady || !messageIds.length ||
+    if (!automationAvailable || !previewReady || viewingMailboxPage || !messageIds.length ||
         (action === 'engage_manual' && messageIds.length !== 1)) return;
-    if (!window.confirm('Process ' + messageIds.length + ' selected message(s)? Authorized links may cause real external actions and unsubscribes affect real subscriptions.')) return;
+    if (!window.confirm('Process ' + messageIds.length + ' selected message(s)? Public HTTPS links and redirects may cause real external actions and unsubscribes affect real subscriptions. ' + (config && config.markAsRead === true ? 'Processed messages will be marked as read; delete them manually.' : 'Messages will not be marked as read.'))) return;
     run(async function () {
       previewReady = false; clearPreview();
       var result;
@@ -827,7 +863,8 @@
   el['gmail-engage-manual'].addEventListener('click', function () { engageSelected('engage_manual'); });
   el['gmail-engage-batch'].addEventListener('click', function () { engageSelected('engage_batch'); });
   el['gmail-start'].addEventListener('click', function () {
-    if (!window.confirm('Before starting, pause the older simulator on this mailbox. Links may cause real external actions, including purchases. Unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. Start automation?')) return;
+    if (viewingMailboxPage) return;
+    if (!window.confirm('Before starting, pause the older simulator on this mailbox. Links may cause real external actions, including purchases. Unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. ' + (config && config.markAsRead === true ? 'Processed messages will be marked as read; delete them manually. ' : 'Messages will not be marked as read. ') + 'Start automation?')) return;
     run(async function () { previewReady = false; await request('start'); await refresh(); });
   });
   el['gmail-pause'].addEventListener('click', function () { run(async function () { await request('pause'); await refresh(); }); });
@@ -858,6 +895,25 @@
       requestMode = null; el['gmail-preview-status'].textContent = 'Preview unavailable. Check status and refresh the preview.';
       throw error;
     }
+  }); });
+  el['gmail-preview-next'].addEventListener('click', function () { run(async function () {
+    if (!mailboxNext || mailboxRevision === null) throw new Error('Refresh the mailbox preview before browsing.');
+    var token = mailboxNext;
+    var data = await request('browse_mailbox', { pageToken: token, pageRevision: mailboxRevision });
+    if (data.status === 'approval_required') throw new Error('Google requires approval for this mailbox page. No approval was sent.');
+    if (data.status !== 'complete') throw new Error('Mailbox page did not complete.');
+    if (data.nextPageToken !== undefined &&
+        (typeof data.nextPageToken !== 'string' || !data.nextPageToken || data.nextPageToken.length > 4096 ||
+         data.nextPageToken === token || seenMailboxTokens.has(data.nextPageToken) || data.pageRevision !== mailboxRevision)) {
+      throw new Error('Mailbox pagination was not confirmed. Refresh the preview.');
+    }
+    seenMailboxTokens.add(token); mailboxNext = data.nextPageToken || null;
+    selectedEngagement.clear(); viewingMailboxPage = true;
+    var count = renderMessages(el['gmail-preview-list'], data.messages, false);
+    el['gmail-preview-count'].textContent = count + ' message' + (count === 1 ? '' : 's');
+    el['gmail-preview-status'].textContent = 'Read-only mailbox page. Refresh the preview to select engagement messages.' +
+      (data.incomplete ? ' This page is incomplete.' : '');
+    el['gmail-result'].textContent = 'Mailbox page loaded; no mail was changed.';
   }); });
   function loadReview(token) {
     if (busy || approvalPending || el['gmail-review'].disabled) return;

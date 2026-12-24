@@ -43,17 +43,20 @@
         </section>
         <section class="gmail-engagement-panel gmail-mailbox" aria-labelledby="inbox-heading">
           <div class="gmail-mailbox-heading">
-            <div><p class="gmail-eyebrow">Sender-filtered snapshot</p><h2 id="inbox-heading">Inbox preview <span id="gmail-preview-count" class="gmail-count">Not loaded</span></h2></div>
-            <button type="button" class="btn" id="gmail-preview" disabled>Refresh inbox preview</button>
+            <div><p class="gmail-eyebrow">Mailbox snapshot</p><h2 id="inbox-heading">Mailbox preview <span id="gmail-preview-count" class="gmail-count">Not loaded</span></h2></div>
+            <div class="gmail-actions">
+              <button type="button" class="btn" id="gmail-preview" disabled>Refresh mailbox preview</button>
+              <button type="button" class="btn" id="gmail-preview-next" disabled>Next mailbox page</button>
+            </div>
           </div>
-          <p id="gmail-preview-help">Only messages from <strong>@demoemea-ajo.dev.cjmadobe.com</strong> are included, not your complete Gmail inbox. This sender filter is not a safety authorization. Opening this metadata-only preview does not mark mail as read or make it eligible for Trash. Email content is untrusted; links, images and HTML are never opened here.</p>
+          <p id="gmail-preview-help">Each page shows up to the saved message limit (50 maximum), using the saved Gmail search and lookback. Spam and Trash are excluded. Later pages are read-only; refresh the preview to select engagement messages. Link actions apply only to inbox messages. Preview does not mark mail as read or open links, images or HTML.</p>
           <p id="gmail-preview-status" role="status">Refresh the preview to see messages. No mail has been changed.</p>
           <div class="gmail-selection-toolbar" aria-label="Engagement selection">
             <span id="gmail-engagement-selection" role="status">0 selected</span>
             <button type="button" class="btn" id="gmail-engage-manual" disabled>Process one selected</button>
             <button type="button" class="btn" id="gmail-engage-batch" disabled>Process selected batch</button>
           </div>
-          <p id="gmail-engagement-availability" role="status">Manual, batch and scheduled link actions are disabled pending endpoint review and production integration. Inbox preview and sample decisions remain available.</p>
+          <p id="gmail-engagement-availability" role="status">Checking whether link actions are available.</p>
           <ul id="gmail-preview-list" class="gmail-message-list" aria-label="Inbox previews" aria-describedby="gmail-preview-help"></ul>
         </section>
         <section class="gmail-engagement-panel gmail-mailbox" aria-labelledby="review-heading">
@@ -83,7 +86,7 @@
         <details class="gmail-engagement-panel gmail-settings">
           <summary>Automation configuration</summary>
           <h2 id="settings-heading">Configuration</h2>
-          <p>Link actions require an explicit server-side destination policy, review and integration; scheduling is not registered. Before starting, pause the older simulator using this mailbox to prevent duplicate activity. Visiting links can cause real actions including purchases; unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. The scheduler never moves mail to Trash.</p>
+          <p>Before starting, pause the older simulator using this mailbox to prevent duplicate activity. Link actions can visit public HTTPS destinations and redirects, causing real actions including purchases; unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. The scheduler never moves mail to Trash.</p>
           <form id="gmail-config" aria-labelledby="settings-heading">
             <fieldset id="gmail-config-fields" disabled>
               <legend class="gmail-visually-hidden">Automation settings</legend>
@@ -98,12 +101,16 @@
               <div class="gmail-grid">
                 <label>Time zone <input name="timezone" type="text" required placeholder="Europe/London"></label>
                 <label>Maximum messages <input name="maxMessages" type="number" min="1" max="50" required></label>
-                <label>Lookback (hours) <input name="queryWindowHours" type="number" min="1" max="168" required></label>
+                <label>Lookback (hours; 0 means all time) <input name="queryWindowHours" type="number" min="0" max="168" required></label>
                 <label>Click probability (%) <input name="clickProbability" type="number" min="0" max="100" step="any" required></label>
                 <label>Unsubscribe probability (%) <input name="unsubscribeProbability" type="number" min="0" max="100" step="any" required></label>
                 <label>Delay (milliseconds) <input name="delayMs" type="number" min="0" max="30000" required></label>
                 <label>Minimum interval (minutes) <input name="intervalMinutes" type="number" min="1" max="1440" required></label>
               </div>
+              <label><input name="markAsRead" type="checkbox" aria-describedby="gmail-mark-read-help"> Mark processed messages as read</label>
+              <p id="gmail-mark-read-help">After processing an eligible inbox message, remove its UNREAD label. This does not delete mail; delete read messages manually. Preview and samples never change mail. Off unless enabled and saved.</p>
+              <label>Gmail search filter <input name="searchQuery" type="text" maxlength="1024" placeholder="e.g. from:example.com is:unread" aria-describedby="gmail-search-help"></label>
+              <p id="gmail-search-help">Leave blank for all mail (excluding Spam and Trash). Gmail search narrows the preview and automation; link actions apply only to inbox messages. Older servers do not support this field.</p>
               <section class="gmail-probability-guide" aria-labelledby="gmail-probability-heading">
                 <h3 id="gmail-probability-heading">Illustrative probability matrix</h3>
                 <p id="gmail-probability-help">These are independent sampling rates from the settings shown, not actual message decisions or a guaranteed proportion of messages. Unsaved settings may differ from the server configuration.</p>
@@ -185,7 +192,7 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261224-schedule-compat"></script>
+  <script src="gmail-engagement.js?v=20261224-mark-read"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>

@@ -81,7 +81,7 @@ function memoryDb() {
   };
 }
 
-function fixture() {
+function fixture(runtimeOverrides = {}) {
   const db = memoryDb();
   const config = {
     ownerUid: 'owner', ownerEmail: 'owner@example.test', expectedEmail: 'gmail@example.test',
@@ -121,6 +121,9 @@ function fixture() {
     if (url === 'https://oauth2.googleapis.com/revoke') {
       throw new Error('Revocation is disabled during the pilot');
     }
+    if (url.startsWith('https://gmail.googleapis.com/gmail/v1/users/me/messages?')) {
+      return Response.json({ messages: [{ id: 'm1', threadId: 't1' }] });
+    }
     if (url === 'https://gmailmcp.googleapis.com/mcp/v1') {
       return Response.json({ jsonrpc: '2.0', id: 1,
         result: mcpResults.shift() || { resultType: 'complete', structuredContent: { threads: [] } } });
@@ -129,7 +132,7 @@ function fixture() {
   };
   const opts = { db, auth, config, encryptionKey: Buffer.alloc(32, 7), fetchImpl,
     log: { info: (...args) => logs.push(args), error: (...args) => logs.push(args) } };
-  const runtime = createGmailEngagementRuntime(opts);
+  const runtime = createGmailEngagementRuntime({ ...opts, ...runtimeOverrides });
   async function request(body) {
     const res = {
       headers: {}, set(key, value) { this.headers[key] = value; return this; },
@@ -181,6 +184,7 @@ test('requires complete configuration and a secret-provided 32-byte key', () => 
     { config: { ...f.config, ownerUid: '' } },
     { config: { ...f.config, redirectUri: 'http://lab.example.test/profile-viewer/gmail-engagement.html' } },
     { auth: { verifyIdToken() {} } },
+    { linkExecutor: true },
   ]) assert.throws(() => createGmailEngagementRuntime({ ...f.opts, ...override }), { code: 'CONFIGURATION_REQUIRED' });
 });
 
@@ -224,6 +228,64 @@ test('OAuth, review and refresh use owner-bound encrypted state and never return
   assert.equal(start.statusCode, 409);
   assert.equal(start.body.code, 'GMAIL_ENGAGEMENT_AUTOMATION_DISABLED');
   assert.equal((await createGmailSchedulerStore(f.db).getConfig('owner')).config.enabled, false);
+});
+
+test('runtime uses its owner-bound token for Gmail search and MCP message reads', async () => {
+  const f = fixture();
+  await f.connect();
+  const config = (await f.request({ action: 'status' })).body.config;
+  assert.equal((await f.request({ action: 'configure', config: { ...config, searchQuery: 'from:example.test' } })).statusCode, 200);
+  f.mcpResults.push({ resultType: 'complete', structuredContent: {
+    id: 'm1', subject: 'Demo', sender: 'sender@example.test', date: new Date().toISOString(), labelIds: ['INBOX'],
+  } });
+  const preview = await f.request({ action: 'preview' });
+  assert.equal(preview.statusCode, 200);
+  assert.equal(preview.body.messages[0].id, 'm1');
+  const search = f.calls.find((url) => url.startsWith('https://gmail.googleapis.com/gmail/v1/users/me/messages?'));
+  assert.equal(new URL(search).searchParams.get('q'), 'from:example.test');
+  assert.equal(preview.body.previewReady, true);
+  assert.equal((await f.request({ action: 'start' })).body.code, 'GMAIL_ENGAGEMENT_AUTOMATION_DISABLED');
+});
+
+test('injected execution composes authenticated preview, manual actions and scheduled dispatch', async () => {
+  const calls = [];
+  const f = fixture({ linkExecutor: async (url, options) => {
+    calls.push({ url, ...options });
+    return { statusCode: 200 };
+  } });
+  await f.connect();
+  const initial = await f.request({ action: 'status' });
+  assert.equal(initial.body.automationAvailable, true);
+  assert.equal((await f.request({ action: 'configure', config: {
+    ...initial.body.config, searchQuery: 'subject:demo', clickProbability: 1, unsubscribeProbability: 1,
+  } })).statusCode, 200);
+  const message = {
+    id: 'm1', subject: 'Demo', sender: 'sender@demoemea-ajo.dev.cjmadobe.com',
+    date: new Date().toISOString(), labelIds: ['INBOX'],
+    htmlBody: '<a href="https://example.test/click">Read</a>' +
+      '<a href="https://example.test/unsubscribe">Unsubscribe</a>',
+  };
+  const pushReads = (count) => {
+    for (let i = 0; i < count; i++) f.mcpResults.push({ resultType: 'complete', structuredContent: message });
+  };
+  pushReads(1);
+  assert.equal((await f.request({ action: 'preview' })).body.previewReady, true);
+  pushReads(4);
+  const manual = await f.request({ action: 'engage_manual', messageIds: ['m1'] });
+  assert.equal(manual.body.status, 'completed');
+  assert.equal(manual.body.counts.http_2xx, 2);
+  assert.deepEqual(calls.map(({ kind }) => kind), ['click', 'unsubscribe']);
+  assert.ok(calls.every(({ redirectMode }) => redirectMode === 'follow'));
+
+  pushReads(1);
+  assert.equal((await f.request({ action: 'preview' })).body.previewReady, true);
+  assert.equal((await f.request({ action: 'start' })).body.status, 'started');
+  pushReads(2);
+  const dispatch = await f.runtime.dispatch();
+  assert.equal(dispatch.status, 'completed');
+  assert.equal(dispatch.counts.duplicate, 2);
+  assert.equal(calls.length, 2);
+  assert.doesNotMatch(JSON.stringify(f.logs), /example\.test\/(?:click|unsubscribe)/);
 });
 
 test('production manual and batch remain disabled without reading Gmail or executing links', async () => {

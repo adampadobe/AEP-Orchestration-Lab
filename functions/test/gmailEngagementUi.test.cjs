@@ -33,11 +33,11 @@ class Element {
 }
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function setup({ verified = true, replies = {}, confirm = true, verificationError = false, callback, oauthPending, now } = {}) {
-  const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-simulate', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
+  const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-simulate', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
   const inboxIds = ['gmail-schedule-mode-status', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list'];
-  const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link', inboxIds).map((id) => [id, new Element()]));
+  const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link', 'gmail-search-help', 'gmail-preview-help', 'gmail-mark-read-help', inboxIds).map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
-  form.elements = Object.fromEntries(['scheduleMode', 'timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
+  form.elements = Object.fromEntries(['scheduleMode', 'searchQuery', 'markAsRead', 'timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
   for (let i = 0; i < 7; i++) { const day = new Element('input'); day.name = 'day'; day.value = String(i); form.appendChild(day); }
   let verificationRequests = 0;
   const user = { emailVerified: verified, isAnonymous: false, getIdToken: async () => 'firebase-token',
@@ -184,7 +184,7 @@ test('automatic scheduling can be saved without implying execution is enabled', 
   await settle();
   assert.equal(ui.calls.find((call) => call.body.action === 'configure').body.config.scheduleMode, 'automatic');
   assert.match(html, /pause the older simulator/i);
-  assert.match(html, /require an explicit server-side destination policy/i);
+  assert.match(html, /public HTTPS destinations and redirects, causing real actions/i);
 });
 
 test('older servers save fixed settings without an unsupported schedule mode', async () => {
@@ -196,18 +196,62 @@ test('older servers save fixed settings without an unsupported schedule mode', a
   } });
   await settle();
   const mode = ui.elements['gmail-config'].elements.scheduleMode;
+  assert.equal(ui.elements['gmail-config'].elements.markAsRead.disabled, true);
   assert.equal(mode.value, 'fixed');
   assert.equal(mode.disabled, true);
   assert.match(ui.elements['gmail-schedule-mode-status'].textContent, /automatic scheduling is unavailable/i);
   ui.elements['gmail-config'].fire('submit');
   await settle();
   assert.equal(Object.hasOwn(ui.calls.find((call) => call.body.action === 'configure').body.config, 'scheduleMode'), false);
+  assert.equal(Object.hasOwn(ui.calls.find((call) => call.body.action === 'configure').body.config, 'markAsRead'), false);
   assert.match(ui.elements['gmail-result'].textContent, /configuration saved/i);
   mode.value = 'automatic';
   ui.elements['gmail-config'].fire('submit');
   await settle();
   assert.equal(ui.calls.filter((call) => call.body.action === 'configure').length, 1);
   assert.match(ui.elements['gmail-result'].textContent, /automatic scheduling is unavailable/i);
+});
+
+test('mark as read is opt-in and saved only on a supporting server', async () => {
+  const ui = setup({ replies: { status: { ok: true, connected: true,
+    config: { ...config, markAsRead: false }, previewReady: true, automationAvailable: true } } });
+  await settle();
+  const field = ui.elements['gmail-config'].elements.markAsRead;
+  assert.equal(field.disabled, false);
+  assert.equal(field.checked, false);
+  field.checked = true;
+  ui.elements['gmail-config'].fire('submit');
+  await settle();
+  assert.equal(ui.calls.find((call) => call.body.action === 'configure').body.config.markAsRead, true);
+});
+
+test('start confirmation describes the saved mark-as-read choice', async () => {
+  for (const markAsRead of [false, true]) {
+    const ui = setup({ confirm: false, replies: { status: { ok: true, connected: true,
+      config: { ...config, markAsRead }, previewReady: true, automationAvailable: true } } });
+    await settle();
+    ui.elements['gmail-start'].fire();
+    assert.match(ui.confirmations[0], markAsRead ? /marked as read; delete them manually/i : /will not be marked as read/i);
+  }
+});
+
+test('mailbox search is saved on supported servers and omitted for older servers', async () => {
+  const modern = setup({ replies: { status: { ok: true, connected: true,
+    config: { ...config, searchQuery: '', queryWindowHours: 0 }, previewReady: false, automationAvailable: false } } });
+  await settle();
+  modern.elements['gmail-config'].elements.searchQuery.value = '  from:example.test  ';
+  modern.elements['gmail-config'].fire('submit');
+  await settle();
+  const saved = modern.calls.find((call) => call.body.action === 'configure').body.config;
+  assert.equal(saved.searchQuery, 'from:example.test');
+  assert.equal(saved.queryWindowHours, 0);
+  const legacy = setup();
+  await settle();
+  assert.equal(legacy.elements['gmail-config'].elements.searchQuery.disabled, true);
+  assert.match(legacy.elements['gmail-preview-help'].textContent, /not the complete mailbox/i);
+  legacy.elements['gmail-config'].fire('submit');
+  await settle();
+  assert.equal(Object.hasOwn(legacy.calls.find((call) => call.body.action === 'configure').body.config, 'searchQuery'), false);
 });
 
 test('new servers receive an explicitly selected fixed schedule mode', async () => {
@@ -566,7 +610,7 @@ test('recovery requires acknowledgement and remains paused until explicit restar
   assert.equal(ui.elements['gmail-start'].disabled, true);
   ui.elements['gmail-recover'].fire(); await settle();
   assert.deepEqual(ui.calls.find((call) => call.body.action === 'recover').body, { action: 'recover', acknowledgeUnknownOutcomes: true });
-  assert.match(ui.elements['gmail-state'].textContent, /disabled pending endpoint review and production integration/);
+  assert.match(ui.elements['gmail-state'].textContent, /disabled on this server/);
   assert.match(ui.elements['gmail-result'].textContent, /remains paused/);
   assert.equal(ui.elements['gmail-recover'].disabled, true);
   assert.equal(ui.calls.filter((call) => call.body.action === 'start').length, 0);
@@ -602,6 +646,31 @@ test('a completed server-confirmed preview is required before Start', async () =
   unconfirmed.elements['gmail-preview'].fire(); await settle();
   assert.equal(unconfirmed.elements['gmail-start'].disabled, true);
   assert.match(unconfirmed.elements['gmail-result'].textContent, /did not confirm/);
+});
+
+test('later mailbox pages are browsable but cannot be selected for engagement', async () => {
+  const ui = setup({ replies: {
+    status: { ok: true, connected: true, config: { ...config, searchQuery: '' }, previewReady: true, automationAvailable: true },
+    preview: { ok: true, status: 'complete', previewReady: true, incomplete: false,
+      messages: [{ id: 'm1', subject: 'First' }], nextPageToken: 'next', pageRevision: 7 },
+    browse_mailbox: { ok: true, status: 'complete', incomplete: false, messages: [{ id: 'm2', subject: 'Second' }] },
+  } });
+  await settle();
+  ui.elements['gmail-preview'].fire(); await settle(); await settle();
+  assert.equal(ui.elements['gmail-preview-next'].disabled, false);
+  ui.elements['gmail-preview-next'].fire(); await settle();
+  assert.deepEqual(ui.calls.find((call) => call.body.action === 'browse_mailbox').body,
+    { action: 'browse_mailbox', pageToken: 'next', pageRevision: 7 });
+  assert.match(elementText(ui.elements['gmail-preview-list']), /Second/);
+  assert.match(ui.elements['gmail-preview-status'].textContent, /read-only/i);
+  assert.equal(ui.elements['gmail-preview-next'].disabled, true);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+  const selection = descendants(ui.elements['gmail-preview-list']).find((node) => node.tag === 'input');
+  assert.equal(selection.disabled, true);
+  selection.checked = true; selection.fire('change');
+  ui.elements['gmail-engage-manual'].fire(); ui.elements['gmail-start'].fire(); await settle();
+  assert.equal(selection.checked, false);
+  assert.equal(ui.calls.some((call) => ['engage_manual', 'start'].includes(call.body.action)), false);
 });
 
 test('active credential transition locks controls while retaining status refresh', async () => {
@@ -744,7 +813,7 @@ test('automation stays disabled unless the server explicitly enables it', async 
   const ui = setup({ replies: { status: { ok: true, connected: true, config, previewReady: true, automationAvailable: false } } });
   await settle();
   assert.equal(ui.elements['gmail-start'].disabled, true);
-  assert.match(ui.elements['gmail-state'].textContent, /disabled pending endpoint review and production integration/);
+  assert.match(ui.elements['gmail-state'].textContent, /disabled on this server/);
   assert.match(ui.elements['gmail-engagement-availability'].textContent, /Manual, batch and scheduled link actions are disabled/);
 });
 
@@ -752,7 +821,7 @@ test('a saved enabled flag does not imply link actions are available', async () 
   const ui = setup({ replies: { status: { ok: true, connected: true,
     config: { ...config, enabled: true }, previewReady: false, automationAvailable: false } } });
   await settle();
-  assert.match(ui.elements['gmail-state'].textContent, /disabled pending endpoint review and production integration/);
+  assert.match(ui.elements['gmail-state'].textContent, /disabled on this server/);
   assert.equal(ui.elements['gmail-start'].disabled, true);
   assert.equal(ui.elements['gmail-pause'].disabled, false);
 });
@@ -818,6 +887,7 @@ test('engagement requires an available policy, explicit selection and confirmati
     assert.match(ui.elements['gmail-result'].textContent, /does not prove an AJO event/i);
     assert.equal(ui.elements['gmail-preview-list'].children.length, 0);
     assert.equal(ui.confirmations.length, 1);
+    assert.match(ui.confirmations[0], /will not be marked as read/i);
   }
   const unavailable = setup({ replies: {
     status: { ok: true, connected: true, config, previewReady: true, automationAvailable: false },
@@ -827,6 +897,18 @@ test('engagement requires an available policy, explicit selection and confirmati
   const input = descendants(unavailable.elements['gmail-preview-list']).find((node) => node.tag === 'input');
   assert.equal(input.disabled, true);
   assert.equal(unavailable.elements['gmail-engage-manual'].disabled, true);
+});
+
+test('manual confirmation discloses the saved mark-as-read choice', async () => {
+  const ui = setup({ confirm: false, replies: {
+    status: { ok: true, connected: true, config: { ...config, markAsRead: true }, previewReady: true, automationAvailable: true },
+    preview: { ok: true, status: 'complete', messages: [{ id: 'm1' }] },
+  } });
+  await settle(); ui.elements['gmail-preview'].fire(); await settle();
+  const input = descendants(ui.elements['gmail-preview-list']).find((node) => node.tag === 'input');
+  input.checked = true; input.fire('change');
+  ui.elements['gmail-engage-manual'].fire();
+  assert.match(ui.confirmations[0], /marked as read; delete them manually/i);
 });
 
 test('a stopped first-hop redirect is not presented as a confirmed click', async () => {
@@ -1074,7 +1156,7 @@ test('probability matrix illustrates settings without fabricating or requesting 
   assert.match(html, /Illustration only — no inbox actions or outcomes/);
   assert.match(html, /decisions are made separately for each eligible link/);
   assert.match(html, /does not fetch links, sample actual decisions or execute actions/);
-  assert.match(html, /require an explicit server-side destination policy/i);
+  assert.match(html, /public HTTPS destinations and redirects, causing real actions/i);
 });
 
 test('confirmed batches continue sequentially once per definitive token and pause for provider approval', async () => {
@@ -1158,9 +1240,9 @@ test('denied or cancelled local confirmation has zero unreported mutation outcom
   }
 });
 
-test('preview and review clearly disclose their different sender scopes', () => {
-  assert.match(html, /@demoemea-ajo\.dev\.cjmadobe\.com/);
-  assert.match(html, /not your complete Gmail inbox/);
+test('preview discloses mailbox limits and the separate link-action restriction', () => {
+  assert.match(html, /Spam and Trash are excluded/);
+  assert.match(html, /Link actions apply only to inbox messages/);
   assert.match(html, /Select read messages to move them to Trash\. This view includes messages from all senders/);
 });
 

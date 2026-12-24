@@ -6,8 +6,8 @@ const LEASE_MS = 10 * 60 * 1000;
 const HISTORY_LIMIT = 30;
 const DEFAULT_CONFIG = Object.freeze({
   enabled: false, timezone: 'UTC', days: [0, 1, 2, 3, 4, 5, 6],
-  startMinute: 0, endMinute: 1440, maxMessages: 10, queryWindowHours: 24,
-  clickProbability: 0, unsubscribeProbability: 0, delayMs: 0, intervalMinutes: 15, scheduleMode: 'fixed',
+  startMinute: 0, endMinute: 1440, maxMessages: 10, queryWindowHours: 0, searchQuery: '',
+  clickProbability: 0, unsubscribeProbability: 0, markAsRead: false, delayMs: 0, intervalMinutes: 15, scheduleMode: 'fixed',
 });
 const error = (code) => Object.assign(new Error(code), { code });
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -23,19 +23,20 @@ function validateGmailSchedulerConfig(input = {}) {
   if (Object.keys(input).some((key) => !keys.includes(key))) throw error('GMAIL_SCHEDULER_INVALID_CONFIG');
   const c = { ...DEFAULT_CONFIG, ...input };
   const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
-  if (typeof c.enabled !== 'boolean' || !['fixed', 'automatic'].includes(c.scheduleMode) ||
+  if (typeof c.enabled !== 'boolean' || typeof c.markAsRead !== 'boolean' || !['fixed', 'automatic'].includes(c.scheduleMode) ||
       typeof c.timezone !== 'string' || c.timezone.length > 100 ||
       !Array.isArray(c.days) || !c.days.length || c.days.length > 7 ||
       c.days.some((day) => !integer(day, 0, 6)) || new Set(c.days).size !== c.days.length ||
       !integer(c.startMinute, 0, 1439) || !integer(c.endMinute, 1, 1440) || c.startMinute >= c.endMinute ||
-      !integer(c.maxMessages, 1, 50) || !integer(c.queryWindowHours, 1, 168) ||
+      !integer(c.maxMessages, 1, 50) || !integer(c.queryWindowHours, 0, 168) ||
+      typeof c.searchQuery !== 'string' || c.searchQuery.length > 1024 || /[\r\n]/.test(c.searchQuery) ||
       !integer(c.delayMs, 0, 30000) || !integer(c.intervalMinutes, 1, 1440) ||
       [c.clickProbability, c.unsubscribeProbability].some((n) => typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 1)) {
     throw error('GMAIL_SCHEDULER_INVALID_CONFIG');
   }
   try { new Intl.DateTimeFormat('en-US', { timeZone: c.timezone }).format(0); }
   catch { throw error('GMAIL_SCHEDULER_INVALID_CONFIG'); }
-  return { ...c, days: [...c.days] };
+  return { ...c, searchQuery: c.searchQuery.trim(), days: [...c.days] };
 }
 
 function inWindow(config, now) {
@@ -85,12 +86,14 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
            typeof credentialTransition.id !== 'string' ||
            !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(credentialTransition.id))) ||
         (state.blocked !== undefined && typeof state.blocked !== 'boolean') ||
+        (state.automationActivated !== undefined && typeof state.automationActivated !== 'boolean') ||
         (state.lease != null && (typeof state.lease !== 'object' || Array.isArray(state.lease) ||
           (state.lease.runType !== undefined && !['scheduled', 'manual', 'batch'].includes(state.lease.runType)))) ||
         (state.history !== undefined && !Array.isArray(state.history))) throw error('GMAIL_SCHEDULER_INVALID_STATE');
     return {
       config: validateGmailSchedulerConfig(state.config === undefined ? { scheduleMode: 'automatic' } : state.config),
       revision, previewRevision, credentialTransition, blocked: state.blocked === true,
+      automationActivated: state.automationActivated === true,
       lease: state.lease || null, nextRunAt, recoverAfter,
       history: state.history ? state.history.slice(-HISTORY_LIMIT) : [],
     };
@@ -116,7 +119,8 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
     return db.runTransaction(async (tx) => {
       const ref = root(ownerId);
       const state = ensure((await tx.get(ref)).data() || {});
-      tx.set(ref, { ...state, config: validated, revision: state.revision + 1, previewRevision: null });
+      tx.set(ref, { ...state, config: validated, revision: state.revision + 1, previewRevision: null,
+        automationActivated: false });
       return validated;
     });
   }
@@ -143,7 +147,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
       const ref = root(ownerId);
       const state = ensure((await tx.get(ref)).data() || {});
       tx.set(ref, { ...state, config: { ...state.config, enabled: false },
-        revision: state.revision + 1, previewRevision: null });
+        revision: state.revision + 1, previewRevision: null, automationActivated: false });
       return { status: 'paused' };
     });
   }
@@ -156,7 +160,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
       if (state.lease || state.config.enabled) throw error('GMAIL_SCHEDULER_START_UNAVAILABLE');
       if (state.previewRevision !== state.revision) throw error('GMAIL_SCHEDULER_PREVIEW_REQUIRED');
       tx.set(ref, { ...state, config: { ...state.config, enabled: true },
-        revision: state.revision + 1, previewRevision: null });
+        revision: state.revision + 1, previewRevision: null, automationActivated: true });
       return { status: 'started' };
     });
   }
@@ -224,6 +228,11 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
       if (state.credentialTransition) return { status: 'credential_transition' };
       if (type === 'scheduled') {
         if (!state.config.enabled) return { status: 'paused' };
+        if (!state.automationActivated) {
+          tx.set(ref, { ...state, config: { ...state.config, enabled: false },
+            revision: state.revision + 1, previewRevision: null });
+          return { status: 'paused' };
+        }
         if (!inWindow(state.config, now)) return { status: 'outside_window' };
         if (state.nextRunAt > time) return { status: 'backoff' };
       } else {
@@ -252,7 +261,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
   async function reserve(ownerId, lease, messageId, kind, now, id, probability = 1, random = Math.random) {
     const time = nowMs(now);
     if (typeof messageId !== 'string' || !messageId || messageId.length > 256 ||
-        !['click', 'unsubscribe'].includes(kind) ||
+        !['click', 'unsubscribe', 'mark_read'].includes(kind) ||
         (id !== undefined && (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id))) ||
         typeof probability !== 'number' || !Number.isFinite(probability) || probability < 0 || probability > 1 ||
         typeof random !== 'function') throw error('GMAIL_SCHEDULER_INVALID_ACTION');
@@ -368,6 +377,21 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
     beginCredentialTransition, finishCredentialTransition, claim, claimImmediate, reserve, finishAction, end, recover, getHistory, recordSample };
 }
 
+async function markProcessedRead({ store, actions, binding, lease, messageId, clock, counts }) {
+  const { ownerId } = binding;
+  const reservation = await store.reserve(ownerId, lease, messageId, 'mark_read', clock());
+  if (reservation.status === 'duplicate') return 'complete';
+  if (reservation.status !== 'reserved') return 'stopped';
+  let outcome;
+  try {
+    const result = await actions.markAsRead({ ...binding, messageId });
+    outcome = result?.status === 'complete' ? 'http_2xx'
+      : ['approval_required', 'unsupported'].includes(result?.status) ? result.status : 'unknown';
+  } catch { outcome = 'unknown'; }
+  await store.finishAction(ownerId, lease, messageId, 'mark_read', outcome, clock(), undefined, counts);
+  return outcome === 'http_2xx' ? 'complete' : outcome;
+}
+
 function createGmailScheduler({ store, actions, clock = () => new Date(), random = Math.random,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), logger = console }) {
   const log = (event, status, counts) => {
@@ -385,7 +409,15 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
       }
       lease = claim.lease;
       const config = validateGmailSchedulerConfig(claim.config);
-      const list = await actions.listMessages({ ownerId, queryWindowHours: config.queryWindowHours, maxMessages: config.maxMessages });
+      let list;
+      try {
+        list = await actions.listMessages({ ownerId, queryWindowHours: config.queryWindowHours, maxMessages: config.maxMessages,
+          searchQuery: config.searchQuery });
+      } catch {
+        await store.end(ownerId, lease, 'list_failed', clock(), counts);
+        log('run', 'list_failed', counts);
+        return { status: 'list_failed', counts };
+      }
       if (list?.status !== 'complete') {
         const status = list?.status === 'approval_required' ? 'approval_required' : 'list_failed';
         await store.end(ownerId, lease, status, clock(), counts);
@@ -444,6 +476,16 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
           counts[outcome]++;
           if (config.delayMs) await sleep(config.delayMs);
         }
+        if (config.markAsRead) {
+          const outcome = await markProcessedRead({ store, actions, binding: { ownerId }, lease,
+            messageId: message.id, clock, counts });
+          if (outcome === 'stopped') {
+            await store.end(ownerId, lease, 'stopped', clock(), counts);
+            return { status: 'stopped', counts };
+          }
+          if (outcome === 'unsupported') { counts.unsupported++; continue; }
+          if (outcome !== 'complete') return { status: outcome, counts };
+        }
       }
       await store.end(ownerId, lease, 'completed', clock(), counts);
       log('run', 'completed', counts);
@@ -496,7 +538,13 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
       lease = claim.lease;
       const config = validateGmailSchedulerConfig(claim.config);
       if (messageIds.length > config.maxMessages) return await stop('selection_changed');
-      const list = await actions.listMessages({ ...binding, queryWindowHours: config.queryWindowHours, maxMessages: config.maxMessages });
+      let list;
+      try {
+        list = await actions.listMessages({ ...binding, queryWindowHours: config.queryWindowHours, maxMessages: config.maxMessages,
+          searchQuery: config.searchQuery });
+      } catch {
+        return await stop('list_failed');
+      }
       if (list?.status !== 'complete') return await stop(list?.status === 'approval_required' ? 'approval_required' : 'list_failed');
       if (typeof list.incomplete !== 'boolean') throw error('GMAIL_SCHEDULER_INVALID_MESSAGES');
       if (list.incomplete) return await stop('incomplete');
@@ -538,6 +586,12 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
           }
           counts.http_2xx++;
           if (config.delayMs) await sleep(config.delayMs);
+        }
+        if (config.markAsRead) {
+          const outcome = await markProcessedRead({ store, actions, binding, lease, messageId, clock, counts });
+          if (outcome === 'stopped') return await stop('stopped');
+          if (outcome === 'unsupported') { counts.unsupported++; return await stop('incomplete'); }
+          if (outcome !== 'complete') return { status: outcome, counts };
         }
       }
       return await stop('completed');

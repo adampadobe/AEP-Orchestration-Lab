@@ -9,12 +9,64 @@ function fixture(replies) {
   const client = createGmailMcpClient({
     getAccessToken: async () => 'test-token',
     fetchImpl: async (url, options) => {
-      requests.push({ url, options, body: JSON.parse(options.body) });
+      requests.push({ url, options, body: options.body ? JSON.parse(options.body) : undefined });
       return replies.shift();
     },
   });
   return { client, requests };
 }
+
+test('message search uses the same token without including Spam or Trash', async () => {
+  const { client, requests } = fixture([Response.json({ messages: [{ id: 'm', threadId: 't' }] })]);
+  assert.deepEqual(await client.searchMessages({ query: 'from:example.test is:unread', pageSize: 50, pageToken: 'next' }),
+    { messages: [{ id: 'm', threadId: 't' }] });
+  const request = requests[0], url = new URL(request.url);
+  assert.equal(url.origin + url.pathname, 'https://gmail.googleapis.com/gmail/v1/users/me/messages');
+  assert.equal(url.searchParams.get('q'), 'from:example.test is:unread');
+  assert.equal(url.searchParams.get('pageToken'), 'next');
+  assert.equal(url.searchParams.has('includeSpamTrash'), false);
+  assert.equal(request.options.headers.Authorization, 'Bearer test-token');
+  assert.equal(request.options.redirect, 'error');
+});
+
+test('message search reports rejected queries and permissions without exposing Google response contents', async () => {
+  const { client } = fixture([
+    new Response('private query details', { status: 400 }),
+    new Response('private permission details', { status: 403 }),
+  ]);
+  for (const code of ['GMAIL_SEARCH_INVALID_QUERY', 'GMAIL_SEARCH_ACCESS_DENIED']) {
+    await assert.rejects(client.searchMessages({ query: 'secret', pageSize: 10 }), (error) =>
+      error.code === code && !error.message.includes('private') && !error.message.includes('secret'));
+  }
+});
+
+test('draft metadata uses Gmail REST without fetching a message body', async () => {
+  const { client, requests } = fixture([Response.json({
+    id: 'draft1', labelIds: ['DRAFT'], internalDate: '1760000000000',
+    payload: { headers: [{ name: 'Subject', value: 'Draft subject' }, { name: 'From', value: 'sender@example.test' }] },
+  }), Response.json({ id: 'sent1', labelIds: ['SENT'] })]);
+  assert.deepEqual(await client.getDraftMetadata('draft1'), {
+    id: 'draft1', labelIds: ['DRAFT'], date: new Date(1760000000000).toISOString(),
+    subject: 'Draft subject', sender: 'sender@example.test',
+  });
+  const url = new URL(requests[0].url);
+  assert.equal(url.pathname, '/gmail/v1/users/me/messages/draft1');
+  assert.equal(url.searchParams.get('format'), 'metadata');
+  assert.deepEqual(url.searchParams.getAll('metadataHeaders'), ['Subject', 'From']);
+  assert.equal(await client.getDraftMetadata('sent1'), null);
+});
+
+test('draft metadata rejects malformed results and surfaces request failures', async () => {
+  const { client } = fixture([
+    Response.json({ id: 'other', labelIds: ['DRAFT'], internalDate: '1' }),
+    Response.json({ id: 'm', labelIds: ['DRAFT'], internalDate: null }),
+    new Response('private response', { status: 403 }),
+  ]);
+  await assert.rejects(client.getDraftMetadata('m'), { code: 'GMAIL_ENGAGEMENT_INVALID_RESPONSE' });
+  await assert.rejects(client.getDraftMetadata('m'), { code: 'GMAIL_ENGAGEMENT_INVALID_RESPONSE' });
+  await assert.rejects(client.getDraftMetadata('m'), (error) =>
+    error.code === 'GMAIL_SEARCH_HTTP_ERROR' && error.status === 403 && !error.message.includes('private'));
+});
 
 function reply(result, contentType = 'application/json') {
   const message = JSON.stringify({ jsonrpc: '2.0', id: 1, result });

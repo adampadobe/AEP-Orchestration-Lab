@@ -5675,36 +5675,45 @@ exports.gmailDiagnostics = onRequest({
   },
 }));
 
+const gmailEngagementSecrets = [GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET,
+  GMAIL_MCP_ENCRYPTION_KEY, GMAIL_MCP_RUNTIME_CONFIG];
+
+function createGmailFunctionRuntime() {
+  const keyText = GMAIL_MCP_ENCRYPTION_KEY.value();
+  const encryptionKey = Buffer.from(keyText, 'base64');
+  if (typeof keyText !== 'string' || encryptionKey.length !== 32 ||
+      encryptionKey.toString('base64') !== keyText) throw new Error('Invalid Gmail encryption key.');
+  const config = require('./gmailRuntimeConfig').readGmailRuntimeConfig(GMAIL_MCP_RUNTIME_CONFIG.value());
+  const admin = require('firebase-admin');
+  if (!admin.apps.length) admin.initializeApp();
+  const { createGmailLinkExecutor, authorizeGmailPublicLink } = require('./gmailLinkExecutor');
+  return require('./gmailEngagementRuntime').createGmailEngagementRuntime({
+    db: admin.firestore(),
+    auth: admin.auth(),
+    config: {
+      ownerUid: config.ownerUid,
+      ownerEmail: config.ownerEmail,
+      expectedEmail: config.expectedEmail,
+      clientId: GMAIL_MCP_CLIENT_ID.value(),
+      clientSecret: GMAIL_MCP_CLIENT_SECRET.value(),
+      redirectUri: config.engagementRedirectUri,
+    },
+    encryptionKey,
+    linkExecutor: createGmailLinkExecutor({ authorize: authorizeGmailPublicLink }),
+  });
+}
+
 exports.gmailEngagement = onRequest({
   region: REGION,
   invoker: 'public',
-  secrets: [GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET, GMAIL_MCP_ENCRYPTION_KEY, GMAIL_MCP_RUNTIME_CONFIG],
+  secrets: gmailEngagementSecrets,
   timeoutSeconds: 120,
 }, async (req, res) => {
   const { randomUUID } = require('node:crypto');
   const requestId = randomUUID();
   let runtime;
   try {
-    const keyText = GMAIL_MCP_ENCRYPTION_KEY.value();
-    const encryptionKey = Buffer.from(keyText, 'base64');
-    if (typeof keyText !== 'string' || encryptionKey.length !== 32 ||
-        encryptionKey.toString('base64') !== keyText) throw new Error('Invalid Gmail encryption key.');
-    const config = require('./gmailRuntimeConfig').readGmailRuntimeConfig(GMAIL_MCP_RUNTIME_CONFIG.value());
-    const admin = require('firebase-admin');
-    if (!admin.apps.length) admin.initializeApp();
-    runtime = require('./gmailEngagementRuntime').createGmailEngagementRuntime({
-      db: admin.firestore(),
-      auth: admin.auth(),
-      config: {
-        ownerUid: config.ownerUid,
-        ownerEmail: config.ownerEmail,
-        expectedEmail: config.expectedEmail,
-        clientId: GMAIL_MCP_CLIENT_ID.value(),
-        clientSecret: GMAIL_MCP_CLIENT_SECRET.value(),
-        redirectUri: config.engagementRedirectUri,
-      },
-      encryptionKey,
-    });
+    runtime = createGmailFunctionRuntime();
   } catch {
     const code = 'CONFIGURATION_REQUIRED';
     console.error('[gmail-engagement-runtime]', { requestId, code });
@@ -5713,4 +5722,23 @@ exports.gmailEngagement = onRequest({
     return res.status(503).json({ ok: false, code, requestId });
   }
   return runtime.handler(req, res);
+});
+
+exports.gmailEngagementSchedule = onSchedule({
+  region: REGION,
+  schedule: '* * * * *',
+  timeZone: 'UTC',
+  timeoutSeconds: 540,
+  maxInstances: 1,
+  concurrency: 1,
+  retryCount: 0,
+  secrets: gmailEngagementSecrets,
+}, async () => {
+  try {
+    const result = await createGmailFunctionRuntime().dispatch();
+    console.info('[gmail-engagement-schedule]', { status: result.status });
+  } catch {
+    console.error('[gmail-engagement-schedule]', { code: 'GMAIL_SCHEDULE_FAILED' });
+    throw new Error('GMAIL_SCHEDULE_FAILED');
+  }
 });

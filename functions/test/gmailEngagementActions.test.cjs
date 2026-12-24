@@ -17,7 +17,11 @@ function fixture(replies) {
   const links = [];
   const service = createGmailEngagementActions({
     clock: () => now,
-    createClient: async () => ({ callTool: async (name, args) => {
+    createClient: async () => ({ searchMessages: async (args) => {
+      calls.push({ name: 'searchMessages', args });
+      assert.ok(replies.length);
+      return replies.shift();
+    }, callTool: async (name, args) => {
       calls.push({ name, args });
       assert.ok(replies.length);
       return replies.shift();
@@ -27,23 +31,115 @@ function fixture(replies) {
   return { service, calls, links };
 }
 
-test('selects only individually eligible inbox messages in the configured time window', async () => {
+test('mark as read uses only the documented UNREAD label mutation and skips already-read mail', async () => {
+  const f = fixture([complete({ id: 'm', labelIds: ['INBOX', 'UNREAD'] }),
+    { resultType: 'complete', structuredContent: { messageId: 'm', labelIds: ['INBOX'] } }]);
+  assert.deepEqual(await f.service.markAsRead({ ownerId: 'owner', accountId: 'account', messageId: 'm' }), { status: 'complete' });
+  assert.deepEqual(f.calls[1], { name: 'update_message_labels', args: { messageId: 'm', removeLabelIds: ['UNREAD'] } });
+  assert.deepEqual(f.links, []);
+  const read = fixture([complete({ id: 'm', labelIds: ['INBOX'] })]);
+  assert.equal((await read.service.markAsRead({ ownerId: 'owner', messageId: 'm' })).status, 'complete');
+  assert.equal(read.calls.length, 1);
+});
+
+test('mark as read requires a matching message ID and confirmed removal of UNREAD', async () => {
+  for (const structuredContent of [
+    undefined, null, [], {}, { messageId: 'other', labelIds: [] },
+    { messageId: 1, labelIds: [] }, { messageId: 'm' },
+    { messageId: 'm', labelIds: 'INBOX' }, { messageId: 'm', labelIds: [null] },
+    { messageId: 'm', labelIds: [''] }, { messageId: 'm', labelIds: ['INBOX', 'UNREAD'] },
+  ]) {
+    const f = fixture([complete({ id: 'm', labelIds: ['INBOX', 'UNREAD'] }),
+      { resultType: 'complete', structuredContent }]);
+    assert.equal((await f.service.markAsRead({ ownerId: 'owner', messageId: 'm' })).status, 'unknown');
+    assert.equal(f.calls.length, 2);
+  }
+});
+
+test('mark as read fails closed on approvals, errors and ineligible mail', async () => {
+  for (const [result, expected] of [
+    [{ resultType: 'input_required' }, 'approval_required'],
+    [{ resultType: 'complete', isError: true }, 'unknown'],
+    [{ resultType: 'unexpected' }, 'unknown'],
+  ]) {
+    const f = fixture([complete({ id: 'm', labelIds: ['INBOX', 'UNREAD'] }), result]);
+    assert.equal((await f.service.markAsRead({ ownerId: 'owner', messageId: 'm' })).status, expected);
+  }
+  const f = fixture([complete({ id: 'm', labelIds: ['TRASH', 'UNREAD'] })]);
+  assert.equal((await f.service.markAsRead({ ownerId: 'owner', messageId: 'm' })).status, 'unsupported');
+  assert.equal(f.calls.length, 1);
+});
+
+test('selects individually matched mailbox messages in the configured time window', async () => {
   const f = fixture([
-    complete({ threads: [{ id: 'thread' }] }),
-    complete({ messages: [{ id: 'yes', subject: 'Demo' }, { id: 'old' }, { id: 'moved' }] }),
-    complete({ id: 'yes', date: '2026-12-07T09:00:00Z', labelIds: ['INBOX'] }),
+    { messages: [{ id: 'yes' }, { id: 'old' }, { id: 'moved' }] },
+    complete({ id: 'yes', subject: 'Demo', sender: 'other@example.test', date: '2026-12-07T09:00:00Z', labelIds: ['INBOX'] }),
     complete({ id: 'old', date: '2026-12-05T09:00:00Z', labelIds: ['INBOX'] }),
     complete({ id: 'moved', date: '2026-12-07T09:00:00Z', labelIds: ['TRASH'] }),
   ]);
   assert.deepEqual(await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 10 }), {
-    status: 'complete', messages: [{ id: 'yes', subject: 'Demo', sender, date: '2026-12-07T09:00:00Z' }], incomplete: false,
+    status: 'complete', messages: [{ id: 'yes', subject: 'Demo', sender: 'other@example.test', date: '2026-12-07T09:00:00Z' }], incomplete: false,
   });
-  assert.equal(f.calls[0].args.query, 'in:inbox from:demoemea-ajo.dev.cjmadobe.com newer_than:1d');
+  assert.equal(f.calls[0].args.query, '');
   assert.equal(f.links.length, 0);
 });
 
+test('passes the configured search unchanged and includes archived old mail when lookback is zero', async () => {
+  const f = fixture([
+    { messages: [{ id: 'm' }] },
+    complete({ id: 'm', subject: 'Archived', date: '2020-01-01T00:00:00Z', labelIds: [] }),
+  ]);
+  const result = await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 0, maxMessages: 10,
+    searchQuery: '  from:example.test OR subject:"offer"  ' });
+  assert.equal(f.calls[0].args.query, 'from:example.test OR subject:"offer"');
+  assert.equal(result.messages[0].subject, 'Archived');
+  assert.deepEqual(f.links, []);
+});
+
+test('previews drafts with REST metadata when Gmail MCP cannot read them, without executing actions', async () => {
+  const calls = [];
+  const draft = { id: 'draft1', labelIds: ['DRAFT'], date: '2026-12-07T09:00:00Z',
+    subject: 'Draft subject', sender: 'sender@example.test' };
+  const service = createGmailEngagementActions({
+    clock: () => now,
+    createClient: async () => ({
+      searchMessages: async () => ({ messages: [{ id: 'draft1' }] }),
+      callTool: async (name) => { calls.push(name); return { resultType: 'complete', isError: true }; },
+      getDraftMetadata: async (messageId) => { calls.push(messageId); return draft; },
+    }),
+    executeLink: async () => assert.fail('draft links must not be executed'),
+  });
+  assert.deepEqual(await service.listMessages({ ownerId: 'owner', queryWindowHours: 0, maxMessages: 10 }), {
+    status: 'complete', messages: [{ id: draft.id, subject: draft.subject, sender: draft.sender, date: draft.date }], incomplete: false,
+  });
+  assert.equal((await service.candidates({ ownerId: 'owner', messageId: 'draft1' })).status, 'unsupported');
+  assert.deepEqual(calls, ['get_message', 'draft1', 'get_message', 'draft1']);
+});
+
+test('does not hide Gmail errors when the failed message is not a draft', async () => {
+  const service = createGmailEngagementActions({
+    createClient: async () => ({
+      searchMessages: async () => ({ messages: [{ id: 'm' }] }),
+      callTool: async () => ({ resultType: 'complete', isError: true }),
+      getDraftMetadata: async () => null,
+    }),
+    executeLink: async () => assert.fail(),
+  });
+  await assert.rejects(service.listMessages({ ownerId: 'owner', queryWindowHours: 0, maxMessages: 10 }),
+    { code: 'GMAIL_ENGAGEMENT_READ_FAILED' });
+});
+
+test('rejects invalid search inputs before reading Gmail', async () => {
+  const f = fixture([]);
+  for (const searchQuery of ['x'.repeat(1025), 'from:a\nis:unread', 3]) {
+    await assert.rejects(f.service.listMessages({ ownerId: 'owner', queryWindowHours: 0, maxMessages: 10, searchQuery }),
+      { code: 'GMAIL_ENGAGEMENT_INVALID_REQUEST' });
+  }
+  assert.equal(f.calls.length, 0);
+});
+
 test('preserves Google approval requirements and does not execute links during listing', async () => {
-  const f = fixture([{ resultType: 'input_required' }]);
+  const f = fixture([{ messages: [{ id: 'm' }] }, { resultType: 'input_required' }]);
   assert.deepEqual(await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 10 }), {
     status: 'approval_required',
   });
@@ -56,9 +152,8 @@ test('simulation reads keep the same credential binding for list and link inspec
     clock: () => now,
     createClient: async (ownerId, accountId) => {
       bindings.push([ownerId, accountId]);
-      return { callTool: async (name) => name === 'search_threads'
-        ? complete({ threads: [] })
-        : complete({ id: 'm', labelIds: ['INBOX'], htmlBody: '<a href="https://example.test/a">Read more</a>' }) };
+      return { searchMessages: async () => ({ messages: [] }),
+        callTool: async () => complete({ id: 'm', labelIds: ['INBOX'], htmlBody: '<a href="https://example.test/a">Read more</a>' }) };
     },
     executeLink: async () => { throw new Error('must not execute'); },
   });
@@ -116,51 +211,75 @@ test('rechecks the message before executing one matching link', async () => {
 
 test('fails closed on malformed messages and loops in pagination', async () => {
   const malformed = fixture([
-    complete({ threads: [{ id: 'thread' }] }),
-    complete({ messages: [{ id: 'm' }] }),
+    { messages: [{ id: 'm' }] },
     complete({ id: 'm', labelIds: ['INBOX'] }),
   ]);
   await assert.rejects(malformed.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 10 }), {
     code: 'GMAIL_ENGAGEMENT_INVALID_MESSAGE',
   });
-  const loop = fixture([complete({ nextPageToken: 'same' }), complete({ nextPageToken: 'same' })]);
+  const loop = fixture([{ nextPageToken: 'same' }, { nextPageToken: 'same' }]);
   await assert.rejects(loop.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 10 }), {
     code: 'GMAIL_ENGAGEMENT_INVALID_RESPONSE',
   });
 });
 
-test('paginates threads, deduplicates messages and reports incomplete results', async () => {
+test('paginates message results and deduplicates message IDs', async () => {
   const f = fixture([
-    complete({ threads: [{ id: 'a' }], nextPageToken: 'next' }),
-    complete({ messages: [{ id: 'm' }] }),
+    { messages: [{ id: 'm' }], nextPageToken: 'next' },
     complete({ id: 'm', date: '2026-12-07T09:00:00Z', labelIds: ['INBOX'] }),
-    complete({ threads: [{ id: 'b' }], omittedContent: true }),
-    complete({ messages: [{ id: 'm' }, { id: 'n' }] }),
+    { messages: [{ id: 'm' }, { id: 'n' }] },
     complete({ id: 'n', date: '2026-12-07T09:30:00Z', labelIds: ['INBOX'] }),
   ]);
   const result = await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 10 });
   assert.deepEqual(result.messages.map((message) => message.id), ['m', 'n']);
-  assert.equal(result.incomplete, true);
-  assert.equal(f.calls[3].args.pageToken, 'next');
+  assert.equal(result.incomplete, false);
+  assert.equal(f.calls[2].args.pageToken, 'next');
   assert.equal(f.calls.filter((call) => call.name === 'get_message').length, 2);
 });
 
 test('reaching the requested message limit is not an incomplete provider response', async () => {
   const f = fixture([
-    complete({ threads: [{ id: 'a' }], nextPageToken: 'next' }),
-    complete({ messages: [{ id: 'm' }, { id: 'n' }] }),
+    { messages: [{ id: 'm' }], nextPageToken: 'next' },
     complete({ id: 'm', date: '2026-12-07T09:00:00Z', labelIds: ['INBOX'] }),
   ]);
   const result = await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 1 });
   assert.deepEqual(result.messages.map((message) => message.id), ['m']);
+  assert.equal(result.nextPageToken, 'next');
   assert.equal(result.incomplete, false);
-  assert.equal(f.calls.length, 3);
+  assert.equal(f.calls.length, 2);
+});
+
+test('pagination resumes without skipping messages and preserves the search', async () => {
+  const f = fixture([
+    { messages: [{ id: 'm1' }], nextPageToken: 'next' },
+    complete({ id: 'm1', date: now.toISOString(), labelIds: ['INBOX'] }),
+    { messages: [{ id: 'm2' }] },
+    complete({ id: 'm2', date: now.toISOString(), labelIds: [] }),
+  ]);
+  const options = { ownerId: 'owner', queryWindowHours: 0, maxMessages: 1, searchQuery: 'from:example.test' };
+  const first = await f.service.listMessages(options);
+  const second = await f.service.listMessages({ ...options, pageToken: first.nextPageToken });
+  assert.deepEqual(first.messages.map((m) => m.id), ['m1']);
+  assert.deepEqual(second.messages.map((m) => m.id), ['m2']);
+  assert.deepEqual(f.calls.filter((call) => call.name === 'searchMessages').map((call) => call.args), [
+    { query: 'from:example.test', pageSize: 1 },
+    { query: 'from:example.test', pageSize: 1, pageToken: 'next' },
+  ]);
+  assert.equal(second.nextPageToken, undefined);
+});
+
+test('rejects a repeated continuation token even when the page fills the limit', async () => {
+  const f = fixture([
+    { messages: [{ id: 'm' }], nextPageToken: 'same' },
+    complete({ id: 'm', date: now.toISOString(), labelIds: [] }),
+  ]);
+  await assert.rejects(f.service.listMessages({ ownerId: 'owner', queryWindowHours: 0,
+    maxMessages: 1, pageToken: 'same' }), { code: 'GMAIL_ENGAGEMENT_INVALID_RESPONSE' });
 });
 
 test('does not execute a link when individual message approval is required', async () => {
   const f = fixture([
-    complete({ threads: [{ id: 'a' }] }),
-    complete({ messages: [{ id: 'm' }] }),
+    { messages: [{ id: 'm' }] },
     { resultType: 'input_required' },
   ]);
   assert.deepEqual(await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 10 }), {
@@ -213,25 +332,24 @@ test('a stopped click redirect is observed, not reported as a successful click',
   }
 });
 
-test('only exact candidate sender addresses are selected, not lookalikes or malformed headers', async () => {
+test('mailbox preview includes messages from all senders', async () => {
   const senders = [sender, 'demo@demoemea-ajo.dev.cjmadobe.com.evil.test',
     'demo@sub.demoemea-ajo.dev.cjmadobe.com', 'demo@other.test, demo@demoemea-ajo.dev.cjmadobe.com',
     '', 'demo@DEMOEMEA-AJO.DEV.CJMADOBE.COM'];
   const f = fixture([
-    complete({ threads: [{ id: 't' }] }),
-    complete({ messages: senders.map((_, n) => ({ id: String(n) })) }),
+    { messages: senders.map((_, n) => ({ id: String(n) })) },
     ...senders.map((value, n) => complete({ id: String(n), sender: value, date: now.toISOString(), labelIds: ['INBOX'] })),
   ]);
   const result = await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 24, maxMessages: 10 });
-  assert.deepEqual(result.messages.map((m) => m.id), ['0', '5']);
+  assert.deepEqual(result.messages.map((m) => m.id), ['0', '1', '2', '3', '4', '5']);
 });
 
-test('candidates return bounded hash identifiers and execution revalidates sender and link identity', async () => {
+test('candidates support other senders and execution revalidates message labels and link identity', async () => {
   const body = '<a href="https://unsafe.example/a?secret=1">Read</a>' +
     '<a href="https://unsafe.example/b">More</a><a href="https://unsafe.example/u">Unsubscribe</a>';
   const f = fixture([
     complete({ id: 'm', labelIds: ['INBOX'], htmlBody: body }),
-    complete({ id: 'm', labelIds: ['INBOX'], sender: 'attacker@example.test', htmlBody: body }),
+    complete({ id: 'm', labelIds: ['INBOX', 'TRASH'], sender: 'other@example.test', htmlBody: body }),
     complete({ id: 'm', labelIds: ['INBOX'], htmlBody: body }),
   ]);
   const result = await f.service.candidates({ ownerId: 'owner', messageId: 'm' });
@@ -246,6 +364,17 @@ test('candidates return bounded hash identifiers and execution revalidates sende
   assert.deepEqual(f.links, []);
 });
 
+test('inspects and executes selected inbox messages from any sender', async () => {
+  const body = '<a href="https://example.test/a">Read</a>';
+  const f = fixture([
+    complete({ id: 'm', labelIds: ['INBOX'], sender: 'other@example.test', htmlBody: body }),
+    complete({ id: 'm', labelIds: ['INBOX'], sender: 'other@example.test', htmlBody: body }),
+  ]);
+  const candidates = await f.service.candidates({ ownerId: 'owner', messageId: 'm' });
+  assert.equal(candidates.status, 'complete');
+  assert.deepEqual(await f.service.execute({ ownerId: 'owner', messageId: 'm',
+    kind: 'click', id: candidates.links[0].id }), { status: 'http_2xx' });
+});
 test('truncated link extraction is an explicit failure', async () => {
   for (const data of [{ htmlBody: 'x'.repeat(256 * 1024 + 1) }, { omittedContent: true }]) {
     const f = fixture([complete({ id: 'm', labelIds: ['INBOX'], ...data })]);

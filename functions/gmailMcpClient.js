@@ -167,7 +167,74 @@ function createGmailMcpClient({ getAccessToken, fetchImpl = fetch }) {
     return message.result;
   }
 
-  return { callTool };
+  async function searchMessages({ query, pageToken, pageSize }) {
+    if (typeof query !== 'string' || query.length > 1024 ||
+        !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
+        (pageToken !== undefined && (typeof pageToken !== 'string' || !pageToken || pageToken.length > 4096))) {
+      throw failure('GMAIL_SEARCH_INVALID_REQUEST', 'Invalid Gmail search request.');
+    }
+    const token = await getAccessToken();
+    if (typeof token !== 'string' || !token.trim()) {
+      throw failure('GMAIL_MCP_AUTH_REQUIRED', 'Gmail authorization is required.');
+    }
+    const url = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages');
+    url.searchParams.set('maxResults', String(pageSize));
+    if (query) url.searchParams.set('q', query);
+    if (pageToken) url.searchParams.set('pageToken', pageToken);
+    const response = await fetchImpl(url.toString(), {
+      method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      redirect: 'error', signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) {
+      const code = response.status === 400 ? 'GMAIL_SEARCH_INVALID_QUERY'
+        : response.status === 401 || response.status === 403 ? 'GMAIL_SEARCH_ACCESS_DENIED'
+          : 'GMAIL_SEARCH_HTTP_ERROR';
+      throw Object.assign(failure(code, 'Gmail message search failed.'), { status: response.status });
+    }
+    return parseResponse(await readResponse(response), response.headers.get('content-type') || '');
+  }
+
+  async function getDraftMetadata(messageId) {
+    if (typeof messageId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(messageId)) {
+      throw failure('GMAIL_SEARCH_INVALID_REQUEST', 'Invalid Gmail message ID.');
+    }
+    const token = await getAccessToken();
+    if (typeof token !== 'string' || !token.trim()) {
+      throw failure('GMAIL_MCP_AUTH_REQUIRED', 'Gmail authorization is required.');
+    }
+    const url = new URL(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}`);
+    url.searchParams.set('format', 'metadata');
+    url.searchParams.append('metadataHeaders', 'Subject');
+    url.searchParams.append('metadataHeaders', 'From');
+    const response = await fetchImpl(url.toString(), {
+      method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      redirect: 'error', signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) {
+      throw Object.assign(failure('GMAIL_SEARCH_HTTP_ERROR', 'Gmail message metadata request failed.'), { status: response.status });
+    }
+    const message = parseResponse(await readResponse(response), response.headers.get('content-type') || '');
+    if (!message || message.id !== messageId || !Array.isArray(message.labelIds) ||
+        message.labelIds.some((label) => typeof label !== 'string')) {
+      throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE', 'Gmail returned invalid message metadata.');
+    }
+    if (!message.labelIds.includes('DRAFT')) return null;
+    const timestamp = Number(message.internalDate);
+    if (typeof message.internalDate !== 'string' || !/^\d+$/.test(message.internalDate) ||
+        !Number.isSafeInteger(timestamp) || timestamp < 0 || !Number.isFinite(new Date(timestamp).getTime())) {
+      throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE', 'Gmail returned an invalid message date.');
+    }
+    const headers = message.payload?.headers;
+    if (headers !== undefined && (!Array.isArray(headers) ||
+        headers.some((header) => !header || typeof header.name !== 'string' || typeof header.value !== 'string'))) {
+      throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE', 'Gmail returned invalid message headers.');
+    }
+    const header = (name) => (headers || []).find((item) => item.name.toLowerCase() === name)?.value || '';
+    return { id: message.id, labelIds: message.labelIds, date: new Date(timestamp).toISOString(),
+      subject: header('subject'), sender: header('from') };
+  }
+
+  return { callTool, searchMessages, getDraftMetadata };
 }
 
 module.exports = { createGmailMcpClient };
