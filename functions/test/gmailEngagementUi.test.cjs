@@ -34,7 +34,7 @@ class Element {
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function setup({ verified = true, replies = {}, confirm = true, verificationError = false, callback, oauthPending, now } = {}) {
   const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-simulate', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
-  const inboxIds = ['gmail-schedule-mode-status', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list'];
+  const inboxIds = ['gmail-schedule-mode-status', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list', 'gmail-summary-status', 'gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last'];
   const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link', 'gmail-search-help', 'gmail-preview-help', 'gmail-mark-read-help', inboxIds).map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
   form.elements = Object.fromEntries(['scheduleMode', 'searchQuery', 'markAsRead', 'timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
@@ -52,7 +52,10 @@ function setup({ verified = true, replies = {}, confirm = true, verificationErro
   const fetch = async (url, init) => {
     const body = JSON.parse(init.body); calls.push({ url, init, body });
     let reply = replies[body.action] === undefined
-      ? body.action === 'history' ? { ok: true, entries: [], incomplete: false } : { ok: true, connected: true, config, previewReady: true, automationAvailable: true }
+      ? body.action === 'history' ? { ok: true, entries: [], incomplete: false }
+        : body.action === 'summary' ? { ok: true, runs: 0, processed: 0, http2xx: 0, incomplete: false,
+          processedIncomplete: false, http2xxIncomplete: false, last: null }
+          : { ok: true, connected: true, config, previewReady: true, automationAvailable: true }
       : replies[body.action];
     if (typeof reply === 'function') reply = reply(body);
     if (reply instanceof Error) throw reply;
@@ -84,6 +87,36 @@ function chooseAll(ui, checked = true) {
   const input = ui.elements['gmail-select-all']; input.checked = checked; input.fire('change');
 }
 function elementText(element) { return [element.textContent, ...element.children.map(elementText)].join(' '); }
+
+test('top summary displays recorded totals, uncertainty, last run and clears on sign-out', async () => {
+  const ui = setup({ replies: { summary: { ok: true, runs: 3, processed: 2, http2xx: 7, incomplete: false,
+    processedIncomplete: true, http2xxIncomplete: false,
+    last: { timestamp: '2026-04-15T12:00:00Z', runType: 'manual', status: 'completed' } } } });
+  await settle();
+  assert.equal(ui.elements['gmail-summary-runs'].textContent, '3');
+  assert.equal(ui.elements['gmail-summary-processed'].textContent, '2+');
+  assert.equal(ui.elements['gmail-summary-responses'].textContent, '7');
+  assert.match(ui.elements['gmail-summary-last'].textContent, /Manual · Completed/);
+  assert.ok(html.indexOf('gmail-summary-heading') < html.indexOf('connection-heading'));
+  ui.authChanged(null);
+  assert.equal(ui.elements['gmail-summary-processed'].textContent, '—');
+});
+
+test('top summary fails visibly and never accepts a response after sign-out', async () => {
+  const failed = setup({ replies: { summary: { ok: false, httpStatus: 503 } } });
+  await settle();
+  assert.match(failed.elements['gmail-summary-status'].textContent, /unavailable/i);
+  assert.equal(failed.elements['gmail-summary-runs'].textContent, '—');
+  let resolve;
+  const pending = new Promise((done) => { resolve = done; });
+  const ui = setup({ replies: { summary: () => pending } });
+  await settle();
+  ui.authChanged(null);
+  resolve({ ok: true, runs: 10, processed: 4, http2xx: 2, incomplete: true,
+    processedIncomplete: false, http2xxIncomplete: false, last: null });
+  await settle();
+  assert.equal(ui.elements['gmail-summary-runs'].textContent, '—');
+});
 function approvalChallenge(approvalId, message = 'Confirm this batch before moving anything to Trash.') {
   return { ok: true, status: 'approval_required', reviewId: 'review', approvalId, inputRequests: {
     approval_choice: { method: 'elicitation/create', params: { mode: 'form', message, requestedSchema: {
@@ -349,6 +382,25 @@ test('manual and batch history are labeled separately from samples', async () =>
   assert.match(elementText(ui.elements['gmail-history-list']), /Batch attempt · Outcome unknown/);
 });
 
+test('history displays processed subjects as text and distinguishes incomplete and older attempts', async () => {
+  const ui = setup({ now: '2026-04-15T12:00:00Z', replies: { history: { ok: true, incomplete: false, entries: [
+    { event: 'run', runType: 'scheduled', status: 'completed', timestamp: '2026-04-12T12:00:00Z', messages: [
+      { subject: '<img src=x onerror=alert(1)>', sender: 'sender@example.test', status: 'completed',
+        click2xx: 2, unsubscribe2xx: 1, skipped: 1, duplicate: 0, unsupported: 0 },
+      { subject: 'Interrupted message', sender: '', status: 'in_progress', click2xx: 0,
+        unsubscribe2xx: 0, skipped: 0, duplicate: 0, unsupported: 0 },
+    ] },
+    { event: 'run', runType: 'manual', status: 'completed', timestamp: '2026-04-11T12:00:00Z' },
+  ] } } });
+  await settle();
+  const list = ui.elements['gmail-history-list'];
+  assert.match(elementText(list), /<img src=x onerror=alert\(1\)>/);
+  assert.equal(descendants(list).some((item) => item.tag === 'img'), false);
+  assert.match(elementText(list), /2 click HTTP 2xx · 1 unsubscribe HTTP 2xx/);
+  assert.match(elementText(list), /Processing incomplete or outcome unknown/);
+  assert.match(elementText(list), /Email details were not recorded for this attempt/);
+});
+
 test('calendar ignores responses from a previously selected month', async () => {
   let resolveFirst;
   const first = new Promise((resolve) => { resolveFirst = resolve; });
@@ -571,7 +623,7 @@ test('failed OAuth completion refreshes a stranded transition without losing its
     },
   });
   await settle();
-  assert.deepEqual(ui.calls.map((call) => call.body.action), ['finish_oauth', 'status', 'history']);
+  assert.deepEqual(ui.calls.map((call) => call.body.action), ['finish_oauth', 'status', 'history', 'summary']);
   assert.equal(ui.elements['gmail-reconcile-credential'].hidden, false);
   assert.equal(ui.elements['gmail-reconcile-credential'].disabled, false);
   assert.match(ui.elements['gmail-result'].textContent, /HTTP 502.*GMAIL_CONNECTION_EXCHANGE.*req-123/);
@@ -867,7 +919,7 @@ test('previews stay text-only and never enable read-message selection or Trash',
   assert.equal(ui.elements['gmail-select-all'].disabled, true);
   assert.equal(ui.elements['gmail-trash-selected'].disabled, true);
   assert.equal(ui.elements['gmail-review-list'].children.length, 0);
-  assert.deepEqual(ui.calls.map((call) => call.body.action), ['status', 'history', 'preview', 'status', 'history']);
+  assert.deepEqual(ui.calls.map((call) => call.body.action), ['status', 'history', 'summary', 'preview', 'status', 'history', 'summary']);
 });
 
 test('engagement requires an available policy, explicit selection and confirmation', async () => {
@@ -1152,7 +1204,7 @@ test('probability matrix illustrates settings without fabricating or requesting 
   assert.equal(ui.elements['gmail-click-skip'].textContent, '66.7%');
   input.value = ''; input.fire('input');
   assert.equal(ui.elements['gmail-click-attempt'].textContent, 'Enter 0–100%');
-  assert.deepEqual(ui.calls.map((call) => call.body.action), ['status', 'history']);
+  assert.deepEqual(ui.calls.map((call) => call.body.action), ['status', 'history', 'summary']);
   assert.match(html, /Illustration only — no inbox actions or outcomes/);
   assert.match(html, /decisions are made separately for each eligible link/);
   assert.match(html, /does not fetch links, sample actual decisions or execute actions/);

@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Gmail engagement – AEP Profile Viewer</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="gmail-engagement.css?v=20261224-schedule-mode">
+  <link rel="stylesheet" href="gmail-engagement.css?v=20261224-summary">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
   <link rel="stylesheet" href="aep-theme.css?v=20260602">
@@ -24,6 +24,19 @@
           <h2 class="dashboard-hero-title">Gmail inbox</h2>
           <p class="dashboard-hero-subtitle">Preview your inbox and move selected read messages to Trash.</p>
         </header></div></section>
+        <section class="gmail-summary" aria-labelledby="gmail-summary-heading">
+          <div class="gmail-summary-heading">
+            <h2 id="gmail-summary-heading">Recent activity</h2>
+            <p id="gmail-summary-status" role="status">Sign in and refresh status to load activity.</p>
+          </div>
+          <div class="gmail-summary-grid">
+            <div class="gmail-summary-card"><span class="gmail-summary-icon" aria-hidden="true">✓</span><strong id="gmail-summary-runs">—</strong><span>Recorded runs</span></div>
+            <div class="gmail-summary-card"><span class="gmail-summary-icon" aria-hidden="true">✉</span><strong id="gmail-summary-processed">—</strong><span>Emails processed</span></div>
+            <div class="gmail-summary-card"><span class="gmail-summary-icon" aria-hidden="true">↗</span><strong id="gmail-summary-responses">—</strong><span>HTTP 2xx responses</span></div>
+            <div class="gmail-summary-card"><span class="gmail-summary-icon" aria-hidden="true">◷</span><strong id="gmail-summary-last">—</strong><span>Last run</span></div>
+          </div>
+          <p>Counts cover at most the latest 500 history records, excluding hypothetical samples. A + means the count is incomplete. Older runs may not have processed-email details. HTTP responses do not confirm a click event or unsubscribe.</p>
+        </section>
         <section class="gmail-engagement-panel" aria-labelledby="connection-heading">
           <h2 id="connection-heading">Connection and status</h2>
           <p id="gmail-auth-status" role="status">Checking Lab sign-in…</p>
@@ -164,7 +177,7 @@
               <button type="button" class="btn" id="gmail-history-next" aria-label="Next month">→</button>
             </div>
           </div>
-          <p>Recorded engagement attempts and link-decision samples are shown by completion or interruption-detection time. Samples do not execute actions. Older attempts may be missing.</p>
+          <p>Recorded engagement attempts and link-decision samples are shown by their latest recorded time. Samples do not execute actions. Older attempts may be missing.</p>
           <p id="gmail-history-status" role="status">Sign in and refresh status to load recorded activity.</p>
           <h3 id="gmail-history-month"></h3>
           <p id="gmail-history-timezone"></p>
@@ -179,6 +192,7 @@
           </div>
           <div class="gmail-calendar" id="gmail-calendar" aria-labelledby="gmail-history-month"></div>
           <h3>Attempts this month</h3>
+          <p>Expand an attempt to see recorded subjects, senders and outcomes. These details are stored in the owner-only history, even if an email is later deleted. Older attempts may only have totals. Message bodies and links are not stored in history.</p>
           <ol id="gmail-history-list"></ol>
         </section>
         <section class="gmail-engagement-panel" aria-labelledby="trace-heading">
@@ -192,7 +206,7 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261224-mark-read"></script>
+  <script src="gmail-engagement.js?v=20261224-summary"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>

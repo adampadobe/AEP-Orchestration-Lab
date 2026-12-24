@@ -16,7 +16,7 @@ const CLAIMS = {
   firebase: { sign_in_provider: 'google.com' },
 };
 const INPUTS = {
-  status: {}, history: { year: 2026, month: 12 }, start_oauth: {}, finish_oauth: { code: 'oauth-code', state: 'oauth-state', verifier: 'v'.repeat(43) },
+  status: {}, history: { year: 2026, month: 12 }, summary: {}, start_oauth: {}, finish_oauth: { code: 'oauth-code', state: 'oauth-state', verifier: 'v'.repeat(43) },
   disconnect: {}, configure: { config: { ...DEFAULT_CONFIG, days: [...DEFAULT_CONFIG.days] } },
   preview: {}, browse_mailbox: { pageToken: 'next', pageRevision: 7 }, simulate_preview: {}, start: {}, pause: {}, recover: { acknowledgeUnknownOutcomes: true },
   engage_manual: { messageIds: ['message-id'] }, engage_batch: { messageIds: ['message-id', 'message-two'] },
@@ -54,6 +54,8 @@ function harness(overrides = {}) {
     },
     scheduler: {
       getHistory: record('schedule.history', () => ({ entries: [], incomplete: false })),
+      getSummary: record('schedule.summary', () => ({ runs: 0, processed: 0, http2xx: 0,
+        processedIncomplete: false, http2xxIncomplete: false, incomplete: false, last: null })),
       recordSample: record('schedule.recordSample'),
       getConfig: record('schedule.get', () => ({
         config: state.config, blocked: state.blocked, previewReady: state.previewReady,
@@ -208,6 +210,21 @@ test('history validates the month and projects only owner-scoped sanitized recor
   safeFailure(await h.request('history', { year: 2026, month: 13 }), 400, 'INVALID_REQUEST');
 });
 
+test('summary is owner scoped and projects aggregate values only', async () => {
+  const h = harness();
+  h.deps.scheduler.getSummary = h.record('schedule.summary', () => ({ runs: 2, processed: 1, http2xx: 4,
+    processedIncomplete: true, http2xxIncomplete: false, incomplete: false,
+    last: { timestamp: '2026-12-07T12:00:00.000Z', runType: 'manual', status: 'completed', body: SECRET },
+    body: SECRET }));
+  const res = await h.request('summary');
+  assert.equal(res.httpStatus, 200);
+  assert.deepEqual(res.body.last, { timestamp: '2026-12-07T12:00:00.000Z', runType: 'manual', status: 'completed' });
+  assert.deepEqual(h.calls.find((call) => call[0] === 'schedule.summary'), ['schedule.summary', CONFIG.ownerUid]);
+  assert.equal(JSON.stringify(res.body).includes(SECRET), false);
+  h.deps.scheduler.getSummary = async () => ({ runs: -1 });
+  assert.notEqual((await h.request('summary')).httpStatus, 200);
+});
+
 test('history labels hypothetical samples separately from scheduled engagement', async () => {
   const h = harness();
   h.deps.scheduler.getHistory = h.record('schedule.history', () => ({
@@ -218,6 +235,24 @@ test('history labels hypothetical samples separately from scheduled engagement',
   const res = await h.request('history');
   assert.equal(res.body.entries[0].runType, 'sample');
   assert.equal(res.body.entries[0].counts.clickSelected, 1);
+});
+
+test('history projects bounded message details and removes links and private extra fields', async () => {
+  const h = harness();
+  h.deps.scheduler.getHistory = h.record('schedule.history', () => ({
+    entries: [{ at: '2026-12-07T12:00:00.000Z', event: 'run', runType: 'scheduled', status: 'completed',
+      messages: [{ subject: 'Offer https://example.test/?secret=1', sender: 'sender@example.test',
+        status: 'completed', click2xx: 1, unsubscribe2xx: 0, skipped: 2, duplicate: 0, unsupported: 0,
+        id: SECRET, body: SECRET }] }], incomplete: false,
+  }));
+  const res = await h.request('history');
+  assert.equal(res.httpStatus, 200);
+  assert.deepEqual(res.body.entries[0].messages, [{ subject: 'Offer [link omitted]', sender: 'sender@example.test',
+    status: 'completed', click2xx: 1, unsubscribe2xx: 0, skipped: 2, duplicate: 0, unsupported: 0 }]);
+  assert.doesNotMatch(JSON.stringify(res.body), /secret=1|sensitive-refresh/);
+  h.deps.scheduler.getHistory = async () => ({ entries: [{ at: '2026-12-07T12:00:00.000Z', event: 'run',
+    runType: 'scheduled', status: 'completed', messages: Array(51).fill({}) }], incomplete: false });
+  assert.notEqual((await h.request('history')).httpStatus, 200);
 });
 
 test('history projects manual and batch attempts without exposing private fields', async () => {

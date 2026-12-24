@@ -100,12 +100,28 @@ stored in the history and are cleared on sign-out. Failures after sampling start
 when the archive is available; preflight failures, interruptions and archive
 write failures may not appear.
 
-The history calendar reads an owner-scoped archive of sanitized scheduled
-attempts and explicitly labeled samples, grouped in the configured time zone. Archive writes and run status
-updates are atomic. Timestamps are completion or interruption-detection times,
-not scheduled start times. Attempts predating the archive are not migrated and
-may be missing. Each month query returns at most 500 records and discloses
+The history calendar reads an owner-scoped archive of scheduled, manual and
+batch attempts and explicitly labeled samples, grouped in the configured time
+zone. New execution records include up to 50 message subjects and senders per
+run, together with per-message HTTP 2xx, skipped and duplicate counts. Subjects
+and senders are truncated and visible URL-shaped text is removed; no message
+IDs, bodies or link destinations are stored. These metadata are retained in
+the owner-only archive even after an email is deleted; there is no automatic
+retention period configured by this feature. Samples still store only totals.
+The history records are saved incrementally, so a message left in progress
+means its outcome is incomplete or unknown, not necessarily that no action
+occurred. Timestamps reflect the most recent recorded activity or
+interruption-detection time. Older runs do not have message details and are not
+backfilled; attempts predating the archive may be missing. Each month query returns at most 500 records and discloses
 truncation; the range includes two days on either side for time-zone boundaries.
+The top activity cards use a separate owner-scoped query of the latest 500
+archive records across all months, excluding samples from the displayed run
+and response counts. A plus sign marks a lower bound when the query is
+truncated or an older record lacks the relevant count. Processed-email totals
+include only messages whose processing completed and were recorded by the
+message-history implementation; examined emails and hypothetical samples are
+not counted as processed. HTTP 2xx totals include responses from click and
+unsubscribe requests, not verified clicks or unsubscribes.
 Manual and batch selection controls require a fresh preview and confirmation.
 No mock activity is displayed. The calendar does not mean scheduling is
 enabled. An incomplete provider listing stops a scheduler attempt rather than

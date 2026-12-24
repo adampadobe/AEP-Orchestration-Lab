@@ -7,7 +7,7 @@ const { isSafeGmailLinkLabel } = require('./gmailLinkExtraction');
 
 const CALLBACK_PATH = '/profile-viewer/gmail-engagement.html';
 const FIELDS = Object.freeze({
-  status: [], history: ['year', 'month'], start_oauth: [], finish_oauth: ['code', 'state', 'verifier'],
+  status: [], history: ['year', 'month'], summary: [], start_oauth: [], finish_oauth: ['code', 'state', 'verifier'],
   disconnect: [], configure: ['config'], preview: [], browse_mailbox: ['pageToken', 'pageRevision'], simulate_preview: [], start: [], pause: [],
   engage_manual: ['messageIds'], engage_batch: ['messageIds'],
   reconcile_credential: ['acknowledgeReconciliation'],
@@ -244,7 +244,7 @@ function safeSchedule(state) {
 }
 
 function safeHistory(result) {
-  const statuses = ['complete', 'completed', 'failed', 'stopped', 'interrupted', 'approval_required', 'list_failed',
+  const statuses = ['complete', 'completed', 'in_progress', 'failed', 'stopped', 'interrupted', 'approval_required', 'list_failed',
     'incomplete', 'http_non_2xx', 'http_redirect', 'policy_denied', 'unknown', 'internal_error'];
   if (!object(result) || !Array.isArray(result.entries) || result.entries.length > 500 ||
       typeof result.incomplete !== 'boolean') invalidResult();
@@ -255,6 +255,22 @@ function safeHistory(result) {
           !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(entry.at) ||
           !Number.isFinite(Date.parse(entry.at))) invalidResult();
       const out = { event: 'run', runType: entry.runType, status: entry.status, timestamp: entry.at };
+      if (entry.messages !== undefined) {
+        if (entry.runType === 'sample' || !Array.isArray(entry.messages) || entry.messages.length > 50) invalidResult();
+        out.messages = entry.messages.map((message) => {
+          if (!object(message) || !['in_progress', 'completed', 'unsupported'].includes(message.status) ||
+              typeof message.subject !== 'string' || message.subject.length > 200 ||
+              typeof message.sender !== 'string' || message.sender.length > 300) invalidResult();
+          const item = { subject: message.subject.replace(/(?:https?:\/\/|www\.)[^\s<>"']+/gi, '[link omitted]'),
+            sender: message.sender.replace(/(?:https?:\/\/|www\.)[^\s<>"']+/gi, '[link omitted]'),
+            status: message.status };
+          for (const key of ['click2xx', 'unsubscribe2xx', 'skipped', 'duplicate', 'unsupported']) {
+            if (!Number.isSafeInteger(message[key]) || message[key] < 0 || message[key] > 50) invalidResult();
+            item[key] = message[key];
+          }
+          return item;
+        });
+      }
       if (entry.counts !== undefined) {
         if (!object(entry.counts)) invalidResult();
         out.counts = {};
@@ -270,6 +286,24 @@ function safeHistory(result) {
     }),
     incomplete: result.incomplete,
   };
+}
+
+function safeSummary(value) {
+  if (!object(value) || ['runs', 'processed', 'http2xx'].some((key) =>
+    !Number.isSafeInteger(value[key]) || value[key] < 0) ||
+      ['processedIncomplete', 'http2xxIncomplete', 'incomplete'].some((key) => typeof value[key] !== 'boolean')) invalidResult();
+  const out = { runs: value.runs, processed: value.processed, http2xx: value.http2xx,
+    processedIncomplete: value.processedIncomplete, http2xxIncomplete: value.http2xxIncomplete, incomplete: value.incomplete,
+    last: null };
+  if (value.last !== null) {
+    if (!object(value.last) || !['scheduled', 'manual', 'batch'].includes(value.last.runType) ||
+        typeof value.last.timestamp !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value.last.timestamp) ||
+        !Number.isFinite(Date.parse(value.last.timestamp)) ||
+        !['in_progress', 'completed', 'stopped', 'interrupted', 'approval_required', 'list_failed', 'incomplete',
+          'http_non_2xx', 'http_redirect', 'policy_denied', 'unknown', 'internal_error'].includes(value.last.status)) invalidResult();
+    out.last = { timestamp: value.last.timestamp, runType: value.last.runType, status: value.last.status };
+  }
+  return out;
 }
 
 /**
@@ -366,6 +400,9 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
         }
         case 'history':
           result = safeHistory(await call(scheduler, 'getHistory', ownerId, body.year, body.month));
+          break;
+        case 'summary':
+          result = safeSummary(await call(scheduler, 'getSummary', ownerId));
           break;
         case 'start_oauth': {
             await invalidate();
