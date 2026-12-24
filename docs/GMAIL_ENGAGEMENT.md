@@ -7,6 +7,9 @@ request starts. This does not remove existing credentials or revoke Google grant
 the pilot does not provide an in-app way to do so.
 
 The simulator must start paused and requires a fresh preview before starting.
+During a rolling deployment, an older server that does not return a schedule
+mode accepts fixed-window settings only. The UI disables automatic mode and
+omits the unsupported field when saving; this does not enable scheduling.
 Google may request approval for reads. The preview does not yet support
 continuing an approval-required read; it must not treat one as a completed
 preview. In the review flow, selecting messages and choosing **Move to Trash**

@@ -34,7 +34,7 @@ class Element {
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function setup({ verified = true, replies = {}, confirm = true, verificationError = false, callback, oauthPending, now } = {}) {
   const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-simulate', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
-  const inboxIds = ['gmail-preview-count', 'gmail-preview-status', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list'];
+  const inboxIds = ['gmail-schedule-mode-status', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list'];
   const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link', inboxIds).map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
   form.elements = Object.fromEntries(['scheduleMode', 'timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
@@ -178,12 +178,46 @@ test('automatic scheduling can be saved without implying execution is enabled', 
     config: { ...config, scheduleMode: 'automatic' }, previewReady: false, automationAvailable: false } } });
   await settle();
   assert.equal(ui.elements['gmail-config'].elements.scheduleMode.value, 'automatic');
+  assert.equal(ui.elements['gmail-config'].elements.scheduleMode.disabled, false);
   assert.equal(ui.elements['gmail-start'].disabled, true);
   ui.elements['gmail-config'].fire('submit');
   await settle();
   assert.equal(ui.calls.find((call) => call.body.action === 'configure').body.config.scheduleMode, 'automatic');
   assert.match(html, /pause the older simulator/i);
   assert.match(html, /require an explicit server-side destination policy/i);
+});
+
+test('older servers save fixed settings without an unsupported schedule mode', async () => {
+  const ui = setup({ replies: {
+    status: { ok: true, connected: true, config, previewReady: false, automationAvailable: false },
+    configure: (body) => Object.hasOwn(body.config, 'scheduleMode')
+      ? { ok: false, httpStatus: 400, code: 'GMAIL_SCHEDULER_INVALID_CONFIG' }
+      : { ok: true, status: 'configured' },
+  } });
+  await settle();
+  const mode = ui.elements['gmail-config'].elements.scheduleMode;
+  assert.equal(mode.value, 'fixed');
+  assert.equal(mode.disabled, true);
+  assert.match(ui.elements['gmail-schedule-mode-status'].textContent, /automatic scheduling is unavailable/i);
+  ui.elements['gmail-config'].fire('submit');
+  await settle();
+  assert.equal(Object.hasOwn(ui.calls.find((call) => call.body.action === 'configure').body.config, 'scheduleMode'), false);
+  assert.match(ui.elements['gmail-result'].textContent, /configuration saved/i);
+  mode.value = 'automatic';
+  ui.elements['gmail-config'].fire('submit');
+  await settle();
+  assert.equal(ui.calls.filter((call) => call.body.action === 'configure').length, 1);
+  assert.match(ui.elements['gmail-result'].textContent, /automatic scheduling is unavailable/i);
+});
+
+test('new servers receive an explicitly selected fixed schedule mode', async () => {
+  const ui = setup({ replies: { status: { ok: true, connected: true,
+    config: { ...config, scheduleMode: 'fixed' }, previewReady: false, automationAvailable: false } } });
+  await settle();
+  assert.equal(ui.elements['gmail-config'].elements.scheduleMode.disabled, false);
+  ui.elements['gmail-config'].fire('submit');
+  await settle();
+  assert.equal(ui.calls.find((call) => call.body.action === 'configure').body.config.scheduleMode, 'fixed');
 });
 
 test('calendar displays only recorded attempts in the schedule timezone and clears on sign-out', async () => {

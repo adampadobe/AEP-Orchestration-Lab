@@ -88,11 +88,12 @@
             <fieldset id="gmail-config-fields" disabled>
               <legend class="gmail-visually-hidden">Automation settings</legend>
               <div class="gmail-grid"><label>Schedule mode
-                <select name="scheduleMode">
+                <select name="scheduleMode" aria-describedby="gmail-schedule-mode-status">
                   <option value="automatic">Automatic randomized schedule</option>
                   <option value="fixed">Fixed schedule window</option>
                 </select>
               </label></div>
+              <p id="gmail-schedule-mode-status" role="status">Schedule mode availability is not yet known.</p>
               <p>Automatic mode needs no timetable: after each run it chooses a random delay between the minimum interval and almost twice that interval, capped at 24 hours. Timing also depends on the dispatcher.</p>
               <div class="gmail-grid">
                 <label>Time zone <input name="timezone" type="text" required placeholder="Europe/London"></label>
@@ -184,7 +185,7 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261224-run-history"></script>
+  <script src="gmail-engagement.js?v=20261224-schedule-compat"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>
