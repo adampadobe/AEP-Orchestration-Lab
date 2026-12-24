@@ -3,20 +3,10 @@
 const { createHash } = require('node:crypto');
 const { extractGmailLinks } = require('./gmailLinkExtraction');
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 50;
 const MAX_PAGES = 10;
-const MAX_MESSAGES_PER_THREAD = 200;
 const MAX_EXAMINED = 200;
-const SENDER_DOMAIN = 'demoemea-ajo.dev.cjmadobe.com';
 const linkId = (url) => createHash('sha256').update(url).digest('hex');
-
-function candidateSender(sender) {
-  if (typeof sender !== 'string' || sender.length > 512 || /[\r\n]/.test(sender)) return false;
-  const value = sender.trim();
-  const match = /^(?:[^<>]*<)?([a-z0-9.!#$%&'*+/=?^_`{|}~-]+)@([a-z0-9.-]+)>?$/i.exec(value);
-  if (!match || (value.includes('<') !== value.endsWith('>'))) return false;
-  return match[2].toLowerCase() === SENDER_DOMAIN;
-}
 
 function failure(code) {
   return Object.assign(new Error(code), { code });
@@ -30,10 +20,25 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
   async function read(client, name, args) {
     const result = await client.callTool(name, args);
     if (result?.resultType === 'input_required') return { status: 'approval_required' };
+    if (result?.isError) throw Object.assign(failure('GMAIL_ENGAGEMENT_READ_FAILED'), { providerToolError: true });
     if (!result || result.resultType !== 'complete' || result.isError ||
         !result.structuredContent || typeof result.structuredContent !== 'object' ||
         Array.isArray(result.structuredContent)) throw failure('GMAIL_ENGAGEMENT_READ_FAILED');
     return { status: 'complete', data: result.structuredContent };
+  }
+
+  async function readMessage(client, messageId, messageFormat) {
+    try {
+      return await read(client, 'get_message', { messageId, messageFormat });
+    } catch (error) {
+      const couldBeDraft = error?.providerToolError ||
+        (error?.code === 'GMAIL_MCP_HTTP_ERROR' && error.status === 400 && error.googleStatus === 'INVALID_ARGUMENT') ||
+        (error?.code === 'GMAIL_MCP_RPC_ERROR' && error.rpcCode === -32602);
+      if (!couldBeDraft) throw error;
+      const draft = await client.getDraftMetadata(messageId);
+      if (!draft) throw error;
+      return { status: 'draft', data: draft };
+    }
   }
 
   function eligible(message, cutoff, upperBound) {
@@ -43,80 +48,72 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     }
     const time = typeof message.date === 'string' ? Date.parse(message.date) : NaN;
     if (!Number.isFinite(time)) throw failure('GMAIL_ENGAGEMENT_INVALID_MESSAGE');
-    return message.labelIds.includes('INBOX') && time >= cutoff && time <= upperBound;
+    return !message.labelIds.includes('SPAM') && !message.labelIds.includes('TRASH') &&
+      time >= cutoff && time <= upperBound;
   }
 
-  async function listMessages({ ownerId, accountId, queryWindowHours, maxMessages }) {
+  async function listMessages({ ownerId, accountId, queryWindowHours, maxMessages, searchQuery = '', pageToken: initialPageToken }) {
     if (typeof ownerId !== 'string' || !ownerId ||
-        !Number.isInteger(queryWindowHours) || queryWindowHours < 1 || queryWindowHours > 168 ||
-        !Number.isInteger(maxMessages) || maxMessages < 1 || maxMessages > 50) {
+        !Number.isInteger(queryWindowHours) || queryWindowHours < 0 || queryWindowHours > 168 ||
+        !Number.isInteger(maxMessages) || maxMessages < 1 || maxMessages > 50 ||
+        typeof searchQuery !== 'string' || searchQuery.length > 1024 || /[\r\n]/.test(searchQuery) ||
+        (initialPageToken !== undefined && (typeof initialPageToken !== 'string' || !initialPageToken || initialPageToken.length > 4096))) {
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
     const current = clock().getTime();
     if (!Number.isFinite(current)) throw failure('GMAIL_ENGAGEMENT_INVALID_TIME');
-    const cutoff = current - queryWindowHours * 3600000;
+    const cutoff = queryWindowHours === 0 ? -Infinity : current - queryWindowHours * 3600000;
     const client = await createClient(ownerId, accountId);
     const messages = [];
     const seenMessages = new Set();
-    const seenPages = new Set();
+    const seenPages = new Set(initialPageToken ? [initialPageToken] : []);
     let examined = 0;
-    let pageToken;
+    let pageToken = initialPageToken;
     let incomplete = false;
     for (let page = 0; page < MAX_PAGES && messages.length < maxMessages; page++) {
       const args = {
-        query: `in:inbox from:${SENDER_DOMAIN} newer_than:${Math.ceil(queryWindowHours / 24)}d`,
-        pageSize: PAGE_SIZE, view: 'THREAD_VIEW_IDS_ONLY',
+        query: searchQuery.trim(), pageSize: Math.min(PAGE_SIZE, maxMessages - messages.length, MAX_EXAMINED - examined),
         ...(pageToken ? { pageToken } : {}),
       };
-      const result = await read(client, 'search_threads', args);
-      if (result.status !== 'complete') return result;
-      const { threads = [], nextPageToken, omittedContent } = result.data;
-      if (!Array.isArray(threads) || threads.length > PAGE_SIZE ||
-          (nextPageToken !== undefined && (typeof nextPageToken !== 'string' || nextPageToken.length > 4096))) {
+      const result = await client.searchMessages(args);
+      if (!result || typeof result !== 'object' || Array.isArray(result)) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
+      const { messages: ids = [], nextPageToken } = result;
+      if (!Array.isArray(ids) || ids.length > args.pageSize ||
+          (nextPageToken !== undefined && (typeof nextPageToken !== 'string' || !nextPageToken || nextPageToken.length > 4096))) {
         throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
       }
-      if (omittedContent) incomplete = true;
-      for (const thread of threads) {
-        if (!thread || typeof thread.id !== 'string' || !thread.id || thread.id.length > 256) {
+      for (const item of ids) {
+        if (!item || typeof item.id !== 'string' || !item.id || item.id.length > 256) {
           throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
         }
-        const detail = await read(client, 'get_thread', { threadId: thread.id, messageFormat: 'MINIMAL' });
-        if (detail.status !== 'complete') return detail;
-        const items = detail.data.messages === undefined ? [] : detail.data.messages;
-        if (!Array.isArray(items) || items.length > MAX_MESSAGES_PER_THREAD) {
-          throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
-        }
-        if (detail.data.omittedContent ||
-            (Number.isInteger(detail.data.messageCount) && detail.data.messageCount > items.length)) incomplete = true;
-        for (const message of items) {
-          if (!message || typeof message.id !== 'string' || !message.id || message.id.length > 256) {
-            throw failure('GMAIL_ENGAGEMENT_INVALID_MESSAGE');
-          }
-          if (seenMessages.has(message.id)) continue;
-          seenMessages.add(message.id);
-          if (++examined > MAX_EXAMINED) return { status: 'complete', messages, incomplete: true };
-          const individual = await read(client, 'get_message', { messageId: message.id, messageFormat: 'METADATA_ONLY' });
-          if (individual.status !== 'complete') return individual;
-          if (individual.data.id !== message.id) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
-          const metadata = individual.data;
-          if (eligible(metadata, cutoff, current) && candidateSender(metadata.sender)) {
-            messages.push({
-              id: metadata.id,
-              subject: typeof message.subject === 'string' ? message.subject : '',
-              sender: typeof metadata.sender === 'string' ? metadata.sender : '',
-              date: metadata.date,
-            });
-            if (messages.length === maxMessages) return { status: 'complete', messages, incomplete };
+        if (seenMessages.has(item.id)) continue;
+        seenMessages.add(item.id);
+        if (++examined > MAX_EXAMINED) return { status: 'complete', messages, incomplete: true };
+        const individual = await readMessage(client, item.id, 'MINIMAL');
+        if (!['complete', 'draft'].includes(individual.status)) return individual;
+        if (individual.data.id !== item.id) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
+        const metadata = individual.data;
+        if (metadata.omittedContent) incomplete = true;
+        if (eligible(metadata, cutoff, current)) {
+          messages.push({
+            id: metadata.id,
+            subject: typeof metadata.subject === 'string' ? metadata.subject : '',
+            sender: typeof metadata.sender === 'string' ? metadata.sender : '',
+            date: metadata.date,
+          });
+          if (messages.length === maxMessages) {
+            if (nextPageToken && seenPages.has(nextPageToken)) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
+            return { status: 'complete', messages, incomplete, ...(nextPageToken ? { nextPageToken } : {}) };
           }
         }
-        if (messages.length === maxMessages) break;
       }
       if (!nextPageToken) return { status: 'complete', messages, incomplete };
       if (seenPages.has(nextPageToken)) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
       seenPages.add(nextPageToken);
       pageToken = nextPageToken;
+      if (examined >= MAX_EXAMINED) return { status: 'complete', messages, incomplete: true, nextPageToken };
     }
-    return { status: 'complete', messages, incomplete: true };
+    return { status: 'complete', messages, incomplete: true, ...(pageToken ? { nextPageToken: pageToken } : {}) };
   }
 
   async function candidates({ ownerId, accountId, messageId }) {
@@ -125,12 +122,14 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
     const client = await createClient(ownerId, accountId);
-    const message = await read(client, 'get_message', { messageId, messageFormat: 'FULL_CONTENT' });
+    const message = await readMessage(client, messageId, 'FULL_CONTENT');
+    if (message.status === 'draft') return { status: 'unsupported' };
     if (message.status !== 'complete') return message;
     const data = message.data;
     if (data.id !== messageId || !Array.isArray(data.labelIds) ||
         data.labelIds.some((label) => typeof label !== 'string')) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
-    if (!data.labelIds.includes('INBOX') || !candidateSender(data.sender)) return { status: 'unsupported' };
+    if (!data.labelIds.includes('INBOX') || data.labelIds.includes('SPAM') ||
+        data.labelIds.includes('TRASH')) return { status: 'unsupported' };
     if (data.omittedContent) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
     const extracted = extractGmailLinks(data, { includeLabels: true });
     if (extracted.diagnostics.truncated) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
@@ -145,12 +144,14 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
     const client = await createClient(ownerId, accountId);
-    const message = await read(client, 'get_message', { messageId, messageFormat: 'FULL_CONTENT' });
+    const message = await readMessage(client, messageId, 'FULL_CONTENT');
+    if (message.status === 'draft') return { status: 'unsupported' };
     if (message.status !== 'complete') return message;
     const data = message.data;
     if (data.id !== messageId || !Array.isArray(data.labelIds) ||
         data.labelIds.some((label) => typeof label !== 'string')) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
-    if (!data.labelIds.includes('INBOX') || !candidateSender(data.sender)) return { status: 'unsupported' };
+    if (!data.labelIds.includes('INBOX') || data.labelIds.includes('SPAM') ||
+        data.labelIds.includes('TRASH')) return { status: 'unsupported' };
     if (data.omittedContent) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
     const extracted = extractGmailLinks(data);
     if (extracted.diagnostics.truncated) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
@@ -167,7 +168,33 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     return { status: response.statusCode >= 200 && response.statusCode < 300 ? 'http_2xx' : 'http_non_2xx' };
   }
 
-  return { listMessages, candidates, execute };
+  async function markAsRead({ ownerId, accountId, messageId }) {
+    if (typeof ownerId !== 'string' || !ownerId || typeof messageId !== 'string' ||
+        !messageId || messageId.length > 256) throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
+    const client = await createClient(ownerId, accountId);
+    const message = await readMessage(client, messageId, 'MINIMAL');
+    if (message.status === 'draft') return { status: 'unsupported' };
+    if (message.status !== 'complete') return message;
+    const data = message.data;
+    if (data.id !== messageId || !Array.isArray(data.labelIds) ||
+        data.labelIds.some((label) => typeof label !== 'string')) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
+    if (!data.labelIds.includes('INBOX') || data.labelIds.includes('SPAM') || data.labelIds.includes('TRASH')) {
+      return { status: 'unsupported' };
+    }
+    if (!data.labelIds.includes('UNREAD')) return { status: 'complete' };
+    const result = await client.callTool('update_message_labels', { messageId, removeLabelIds: ['UNREAD'] });
+    if (result?.resultType === 'input_required') return { status: 'approval_required' };
+    const updated = result?.structuredContent;
+    const confirmed = result?.resultType === 'complete' &&
+      (result.isError === undefined || result.isError === false) &&
+      updated && typeof updated === 'object' && !Array.isArray(updated) &&
+      updated.messageId === messageId && Array.isArray(updated.labelIds) &&
+      updated.labelIds.every((label) => typeof label === 'string' && label.length > 0) &&
+      !updated.labelIds.includes('UNREAD');
+    return { status: confirmed ? 'complete' : 'unknown' };
+  }
+
+  return { listMessages, candidates, execute, markAsRead };
 }
 
 module.exports = { createGmailEngagementActions };

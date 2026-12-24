@@ -13,6 +13,15 @@ function createGmailClickOnlyExecutor({ execute } = {}) {
   };
 }
 
+// Destination authorization remains the responsibility of the injected executor.
+function createGmailEngagementLinkExecutor({ execute } = {}) {
+  if (typeof execute !== 'function') throw fail('CONFIGURATION_REQUIRED');
+  return (url, context) => {
+    if (!['click', 'unsubscribe'].includes(context?.kind)) throw fail('POLICY_DENIED');
+    return execute(url, { kind: context.kind, redirectMode: 'follow' });
+  };
+}
+
 // Unregistered composition: the caller must supply independently authorized actions.
 function createGmailEngagementExecution({ ownerId, verifyOwner, getAccountBinding, store, actions,
   clock, random, sleep, logger } = {}) {
@@ -50,7 +59,7 @@ function createGmailEngagementExecution({ ownerId, verifyOwner, getAccountBindin
       await scheduler.invalidatePreview(ownerId);
       throw fail('GMAIL_REVIEW_EXPIRED');
     }
-    const boundActions = Object.fromEntries(['listMessages', 'candidates', 'execute'].map((name) =>
+    const boundActions = Object.fromEntries(['listMessages', 'candidates', 'execute', 'markAsRead'].map((name) =>
       [name, (input) => actions[name]({ ...input, accountId })]));
     return createGmailScheduler({ ...options, actions: boundActions }).run(ownerId);
   }
@@ -58,4 +67,4 @@ function createGmailEngagementExecution({ ownerId, verifyOwner, getAccountBindin
   return { scheduler: routeScheduler, immediate, dispatch };
 }
 
-module.exports = { createGmailClickOnlyExecutor, createGmailEngagementExecution };
+module.exports = { createGmailClickOnlyExecutor, createGmailEngagementLinkExecutor, createGmailEngagementExecution };

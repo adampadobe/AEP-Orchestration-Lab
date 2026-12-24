@@ -8,7 +8,7 @@ const { isSafeGmailLinkLabel } = require('./gmailLinkExtraction');
 const CALLBACK_PATH = '/profile-viewer/gmail-engagement.html';
 const FIELDS = Object.freeze({
   status: [], history: ['year', 'month'], start_oauth: [], finish_oauth: ['code', 'state', 'verifier'],
-  disconnect: [], configure: ['config'], preview: [], simulate_preview: [], start: [], pause: [],
+  disconnect: [], configure: ['config'], preview: [], browse_mailbox: ['pageToken', 'pageRevision'], simulate_preview: [], start: [], pause: [],
   engage_manual: ['messageIds'], engage_batch: ['messageIds'],
   reconcile_credential: ['acknowledgeReconciliation'],
   recover: ['acknowledgeUnknownOutcomes'], list_review: ['pageToken'],
@@ -45,7 +45,8 @@ const ERROR_STATUS = Object.freeze({
   GMAIL_READ_INVALID_REQUEST: 400, GMAIL_READ_FAILED: 502,
   GMAIL_READ_INVALID_RESPONSE: 502, GMAIL_READ_LIMIT_EXCEEDED: 502,
   GMAIL_ENGAGEMENT_READ_FAILED: 502, GMAIL_ENGAGEMENT_INVALID_RESPONSE: 502,
-  GMAIL_ENGAGEMENT_INVALID_MESSAGE: 502,
+  GMAIL_ENGAGEMENT_INVALID_MESSAGE: 502, GMAIL_SEARCH_HTTP_ERROR: 502,
+  GMAIL_SEARCH_INVALID_QUERY: 400, GMAIL_SEARCH_ACCESS_DENIED: 403,
 });
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = (value, allowed) => object(value) && Object.keys(value).every((key) => allowed.includes(key));
@@ -77,6 +78,8 @@ function validateBody(body) {
       return body.acknowledgeReconciliation === true;
     case 'list_review':
       return body.pageToken === undefined || text(body.pageToken, 4096);
+    case 'browse_mailbox':
+      return text(body.pageToken, 4096) && Number.isSafeInteger(body.pageRevision) && body.pageRevision >= 0;
     case 'request_trash':
       return id(body.reviewId) && id(body.messageId);
     case 'request_batch_trash':
@@ -419,6 +422,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           const previewConfig = validateGmailSchedulerConfig(snapshot.config);
           const preview = await call(actions, 'listMessages', {
             ...binding, queryWindowHours: previewConfig.queryWindowHours, maxMessages: previewConfig.maxMessages,
+            searchQuery: previewConfig.searchQuery,
           });
           if (preview?.status === 'approval_required') {
             result = { status: 'approval_required', previewReady: false };
@@ -426,9 +430,38 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
             if (preview?.status !== 'complete' || typeof preview.incomplete !== 'boolean') invalidResult();
             result = { status: 'complete', messages: messages(preview.messages, previewConfig.maxMessages),
               incomplete: preview.incomplete, previewReady: false };
+            if (preview.nextPageToken !== undefined) {
+              if (!text(preview.nextPageToken, 4096)) invalidResult();
+              result.nextPageToken = preview.nextPageToken;
+              result.pageRevision = snapshot.revision;
+            }
             if (!preview.incomplete) {
               if ((await call(scheduler, 'markPreview', ownerId, snapshot.revision))?.status !== 'preview_ready') invalidResult();
               result.previewReady = true;
+            }
+          }
+          break;
+        }
+        case 'browse_mailbox': {
+          const binding = await account();
+          const snapshot = await call(scheduler, 'beginPreview', ownerId);
+          if (!object(snapshot?.config) || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0) invalidResult();
+          if (snapshot.revision !== body.pageRevision) fail('GMAIL_SCHEDULER_PREVIEW_STALE');
+          const config = validateGmailSchedulerConfig(snapshot.config);
+          const page = await call(actions, 'listMessages', { ...binding, queryWindowHours: config.queryWindowHours,
+            maxMessages: config.maxMessages, searchQuery: config.searchQuery, pageToken: body.pageToken });
+          const current = await call(scheduler, 'beginPreview', ownerId);
+          if (!Number.isSafeInteger(current?.revision) || current.revision !== snapshot.revision) {
+            fail('GMAIL_SCHEDULER_PREVIEW_STALE');
+          }
+          if (page?.status === 'approval_required') result = { status: 'approval_required' };
+          else {
+            if (page?.status !== 'complete' || typeof page.incomplete !== 'boolean') invalidResult();
+            result = { status: 'complete', messages: messages(page.messages, config.maxMessages), incomplete: page.incomplete };
+            if (page.nextPageToken !== undefined) {
+              if (!text(page.nextPageToken, 4096) || page.nextPageToken === body.pageToken) invalidResult();
+              result.nextPageToken = page.nextPageToken;
+              result.pageRevision = snapshot.revision;
             }
           }
           break;
@@ -446,7 +479,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           let state = 'complete', failure = null;
           try {
             const listing = await call(actions, 'listMessages', {
-              ...binding, queryWindowHours: settings.queryWindowHours, maxMessages: limit,
+              ...binding, queryWindowHours: settings.queryWindowHours, maxMessages: limit, searchQuery: settings.searchQuery,
             });
             if (listing?.status === 'approval_required') state = 'approval_required';
             else {

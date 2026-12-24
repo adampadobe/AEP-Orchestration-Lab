@@ -1,10 +1,9 @@
 # Gmail engagement simulator
 
-The engagement simulator is a **manual-testing pilot**. No scheduled dispatcher
-is registered, and starting automation is disabled in the runtime. Disconnect
-and Google revocation are disabled before any credential transition or remote
-request starts. This does not remove existing credentials or revoke Google grants;
-the pilot does not provide an in-app way to do so.
+The engagement simulator reads the configured Gmail mailbox and can attempt
+click and unsubscribe links manually, in batches, or on a schedule. Disconnect
+and Google revocation remain disabled. Existing Google grants are not revoked
+by the Lab.
 
 The simulator must start paused and requires a fresh preview before starting.
 During a rolling deployment, an older server that does not return a schedule
@@ -24,106 +23,63 @@ Batch progress is persisted between bounded calls; an interrupted or locked
 operation must not be blindly retried. A slow review page fails closed before
 the Function deadline; refresh the review if this occurs.
 
-The dormant scheduler considers messages from
-`@demoemea-ajo.dev.cjmadobe.com`. It records a separate decision for each
+Mailbox preview uses the existing Google authorization to search individual
+messages with the Gmail API, then reads metadata through Gmail MCP. When MCP
+rejects a draft, Gmail API metadata is used to preview it; drafts cannot be
+processed for engagement. The saved
+optional Gmail search query is also passed to the sample and automation runners.
+An empty query searches all mail except Spam and Trash; each page is bounded by
+the configured message limit (at most 50) and optional lookback. The next-page
+button browses later pages read-only; refresh the original preview before selecting
+messages for engagement. A configuration change invalidates the page cursor.
+Zero hours means no lookback limit. Gmail API access must be enabled for the existing
+Google project; access and invalid-query errors are reported without exposing
+the query or credentials. Existing saved lookback values are preserved.
+
+Link inspection and execution apply to inbox messages from any sender. Other
+previewed messages may therefore be unsupported in a sample. During a rolling
+deployment, older backends omit the search setting; the UI disables the field
+and identifies the older sender-filtered preview.
+
+The scheduler records a separate decision for each
 eligible link, using the click or unsubscribe probability as appropriate; both
 probabilities default to 0%. Recorded decisions, including skips, remain fixed
 across later runs and configuration changes. Older message-level unsubscribe
 records block all unsubscribe links for that message to avoid repeat actions.
-These settings do not enable the scheduler or prove that a
-message's sender or destination is safe. A successful HTTP response is recorded
-as such, not as verified engagement or changed consent.
+These settings do not start the scheduler or prove that a message's sender or
+destination is safe. A successful HTTP response is recorded as such, not as
+verified engagement or changed consent.
+
+The optional **Mark processed messages as read** setting defaults to off,
+including for existing configurations. When saved and enabled, scheduled,
+manual and batch runs remove the `UNREAD` label after processing each eligible
+inbox message; they never delete it. Read messages can be deleted manually.
+Preview and sampling never change mail. Marking is recorded per message and
+not automatically repeated; an approval request or uncertain outcome stops and
+blocks the run for review. During a rolling deployment, older backends omit
+this setting, so the UI disables it and does not send it when saving.
 
 Public HTTPS and DNS restrictions prevent access to private network
 destinations, but do not establish that an email link is harmless. An
-unrestricted GET can trigger a purchase or another real action. Do not enable
-scheduled link execution until the user chooses a policy compatible with the
-requirement not to automate purchases and that policy is implemented and
-verified. A successful HTTP response alone does not confirm an AJO click or an
-unsubscribe.
+unrestricted GET can trigger a purchase or another real action, and unsubscribe
+links can change real consent. The configured runtime follows public HTTPS
+redirects without a destination allowlist, as requested for this demo. Pause
+the older simulator before starting this one. Do not use a mailbox containing
+links you are unwilling to visit.
 
-The standalone link executor now defaults to denying every URL before DNS or a
-network request. An explicitly supplied authorization function must approve
-each request and redirect destination. This hook is only a safety foundation:
-it is not a reviewed destination manifest, does not verify consent or
-attribution, and is not connected to the disabled production runtime.
+The executor rejects private and special-use network addresses, pins DNS
+resolution to the connection, verifies TLS and bounds redirects, response size
+and execution time. It does not send cookies or ambient authorization headers.
+The standalone executor defaults to denying every URL unless an explicit
+authorization function is supplied. The Firebase runtime supplies the public
+HTTPS policy for click and unsubscribe actions. These checks do not prove an
+endpoint is harmless or that an HTTP response records an AJO click or changes
+consent. URLs and personalized query values are not stored in history or logs.
 
-The local destination-policy prototype supports versioned, exact HTTPS
-entrypoints and explicit source-to-destination redirect edges. It intentionally
-rejects query strings, fragments, non-default ports and encoded paths; therefore
-it does not yet support typical personalized tracking links. It has no approved
-production entries and does not establish mailbox, campaign or unsubscribe
-authorization. A matching rule alone is not proof that a request is safe.
-
-One supplied click-link **structure** uses the HTTPS host
-`data.demoemea-ajo.dev.cjmadobe.com`, path `/ee/v1/click`, and query keys
-`params`, `pid`, `tuid`, and `configId`. This is evidence of syntax only: the
-parameter meanings, endpoint ownership, redirect destinations, and unsubscribe
-behavior remain unverified. The user approved the host for their test emails;
-that does not establish those missing details. No parameter values are recorded
-here. The current policy rejects this query-bearing shape before making a
-network request.
-
-A future parameterized policy would need an individually reviewed exact host
-and path, documented per-parameter semantics and bounds, rejection of duplicate
-or ambiguous parameters, and separately reviewed redirect edges checked at
-every hop. Syntax alone cannot establish that opaque values are authorized or
-that a redirect is safe. Do not copy personalized values into a manifest,
-fixtures, logs, or documentation.
-
-For a **click-only, first-hop candidate**, a narrow reviewable policy could
-identify the approved test host, exact `/ee/v1/click` path, GET method, exactly
-the four observed parameter names, and a stop-at-first-redirect requirement.
-The query values must remain opaque and must not be decoded or persisted.
-Duplicate, missing, unexpected, malformed or ambiguously encoded names or
-values would be rejected. Parameter order should not be assumed: Adobe says
-that [email channel URL tracking parameters may be appended in random order](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/channels/email/configure-email/url-tracking);
-that documentation does not establish this endpoint's parameter contract.
-The endpoint owner still needs to provide the permitted value encodings,
-lengths and behavior of the four fields, and confirm the GET's behavior for the
-test scope. These constraints are not yet known and must not be invented.
-
-The proposed activation policy below requires endpoint-owner attestation for
-the method, path, parameters and behavior and independent review of the
-manifest. User approval of a test host alone does not provide that attestation,
-including that the first GET cannot trigger purchases or other unintended state
-changes. This requirement does not require decoding individual values. For
-first-hop-only mode, no redirect
-destination is contacted, so a redirect-edge allowlist is not needed for that
-mode. An owner or Adobe support can provide a documented contract or a
-test-scoped attestation without sharing link values. Adobe's
-[tracking overview](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/monitor/get-started-tracking)
-describes email clicks generally but does not document this specific endpoint
-or prove a first-hop response records a click.
-
-The standalone executor also has an offline-tested `redirectMode: 'stop'`
-option. It performs no request to a redirect target and reports the observed
-redirect status without returning its location. The initial request still
-requires destination authorization, public DNS and pinned TLS checks. A 3xx
-response does not prove a click was recorded, and the initial GET may itself
-have side effects. This option is not connected to the runtime and does not
-permit the query-bearing example under the current exact-URL policy. A
-click-only deployment still needs reviewed endpoint and parameter semantics,
-approved test scope, and verification of provider behavior; unsubscribe
-authorization must be considered separately. Offline runners record a stopped
-first-hop redirect distinctly and stop further processing; they do not count it
-as an HTTP 2xx or a confirmed click.
-
-Before any activation, remaining engineering work includes a reviewed
-parameterized policy that leaves the existing exact-URL policy unchanged,
-production composition with the first-hop-only executor, account-bound manual
-and batch UI activation, a registered dispatcher, and integration tests for policy
-changes, duplicate runs, interruption and truthful 3xx histories. Manual
-start must remain explicit; unsubscribe is outside this click-only scope.
-An unregistered execution composition is available for offline integration
-tests with injected actions and policy. It binds scheduled reads and actions to
-one server-derived account identifier per dispatch. The production runtime uses
-its scheduler-state interface but continues to reject start and manual/batch
-execution and does not invoke its dispatcher. The composition does not
-authorize destinations or register a schedule. Its click-only executor adapter
-rejects unsubscribe candidates and forces first-hop redirect stopping; its
-injected executor must still enforce the reviewed destination and network
-policy.
+The Firebase scheduled dispatcher checks for work every minute. An enabled
+schedule from an older runtime is paused on its first scheduled claim until a
+fresh preview and explicit start record the activation. Manual and batch
+execution also require a fresh preview and explicit confirmation.
 
 The optional **Sample link decisions** control reads full content for up to
 10 matching messages and samples each eligible link using the saved
@@ -150,18 +106,16 @@ updates are atomic. Timestamps are completion or interruption-detection times,
 not scheduled start times. Attempts predating the archive are not migrated and
 may be missing. Each month query returns at most 500 records and discloses
 truncation; the range includes two days on either side for time-zone boundaries.
-Manual and batch selection controls and an internal runner are implemented for
-offline testing, but the production runtime rejects engagement requests and
-the controls remain disabled. No mock activity is displayed. The calendar does
-not mean scheduling is enabled. An incomplete provider listing stops a dormant
-scheduler attempt rather than reporting completion.
+Manual and batch selection controls require a fresh preview and confirmation.
+No mock activity is displayed. The calendar does not mean scheduling is
+enabled. An incomplete provider listing stops a scheduler attempt rather than
+reporting completion.
 
 ## Proposed link-safety policy (not implemented)
 
-This policy is a prerequisite for enabling automation, not authorization to do so.
-The default is deny: there are no approved automated destinations yet. A sender
-address, public IP, or HTTPS URL is not sufficient evidence that a request cannot
-purchase something or cause another unintended side effect.
+This stricter policy is not implemented by the demo runtime. A sender address,
+public IP, or HTTPS URL is not sufficient evidence that a request cannot purchase
+something or cause another unintended side effect.
 
 1. Restrict any future execution to explicitly authorized test profiles,
    mailboxes, sandboxes, and campaign content. An independent reviewer must
@@ -193,13 +147,9 @@ purchase something or cause another unintended side effect.
    outcomes and policy version; do not log raw URLs, message content, personal
    data, or credentials.
 
-Before any activation, implement these controls and independently review them;
-test malformed URLs, redirect chains, DNS rebinding, changing destinations,
-account and sandbox boundaries, denied approvals, duplicate execution and
-unknown outcomes using fixtures. Separately verify actual open/click attribution
-and unsubscribe consent in an authorized test environment. Re-review on any
-destination or provider behavior change. Until then, scheduler registration,
-start, and live link execution remain disabled.
+For deployments requiring destination-level authorization, implement and review
+these additional controls. Separately verify actual open/click attribution and
+unsubscribe consent in an authorized test environment.
 
 References: [OWASP SSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 and [Adobe email opt-out](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/channels/email/email-opt-out).

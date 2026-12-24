@@ -4,8 +4,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { Duplex } = require('node:stream');
-const { createGmailLinkExecutor } = require('../gmailLinkExecutor');
+const { createGmailLinkExecutor, authorizeGmailPublicLink } = require('../gmailLinkExecutor');
 const { createGmailDestinationPolicy } = require('../gmailDestinationPolicy');
+const { createGmailEngagementLinkExecutor } = require('../gmailEngagementExecution');
 
 function harness({ records = {}, responses = [], connectedAddress, hangDns = false, hangConnection = false,
   authorize = () => true } = {}) {
@@ -76,6 +77,29 @@ test('default policy denies requests before DNS or network access', async () => 
   assert.equal(nonBoolean.lookups.length, 0);
 });
 
+test('public-link policy requires an explicit engagement action and HTTPS without userinfo', () => {
+  assert.equal(authorizeGmailPublicLink({ url: 'https://first.example/path?x=1', redirectFrom: null, kind: 'click' }), true);
+  assert.equal(authorizeGmailPublicLink({ url: 'https://next.example/', redirectFrom: 'https://first.example/', kind: 'unsubscribe' }), true);
+  for (const input of [
+    { url: 'http://first.example/', redirectFrom: null, kind: 'click' },
+    { url: 'https://user@first.example/', redirectFrom: null, kind: 'click' },
+    { url: 'invalid', redirectFrom: null, kind: 'click' },
+    { url: 'https://first.example/', redirectFrom: null, kind: 'other' },
+    { url: 'https://first.example/', kind: 'click' },
+  ]) assert.equal(authorizeGmailPublicLink(input), false);
+});
+
+test('public-link policy retains DNS and redirect protections', async () => {
+  const h = harness({
+    authorize: authorizeGmailPublicLink,
+    records: { 'next.example': [{ address: '127.0.0.1', family: 4 }] },
+    responses: [{ status: 302, location: 'https://next.example/private' }],
+  });
+  await rejectsCode(h.execute('https://first.example/', { kind: 'click' }), 'BLOCKED_DESTINATION');
+  assert.deepEqual(h.lookups, ['first.example', 'next.example']);
+  assert.equal(h.calls.length, 1);
+});
+
 test('authorizes every redirect before DNS, and sanitizes policy failures', async () => {
   const seen = [];
   const events = [];
@@ -100,6 +124,36 @@ test('authorizes every redirect before DNS, and sanitizes policy failures', asyn
   const pending = harness({ authorize: () => new Promise(() => {}) });
   await rejectsCode(pending.execute('https://first.example', { timeoutMs: 20 }), 'TIMEOUT');
   assert.equal(pending.lookups.length, 0);
+});
+
+test('supplies the action kind to policy for the initial request and each redirect', async () => {
+  const seen = [];
+  const h = harness({
+    responses: [{ status: 302, location: 'https://next.example/landing' }, { status: 200 }],
+    authorize: input => { seen.push(input); return input.kind === 'unsubscribe'; },
+  });
+  await h.execute('https://first.example/start', { kind: 'unsubscribe' });
+  assert.deepEqual(seen, [
+    { url: 'https://first.example/start', redirectFrom: null, kind: 'unsubscribe' },
+    { url: 'https://next.example/landing', redirectFrom: 'https://first.example/start', kind: 'unsubscribe' },
+  ]);
+  const invalid = harness();
+  await rejectsCode(invalid.execute('https://first.example', { kind: 'purchase' }), 'INVALID_LIMIT');
+  assert.equal(invalid.calls.length, 0);
+});
+
+test('engagement adapter applies action-specific policy to redirected requests', async () => {
+  for (const kind of ['click', 'unsubscribe']) {
+    const seen = [];
+    const h = harness({
+      responses: [{ status: 302, location: 'https://next.example/landing' }, { status: 200 }],
+      authorize: input => { seen.push(input.kind); return input.redirectFrom === null; },
+    });
+    const execute = createGmailEngagementLinkExecutor({ execute: h.execute });
+    await rejectsCode(execute('https://first.example/start', { kind }), 'POLICY_DENIED');
+    assert.deepEqual(seen, [kind, kind]);
+    assert.deepEqual(h.lookups, ['first.example']);
+  }
 });
 
 test('enforces explicit destination-policy edges during redirect execution', async () => {

@@ -18,7 +18,7 @@ const CLAIMS = {
 const INPUTS = {
   status: {}, history: { year: 2026, month: 12 }, start_oauth: {}, finish_oauth: { code: 'oauth-code', state: 'oauth-state', verifier: 'v'.repeat(43) },
   disconnect: {}, configure: { config: { ...DEFAULT_CONFIG, days: [...DEFAULT_CONFIG.days] } },
-  preview: {}, simulate_preview: {}, start: {}, pause: {}, recover: { acknowledgeUnknownOutcomes: true },
+  preview: {}, browse_mailbox: { pageToken: 'next', pageRevision: 7 }, simulate_preview: {}, start: {}, pause: {}, recover: { acknowledgeUnknownOutcomes: true },
   engage_manual: { messageIds: ['message-id'] }, engage_batch: { messageIds: ['message-id', 'message-two'] },
   reconcile_credential: { acknowledgeReconciliation: true },
   list_review: {}, request_trash: { reviewId: 'review-id', messageId: 'message-id' },
@@ -247,7 +247,8 @@ test('history exposes a stopped redirect as an observation without destination d
 
 test('sample returns URL-free per-link outcomes from independent probabilities without executing', async () => {
   const h = harness();
-  h.state.config = { ...DEFAULT_CONFIG, clickProbability: 0, unsubscribeProbability: 1 };
+  h.state.config = { ...DEFAULT_CONFIG, clickProbability: 0, unsubscribeProbability: 1, markAsRead: true };
+  h.deps.actions.markAsRead = h.record('actions.markAsRead', () => { throw new Error('must not mutate'); });
   h.deps.actions.candidates = h.record('actions.candidates', () => ({ status: 'complete', links: [
     { kind: 'click', id: 'a'.repeat(64), label: 'Read more', url: 'https://private.example/landing?token=secret' },
     { kind: 'click', id: 'b'.repeat(64), label: 'View offer' },
@@ -268,6 +269,7 @@ test('sample returns URL-free per-link outcomes from independent probabilities w
     ] }]);
   assert.equal(res.body.status, 'complete');
   assert.equal(h.calls.some((item) => item[0] === 'actions.execute'), false);
+  assert.equal(h.calls.some((item) => item[0] === 'actions.markAsRead'), false);
   assert.equal(h.calls.some((item) => item[0] === 'schedule.mark'), false);
   assert.equal(h.calls.find((item) => item[0] === 'schedule.recordSample')[2], 'complete');
   assert.doesNotMatch(JSON.stringify(h.calls.find((item) => item[0] === 'schedule.recordSample')),
@@ -401,17 +403,72 @@ test('configure enforces paused, bounded configuration and cannot enable automat
 
 test('preview uses trusted owner/config, surfaces incomplete and gates start on complete preview', async () => {
   const h = harness();
+  h.state.config.markAsRead = true;
+  h.deps.actions.markAsRead = h.record('actions.markAsRead', () => { throw new Error('must not mutate'); });
   safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_PREVIEW_REQUIRED');
   const preview = await h.request('preview');
+  assert.equal(h.calls.some((item) => item[0] === 'actions.markAsRead'), false);
   assert.equal(preview.body.incomplete, false); assert.equal(preview.body.previewReady, true);
   assert.equal(JSON.stringify(preview.body).includes(SECRET), false);
   assert.deepEqual(h.calls.find((c) => c[0] === 'actions.list')[1], {
-    ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, queryWindowHours: 24, maxMessages: 10,
+    ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, queryWindowHours: 0, maxMessages: 10, searchQuery: '',
   });
   assert.deepEqual(h.calls.find((c) => c[0] === 'schedule.mark'), ['schedule.mark', CLAIMS.uid, 7]);
   assert.equal((await h.request('start')).body.status, 'started');
   safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_PREVIEW_REQUIRED');
   assert.equal(h.calls.some((c) => c[0] === 'actions.execute'), false);
+});
+
+test('saved Gmail search is trimmed and used by preview and sample', async () => {
+  const h = harness();
+  const saved = await h.request('configure', { config: { ...DEFAULT_CONFIG, searchQuery: '  from:example.test  ' } });
+  assert.equal(saved.body.status, 'configured');
+  assert.equal(h.state.config.searchQuery, 'from:example.test');
+  assert.equal((await h.request('preview')).body.status, 'complete');
+  assert.equal((await h.request('simulate_preview')).body.status, 'complete');
+  assert.deepEqual(h.calls.filter((c) => c[0] === 'actions.list').map((c) => c[1].searchQuery),
+    ['from:example.test', 'from:example.test']);
+  assert.equal(h.calls.some((c) => c[0] === 'actions.execute'), false);
+});
+
+test('read-only mailbox pages keep the saved filter and reject stale configurations', async () => {
+  const h = harness();
+  h.state.config.searchQuery = 'subject:demo';
+  h.deps.actions.listMessages = h.record('actions.list', () => ({
+    status: 'complete', messages: [{ id: 'm' }], incomplete: false, nextPageToken: 'after',
+  }));
+  const page = await h.request('browse_mailbox', { pageToken: 'next', pageRevision: 7 });
+  assert.equal(page.body.nextPageToken, 'after');
+  assert.equal(page.body.pageRevision, 7);
+  assert.deepEqual(h.calls.find((c) => c[0] === 'actions.list')[1], {
+    ownerId: CLAIMS.uid, accountId: ACCOUNT_BINDING, queryWindowHours: 0, maxMessages: 10,
+    searchQuery: 'subject:demo', pageToken: 'next',
+  });
+  assert.equal(h.calls.some((c) => ['schedule.mark', 'schedule.invalidate', 'actions.execute'].includes(c[0])), false);
+  safeFailure(await h.request('browse_mailbox', { pageToken: 'next', pageRevision: 8 }), 409, 'GMAIL_SCHEDULER_PREVIEW_STALE');
+});
+
+test('mailbox page reads cannot return results after settings change in flight', async () => {
+  const h = harness();
+  let revision = 7;
+  h.deps.scheduler.beginPreview = h.record('schedule.preview', () => ({ config: h.state.config, revision }));
+  h.deps.actions.listMessages = h.record('actions.list', () => {
+    revision = 8;
+    return { status: 'complete', messages: [{ id: 'm' }], incomplete: false };
+  });
+  safeFailure(await h.request('browse_mailbox', { pageToken: 'next', pageRevision: 7 }), 409, 'GMAIL_SCHEDULER_PREVIEW_STALE');
+  assert.equal(h.calls.some((c) => c[0] === 'schedule.mark'), false);
+});
+
+test('preview returns a page cursor tied to its saved configuration revision', async () => {
+  const h = harness();
+  h.deps.actions.listMessages = h.record('actions.list', () => ({
+    status: 'complete', messages: [{ id: 'm' }], incomplete: false, nextPageToken: 'next',
+  }));
+  const res = await h.request('preview');
+  assert.equal(res.body.nextPageToken, 'next');
+  assert.equal(res.body.pageRevision, 7);
+  assert.equal(res.body.previewReady, true);
 });
 
 test('approval-required, incomplete, invalid or failed previews never authorize start or answer approvals', async () => {

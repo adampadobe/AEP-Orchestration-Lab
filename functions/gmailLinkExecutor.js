@@ -88,6 +88,17 @@ function parseTarget(input, base) {
   return { url, hostname };
 }
 
+function authorizeGmailPublicLink({ url, redirectFrom, kind } = {}) {
+  if (!['click', 'unsubscribe'].includes(kind) || typeof url !== 'string' ||
+      (redirectFrom !== null && typeof redirectFrom !== 'string')) return false;
+  try {
+    const target = new URL(url);
+    return target.protocol === 'https:' && !target.username && !target.password;
+  } catch {
+    return false;
+  }
+}
+
 function withAbort(promise, signal) {
   if (signal.aborted) return Promise.reject(failure('TIMEOUT'));
   return new Promise((resolve, reject) => {
@@ -228,6 +239,8 @@ function createGmailLinkExecutor(dependencies = {}) {
       const maxBytes = bounded('maxBytes', 0);
       const redirectMode = options.redirectMode === undefined ? 'follow' : options.redirectMode;
       if (!['follow', 'stop'].includes(redirectMode)) throw failure('INVALID_LIMIT');
+      const kind = options.kind;
+      if (kind !== undefined && !['click', 'unsubscribe'].includes(kind)) throw failure('INVALID_LIMIT');
       const controller = new AbortController();
       timer = setTimeout(() => controller.abort(), timeoutMs);
       let target = parseTarget(input);
@@ -237,7 +250,7 @@ function createGmailLinkExecutor(dependencies = {}) {
         let allowed = false;
         try {
           allowed = (await withAbort(Promise.resolve().then(
-            () => authorize({ url: target.url.href, redirectFrom }),
+            () => authorize({ url: target.url.href, redirectFrom, ...(kind === undefined ? {} : { kind }) }),
           ), controller.signal)) === true;
         } catch {
           throw failure(controller.signal.aborted ? 'TIMEOUT' : 'POLICY_DENIED');
@@ -273,4 +286,4 @@ function createGmailLinkExecutor(dependencies = {}) {
 }
 
 const executeGmailLink = createGmailLinkExecutor();
-module.exports = { executeGmailLink, createGmailLinkExecutor };
+module.exports = { executeGmailLink, createGmailLinkExecutor, authorizeGmailPublicLink };

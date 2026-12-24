@@ -6,7 +6,7 @@ const {
   createGmailScheduler, createGmailSchedulerStore, createGmailImmediateRunner, validateGmailSchedulerConfig, LEASE_MS,
 } = require('../gmailScheduler');
 const { createGmailCredentialStore } = require('../gmailCredentialStore');
-const { createGmailClickOnlyExecutor, createGmailEngagementExecution } = require('../gmailEngagementExecution');
+const { createGmailClickOnlyExecutor, createGmailEngagementLinkExecutor, createGmailEngagementExecution } = require('../gmailEngagementExecution');
 const { createGmailEngagementActions } = require('../gmailEngagementActions');
 const { createGmailEngagementHandler } = require('../gmailEngagementRoutes');
 const { createGmailDestinationPolicy } = require('../gmailDestinationPolicy');
@@ -98,10 +98,147 @@ test('default is paused, owners isolated, and config validated', async () => {
   assert.equal(calls.length, 0);
   for (const invalid of [{ enabled: 'true' }, { timezone: 'not/a-zone' }, { startMinute: 20, endMinute: 20 },
     { days: [1, 1] }, { clickProbability: NaN }, { unsubscribeProbability: 1.1 },
-    { maxMessages: 51 }, { queryWindowHours: 0 }, { delayMs: -1 }, { intervalMinutes: 0 },
-    { scheduleMode: 'invalid' }, { extra: true }]) {
+    { maxMessages: 51 }, { queryWindowHours: -1 }, { delayMs: -1 }, { intervalMinutes: 0 },
+    { searchQuery: 'x'.repeat(1025) }, { searchQuery: 'a\nb' }, { searchQuery: 1 },
+    { scheduleMode: 'invalid' }, { markAsRead: 'true' }, { extra: true }]) {
     assert.throws(() => validateGmailSchedulerConfig(invalid), { code: 'GMAIL_SCHEDULER_INVALID_CONFIG' });
   }
+});
+
+test('mark as read defaults off for existing settings and runs after processing under the lease', async () => {
+  assert.equal(validateGmailSchedulerConfig({}).markAsRead, false);
+  const order = [];
+  const f = fixture({
+    candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+    execute: async () => { order.push('link'); return { status: 'http_2xx' }; },
+    markAsRead: async (input) => { order.push('read:' + input.messageId); return { status: 'complete' }; },
+  });
+  await configureAndStart(f.scheduler, 'old', { ...enabled });
+  assert.equal((await f.scheduler.run('old')).status, 'completed');
+  assert.deepEqual(order, ['link']);
+  order.length = 0;
+  await configureAndStart(f.scheduler, 'new', { ...enabled, markAsRead: true });
+  assert.equal((await f.scheduler.run('new')).status, 'completed');
+  assert.deepEqual(order, ['link', 'read:secret-message-id']);
+  const readRecord = [...f.db.docs.values()].find((v) => v.kind === 'mark_read');
+  assert.equal(readRecord.status, 'http_2xx');
+});
+
+test('manual mark as read binds the account, and uncertain outcomes block without retry', async () => {
+  for (const status of ['approval_required', 'unknown', 'throws']) {
+    const seen = [];
+    const f = fixture();
+    await f.scheduler.saveConfig('owner', { markAsRead: true });
+    const { revision } = await f.scheduler.beginPreview('owner');
+    await f.scheduler.markPreview('owner', revision);
+    const immediate = createGmailImmediateRunner({ store: f.store, clock: () => new Date('2026-12-07T12:00:00Z'),
+      actions: {
+        listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+        candidates: async () => ({ status: 'complete', links: [] }),
+        markAsRead: async (input) => { seen.push(input); if (status === 'throws') throw new Error('failed'); return { status }; },
+      } });
+    const input = { ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] };
+    assert.equal((await immediate.run(input)).status, status === 'throws' ? 'unknown' : status);
+    assert.equal(seen[0].accountId, input.accountId);
+    assert.equal((await f.scheduler.getConfig('owner')).blocked, true);
+    assert.notEqual((await immediate.run(input)).status, 'completed');
+    assert.equal(seen.length, 1);
+  }
+});
+
+test('batch marks selected messages after processing, without repeating recorded marks', async () => {
+  const f = fixture();
+  const marked = [];
+  const actions = {
+    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm1' }, { id: 'm2' }], incomplete: false }),
+    candidates: async () => ({ status: 'complete', links: [] }),
+    markAsRead: async ({ messageId, accountId }) => { marked.push([messageId, accountId]); return { status: 'complete' }; },
+  };
+  await f.scheduler.saveConfig('owner', { markAsRead: true });
+  const immediate = createGmailImmediateRunner({ store: f.store, actions, clock: () => new Date('2026-12-07T12:00:00Z') });
+  for (let i = 0; i < 2; i++) {
+    const { revision } = await f.scheduler.beginPreview('owner');
+    await f.scheduler.markPreview('owner', revision);
+    assert.equal((await immediate.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'batch',
+      messageIds: ['m1', 'm2'] })).status, 'completed');
+  }
+  assert.deepEqual(marked, [['m1', 'a'.repeat(43)], ['m2', 'a'.repeat(43)]]);
+});
+
+test('scheduled marking retains account binding and respects a pause before reservation', async () => {
+  for (const pause of [false, true]) {
+    const f = fixture();
+    const reads = [];
+    const binding = 'b'.repeat(43);
+    const actions = {
+      listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+      candidates: async () => {
+        if (pause) await f.store.invalidatePreview('owner');
+        return { status: 'complete', links: [] };
+      },
+      execute: async () => ({ status: 'http_2xx' }),
+      markAsRead: async (input) => { reads.push(input); return { status: 'complete' }; },
+    };
+    const execution = createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
+      verifyOwner: async () => true, getAccountBinding: async () => binding,
+      clock: () => new Date('2026-12-07T12:00:00Z'), logger: { info() {} } });
+    await configureAndStart(execution.scheduler, 'owner', { markAsRead: true });
+    assert.equal((await execution.dispatch()).status, pause ? 'stopped' : 'completed');
+    assert.equal(reads.length, pause ? 0 : 1);
+    if (!pause) assert.equal(reads[0].accountId, binding);
+  }
+});
+
+test('scheduled marking blocks on an approval or unknown outcome', async () => {
+  for (const status of ['approval_required', 'unknown']) {
+    const f = fixture({ candidates: async () => ({ status: 'complete', links: [] }),
+      markAsRead: async () => ({ status }) });
+    await configureAndStart(f.scheduler, 'owner', { markAsRead: true });
+    assert.equal((await f.scheduler.run('owner')).status, status);
+    const state = await f.scheduler.getConfig('owner');
+    assert.equal(state.blocked, true);
+    assert.equal(state.config.enabled, false);
+  }
+});
+
+test('saved search is propagated to scheduled and immediate selection', async () => {
+  const queries = [];
+  const f = fixture({ listMessages: async (args) => {
+    queries.push(args.searchQuery);
+    return { status: 'complete', messages: [], incomplete: false };
+  } });
+  await configureAndStart(f.scheduler, 'scheduled-owner', { ...enabled, searchQuery: '  subject:demo  ' });
+  assert.equal((await f.scheduler.run('scheduled-owner')).status, 'completed');
+  await f.scheduler.saveConfig('manual-owner', { enabled: false, searchQuery: ' from:example.test ' });
+  const { revision } = await f.scheduler.beginPreview('manual-owner');
+  await f.scheduler.markPreview('manual-owner', revision);
+  const immediate = createGmailImmediateRunner({ store: f.store, actions: {
+    listMessages: async (args) => { queries.push(args.searchQuery); return { status: 'complete', messages: [], incomplete: false }; },
+  }, clock: () => new Date('2026-12-07T12:00:00Z') });
+  const result = await immediate.run({ ownerId: 'manual-owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] });
+  assert.equal(result.status, 'selection_changed');
+  assert.deepEqual(queries, ['subject:demo', 'from:example.test']);
+});
+
+test('message search failures are recorded without exposing search or provider details', async () => {
+  const actions = { listMessages: async () => { throw new Error('private query and provider details'); } };
+  const f = fixture(actions);
+  await configureAndStart(f.scheduler, 'scheduled-owner', { ...enabled, searchQuery: 'private search' });
+  assert.equal((await f.scheduler.run('scheduled-owner')).status, 'list_failed');
+  const scheduled = await f.scheduler.getHistory('scheduled-owner', 2026, 12);
+  assert.equal(scheduled.entries[0].status, 'list_failed');
+  assert.doesNotMatch(JSON.stringify(scheduled), /private/);
+
+  await f.scheduler.saveConfig('manual-owner', { enabled: false });
+  const { revision } = await f.scheduler.beginPreview('manual-owner');
+  await f.scheduler.markPreview('manual-owner', revision);
+  const immediate = createGmailImmediateRunner({ store: f.store, actions,
+    clock: () => new Date('2026-12-07T12:00:00Z') });
+  assert.equal((await immediate.run({ ownerId: 'manual-owner', accountId: 'a'.repeat(43),
+    runType: 'manual', messageIds: ['m'] })).status, 'list_failed');
+  const manual = await f.scheduler.getHistory('manual-owner', 2026, 12);
+  assert.equal(manual.entries[0].status, 'list_failed');
+  assert.doesNotMatch(JSON.stringify(manual), /private/);
 });
 
 test('automatic schedule chooses and persists a bounded random delay without a timetable', async () => {
@@ -874,17 +1011,14 @@ test('unregistered execution composition connects routes, runners and account-bo
     clock: () => now,
     createClient: async (owner, binding) => {
       bindings.push([owner, binding]);
-      return { callTool: async (name, args) => {
-        let data;
-        if (name === 'search_threads') data = { threads: [{ id: 'thread' }] };
-        else if (name === 'get_thread') data = { messages: messages.map((id) => ({ id })) };
-        else {
-          const index = messages.indexOf(args.messageId);
-          assert.notEqual(index, -1);
-          data = { id: args.messageId, sender: 'sender@demoemea-ajo.dev.cjmadobe.com',
-            date: '2026-12-07T11:00:00Z', labelIds: ['INBOX'],
-            htmlBody: `<a href="${urls[index]}">Read</a>` };
-        }
+      return { searchMessages: async () => ({ messages: messages.map((id) => ({ id })) }),
+        callTool: async (name, args) => {
+        assert.equal(name, 'get_message');
+        const index = messages.indexOf(args.messageId);
+        assert.notEqual(index, -1);
+        const data = { id: args.messageId, sender: 'sender@demoemea-ajo.dev.cjmadobe.com',
+          date: '2026-12-07T11:00:00Z', labelIds: ['INBOX'],
+          htmlBody: `<a href="${urls[index]}">Read</a>` };
         return { resultType: 'complete', structuredContent: data };
       } };
     },
@@ -956,6 +1090,24 @@ test('unregistered dispatch pauses on invalid owner or account binding', async (
   }
 });
 
+test('scheduled dispatch pauses an enabled legacy state until a fresh start', async () => {
+  const { db, store, scheduler } = fixture();
+  await configureAndStart(scheduler, 'owner');
+  const [, state] = [...db.docs].find(([path]) => path.startsWith('labGmailSchedules/'));
+  delete state.automationActivated;
+  let listed = 0;
+  const execution = createGmailEngagementExecution({
+    ownerId: 'owner', store, verifyOwner: async () => true,
+    getAccountBinding: async () => 'a'.repeat(43),
+    actions: { listMessages: async () => { listed++; }, candidates() {}, execute() {} },
+  });
+  assert.deepEqual(await execution.dispatch(), { status: 'paused', counts: {
+    examined: 0, http_2xx: 0, unsupported: 0, duplicate: 0, skipped: 0,
+  } });
+  assert.equal((await store.getConfig('owner')).config.enabled, false);
+  assert.equal(listed, 0);
+});
+
 test('unregistered dispatch cannot switch accounts between list and execution', async () => {
   const { store, scheduler } = fixture();
   const initial = 'a'.repeat(43), changed = 'b'.repeat(43);
@@ -1010,11 +1162,10 @@ test('unregistered dispatch records a mock first-hop redirect without processing
     clock: () => now,
     createClient: async (_, accountId) => {
       assert.equal(accountId, 'a'.repeat(43));
-      return { callTool: async (name, args) => {
-        let data;
-        if (name === 'search_threads') data = { threads: [{ id: 'thread' }] };
-        else if (name === 'get_thread') data = { messages: [{ id: 'm1' }, { id: 'm2' }] };
-        else data = { id: args.messageId, sender: 'sender@demoemea-ajo.dev.cjmadobe.com',
+      return { searchMessages: async () => ({ messages: [{ id: 'm1' }, { id: 'm2' }] }),
+        callTool: async (name, args) => {
+        assert.equal(name, 'get_message');
+        const data = { id: args.messageId, sender: 'sender@demoemea-ajo.dev.cjmadobe.com',
           date: '2026-12-07T11:00:00Z', labelIds: ['INBOX'],
           htmlBody: `<a href="https://example.test/${args.messageId}">Read</a>` };
         return { resultType: 'complete', structuredContent: data };
@@ -1049,4 +1200,65 @@ test('click-only executor rejects unsubscribes and forces first-hop mode', async
   assert.deepEqual(calls, []);
   await execute('https://example.test/a', { kind: 'click', redirectMode: 'follow' });
   assert.deepEqual(calls, [['https://example.test/a', { redirectMode: 'stop' }]]);
+});
+
+test('engagement link adapter forwards click and unsubscribe context and rejects unknown actions', async () => {
+  const calls = [];
+  const execute = createGmailEngagementLinkExecutor({
+    execute: async (...args) => { calls.push(args); return { statusCode: 200 }; },
+  });
+  assert.throws(() => createGmailEngagementLinkExecutor(), { code: 'CONFIGURATION_REQUIRED' });
+  assert.throws(() => execute('https://example.test/a', { kind: 'other' }), { code: 'POLICY_DENIED' });
+  assert.throws(() => execute('https://example.test/a'), { code: 'POLICY_DENIED' });
+  for (const kind of ['click', 'unsubscribe']) await execute('https://example.test/a', { kind });
+  assert.deepEqual(calls, [
+    ['https://example.test/a', { kind: 'click', redirectMode: 'follow' }],
+    ['https://example.test/a', { kind: 'unsubscribe', redirectMode: 'follow' }],
+  ]);
+});
+
+test('unregistered scheduler uses the saved query and performs each selected action only once', async () => {
+  const { store, scheduler } = fixture();
+  let now = new Date('2026-12-07T12:00:00Z');
+  const queries = [];
+  const requests = [];
+  const accountId = 'a'.repeat(43);
+  const actions = createGmailEngagementActions({
+    clock: () => now,
+    createClient: async (ownerId, binding) => {
+      assert.equal(ownerId, 'owner');
+      assert.equal(binding, accountId);
+      return {
+        searchMessages: async ({ query }) => { queries.push(query); return { messages: [{ id: 'm1' }] }; },
+        callTool: async (_, { messageId }) => ({
+          resultType: 'complete',
+          structuredContent: {
+            id: messageId, sender: 'sender@demoemea-ajo.dev.cjmadobe.com',
+            date: '2026-12-07T11:00:00Z', labelIds: ['INBOX'],
+            htmlBody: '<a href="https://example.test/click">Read</a>' +
+              '<a href="https://example.test/unsubscribe">Unsubscribe</a>',
+          },
+        }),
+      };
+    },
+    executeLink: createGmailEngagementLinkExecutor({
+      execute: async (url, options) => { requests.push({ url, ...options }); return { statusCode: 200 }; },
+    }),
+  });
+  await configureAndStart(scheduler, 'owner', { ...enabled, searchQuery: 'subject:demo' });
+  const execution = createGmailEngagementExecution({
+    ownerId: 'owner', store, actions, clock: () => now, random: () => 0,
+    verifyOwner: async () => true, getAccountBinding: async () => accountId, logger: { info() {} },
+  });
+  const first = await execution.dispatch();
+  assert.equal(first.status, 'completed');
+  assert.equal(first.counts.http_2xx, 2);
+  assert.deepEqual(requests.map(({ kind }) => kind), ['click', 'unsubscribe']);
+  assert.ok(requests.every(({ redirectMode }) => redirectMode === 'follow'));
+  now = new Date('2026-12-07T12:30:00Z');
+  const second = await execution.dispatch();
+  assert.equal(second.status, 'completed');
+  assert.equal(second.counts.duplicate, 2);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(queries, ['subject:demo', 'subject:demo']);
 });

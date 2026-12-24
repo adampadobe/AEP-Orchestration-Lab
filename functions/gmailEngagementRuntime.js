@@ -8,7 +8,8 @@ const { createGmailConnection } = require('./gmailConnection');
 const { createGmailReviewStore } = require('./gmailReviewStore');
 const { createGmailReviewService } = require('./gmailReview');
 const { createGmailSchedulerStore } = require('./gmailScheduler');
-const { createGmailClickOnlyExecutor, createGmailEngagementExecution } = require('./gmailEngagementExecution');
+const { createGmailClickOnlyExecutor, createGmailEngagementLinkExecutor,
+  createGmailEngagementExecution } = require('./gmailEngagementExecution');
 const { createGmailEngagementActions } = require('./gmailEngagementActions');
 const { createGmailMcpClient } = require('./gmailMcpClient');
 const { createGmailEngagementHandler } = require('./gmailEngagementRoutes');
@@ -17,15 +18,17 @@ const fail = (code) => Object.assign(new Error(code), { code });
 const text = (value, limit) => typeof value === 'string' && value.trim() === value &&
   value.length > 0 && value.length <= limit;
 
-// Server-only composition. No Firebase function or scheduler is registered here.
-function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchImpl = fetch, log = console } = {}) {
+// Callers injecting an executor must also register dispatch; neither is registered here.
+function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchImpl = fetch, log = console,
+  linkExecutor } = {}) {
   if (!db || typeof db.collection !== 'function' || typeof db.runTransaction !== 'function' ||
       !auth || typeof auth.getUser !== 'function' || typeof auth.verifyIdToken !== 'function' ||
       !config || !text(config.ownerUid, 256) || !text(config.ownerEmail, 320) ||
       !text(config.expectedEmail, 320) || !text(config.clientId, 2048) ||
       !text(config.clientSecret, 8192) || !text(config.redirectUri, 2048) ||
       !Buffer.isBuffer(encryptionKey) || encryptionKey.length !== 32 ||
-      typeof fetchImpl !== 'function' || !log || typeof log.info !== 'function' ||
+      typeof fetchImpl !== 'function' || (linkExecutor !== undefined && typeof linkExecutor !== 'function') ||
+      !log || typeof log.info !== 'function' ||
       typeof log.error !== 'function') throw fail('CONFIGURATION_REQUIRED');
   let redirect;
   try { redirect = new URL(config.redirectUri); } catch { throw fail('CONFIGURATION_REQUIRED'); }
@@ -106,9 +109,11 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
     });
   }
 
+  const automationAvailable = typeof linkExecutor === 'function';
   const actions = createGmailEngagementActions({
     createClient: (ownerId, accountId) => clientFor(ownerId, accountId),
-    executeLink: createGmailClickOnlyExecutor({
+    executeLink: automationAvailable ? createGmailEngagementLinkExecutor({ execute: linkExecutor }) :
+      createGmailClickOnlyExecutor({
       execute: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); },
     }),
   });
@@ -122,9 +127,9 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
   const routeScheduler = { ...scheduler,
     getConfig: async (ownerId) => ({
       ...await scheduler.getConfig(ownerId),
-      automationAvailable: false,
+      automationAvailable,
     }),
-    start: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); },
+    ...(!automationAvailable && { start: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); } }),
   };
   const connection = createGmailConnection({ getConfig: () => c, credentials, fetchImpl });
   const routeCredentials = { ...credentials, async getServerCredential(principal) {
@@ -144,10 +149,12 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
       return claims;
     },
     credentials: routeCredentials, connection, scheduler: routeScheduler, actions,
-    immediate: { run: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); } }, review, log,
+    immediate: automationAvailable ? execution.immediate :
+      { run: async () => { throw fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED'); } }, review, log,
   });
 
   async function dispatch() {
+    if (automationAvailable) return execution.dispatch();
     try {
       await verifiedOwner(c.ownerUid);
     } catch {
