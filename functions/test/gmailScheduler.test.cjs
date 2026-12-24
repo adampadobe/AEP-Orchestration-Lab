@@ -14,17 +14,20 @@ const { createGmailDestinationPolicy } = require('../gmailDestinationPolicy');
 function memoryDb() {
   const docs = new Map();
   let queue = Promise.resolve();
-  const collection = (path, filters = [], direction = 'asc', size = Infinity) => ({
+  const collection = (path, filters = [], direction = 'asc', size = Infinity, fields = null) => ({
     doc: (id) => ref(`${path}/${id}`),
-    where: (field, op, value) => collection(path, [...filters, [field, op, value]], direction, size),
-    orderBy: (_, value) => collection(path, filters, value, size),
-    limit: (value) => collection(path, filters, direction, value),
+    where: (field, op, value) => collection(path, [...filters, [field, op, value]], direction, size, fields),
+    orderBy: (_, value) => collection(path, filters, value, size, fields),
+    limit: (value) => collection(path, filters, direction, value, fields),
+    select: (...value) => collection(path, filters, direction, size, value),
     async get() {
       const entries = [...docs.entries()].filter(([key, value]) => key.startsWith(`${path}/`) &&
         !key.slice(path.length + 1).includes('/') && filters.every(([field, op, bound]) =>
           op === '>=' ? value[field] >= bound : value[field] < bound));
       entries.sort((a, b) => direction === 'desc' ? b[1].at.localeCompare(a[1].at) : a[1].at.localeCompare(b[1].at));
-      return { docs: entries.slice(0, size).map(([key]) => snapshot(key)) };
+      return { docs: entries.slice(0, size).map(([key, value]) => fields
+        ? { data: () => structuredClone(Object.fromEntries(fields.filter((field) => Object.hasOwn(value, field))
+          .map((field) => [field, value[field]]))) } : snapshot(key)) };
     },
   });
   const ref = (path) => ({
@@ -44,9 +47,11 @@ function memoryDb() {
         const writes = [];
         const result = await fn({
           get: async (target) => snapshot(target.path),
-          set: (target, value) => writes.push([target.path, structuredClone(value)]),
+          set: (target, value, options) => writes.push([target.path, structuredClone(value), options]),
         });
-        for (const [path, value] of writes) docs.set(path, value);
+        for (const [path, value, options] of writes) {
+          docs.set(path, options?.merge ? { ...docs.get(path), ...value } : value);
+        }
         return result;
       };
       const current = queue.then(execute);
@@ -103,6 +108,84 @@ test('default is paused, owners isolated, and config validated', async () => {
     { scheduleMode: 'invalid' }, { markAsRead: 'true' }, { extra: true }]) {
     assert.throws(() => validateGmailSchedulerConfig(invalid), { code: 'GMAIL_SCHEDULER_INVALID_CONFIG' });
   }
+});
+
+test('completed and interrupted runs retain bounded owner-only message details without links or identifiers', async () => {
+  const f = fixture({
+    listMessages: async () => ({ status: 'complete', incomplete: false, messages: [{
+      id: 'private-id', subject: 'Offer https://example.test/personal?token=secret', sender: 'sender@example.test',
+      body: 'private body',
+    }] }),
+    candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+  });
+  await configureAndStart(f.scheduler, 'owner');
+  assert.equal((await f.scheduler.run('owner')).status, 'completed');
+  let history = await f.scheduler.getHistory('owner', 2026, 12);
+  assert.deepEqual(history.entries[0].messages, [{
+    subject: 'Offer [link omitted]', sender: 'sender@example.test', status: 'completed',
+    click2xx: 1, unsubscribe2xx: 0, skipped: 0, duplicate: 0, unsupported: 0,
+  }]);
+  assert.doesNotMatch(JSON.stringify(history), /private-id|private body|token=secret/);
+  assert.deepEqual((await f.scheduler.getHistory('another-owner', 2026, 12)).entries, []);
+
+  const failed = fixture({
+    listMessages: async () => ({ status: 'complete', incomplete: false, messages: [{ id: 'm', subject: 'Interrupted' }] }),
+    candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'b'.repeat(64) }] }),
+    execute: async () => ({ status: 'unknown' }),
+  });
+  await configureAndStart(failed.scheduler, 'owner');
+  assert.equal((await failed.scheduler.run('owner')).status, 'unknown');
+  history = await failed.scheduler.getHistory('owner', 2026, 12);
+  assert.equal(history.entries[0].status, 'unknown');
+  assert.equal(history.entries[0].messages[0].status, 'in_progress');
+  assert.equal(history.entries[0].messages[0].subject, 'Interrupted');
+});
+
+test('manual runs retain selected message details, not unselected messages', async () => {
+  const f = fixture();
+  await f.scheduler.saveConfig('owner', { maxMessages: 2 });
+  const preview = await f.scheduler.beginPreview('owner');
+  await f.scheduler.markPreview('owner', preview.revision);
+  const runner = createGmailImmediateRunner({ store: f.store, clock: () => new Date('2026-12-07T12:00:00Z'),
+    actions: {
+      listMessages: async () => ({ status: 'complete', incomplete: false, messages: [
+        { id: 'm1', subject: 'Selected', sender: 'sender@example.test' },
+        { id: 'm2', subject: 'Unselected' },
+      ] }),
+      candidates: async () => ({ status: 'complete', links: [] }),
+    } });
+  assert.equal((await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m1'] })).status, 'completed');
+  const history = await f.scheduler.getHistory('owner', 2026, 12);
+  assert.deepEqual(history.entries[0].messages.map((message) => message.subject), ['Selected']);
+});
+
+test('summary counts recorded runs and completed messages, excluding samples and flagging older records', async () => {
+  const f = fixture({ listMessages: async () => ({ status: 'complete', incomplete: false,
+    messages: [{ id: 'm', subject: 'Private subject', sender: 'sender@example.test' }] }) });
+  await configureAndStart(f.scheduler, 'owner');
+  assert.equal((await f.scheduler.run('owner')).status, 'completed');
+  const runPath = [...f.db.docs.keys()].find((key) => key.includes('/runs/'));
+  const root = runPath.slice(0, runPath.indexOf('/runs/'));
+  f.db.docs.set(`${root}/runs/old`, { at: '2026-12-06T12:00:00.000Z', event: 'run', runType: 'manual',
+    status: 'completed', counts: { examined: 7, http_2xx: 4 } });
+  f.db.docs.set(`${root}/runs/sample`, { at: '2026-12-07T13:00:00.000Z', event: 'run',
+    runType: 'sample', status: 'complete', counts: { http_2xx: 500 } });
+  const summary = await f.scheduler.getSummary('owner');
+  assert.deepEqual(summary, { runs: 2, processed: 1, http2xx: 6, processedIncomplete: true,
+    http2xxIncomplete: false, incomplete: false,
+    last: { timestamp: '2026-12-07T12:00:00.000Z', runType: 'scheduled', status: 'completed' } });
+  assert.doesNotMatch(JSON.stringify(summary), /Private subject|sender@example/);
+  assert.equal((await f.scheduler.getSummary('other-owner')).runs, 0);
+  f.db.docs.get(`${root}/runs/old`).processedCount = -1;
+  await assert.rejects(() => f.scheduler.getSummary('owner'), { code: 'GMAIL_SCHEDULER_INVALID_HISTORY' });
+  delete f.db.docs.get(`${root}/runs/old`).processedCount;
+  for (let i = 0; i < 501; i++) {
+    f.db.docs.set(`${root}/runs/sample-${i}`, { at: '2026-12-08T12:00:00.000Z', event: 'run',
+      runType: 'sample', status: 'complete' });
+  }
+  const capped = await f.scheduler.getSummary('owner');
+  assert.equal(capped.incomplete, true);
+  assert.equal(capped.runs, 0);
 });
 
 test('mark as read defaults off for existing settings and runs after processing under the lease', async () => {

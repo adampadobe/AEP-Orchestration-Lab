@@ -12,7 +12,7 @@
 
   var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-simulate', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
-  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-schedule-mode-status', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list']).forEach(function (id) { el[id] = document.getElementById(id); });
+  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-schedule-mode-status', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list', 'gmail-summary-status', 'gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last']).forEach(function (id) { el[id] = document.getElementById(id); });
   var callback = window.gmailEngagementCallback;
   delete window.gmailEngagementCallback;
   var storageKey = 'aepGmailEngagementOAuth';
@@ -23,6 +23,7 @@
   var batchReviewId = null, continuationId = null, batchUncertain = false, batchRecoverable = false;
   var batchResults = new Map(), consumedContinuations = new Set();
   var historyEntries = [], historyLoaded = false, historyMonth = null, historyIncomplete = false, historyError = '', historyRequestId = 0;
+  var summaryRequestId = 0;
   var dismissHistoryTooltip = null;
   window.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && dismissHistoryTooltip) dismissHistoryTooltip();
@@ -219,7 +220,7 @@
     function part(name) { return Number(parts.find(function (item) { return item.type === name; }).value); }
     return { year: part('year'), month: part('month'), day: part('day') };
   }
-  var historyLabels = { complete: 'Complete', completed: 'Completed', failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted — outcome unknown',
+  var historyLabels = { complete: 'Complete', completed: 'Completed', in_progress: 'In progress or interrupted', failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted — outcome unknown',
     approval_required: 'Approval required', list_failed: 'Message listing failed', incomplete: 'Incomplete message list', http_non_2xx: 'HTTP request failed', http_redirect: 'First-hop redirect observed; click not confirmed', policy_denied: 'Destination or redirect denied; earlier requests may have occurred',
     unknown: 'Outcome unknown', internal_error: 'Internal error' };
   function historyDetails(entry, zone) {
@@ -344,7 +345,44 @@
         : 'Monthly counts are unavailable until history is loaded.';
       monthRuns.forEach(function (run) {
         var entry = run.entry, li = document.createElement('li');
-        li.textContent = historyDetails(entry, zone).join(' · '); list.appendChild(li);
+        var details = document.createElement('details');
+        var summary = document.createElement('summary');
+        summary.textContent = historyDetails(entry, zone).join(' · ');
+        details.appendChild(summary);
+        if (entry.runType === 'sample') {
+          var sampleNote = document.createElement('p');
+          sampleNote.textContent = 'This was a hypothetical sample, not a processed email run.';
+          details.appendChild(sampleNote);
+        } else if (!Array.isArray(entry.messages)) {
+          var oldNote = document.createElement('p');
+          oldNote.textContent = 'Email details were not recorded for this attempt.';
+          details.appendChild(oldNote);
+        } else if (!entry.messages.length) {
+          var emptyNote = document.createElement('p');
+          emptyNote.textContent = 'No email details were recorded for this attempt.';
+          details.appendChild(emptyNote);
+        } else {
+          var messages = document.createElement('ul');
+          messages.className = 'gmail-history-messages';
+          entry.messages.forEach(function (message) {
+            var item = document.createElement('li');
+            var title = document.createElement('strong');
+            title.textContent = message.subject || '(No subject)';
+            var sender = document.createElement('div');
+            sender.textContent = message.sender || 'Unknown sender';
+            var outcome = document.createElement('div');
+            outcome.className = 'gmail-history-outcome';
+            outcome.textContent = message.status === 'completed'
+              ? 'Processed · ' + message.click2xx + ' click HTTP 2xx · ' + message.unsubscribe2xx +
+                ' unsubscribe HTTP 2xx · ' + message.skipped + ' skipped · ' + message.duplicate +
+                ' previously recorded · ' + message.unsupported + ' unsupported'
+              : message.status === 'unsupported' ? 'Not fully processed: unsupported' : 'Processing incomplete or outcome unknown';
+            item.appendChild(title); item.appendChild(sender); item.appendChild(outcome);
+            messages.appendChild(item);
+          });
+          details.appendChild(messages);
+        }
+        li.appendChild(details); list.appendChild(li);
       });
       el['gmail-history-status'].textContent = historyError || (!historyLoaded
         ? 'Recorded activity is unavailable until history is loaded.'
@@ -378,6 +416,40 @@
     }
     renderHistory();
   }
+  function clearSummary(message) {
+    summaryRequestId++;
+    ['gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last'].forEach(function (id) {
+      el[id].textContent = '—';
+    });
+    el['gmail-summary-status'].textContent = message;
+  }
+  async function loadSummary() {
+    clearSummary('Loading recorded activity…');
+    var id = summaryRequestId;
+    try {
+      var data = await request('summary');
+      if (id !== summaryRequestId) return;
+      if (['runs', 'processed', 'http2xx'].some(function (key) { return !Number.isSafeInteger(data[key]) || data[key] < 0; }) ||
+          ['incomplete', 'processedIncomplete', 'http2xxIncomplete'].some(function (key) { return typeof data[key] !== 'boolean'; }) ||
+          !(data.last === null || (data.last && ['scheduled', 'manual', 'batch'].includes(data.last.runType) &&
+            typeof data.last.status === 'string' && Object.hasOwn(historyLabels, data.last.status) &&
+            typeof data.last.timestamp === 'string' && Number.isFinite(Date.parse(data.last.timestamp))))) {
+        throw new Error('The activity summary was incomplete.');
+      }
+      el['gmail-summary-runs'].textContent = String(data.runs) + (data.incomplete ? '+' : '');
+      el['gmail-summary-processed'].textContent = String(data.processed) + (data.incomplete || data.processedIncomplete ? '+' : '');
+      el['gmail-summary-responses'].textContent = String(data.http2xx) + (data.incomplete || data.http2xxIncomplete ? '+' : '');
+      el['gmail-summary-last'].textContent = data.last
+        ? new Intl.DateTimeFormat('en-GB', { timeZone: config.timezone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(data.last.timestamp)) +
+          ' (' + ({ scheduled: 'Scheduled', manual: 'Manual', batch: 'Batch' }[data.last.runType]) +
+          ' · ' + historyLabels[data.last.status] + ')'
+        : 'No recorded run';
+      el['gmail-summary-status'].textContent = data.incomplete ? 'Showing partial recent history.' : 'Showing available recorded history.';
+    } catch (error) {
+      if (id !== summaryRequestId) return;
+      clearSummary('Activity summary unavailable. ' + error.message);
+    }
+  }
   function status(data) {
     if (typeof data.connected !== 'boolean' || !data.config || typeof data.config.enabled !== 'boolean') throw new Error('Gmail engagement returned an incomplete status. Controls remain disabled.');
     if (!config || config.timezone !== data.config.timezone) historyMonth = null;
@@ -400,6 +472,7 @@
     populateConfig(config);
     renderTrace(data.trace || data.history);
     loadHistory();
+    loadSummary();
   }
   function clearReviewRows() {
     selectedMessages.clear(); reviewMessages = []; nextPageToken = null;
@@ -661,12 +734,14 @@
   }
   async function refresh() {
     historyRequestId++; historyEntries = []; historyLoaded = false; historyError = ''; renderHistory();
+    clearSummary('Loading recorded activity…');
     clearReviewRows();
     if (!approvalPending) { reviewId = null; el['gmail-review-status'].textContent = 'Status refreshed. Load a fresh read-message review before selecting mail.'; }
     available = false; setControls();
     try { status(await request('status')); } catch (error) {
       connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; automationAvailable = false; config = null;
       historyRequestId++; historyEntries = []; historyLoaded = false; historyError = ''; renderHistory();
+      clearSummary('Activity summary unavailable until status is refreshed.');
       if (batchReviewId) markBatchUncertain(); else clearReview();
       el['gmail-recovery-status'].textContent = '';
       el['gmail-state'].textContent = 'Status unavailable. Controls are disabled; the server state is unknown.';
@@ -985,7 +1060,7 @@
     user = current && !current.isAnonymous && current.emailVerified === true ? current : null;
     verificationUser = current && !current.isAnonymous && current.emailVerified !== true ? current : null;
     el['gmail-verify-email'].hidden = !verificationUser;
-    historyRequestId++; historyError = ''; available = false; connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; config = null; historyEntries = []; historyLoaded = false; historyMonth = null; renderHistory(); clearReview(); clearPreview(); clearSample(); clearBatchSummary(); el['gmail-recovery-status'].textContent = '';
+    historyRequestId++; historyError = ''; available = false; connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; config = null; historyEntries = []; historyLoaded = false; historyMonth = null; renderHistory(); clearSummary('Sign in and refresh status to load activity.'); clearReview(); clearPreview(); clearSample(); clearBatchSummary(); el['gmail-recovery-status'].textContent = '';
     if (!user) {
       el['gmail-auth-status'].textContent = verificationUser
         ? 'Verify your Lab email before using this feature. Send a verification email, then follow its link.'
@@ -994,5 +1069,5 @@
     }
     el['gmail-auth-status'].textContent = 'Verified Lab sign-in detected. Server authorization is still required.';
     run(async function () { if (callback) await finishCallback(); else await refresh(); });
-  }, function () { authGeneration += 1; historyRequestId++; historyError = ''; user = null; verificationUser = null; el['gmail-verify-email'].hidden = true; available = false; historyEntries = []; historyLoaded = false; historyMonth = null; renderHistory(); clearReview(); clearPreview(); clearSample(); clearBatchSummary(); el['gmail-auth-status'].textContent = 'Could not check Lab sign-in.'; setControls(); });
+  }, function () { authGeneration += 1; historyRequestId++; historyError = ''; user = null; verificationUser = null; el['gmail-verify-email'].hidden = true; available = false; historyEntries = []; historyLoaded = false; historyMonth = null; renderHistory(); clearSummary('Activity summary unavailable.'); clearReview(); clearPreview(); clearSample(); clearBatchSummary(); el['gmail-auth-status'].textContent = 'Could not check Lab sign-in.'; setControls(); });
 })();
