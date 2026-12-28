@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Gmail engagement – AEP Profile Viewer</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="gmail-engagement.css?v=20261224-summary">
+  <link rel="stylesheet" href="gmail-engagement.css?v=20261229-ux">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
   <link rel="stylesheet" href="aep-theme.css?v=20260602">
@@ -24,45 +24,67 @@
           <h2 class="dashboard-hero-title">Gmail inbox</h2>
           <p class="dashboard-hero-subtitle">Preview your inbox and move selected read messages to Trash.</p>
         </header></div></section>
-        <section class="gmail-summary" aria-labelledby="gmail-summary-heading">
+        <section class="gmail-engagement-panel gmail-summary" aria-labelledby="gmail-summary-heading">
           <div class="gmail-summary-heading">
-            <h2 id="gmail-summary-heading">Recent activity</h2>
-            <p id="gmail-summary-status" role="status">Sign in and refresh status to load activity.</p>
+            <div>
+              <h2 id="gmail-summary-heading">Recent activity</h2>
+              <p id="gmail-summary-status" role="status">Sign in and refresh status to load activity.</p>
+            </div>
+            <details class="gmail-info-tip">
+              <summary aria-label="More about recent activity"><span aria-hidden="true">i</span></summary>
+              <div class="gmail-info-tip-content">
+                <p>Counts cover at most the latest 500 history records, excluding hypothetical samples. A + means the count is incomplete. Older runs may not have processed-email details. HTTP responses do not confirm a click event or unsubscribe.</p>
+              </div>
+            </details>
           </div>
           <div class="gmail-summary-grid">
-            <div class="gmail-summary-card"><span class="gmail-summary-icon" aria-hidden="true">✓</span><strong id="gmail-summary-runs">—</strong><span>Recorded runs</span></div>
-            <div class="gmail-summary-card"><span class="gmail-summary-icon" aria-hidden="true">✉</span><strong id="gmail-summary-processed">—</strong><span>Emails processed</span></div>
-            <div class="gmail-summary-card"><span class="gmail-summary-icon" aria-hidden="true">↗</span><strong id="gmail-summary-responses">—</strong><span>HTTP 2xx responses</span></div>
-            <div class="gmail-summary-card"><span class="gmail-summary-icon" aria-hidden="true">◷</span><strong id="gmail-summary-last">—</strong><span>Last run</span></div>
+            <div class="gmail-summary-card"><span>Recorded runs</span><strong id="gmail-summary-runs">—</strong></div>
+            <div class="gmail-summary-card"><span>Emails processed</span><strong id="gmail-summary-processed">—</strong></div>
+            <div class="gmail-summary-card"><span>HTTP 2xx responses</span><strong id="gmail-summary-responses">—</strong></div>
+            <div class="gmail-summary-card"><span>Last run</span><strong id="gmail-summary-last">—</strong></div>
           </div>
-          <p>Counts cover at most the latest 500 history records, excluding hypothetical samples. A + means the count is incomplete. Older runs may not have processed-email details. HTTP responses do not confirm a click event or unsubscribe.</p>
         </section>
         <section class="gmail-engagement-panel" aria-labelledby="connection-heading">
-          <h2 id="connection-heading">Connection and status</h2>
+          <div class="gmail-panel-heading">
+            <h2 id="connection-heading">Connection and status</h2>
+            <details class="gmail-info-tip">
+              <summary aria-label="More about Gmail connection"><span aria-hidden="true">i</span></summary>
+              <div class="gmail-info-tip-content">
+                <p>Disconnect and Google revocation are unavailable during this pilot. Existing Google grants are not revoked by the Lab.</p>
+              </div>
+            </details>
+          </div>
           <p id="gmail-auth-status" role="status">Checking Lab sign-in…</p>
           <button type="button" class="btn" id="gmail-verify-email" hidden disabled>Send Lab verification email</button>
-          <p id="gmail-state" role="status">Unavailable until status is checked. Automation is not assumed to be running.</p>
           <p id="gmail-result" class="gmail-feedback" role="status"></p>
           <div class="gmail-actions">
             <button type="button" class="btn btn-primary" id="gmail-connect" disabled>Connect Gmail</button>
             <button type="button" class="btn" id="gmail-disconnect" disabled>Disconnect</button>
             <button type="button" class="btn" id="gmail-refresh" disabled>Refresh status</button>
             <button type="button" class="btn" id="gmail-reconcile-credential" hidden disabled>Recover credential transition</button>
-            <a class="btn btn-secondary" href="home.html">Sign in to the Lab</a>
+            <a class="btn btn-secondary" id="gmail-signin" href="home.html" hidden>Sign in to the Lab</a>
             <a class="btn btn-secondary" id="gmail-diagnostics-link" href="gmail-diagnostics.html" hidden>Gmail diagnostics</a>
           </div>
-          <p>Disconnect and Google revocation are unavailable during this pilot. Existing Google grants are not revoked by the Lab.</p>
           <p id="gmail-credential-recovery-help" hidden>Recovery can cancel safely fenced connection and invalid-grant attempts or finish safe local outcomes. Sent revocations, pending disconnects and older transitions stay locked, even if Google accepted the revocation. A timeout or retry does not prove safety.</p>
         </section>
         <section class="gmail-engagement-panel gmail-mailbox" aria-labelledby="inbox-heading">
           <div class="gmail-mailbox-heading">
-            <div><p class="gmail-eyebrow">Mailbox snapshot</p><h2 id="inbox-heading">Mailbox preview <span id="gmail-preview-count" class="gmail-count">Not loaded</span></h2></div>
+            <div class="gmail-mailbox-title">
+              <div class="gmail-panel-heading">
+                <h2 id="inbox-heading">Mailbox preview <span id="gmail-preview-count" class="gmail-count">Not loaded</span></h2>
+                <details class="gmail-info-tip">
+                  <summary aria-label="More about mailbox preview"><span aria-hidden="true">i</span></summary>
+                  <div class="gmail-info-tip-content">
+                    <p id="gmail-preview-help">Each page shows up to the saved message limit (50 maximum), using the saved Gmail search and lookback. Spam and Trash are excluded. Later pages are read-only; refresh the preview to select engagement messages. Link actions apply only to inbox messages. Preview does not mark mail as read or open links, images or HTML.</p>
+                  </div>
+                </details>
+              </div>
+            </div>
             <div class="gmail-actions">
               <button type="button" class="btn" id="gmail-preview" disabled>Refresh mailbox preview</button>
               <button type="button" class="btn" id="gmail-preview-next" disabled>Next mailbox page</button>
             </div>
           </div>
-          <p id="gmail-preview-help">Each page shows up to the saved message limit (50 maximum), using the saved Gmail search and lookback. Spam and Trash are excluded. Later pages are read-only; refresh the preview to select engagement messages. Link actions apply only to inbox messages. Preview does not mark mail as read or open links, images or HTML.</p>
           <p id="gmail-preview-status" role="status">Refresh the preview to see messages. No mail has been changed.</p>
           <div class="gmail-selection-toolbar" aria-label="Engagement selection">
             <span id="gmail-engagement-selection" role="status">0 selected</span>
@@ -72,12 +94,198 @@
           <p id="gmail-engagement-availability" role="status">Checking whether link actions are available.</p>
           <ul id="gmail-preview-list" class="gmail-message-list" aria-label="Inbox previews" aria-describedby="gmail-preview-help"></ul>
         </section>
+        <details class="gmail-engagement-panel gmail-settings">
+          <summary>Automation settings</summary>
+          <div class="gmail-panel-heading">
+            <h2 id="settings-heading">Schedule and outcomes</h2>
+            <details class="gmail-info-tip">
+              <summary aria-label="More about automation settings"><span aria-hidden="true">i</span></summary>
+              <div class="gmail-info-tip-content">
+                <p>Automatic mode needs no timetable: after each run it chooses a random delay between the minimum interval and almost twice that interval, capped at 24 hours. Timing also depends on the dispatcher. Fixed mode runs only in the selected window and days.</p>
+              </div>
+            </details>
+          </div>
+          <form id="gmail-config" aria-labelledby="settings-heading">
+            <fieldset id="gmail-config-fields" disabled>
+              <legend class="gmail-visually-hidden">Automation settings</legend>
+              <div class="gmail-grid">
+                <div class="gmail-field">
+                  <div class="gmail-field-label">
+                    <label for="gmail-schedule-mode">Schedule mode</label>
+                    <details class="gmail-info-tip">
+                      <summary aria-label="More about schedule mode"><span aria-hidden="true">i</span></summary>
+                      <div class="gmail-info-tip-content"><p>Automatic mode chooses a randomized delay after each run; the minimum interval sets its lower bound. Fixed mode uses the selected time window and days.</p></div>
+                    </details>
+                  </div>
+                  <select id="gmail-schedule-mode" name="scheduleMode" aria-describedby="gmail-schedule-mode-status">
+                    <option value="automatic">Automatic randomized schedule</option>
+                    <option value="fixed">Fixed schedule window</option>
+                  </select>
+                </div>
+              </div>
+              <p id="gmail-schedule-mode-status" role="status">Schedule mode availability is not yet known.</p>
+              <div class="gmail-grid">
+                <div class="gmail-field">
+                  <div class="gmail-field-label">
+                    <label for="gmail-timezone">Time zone</label>
+                    <details class="gmail-info-tip">
+                      <summary aria-label="More about time zone"><span aria-hidden="true">i</span></summary>
+                      <div class="gmail-info-tip-content"><p>Use an IANA time zone such as Europe/London. Fixed schedule windows and history dates use this zone.</p></div>
+                    </details>
+                  </div>
+                  <input id="gmail-timezone" name="timezone" type="text" required placeholder="Europe/London">
+                </div>
+                <div class="gmail-field">
+                  <div class="gmail-field-label">
+                    <label for="gmail-max-messages">Max emails per run</label>
+                    <details class="gmail-info-tip">
+                      <summary aria-label="More about emails per run"><span aria-hidden="true">i</span></summary>
+                      <div class="gmail-info-tip-content"><p>Upper limit for messages processed in one run. The maximum supported value is 50.</p></div>
+                    </details>
+                  </div>
+                  <input id="gmail-max-messages" name="maxMessages" type="number" min="1" max="50" required>
+                </div>
+                <div class="gmail-field">
+                  <div class="gmail-field-label">
+                    <label for="gmail-lookback">Lookback (hours)</label>
+                    <details class="gmail-info-tip">
+                      <summary aria-label="More about lookback"><span aria-hidden="true">i</span></summary>
+                      <div class="gmail-info-tip-content"><p>Limits which messages are eligible. Set to 0 to include all available history; the maximum window is 168 hours.</p></div>
+                    </details>
+                  </div>
+                  <input id="gmail-lookback" name="queryWindowHours" type="number" min="0" max="168" required>
+                </div>
+                <div class="gmail-field">
+                  <div class="gmail-field-label">
+                    <label for="gmail-click-probability">Click probability (%)</label>
+                    <details class="gmail-info-tip">
+                      <summary aria-label="More about click probability"><span aria-hidden="true">i</span></summary>
+                      <div class="gmail-info-tip-content"><p>Sampled independently for each eligible link in a selected message. A click may visit a real destination, including redirects.</p></div>
+                    </details>
+                  </div>
+                  <input id="gmail-click-probability" name="clickProbability" type="number" min="0" max="100" step="any" required>
+                </div>
+                <div class="gmail-field">
+                  <div class="gmail-field-label">
+                    <label for="gmail-unsubscribe-probability">Unsubscribe probability (%)</label>
+                    <details class="gmail-info-tip">
+                      <summary aria-label="More about unsubscribe probability"><span aria-hidden="true">i</span></summary>
+                      <div class="gmail-info-tip-content"><p>Sampled independently for each eligible unsubscribe link. A submitted unsubscribe can change a real subscription and stop future email.</p></div>
+                    </details>
+                  </div>
+                  <input id="gmail-unsubscribe-probability" name="unsubscribeProbability" type="number" min="0" max="100" step="any" required>
+                </div>
+                <label class="gmail-field">Delay between actions (ms) <input name="delayMs" type="number" min="0" max="30000" required></label>
+                <div class="gmail-field">
+                  <div class="gmail-field-label">
+                    <label for="gmail-interval-minutes">Minimum interval (minutes)</label>
+                    <details class="gmail-info-tip">
+                      <summary aria-label="More about minimum interval"><span aria-hidden="true">i</span></summary>
+                      <div class="gmail-info-tip-content"><p>In automatic mode, this is the lower bound for the randomized delay between runs. In fixed mode, it is not used to set a timetable.</p></div>
+                    </details>
+                  </div>
+                  <input id="gmail-interval-minutes" name="intervalMinutes" type="number" min="1" max="1440" required>
+                </div>
+              </div>
+              <div class="gmail-setting-toggle">
+                <label><input name="markAsRead" type="checkbox" aria-describedby="gmail-mark-read-help"> Mark processed messages as read</label>
+                <details class="gmail-info-tip">
+                  <summary aria-label="More about marking messages as read"><span aria-hidden="true">i</span></summary>
+                  <div class="gmail-info-tip-content"><p id="gmail-mark-read-help">After processing an eligible inbox message, remove its UNREAD label. This does not delete mail; delete read messages manually. Preview and samples never change mail. Off unless enabled and saved.</p></div>
+                </details>
+              </div>
+              <div class="gmail-field">
+                <div class="gmail-field-label">
+                  <label for="gmail-search-query">Gmail search filter</label>
+                  <details class="gmail-info-tip">
+                    <summary aria-label="More about Gmail search filter"><span aria-hidden="true">i</span></summary>
+                    <div class="gmail-info-tip-content"><p id="gmail-search-help">Leave blank for all mail (excluding Spam and Trash). Gmail search narrows the preview and automation; link actions apply only to inbox messages. Older servers may not support this field.</p></div>
+                  </details>
+                </div>
+                <input id="gmail-search-query" name="searchQuery" type="text" maxlength="1024" placeholder="e.g. from:example.com is:unread" aria-describedby="gmail-search-help">
+              </div>
+              <section class="gmail-probability-guide" aria-labelledby="gmail-probability-heading">
+                <div class="gmail-panel-heading">
+                  <h3 id="gmail-probability-heading">Illustrative probability matrix</h3>
+                  <details class="gmail-info-tip">
+                    <summary aria-label="More about the probability matrix"><span aria-hidden="true">i</span></summary>
+                    <div class="gmail-info-tip-content">
+                      <p id="gmail-probability-help">These are independent sampling rates from the settings shown, not actual message decisions or a guaranteed proportion of messages. Unsaved settings may differ from the server configuration. Click and unsubscribe decisions are made separately for each eligible link. Repeated runs reuse recorded decisions; older message-level unsubscribe decisions prevent repeats. Preview is metadata-only: it does not fetch links, sample actual decisions or execute actions, and it does not establish an AJO open, click or unsubscribe outcome.</p>
+                    </div>
+                  </details>
+                </div>
+                <div class="gmail-table-scroll" tabindex="0" role="region" aria-label="Illustrative probability rates">
+                  <table aria-describedby="gmail-probability-help">
+                    <caption>Illustration only — no inbox actions or outcomes</caption>
+                    <thead><tr><th scope="col">Action</th><th scope="col">Sampling unit</th><th scope="col">Attempt chance</th><th scope="col">Skip chance</th></tr></thead>
+                    <tbody>
+                      <tr><th scope="row">Click</th><td>Each eligible link in a message</td><td id="gmail-click-attempt">Not loaded</td><td id="gmail-click-skip">Not loaded</td></tr>
+                      <tr><th scope="row">Unsubscribe</th><td>Each eligible link in a message</td><td id="gmail-unsubscribe-attempt">Not loaded</td><td id="gmail-unsubscribe-skip">Not loaded</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+              <section aria-labelledby="gmail-simulation-heading">
+                <div class="gmail-panel-heading">
+                  <h3 id="gmail-simulation-heading">Try the probabilities</h3>
+                  <details class="gmail-info-tip">
+                    <summary aria-label="More about probability samples"><span aria-hidden="true">i</span></summary>
+                    <div class="gmail-info-tip-content">
+                      <p id="gmail-simulation-help">Inspect up to 10 matching emails using saved settings. Expand an email to see link labels and hypothetical per-link decisions. Destinations are not shown; no links are visited, mail is not changed and real engagement is not recorded. The sample is temporary and does not reserve future decisions. Google may request approval to read.</p>
+                    </div>
+                  </details>
+                </div>
+                <button type="button" class="btn" id="gmail-simulate" aria-describedby="gmail-simulation-help" disabled>Sample link decisions</button>
+                <p id="gmail-simulation-status" role="status">No sample run yet.</p>
+                <ul id="gmail-simulation-list" role="list" aria-label="Sample decisions by email"></ul>
+              </section>
+              <details><summary>Fixed schedule window (ignored in automatic mode)</summary>
+              <div class="gmail-grid">
+                <label>Start time <input name="start" type="time" required></label>
+                <label>End time (00:00 means midnight) <input name="end" type="time" required></label>
+              </div>
+              <fieldset class="gmail-days"><legend>Schedule days</legend>
+                <label><input type="checkbox" name="day" value="0"> Sun</label><label><input type="checkbox" name="day" value="1"> Mon</label><label><input type="checkbox" name="day" value="2"> Tue</label><label><input type="checkbox" name="day" value="3"> Wed</label><label><input type="checkbox" name="day" value="4"> Thu</label><label><input type="checkbox" name="day" value="5"> Fri</label><label><input type="checkbox" name="day" value="6"> Sat</label>
+              </fieldset>
+              </details>
+              <div class="gmail-actions"><button type="submit" class="btn">Save configuration</button></div>
+            </fieldset>
+          </form>
+        </details>
+        <section class="gmail-engagement-panel gmail-scheduler" aria-labelledby="scheduler-heading">
+          <div class="gmail-panel-heading">
+            <h2 id="scheduler-heading">Scheduled activity</h2>
+            <details class="gmail-info-tip">
+              <summary aria-label="More about automation side effects"><span aria-hidden="true">i</span></summary>
+              <div class="gmail-info-tip-content">
+                <p>Before starting, pause the older simulator using this mailbox to prevent duplicate activity. Link actions can visit public HTTPS destinations and redirects, causing real actions including purchases; unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. The scheduler never moves mail to Trash.</p>
+              </div>
+            </details>
+          </div>
+          <p id="gmail-state" role="status">Unavailable until status is checked. Automation is not assumed to be running.</p>
+          <p class="gmail-scheduler-caution">Starting may visit real links or submit unsubscribe requests.</p>
+          <div class="gmail-actions">
+            <button type="button" class="btn btn-primary" id="gmail-start" disabled>Start automation</button>
+            <button type="button" class="btn" id="gmail-pause" disabled>Pause automation</button>
+            <button type="button" class="btn" id="gmail-recover" disabled>Recover blocked scheduler</button>
+          </div>
+          <p id="gmail-recovery-status" role="status"></p>
+        </section>
         <section class="gmail-engagement-panel gmail-mailbox" aria-labelledby="review-heading">
           <div class="gmail-mailbox-heading">
-            <div><p class="gmail-eyebrow">Manual cleanup</p><h2 id="review-heading">Review read messages</h2></div>
+            <div class="gmail-mailbox-title">
+              <div class="gmail-panel-heading">
+                <h2 id="review-heading">Review read messages</h2>
+                <details class="gmail-info-tip">
+                  <summary aria-label="More about manual cleanup"><span aria-hidden="true">i</span></summary>
+                  <div class="gmail-info-tip-content">
+                    <p id="gmail-review-help">Select read messages to move them to Trash. This view includes messages from all senders. Recipient headers do not identify the connected Gmail account. Gmail may ask for approval before moving a message.</p>
+                  </div>
+                </details>
+              </div>
+            </div>
             <div class="gmail-actions"><button type="button" class="btn" id="gmail-review" disabled>Load read messages</button><button type="button" class="btn" id="gmail-review-next" disabled>Next page</button></div>
           </div>
-          <p id="gmail-review-help">Select read messages to move them to Trash. This view includes messages from all senders. Recipient headers do not identify the connected Gmail account. Gmail may ask for approval before moving a message.</p>
           <div class="gmail-selection-toolbar" aria-label="Read-message selection">
             <label class="gmail-select-label"><input type="checkbox" id="gmail-select-all" disabled aria-describedby="gmail-review-help"><span>Select this page</span></label>
             <span id="gmail-selection-status" role="status">0 selected</span>
@@ -96,80 +304,18 @@
             </div>
           </div>
         </section>
-        <details class="gmail-engagement-panel gmail-settings">
-          <summary>Automation configuration</summary>
-          <h2 id="settings-heading">Configuration</h2>
-          <p>Before starting, pause the older simulator using this mailbox to prevent duplicate activity. Link actions can visit public HTTPS destinations and redirects, causing real actions including purchases; unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. The scheduler never moves mail to Trash.</p>
-          <form id="gmail-config" aria-labelledby="settings-heading">
-            <fieldset id="gmail-config-fields" disabled>
-              <legend class="gmail-visually-hidden">Automation settings</legend>
-              <div class="gmail-grid"><label>Schedule mode
-                <select name="scheduleMode" aria-describedby="gmail-schedule-mode-status">
-                  <option value="automatic">Automatic randomized schedule</option>
-                  <option value="fixed">Fixed schedule window</option>
-                </select>
-              </label></div>
-              <p id="gmail-schedule-mode-status" role="status">Schedule mode availability is not yet known.</p>
-              <p>Automatic mode needs no timetable: after each run it chooses a random delay between the minimum interval and almost twice that interval, capped at 24 hours. Timing also depends on the dispatcher.</p>
-              <div class="gmail-grid">
-                <label>Time zone <input name="timezone" type="text" required placeholder="Europe/London"></label>
-                <label>Maximum messages <input name="maxMessages" type="number" min="1" max="50" required></label>
-                <label>Lookback (hours; 0 means all time) <input name="queryWindowHours" type="number" min="0" max="168" required></label>
-                <label>Click probability (%) <input name="clickProbability" type="number" min="0" max="100" step="any" required></label>
-                <label>Unsubscribe probability (%) <input name="unsubscribeProbability" type="number" min="0" max="100" step="any" required></label>
-                <label>Delay (milliseconds) <input name="delayMs" type="number" min="0" max="30000" required></label>
-                <label>Minimum interval (minutes) <input name="intervalMinutes" type="number" min="1" max="1440" required></label>
-              </div>
-              <label><input name="markAsRead" type="checkbox" aria-describedby="gmail-mark-read-help"> Mark processed messages as read</label>
-              <p id="gmail-mark-read-help">After processing an eligible inbox message, remove its UNREAD label. This does not delete mail; delete read messages manually. Preview and samples never change mail. Off unless enabled and saved.</p>
-              <label>Gmail search filter <input name="searchQuery" type="text" maxlength="1024" placeholder="e.g. from:example.com is:unread" aria-describedby="gmail-search-help"></label>
-              <p id="gmail-search-help">Leave blank for all mail (excluding Spam and Trash). Gmail search narrows the preview and automation; link actions apply only to inbox messages. Older servers do not support this field.</p>
-              <section class="gmail-probability-guide" aria-labelledby="gmail-probability-heading">
-                <h3 id="gmail-probability-heading">Illustrative probability matrix</h3>
-                <p id="gmail-probability-help">These are independent sampling rates from the settings shown, not actual message decisions or a guaranteed proportion of messages. Unsaved settings may differ from the server configuration.</p>
-                <div class="gmail-table-scroll" tabindex="0" role="region" aria-label="Illustrative probability rates">
-                  <table aria-describedby="gmail-probability-help">
-                    <caption>Illustration only — no inbox actions or outcomes</caption>
-                    <thead><tr><th scope="col">Action</th><th scope="col">Sampling unit</th><th scope="col">Attempt chance</th><th scope="col">Skip chance</th></tr></thead>
-                    <tbody>
-                      <tr><th scope="row">Click</th><td>Each eligible link in a message</td><td id="gmail-click-attempt">Not loaded</td><td id="gmail-click-skip">Not loaded</td></tr>
-                      <tr><th scope="row">Unsubscribe</th><td>Each eligible link in a message</td><td id="gmail-unsubscribe-attempt">Not loaded</td><td id="gmail-unsubscribe-skip">Not loaded</td></tr>
-                    </tbody>
-                  </table>
-                </div>
-                <p>Click and unsubscribe decisions are made separately for each eligible link. Repeated runs reuse recorded decisions; older message-level unsubscribe decisions prevent repeats. Preview is metadata-only: it does not fetch links, sample actual decisions or execute actions, and it does not establish an AJO open, click or unsubscribe outcome.</p>
-              </section>
-              <section aria-labelledby="gmail-simulation-heading">
-                <h3 id="gmail-simulation-heading">Try the probabilities</h3>
-                <p id="gmail-simulation-help">Inspect up to 10 matching emails using saved settings. Expand an email to see its link labels and hypothetical per-link decisions. Destinations are not shown; no links are visited, mail is not changed and real engagement is not recorded. The sample is temporary and does not reserve future decisions. Google may request approval to read.</p>
-                <button type="button" class="btn" id="gmail-simulate" aria-describedby="gmail-simulation-help" disabled>Sample link decisions</button>
-                <p id="gmail-simulation-status" role="status">No sample run yet.</p>
-                <ul id="gmail-simulation-list" role="list" aria-label="Sample decisions by email"></ul>
-              </section>
-              <details><summary>Fixed schedule window (ignored in automatic mode)</summary>
-              <div class="gmail-grid">
-                <label>Start time <input name="start" type="time" required></label>
-                <label>End time (00:00 means midnight) <input name="end" type="time" required></label>
-              </div>
-              <fieldset class="gmail-days"><legend>Schedule days</legend>
-                <label><input type="checkbox" name="day" value="0"> Sun</label><label><input type="checkbox" name="day" value="1"> Mon</label><label><input type="checkbox" name="day" value="2"> Tue</label><label><input type="checkbox" name="day" value="3"> Wed</label><label><input type="checkbox" name="day" value="4"> Thu</label><label><input type="checkbox" name="day" value="5"> Fri</label><label><input type="checkbox" name="day" value="6"> Sat</label>
-              </fieldset>
-              </details>
-              <div class="gmail-actions"><button type="submit" class="btn">Save configuration</button></div>
-            </fieldset>
-          </form>
-          <div class="gmail-actions">
-            <button type="button" class="btn btn-primary" id="gmail-start" disabled>Start automation</button>
-            <button type="button" class="btn" id="gmail-pause" disabled>Pause automation</button>
-            <button type="button" class="btn" id="gmail-recover" disabled>Recover blocked scheduler</button>
-          </div>
-          <p id="gmail-recovery-status" role="status"></p>
-        </details>
         <section class="gmail-engagement-panel" aria-labelledby="history-heading">
           <div class="gmail-history-heading">
             <div>
-              <p class="gmail-eyebrow">Recorded activity</p>
-              <h2 id="history-heading">Engagement history</h2>
+              <div class="gmail-panel-heading">
+                <h2 id="history-heading">Engagement history</h2>
+                <details class="gmail-info-tip">
+                  <summary aria-label="More about engagement history"><span aria-hidden="true">i</span></summary>
+                  <div class="gmail-info-tip-content">
+                    <p>Recorded engagement attempts and link-decision samples are shown by their latest recorded time. Samples do not execute actions. Older attempts may be missing. Counts cover only available records for the selected month, not all-time activity. Sample decisions are hypothetical; HTTP 2xx responses do not prove an AJO event or completed unsubscribe. Select a date marker for details. Blue indicates upcoming scheduled runs; none are available while scheduling is disabled.</p>
+                  </div>
+                </details>
+              </div>
             </div>
             <div class="gmail-actions">
               <button type="button" class="btn" id="gmail-history-previous" aria-label="Previous month">←</button>
@@ -177,13 +323,10 @@
               <button type="button" class="btn" id="gmail-history-next" aria-label="Next month">→</button>
             </div>
           </div>
-          <p>Recorded engagement attempts and link-decision samples are shown by their latest recorded time. Samples do not execute actions. Older attempts may be missing.</p>
           <p id="gmail-history-status" role="status">Sign in and refresh status to load recorded activity.</p>
           <h3 id="gmail-history-month"></h3>
           <p id="gmail-history-timezone"></p>
           <p id="gmail-history-overview" role="status">Monthly counts are unavailable until history is loaded.</p>
-          <p>These counts cover only the available records for the selected month, not all-time activity. Sample decisions are hypothetical; HTTP 2xx responses do not prove an AJO event or completed unsubscribe.</p>
-          <p>Hover, focus or select a dot for details. Blue indicates upcoming scheduled runs; none are available while scheduling is disabled.</p>
           <div class="gmail-calendar-legend" aria-label="Calendar legend">
             <span><i class="gmail-legend-dot is-complete" aria-hidden="true"></i>Completed</span>
             <span><i class="gmail-legend-dot is-failed" aria-hidden="true"></i>Failed</span>
@@ -191,22 +334,29 @@
             <span><i class="gmail-legend-dot is-upcoming" aria-hidden="true"></i>Upcoming</span>
           </div>
           <div class="gmail-calendar" id="gmail-calendar" aria-labelledby="gmail-history-month"></div>
-          <h3>Attempts this month</h3>
-          <p>Expand an attempt to see recorded subjects, senders and outcomes. These details are stored in the owner-only history, even if an email is later deleted. Older attempts may only have totals. Message bodies and links are not stored in history.</p>
+          <div class="gmail-panel-heading">
+            <h3>Attempts this month</h3>
+            <details class="gmail-info-tip">
+              <summary aria-label="More about attempt details"><span aria-hidden="true">i</span></summary>
+              <div class="gmail-info-tip-content">
+                <p>Expand an attempt to see recorded subjects, senders and outcomes. These details are stored in the owner-only history, even if an email is later deleted. Older attempts may only have totals. Message bodies and links are not stored in history.</p>
+              </div>
+            </details>
+          </div>
           <ol id="gmail-history-list"></ol>
         </section>
-        <section class="gmail-engagement-panel" aria-labelledby="trace-heading">
-          <h2 id="trace-heading">Status and sanitized trace</h2>
+        <details class="gmail-engagement-panel gmail-settings">
+          <summary>Technical trace</summary>
           <p>Only bounded status codes, counts and timestamps are shown; message bodies, URLs and credentials are excluded.</p>
           <ol id="gmail-trace"></ol>
-        </section>
+        </details>
       </main>
     </div>
   </div>
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261224-summary"></script>
+  <script src="gmail-engagement.js?v=20261229-ux"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>

@@ -12,7 +12,7 @@
 
   var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-simulate', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
-  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-schedule-mode-status', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list', 'gmail-summary-status', 'gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last']).forEach(function (id) { el[id] = document.getElementById(id); });
+  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-signin', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-schedule-mode-status', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list', 'gmail-summary-status', 'gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last']).forEach(function (id) { el[id] = document.getElementById(id); });
   var callback = window.gmailEngagementCallback;
   delete window.gmailEngagementCallback;
   var storageKey = 'aepGmailEngagementOAuth';
@@ -25,9 +25,43 @@
   var historyEntries = [], historyLoaded = false, historyMonth = null, historyIncomplete = false, historyError = '', historyRequestId = 0;
   var summaryRequestId = 0;
   var dismissHistoryTooltip = null;
+  function helpTipFromEvent(event) {
+    return event.target && event.target.closest ? event.target.closest('.gmail-info-tip') : null;
+  }
+  function clearHelpTipDismissal(event) {
+    var tip = helpTipFromEvent(event);
+    if (tip) tip.removeAttribute('data-dismissed');
+  }
+  function releaseHelpTip(event) {
+    var tip = helpTipFromEvent(event);
+    if (!tip || (event.relatedTarget && tip.contains(event.relatedTarget))) return;
+    if (!tip.matches(':hover') && !tip.contains(document.activeElement)) tip.removeAttribute('data-dismissed');
+  }
   window.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && dismissHistoryTooltip) dismissHistoryTooltip();
+    if (event.key !== 'Escape') return;
+    if (dismissHistoryTooltip) dismissHistoryTooltip();
+    document.querySelectorAll('.gmail-info-tip[open]').forEach(function (tip) {
+      tip.open = false;
+      tip.setAttribute('data-dismissed', 'true');
+    });
   });
+  window.addEventListener('pointerdown', function (event) {
+    var tip = helpTipFromEvent(event);
+    if (tip) tip.removeAttribute('data-dismissed');
+    document.querySelectorAll('.gmail-info-tip[open]').forEach(function (tip) {
+      if (!tip.contains(event.target)) tip.open = false;
+    });
+  });
+  document.querySelectorAll('.gmail-info-tip').forEach(function (tip) {
+    tip.addEventListener('toggle', function () {
+      if (tip.open) tip.removeAttribute('data-dismissed');
+      else if (tip.matches(':hover') || tip.contains(document.activeElement)) tip.setAttribute('data-dismissed', 'true');
+    });
+  });
+  window.addEventListener('pointerover', clearHelpTipDismissal);
+  window.addEventListener('focusin', clearHelpTipDismissal);
+  window.addEventListener('pointerout', releaseHelpTip);
+  window.addEventListener('focusout', releaseHelpTip);
   var errors = {
     GMAIL_OWNER_REQUIRED: 'A verified, non-anonymous authorized Lab owner sign-in is required.',
     OWNER_REQUIRED: 'A verified, non-anonymous authorized Lab owner sign-in is required.',
@@ -48,6 +82,7 @@
   function setControls() {
     var ready = !!user && available && !busy && !credentialTransitionActive;
     var batchActive = !!batchReviewId;
+    el['gmail-signin'].hidden = !!user || !!verificationUser;
     el['gmail-verify-email'].disabled = !verificationUser || busy;
     el['gmail-refresh'].disabled = !user || busy;
     el['gmail-reconcile-credential'].hidden = !user || !available || !credentialTransitionActive;
@@ -60,10 +95,10 @@
     el['gmail-preview-next'].disabled = !ready || !connected || !mailboxNext || approvalPending || batchActive;
     var canEngage = ready && automationAvailable && connected && !enabled && !blocked && previewReady && !viewingMailboxPage && !approvalPending && !batchActive;
     el['gmail-engagement-availability'].textContent = !available
-      ? 'Link action availability is unknown. Controls are disabled.'
+      ? 'Link-action availability is unknown; controls are disabled.'
       : automationAvailable
-        ? 'Manual and batch processing can visit public HTTPS links and redirects, use saved probabilities and stop on an unconfirmed outcome. An HTTP response does not prove an AJO event or completed unsubscribe.'
-        : 'Manual, batch and scheduled link actions are disabled on this server. Inbox preview and sample decisions remain available when connected.';
+        ? 'Manual and batch link actions are available.'
+        : 'Manual, batch and scheduled link actions are disabled on this server.';
     el['gmail-preview-list'].querySelectorAll('input').forEach(function (input) { input.disabled = !canEngage; });
     el['gmail-engagement-selection'].textContent = selectedEngagement.size + ' selected';
     el['gmail-engage-manual'].disabled = !canEngage || selectedEngagement.size !== 1;
@@ -464,6 +499,7 @@
     automationAvailable = data.automationAvailable === true;
     available = true;
     el['gmail-state'].textContent = (connected ? 'Gmail connected' : 'Gmail disconnected') + ' · Automation ' + (credentialTransitionActive ? 'locked during credential transition; operator reconciliation required if interrupted' : blocked ? 'blocked' : !automationAvailable ? 'disabled on this server' : enabled ? 'enabled' : 'paused');
+    el['gmail-auth-status'].textContent = 'Verified Lab sign-in.';
     var eligible = data.recoveryEligibleAt;
     el['gmail-recovery-status'].textContent = blocked
       ? 'Review any unknown prior actions before recovery. Pausing or recovery cannot cancel an HTTP request already in flight.' +
@@ -1067,7 +1103,7 @@
         : 'A verified, non-anonymous authorized Lab owner sign-in is required.';
       el['gmail-state'].textContent = 'Status unavailable. Controls are disabled.'; setControls(); return;
     }
-    el['gmail-auth-status'].textContent = 'Verified Lab sign-in detected. Server authorization is still required.';
+    el['gmail-auth-status'].textContent = 'Verified Lab sign-in. Checking Gmail access…';
     run(async function () { if (callback) await finishCallback(); else await refresh(); });
   }, function () { authGeneration += 1; historyRequestId++; historyError = ''; user = null; verificationUser = null; el['gmail-verify-email'].hidden = true; available = false; historyEntries = []; historyLoaded = false; historyMonth = null; renderHistory(); clearSummary('Activity summary unavailable.'); clearReview(); clearPreview(); clearSample(); clearBatchSummary(); el['gmail-auth-status'].textContent = 'Could not check Lab sign-in.'; setControls(); });
 })();

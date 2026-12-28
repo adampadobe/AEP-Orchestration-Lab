@@ -33,7 +33,7 @@ class Element {
 }
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function setup({ verified = true, replies = {}, confirm = true, verificationError = false, callback, oauthPending, now } = {}) {
-  const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-simulate', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
+  const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-simulate', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-signin', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
   const inboxIds = ['gmail-schedule-mode-status', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list', 'gmail-summary-status', 'gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last'];
   const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link', 'gmail-search-help', 'gmail-preview-help', 'gmail-mark-read-help', inboxIds).map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
@@ -71,7 +71,7 @@ function setup({ verified = true, replies = {}, confirm = true, verificationErro
   } : Date;
   vm.runInNewContext(script, {
     window, firebase, fetch, URL, Date: TestDate,
-    document: { getElementById: (id) => elements[id], createElement: (tag) => new Element(tag) },
+    document: { getElementById: (id) => elements[id], querySelectorAll: () => [], createElement: (tag) => new Element(tag) },
     sessionStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); } }, location,
   });
   return { elements, calls, storage, location, window, windowListeners, confirmations, authChanged: (value) => authChanged(value), authError: () => authError(), verificationRequests: () => verificationRequests };
@@ -97,6 +97,7 @@ test('top summary displays recorded totals, uncertainty, last run and clears on 
   assert.equal(ui.elements['gmail-summary-processed'].textContent, '2+');
   assert.equal(ui.elements['gmail-summary-responses'].textContent, '7');
   assert.match(ui.elements['gmail-summary-last'].textContent, /Manual · Completed/);
+  assert.equal(ui.elements['gmail-signin'].hidden, true);
   assert.ok(html.indexOf('gmail-summary-heading') < html.indexOf('connection-heading'));
   ui.authChanged(null);
   assert.equal(ui.elements['gmail-summary-processed'].textContent, '—');
@@ -116,6 +117,21 @@ test('top summary fails visibly and never accepts a response after sign-out', as
     processedIncomplete: false, http2xxIncomplete: false, last: null });
   await settle();
   assert.equal(ui.elements['gmail-summary-runs'].textContent, '—');
+});
+
+test('activity summary has its own panel and scheduler controls stay visible outside settings', () => {
+  assert.match(html, /<section class="gmail-engagement-panel gmail-summary" aria-labelledby="gmail-summary-heading">/);
+  assert.match(html, /<details class="gmail-engagement-panel gmail-settings">[\s\S]*?<summary>Automation settings<\/summary>/);
+  assert.match(html, /<\/form>\s*<\/details>\s*<section class="gmail-engagement-panel gmail-scheduler"[\s\S]*?<p id="gmail-state"/);
+  assert.match(html, /id="gmail-start"/);
+  assert.match(html, /id="gmail-pause"/);
+  assert.match(html, /Starting may visit real links or submit unsubscribe requests\./);
+  assert.match(html, /<details class="gmail-info-tip">[\s\S]*?More about automation side effects[\s\S]*?real actions including purchases/);
+  assert.match(html, /aria-label="More about unsubscribe probability"/);
+  assert.match(html, /<summary>Technical trace<\/summary>/);
+  assert.match(css, /\.gmail-info-tip:hover > \.gmail-info-tip-content/);
+  assert.match(css, /\.gmail-info-tip:focus-within > \.gmail-info-tip-content/);
+  assert.match(script, /event\.key !== 'Escape'/);
 });
 function approvalChallenge(approvalId, message = 'Confirm this batch before moving anything to Trash.') {
   return { ok: true, status: 'approval_required', reviewId: 'review', approvalId, inputRequests: {
