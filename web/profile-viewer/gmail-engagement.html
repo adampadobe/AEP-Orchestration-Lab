@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Gmail engagement – AEP Profile Viewer</title>
   <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="gmail-engagement.css?v=20261229-ux">
+  <link rel="stylesheet" href="gmail-engagement.css?v=20261229-metric-cards">
   <link rel="stylesheet" href="home.css?v=canonical-demo-recipes-v1">
   <link rel="stylesheet" href="aep-theme-palettes.css?v=20261122-sidebar">
   <link rel="stylesheet" href="aep-theme.css?v=20260602">
@@ -38,10 +38,26 @@
             </details>
           </div>
           <div class="gmail-summary-grid">
-            <div class="gmail-summary-card"><span>Recorded runs</span><strong id="gmail-summary-runs">—</strong></div>
-            <div class="gmail-summary-card"><span>Emails processed</span><strong id="gmail-summary-processed">—</strong></div>
-            <div class="gmail-summary-card"><span>HTTP 2xx responses</span><strong id="gmail-summary-responses">—</strong></div>
-            <div class="gmail-summary-card"><span>Last run</span><strong id="gmail-summary-last">—</strong></div>
+            <article class="gmail-summary-card" aria-labelledby="gmail-summary-runs-label">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+              <strong id="gmail-summary-runs">—</strong>
+              <h3 id="gmail-summary-runs-label">Recorded runs</h3>
+            </article>
+            <article class="gmail-summary-card" aria-labelledby="gmail-summary-processed-label">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+              <strong id="gmail-summary-processed">—</strong>
+              <h3 id="gmail-summary-processed-label">Emails processed</h3>
+            </article>
+            <article class="gmail-summary-card" aria-labelledby="gmail-summary-responses-label">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.1 0l2.1-2.1a5 5 0 0 0-7.1-7.1L11 4.9"/><path d="M14 11a5 5 0 0 0-7.1 0l-2.1 2.1a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg>
+              <strong id="gmail-summary-responses">—</strong>
+              <h3 id="gmail-summary-responses-label">HTTP 2xx responses</h3>
+            </article>
+            <article class="gmail-summary-card gmail-summary-card--last" aria-labelledby="gmail-summary-last-label">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <strong id="gmail-summary-last">—</strong>
+              <h3 id="gmail-summary-last-label">Last run</h3>
+            </article>
           </div>
         </section>
         <section class="gmail-engagement-panel" aria-labelledby="connection-heading">
