@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 
 import { evaluateDeployPolicy, hasDirtyTrackedFiles } from './predeploy-policy.mjs';
@@ -46,4 +47,12 @@ test('ignores only the build stamps written by an earlier predeploy run', () => 
   assert.equal(hasDirtyTrackedFiles(' M web/version.json\n M web/index.html\n'), true);
   assert.equal(hasDirtyTrackedFiles('M web/version.json\n M functions/version.json'), false);
   assert.equal(hasDirtyTrackedFiles('D  functions/index.js'), true);
+});
+
+test('generated build stamps are ignored and not tracked', () => {
+  const paths = ['web/version.json', 'functions/version.json'];
+  const options = { cwd: new URL('..', import.meta.url), encoding: 'utf8' };
+  assert.equal(execFileSync('git', ['ls-files', '--', ...paths], options).trim(), '');
+  const ignored = execFileSync('git', ['check-ignore', '--no-index', '--', ...paths], options).trim().split('\n');
+  assert.deepEqual(new Set(ignored), new Set(paths));
 });
