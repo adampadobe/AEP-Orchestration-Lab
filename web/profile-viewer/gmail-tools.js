@@ -42,6 +42,7 @@
       description.textContent = tool.description;
       var link = document.createElement('a');
       link.href = destination.href;
+      link.className = 'btn btn-primary';
       link.textContent = 'Open ' + tool.label;
       link.addEventListener('click', function (event) {
         var current = nav.findDestination(tool.href);
