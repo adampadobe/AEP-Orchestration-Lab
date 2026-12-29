@@ -10,6 +10,7 @@ const FIELDS = Object.freeze({
   status: [], history: ['year', 'month'], summary: [], start_oauth: [], finish_oauth: ['code', 'state', 'verifier'],
   disconnect: [], configure: ['config'], preview: [], browse_mailbox: ['pageToken', 'pageRevision'], simulate_preview: [], start: [], pause: [],
   engage_manual: ['messageIds'], engage_batch: ['messageIds'],
+  run_manual: ['settings'], start_background_batch: ['batchCount', 'settings'], stop_background_batch: [],
   reconcile_credential: ['acknowledgeReconciliation'],
   recover: ['acknowledgeUnknownOutcomes'], list_review: ['pageToken'],
   request_trash: ['reviewId', 'messageId'],
@@ -33,6 +34,7 @@ const ERROR_STATUS = Object.freeze({
   GMAIL_SCHEDULER_TRANSITION_UNRESOLVED: 409,
   GMAIL_SCHEDULER_INVALID_CONFIG: 400, GMAIL_SCHEDULER_START_REQUIRED: 409,
   GMAIL_SCHEDULER_INVALID_SELECTION: 400,
+  GMAIL_SCHEDULER_INVALID_BATCH: 400, GMAIL_SCHEDULER_BATCH_ACTIVE: 409,
   GMAIL_SCHEDULER_PAUSE_REQUIRED: 409, GMAIL_SCHEDULER_PREVIEW_REQUIRED: 409,
   GMAIL_SCHEDULER_PREVIEW_STALE: 409, GMAIL_SCHEDULER_ATTENTION_REQUIRED: 409,
   GMAIL_SCHEDULER_START_UNAVAILABLE: 409, GMAIL_SCHEDULER_ACK_REQUIRED: 400,
@@ -72,6 +74,21 @@ function validateBody(body) {
       return Array.isArray(body.messageIds) && body.messageIds.length > 0 &&
         body.messageIds.length <= 50 && (body.action !== 'engage_manual' || body.messageIds.length === 1) &&
         body.messageIds.every(id) && new Set(body.messageIds).size === body.messageIds.length;
+    case 'run_manual':
+    case 'start_background_batch': {
+      const settings = body.settings;
+      const fields = ['queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'markAsRead', 'trashAfterEngagement'];
+      if (body.action === 'run_manual') fields.push('maxMessages');
+      if (!keys(settings, fields) || fields.some((field) => !Object.hasOwn(settings, field))) return false;
+      if (!Number.isInteger(settings.queryWindowHours) || settings.queryWindowHours < 0 ||
+          settings.queryWindowHours > 720 ||
+          [settings.clickProbability, settings.unsubscribeProbability].some((value) =>
+            typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) ||
+          typeof settings.markAsRead !== 'boolean' || typeof settings.trashAfterEngagement !== 'boolean') return false;
+      return body.action === 'run_manual'
+        ? Number.isInteger(settings.maxMessages) && settings.maxMessages >= 1 && settings.maxMessages <= 20
+        : [1, 5, 10, 20, 50, 100].includes(body.batchCount);
+    }
     case 'recover':
       return body.acknowledgeUnknownOutcomes === true;
     case 'reconcile_credential':
@@ -214,6 +231,21 @@ function safeSchedule(state) {
   if (!object(state) || !object(state.config) || typeof state.blocked !== 'boolean' || typeof state.previewReady !== 'boolean') invalidResult();
   const config = validateGmailSchedulerConfig(state.config);
   const safe = { config, blocked: state.blocked, previewReady: state.previewReady };
+  if (state.backgroundJob != null) {
+    const job = state.backgroundJob;
+    if (!object(job) || !['running', 'completed', 'stopped', 'failed'].includes(job.status) ||
+        ![1, 5, 10, 20, 50, 100].includes(job.requestedBatches) ||
+        !Number.isInteger(job.completedBatches) || job.completedBatches < 0 || job.completedBatches > job.requestedBatches ||
+        !Number.isInteger(job.processedMessages) || job.processedMessages < 0 || job.processedMessages > 1500 ||
+        typeof job.nextRunAt !== 'string' || !Number.isFinite(Date.parse(job.nextRunAt))) invalidResult();
+    safe.backgroundJob = { status: job.status, requestedBatches: job.requestedBatches,
+      completedBatches: job.completedBatches, processedMessages: job.processedMessages, nextRunAt: job.nextRunAt };
+    if (['mailbox_exhausted', 'user_stopped', 'credential_changed', 'owner_unavailable', 'automation_disabled',
+      'interrupted', 'approval_required', 'list_failed',
+      'incomplete', 'http_non_2xx', 'http_redirect', 'policy_denied', 'unknown', 'internal_error'].includes(job.reason)) {
+      safe.backgroundJob.reason = job.reason;
+    }
+  } else safe.backgroundJob = null;
   if (typeof state.automationAvailable === 'boolean') safe.automationAvailable = state.automationAvailable;
   if (typeof state.credentialTransitionActive === 'boolean') safe.credentialTransitionActive = state.credentialTransitionActive;
   if (state.recoveryEligibleAt != null) {
@@ -572,6 +604,60 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           if ((await call(scheduler, 'start', ownerId))?.status !== 'started') invalidResult();
           result = { status: 'started' };
           break;
+        case 'start_background_batch': {
+          const binding = await account();
+          const state = await call(scheduler, 'getConfig', ownerId);
+          if (state?.automationAvailable === false) fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED');
+          const jobConfig = validateGmailSchedulerConfig({
+            ...state.config, ...body.settings, enabled: false, maxMessages: 15, delayMs: 0,
+          });
+          const started = await call(scheduler, 'startBackground', ownerId, binding.accountId, jobConfig, body.batchCount);
+          if (started?.status !== 'started') invalidResult();
+          result = { status: 'started' };
+          break;
+        }
+        case 'stop_background_batch': {
+          const stopped = await call(scheduler, 'stopBackground', ownerId);
+          if (!['stopped', 'not_running'].includes(stopped?.status)) invalidResult();
+          result = { status: stopped.status };
+          break;
+        }
+        case 'run_manual': {
+          const binding = await account();
+          const state = await call(scheduler, 'getConfig', ownerId);
+          if (state?.automationAvailable === false) fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED');
+          const snapshot = await call(scheduler, 'beginPreview', ownerId);
+          const settings = validateGmailSchedulerConfig({ ...snapshot.config, ...body.settings, enabled: false });
+          const list = await call(actions, 'listMessages', { ...binding, queryWindowHours: settings.queryWindowHours,
+            maxMessages: settings.maxMessages, searchQuery: settings.searchQuery, inboxOnly: true });
+          if (list?.status === 'approval_required') {
+            result = { status: 'approval_required', counts: { examined: 0, http_2xx: 0, unsupported: 0, duplicate: 0, skipped: 0 } };
+            break;
+          }
+          if (list?.status !== 'complete' || typeof list.incomplete !== 'boolean') invalidResult();
+          if (list.incomplete) {
+            result = { status: 'incomplete', counts: { examined: 0, http_2xx: 0, unsupported: 0, duplicate: 0, skipped: 0 } };
+            break;
+          }
+          const ids = messages(list.messages, settings.maxMessages).map((message) => message.id);
+          if (!ids.length) {
+            result = { status: 'no_messages', counts: { examined: 0, http_2xx: 0, unsupported: 0, duplicate: 0, skipped: 0 } };
+            break;
+          }
+          const outcome = await call(immediate, 'run', { ...binding, runType: 'manual', messageIds: ids,
+            settings: { ...body.settings, delayMs: 0 }, expectedRevision: snapshot.revision });
+          if (!object(outcome) || !['completed', 'stopped', 'selection_changed', 'preview_required', 'pause_required',
+            'busy', 'attention_required', 'credential_transition', 'approval_required', 'list_failed', 'incomplete',
+            'http_non_2xx', 'http_redirect', 'policy_denied', 'unknown', 'internal_error'].includes(outcome.status) ||
+            !object(outcome.counts)) invalidResult();
+          const counts = {};
+          for (const key of ['examined', 'http_2xx', 'unsupported', 'duplicate', 'skipped']) {
+            if (!Number.isSafeInteger(outcome.counts[key]) || outcome.counts[key] < 0) invalidResult();
+            counts[key] = outcome.counts[key];
+          }
+          result = { status: outcome.status, counts };
+          break;
+        }
         case 'engage_manual':
         case 'engage_batch': {
           const outcome = await call(immediate, 'run', {

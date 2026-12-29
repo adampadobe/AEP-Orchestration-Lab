@@ -41,27 +41,35 @@ function createGmailEngagementExecution({ ownerId, verifyOwner, getAccountBindin
     try { verified = await verifyOwner(ownerId); }
     catch {
       await scheduler.invalidatePreview(ownerId);
+      await scheduler.stopBackground(ownerId, 'owner_unavailable');
       throw fail('GMAIL_DISPATCH_OWNER_UNAVAILABLE');
     }
     if (verified !== true) {
       await scheduler.invalidatePreview(ownerId);
+      await scheduler.stopBackground(ownerId, 'owner_unavailable');
       throw fail('GMAIL_OWNER_REQUIRED');
     }
     const state = await scheduler.getConfig(ownerId);
-    if (!state.config.enabled) return { status: 'paused' };
+    const job = state.backgroundJob;
+    if (!state.config.enabled && job?.status !== 'running') return { status: 'paused' };
     let accountId;
     try { accountId = await getAccountBinding(ownerId); }
     catch {
       await scheduler.invalidatePreview(ownerId);
+      await scheduler.stopBackground(ownerId, 'credential_changed');
       throw fail('GMAIL_DISPATCH_ACCOUNT_UNAVAILABLE');
     }
     if (typeof accountId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(accountId)) {
       await scheduler.invalidatePreview(ownerId);
+      await scheduler.stopBackground(ownerId, 'credential_changed');
       throw fail('GMAIL_REVIEW_EXPIRED');
     }
     const boundActions = Object.fromEntries(['listMessages', 'candidates', 'execute', 'markAsRead', 'trashProcessed'].map((name) =>
       [name, (input) => actions[name]({ ...input, accountId })]));
-    return createGmailScheduler({ ...options, actions: boundActions }).run(ownerId);
+    const currentTime = clock ? clock().getTime() : Date.now();
+    const jobDue = job?.status === 'running' && Date.parse(job.nextRunAt) <= currentTime;
+    if (!jobDue && !state.config.enabled) return { status: 'backoff' };
+    return createGmailScheduler({ ...options, actions: boundActions }).run(ownerId, jobDue ? accountId : undefined);
   }
 
   return { scheduler: routeScheduler, immediate, dispatch };

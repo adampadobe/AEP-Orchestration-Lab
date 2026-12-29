@@ -103,6 +103,24 @@ test('selects individually matched mailbox messages in the configured time windo
   assert.equal(f.links.length, 0);
 });
 
+test('background listing skips processed identifiers across pages without rereading them', async () => {
+  const processed = Array.from({ length: 100 }, (_, index) => `old_${index}`);
+  const f = fixture([
+    { messages: processed.map((messageId) => ({ id: messageId })), nextPageToken: 'next' },
+    { messages: [{ id: 'archived' }, { id: 'inbox' }] },
+    complete({ id: 'archived', date: '2026-12-01T09:00:00Z', labelIds: [] }),
+    complete({ id: 'inbox', date: '2026-12-01T09:00:00Z', labelIds: ['INBOX'] }),
+  ]);
+  const result = await f.service.listMessages({ ownerId: 'owner', queryWindowHours: 720, maxMessages: 15,
+    excludeMessageHashes: processed.map(id), inboxOnly: true });
+  assert.deepEqual(result.messages.map((message) => message.id), ['inbox']);
+  assert.equal(result.incomplete, false);
+  assert.equal(f.calls.filter((call) => call.name === 'get_message').length, 2);
+  assert.equal(f.calls[0].args.pageSize, 100);
+  assert.equal(f.calls[1].args.pageToken, 'next');
+  assert.deepEqual(f.links, []);
+});
+
 test('passes the configured search unchanged and includes archived old mail when lookback is zero', async () => {
   const f = fixture([
     { messages: [{ id: 'm' }] },

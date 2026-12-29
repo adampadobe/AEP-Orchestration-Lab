@@ -167,9 +167,10 @@ function createGmailMcpClient({ getAccessToken, fetchImpl = fetch }) {
     return message.result;
   }
 
-  async function searchMessages({ query, pageToken, pageSize }) {
+  async function searchMessages({ query, pageToken, pageSize, inboxOnly = false }) {
     if (typeof query !== 'string' || query.length > 1024 ||
         !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
+        typeof inboxOnly !== 'boolean' ||
         (pageToken !== undefined && (typeof pageToken !== 'string' || !pageToken || pageToken.length > 4096))) {
       throw failure('GMAIL_SEARCH_INVALID_REQUEST', 'Invalid Gmail search request.');
     }
@@ -180,6 +181,7 @@ function createGmailMcpClient({ getAccessToken, fetchImpl = fetch }) {
     const url = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages');
     url.searchParams.set('maxResults', String(pageSize));
     if (query) url.searchParams.set('q', query);
+    if (inboxOnly) url.searchParams.set('labelIds', 'INBOX');
     if (pageToken) url.searchParams.set('pageToken', pageToken);
     const response = await fetchImpl(url.toString(), {
       method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },

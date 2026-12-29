@@ -5,7 +5,7 @@ click and unsubscribe links manually, in batches, or on a schedule. Disconnect
 and Google revocation remain disabled. Existing Google grants are not revoked
 by the Lab.
 
-The simulator must start paused and requires a fresh preview before starting.
+The scheduler must start paused and requires a fresh preview before starting.
 During a rolling deployment, an older server that does not return a schedule
 mode accepts fixed-window settings only. The UI disables automatic mode and
 omits the unsupported field when saving; this does not enable scheduling.
@@ -34,7 +34,8 @@ button browses later pages read-only; refresh the original preview before select
 messages for engagement. A configuration change invalidates the page cursor.
 Zero hours means no lookback limit. Gmail API access must be enabled for the existing
 Google project; access and invalid-query errors are reported without exposing
-the query or credentials. Existing saved lookback values are preserved.
+the query or credentials. Lookback supports up to 720 hours (30 days). Existing
+saved lookback values are preserved.
 
 Link inspection and execution apply to inbox messages from any sender. Other
 previewed messages may therefore be unsupported in a sample. During a rolling
@@ -88,8 +89,34 @@ consent. URLs and personalized query values are not stored in history or logs.
 
 The Firebase scheduled dispatcher checks for work every minute. An enabled
 schedule from an older runtime is paused on its first scheduled claim until a
-fresh preview and explicit start record the activation. Manual and batch
-execution also require a fresh preview and explicit confirmation.
+fresh preview and explicit start record the activation. Selected-message and
+configured manual runs also require a fresh preview and explicit confirmation.
+
+**Manual and background runs** have independent per-run click and unsubscribe
+probabilities, a 0–30 day lookback (zero means all time), and opt-in read and
+Trash actions. A manual run processes up to 20 matching inbox messages and
+requires the schedule to be paused and a fresh preview. These controls reuse the
+saved Gmail search filter but do not change scheduled settings. They do not use
+the schedule's between-action delay.
+
+A confirmed background job runs 1, 5, 10, 20, 50, or 100 batches of up to 15
+messages, at least five minutes apart. Its state is stored on the server and
+the existing per-minute dispatcher continues it when the browser is closed.
+Scheduled runs can execute between batches; both share the same transactional
+lease and action ledger. A batch that is due takes priority. Each batch searches
+the current inbox again and excludes hashes of messages already processed by
+that job, including when Trash is off. Newly arriving matching mail can be
+included. The search is bounded; incomplete listing, unknown results, approval
+requests, changed credentials, and interruptions stop the job instead of
+automatically retrying. An empty result ends the job early. The status shows
+completed batches and processed messages; stopping prevents new actions but
+cannot cancel one already in flight. Inspect Gmail and run history before
+recovering from an uncertain outcome. Job settings and hashes are retained in
+owner-scoped server state until a later job replaces them; history does not
+contain message IDs. No job starts merely by saving settings or deploying.
+The separate read-message Trash review is disabled in this page while a job is
+running, but its review lock is not shared with the scheduler. Do not start a
+Trash review in another tab or session while background batches are running.
 
 The optional **Sample link decisions** control reads full content for up to
 10 matching messages and samples each eligible link using the saved

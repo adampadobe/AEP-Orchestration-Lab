@@ -20,6 +20,7 @@ class Element {
   replaceChildren(...children) { this.children = children; }
   setAttribute(name, value) { this[name] = value; }
   focus() { this.focused = true; }
+  reportValidity() { return true; }
   addEventListener(type, fn) { this.listeners[type] = fn; }
   querySelectorAll(selector) {
     const all = this.children.flatMap((child) => [child, ...child.querySelectorAll(selector)]);
@@ -35,9 +36,16 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 function setup({ verified = true, replies = {}, confirm = true, verificationError = false, callback, oauthPending, now } = {}) {
   const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-simulate', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-signin', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
   const inboxIds = ['gmail-schedule-mode-status', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list', 'gmail-summary-status', 'gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last'];
-  const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link', 'gmail-search-help', 'gmail-preview-help', 'gmail-mark-read-help', 'gmail-trash-after-help', inboxIds).map((id) => [id, new Element()]));
+  const elements = Object.fromEntries(ids.concat('gmail-run-form', 'gmail-run-fields', 'gmail-run-manual', 'gmail-run-background',
+    'gmail-stop-background', 'gmail-background-status', 'gmail-diagnostics-link', 'gmail-search-help', 'gmail-preview-help',
+    'gmail-mark-read-help', 'gmail-trash-after-help', inboxIds).map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
   form.elements = Object.fromEntries(['scheduleMode', 'searchQuery', 'markAsRead', 'trashAfterEngagement', 'timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
+  elements['gmail-run-form'].elements = Object.fromEntries(
+    ['maxMessages', 'lookbackDays', 'clickProbability', 'unsubscribeProbability', 'markAsRead', 'trashAfterEngagement', 'batchCount']
+      .map((name) => [name, new Element('input')]));
+  for (const [name, value] of Object.entries({ maxMessages: '5', lookbackDays: '7', clickProbability: '0',
+    unsubscribeProbability: '0', batchCount: '1' })) elements['gmail-run-form'].elements[name].value = value;
   for (let i = 0; i < 7; i++) { const day = new Element('input'); day.name = 'day'; day.value = String(i); form.appendChild(day); }
   let verificationRequests = 0;
   const user = { emailVerified: verified, isAnonymous: false, getIdToken: async () => 'firebase-token',
@@ -62,9 +70,10 @@ function setup({ verified = true, replies = {}, confirm = true, verificationErro
     return { ok: reply.httpStatus ? reply.httpStatus < 400 : true, status: reply.httpStatus || 200, json: async () => reply };
   };
   const windowListeners = {};
+  let interval;
   const confirmations = [];
   const window = { firebase, firebaseDatabaseConfig: {}, confirm: (message) => { confirmations.push(message); return confirm; }, gmailEngagementCallback: callback,
-    addEventListener(type, fn) { windowListeners[type] = fn; } };
+    addEventListener(type, fn) { windowListeners[type] = fn; }, setInterval(fn) { interval = fn; } };
   const TestDate = now ? class extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
     static now() { return new Date(now).getTime(); }
@@ -74,7 +83,7 @@ function setup({ verified = true, replies = {}, confirm = true, verificationErro
     document: { getElementById: (id) => elements[id], querySelectorAll: () => [], createElement: (tag) => new Element(tag) },
     sessionStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); } }, location,
   });
-  return { elements, calls, storage, location, window, windowListeners, confirmations, authChanged: (value) => authChanged(value), authError: () => authError(), verificationRequests: () => verificationRequests };
+  return { elements, calls, storage, location, window, windowListeners, confirmations, poll: () => interval(), authChanged: (value) => authChanged(value), authError: () => authError(), verificationRequests: () => verificationRequests };
 }
 function descendants(element) { return element.children.flatMap((child) => [child, ...descendants(child)]); }
 function chooseMessage(ui, id, checked = true) {
@@ -87,6 +96,83 @@ function chooseAll(ui, checked = true) {
   const input = ui.elements['gmail-select-all']; input.checked = checked; input.fire('change');
 }
 function elementText(element) { return [element.textContent, ...element.children.map(elementText)].join(' '); }
+
+test('background controls require confirmation and use independent opt-in settings', async () => {
+  let job = null;
+  const ui = setup({ replies: {
+    status: () => ({ ok: true, connected: true, config, previewReady: true, automationAvailable: true, backgroundJob: job }),
+    start_background_batch: () => {
+      job = { status: 'running', requestedBatches: 5, completedBatches: 0,
+        processedMessages: 0, nextRunAt: '2026-12-07T12:00:00.000Z' };
+      return { ok: true, status: 'started' };
+    },
+    stop_background_batch: () => { job = { ...job, status: 'stopped' }; return { ok: true, status: 'stopped' }; },
+  } });
+  await settle();
+  const form = ui.elements['gmail-run-form'];
+  form.elements.batchCount.value = '5';
+  form.elements.lookbackDays.value = '30';
+  form.elements.clickProbability.value = '80';
+  form.elements.unsubscribeProbability.value = '10';
+  ui.elements['gmail-run-background'].fire();
+  await settle();
+  const request = ui.calls.find((call) => call.body.action === 'start_background_batch');
+  assert.equal(request.body.batchCount, 5);
+  assert.deepEqual(JSON.parse(JSON.stringify(request.body.settings)), {
+    queryWindowHours: 720, clickProbability: 0.8, unsubscribeProbability: 0.1,
+    markAsRead: false, trashAfterEngagement: false,
+  });
+  assert.match(ui.confirmations[0], /continue when this page closes/i);
+  assert.match(ui.elements['gmail-background-status'].textContent, /Running.*0 of 5 batches/);
+  ui.elements['gmail-stop-background'].fire();
+  await settle();
+  assert.match(ui.confirmations[1], /already in flight cannot be cancelled/i);
+  assert.match(ui.elements['gmail-background-status'].textContent, /Stopped/);
+
+  const denied = setup({ confirm: false, replies: {
+    status: { ok: true, connected: true, config, previewReady: true, automationAvailable: true, backgroundJob: null },
+  } });
+  await settle();
+  denied.elements['gmail-run-background'].fire();
+  await settle();
+  assert.equal(denied.calls.some((call) => call.body.action === 'start_background_batch'), false);
+});
+
+test('background polling updates blocked controls without overwriting edited settings', async () => {
+  let blocked = false;
+  const job = { status: 'running', requestedBatches: 5, completedBatches: 0,
+    processedMessages: 0, nextRunAt: '2026-12-07T12:00:00.000Z' };
+  const ui = setup({ replies: {
+    status: () => ({ ok: true, connected: true, config, blocked, previewReady: !blocked,
+      automationAvailable: true, backgroundJob: blocked ? { ...job, status: 'failed', reason: 'unknown' } : job }),
+  } });
+  await settle();
+  ui.elements['gmail-config'].elements.maxMessages.value = '42';
+  blocked = true;
+  ui.poll();
+  await settle();
+  assert.match(ui.elements['gmail-state'].textContent, /blocked/);
+  assert.equal(ui.elements['gmail-start'].disabled, true);
+  assert.equal(ui.elements['gmail-recover'].disabled, false);
+  assert.equal(ui.elements['gmail-config'].elements.maxMessages.value, '42');
+});
+
+test('manual count and lookback are sent without changing scheduled configuration', async () => {
+  const ui = setup({ replies: {
+    status: { ok: true, connected: true, config, previewReady: true, automationAvailable: true, backgroundJob: null },
+    run_manual: { ok: true, status: 'completed', counts: { http_2xx: 2 } },
+  } });
+  await settle();
+  ui.elements['gmail-run-form'].elements.maxMessages.value = '20';
+  ui.elements['gmail-run-form'].elements.lookbackDays.value = '30';
+  ui.elements['gmail-run-form'].fire('submit');
+  await settle();
+  const call = ui.calls.find((item) => item.body.action === 'run_manual');
+  assert.equal(call.body.settings.maxMessages, 20);
+  assert.equal(call.body.settings.queryWindowHours, 720);
+  assert.equal(call.body.settings.trashAfterEngagement, false);
+  assert.equal(ui.calls.some((item) => item.body.action === 'configure'), false);
+});
 
 test('top summary displays recorded totals, uncertainty, last run and clears on sign-out', async () => {
   const ui = setup({ replies: { summary: { ok: true, runs: 3, processed: 2, http2xx: 7, incomplete: false,

@@ -81,6 +81,8 @@ function harness(overrides = {}) {
         if (!state.previewReady) throw error('GMAIL_SCHEDULER_PREVIEW_REQUIRED');
         state.config.enabled = true; state.previewReady = false; return { status: 'started', token: SECRET };
       }),
+      startBackground: record('schedule.startBackground', () => ({ status: 'started' })),
+      stopBackground: record('schedule.stopBackground', () => ({ status: 'stopped' })),
       beginCredentialTransition: record('schedule.transition.begin', () => {
         if (state.gate) throw error('GMAIL_SCHEDULER_CREDENTIAL_TRANSITION');
         state.gate = 'private-transition-id'; state.previewReady = false; state.config.enabled = false;
@@ -179,6 +181,33 @@ test('status projects only safe fields; verifies revocation and never starts or 
   assert.deepEqual(h.calls.map((c) => c[0]), ['verify', 'credential.status', 'schedule.get']);
   assert.deepEqual(h.calls[0], ['verify', SECRET, true]);
   assert.equal(JSON.stringify([res.body, h.logs]).includes(SECRET), false);
+});
+
+test('manual and background run settings stay separate from the scheduled configuration', async () => {
+  const h = harness();
+  const settings = { queryWindowHours: 720, clickProbability: 0.8, unsubscribeProbability: 0.1,
+    markAsRead: false, trashAfterEngagement: false };
+  const manual = await h.request('run_manual', { settings: { ...settings, maxMessages: 20 } });
+  assert.equal(manual.httpStatus, 200);
+  assert.equal(manual.body.status, 'completed');
+  const manualInput = h.calls.find((call) => call[0] === 'immediate.run')[1];
+  assert.equal(manualInput.expectedRevision, 7);
+  assert.equal(manualInput.settings.maxMessages, 20);
+  assert.equal(manualInput.settings.queryWindowHours, 720);
+  assert.equal(manualInput.settings.trashAfterEngagement, false);
+  assert.equal(h.calls.some((call) => call[0] === 'schedule.save'), false);
+
+  const batch = await h.request('start_background_batch', { settings, batchCount: 5 });
+  assert.equal(batch.body.status, 'started');
+  const args = h.calls.find((call) => call[0] === 'schedule.startBackground');
+  assert.equal(args[2], ACCOUNT_BINDING);
+  assert.equal(args[3].maxMessages, 15);
+  assert.equal(args[3].trashAfterEngagement, false);
+  assert.equal(args[4], 5);
+  assert.equal((await h.request('stop_background_batch')).body.status, 'stopped');
+  safeFailure(await h.request('start_background_batch', { settings, batchCount: 2 }), 400, 'INVALID_REQUEST');
+  safeFailure(await h.request('run_manual', { settings: { ...settings, maxMessages: 21 } }), 400, 'INVALID_REQUEST');
+  safeFailure(await h.request('run_manual', { settings: { ...settings, maxMessages: 5, extra: true } }), 400, 'INVALID_REQUEST');
 });
 
 test('status exposes only allowlisted run outcomes and aggregate counts', async () => {

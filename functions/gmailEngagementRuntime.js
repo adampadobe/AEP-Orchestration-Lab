@@ -160,9 +160,11 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
     } catch {
       // If this write fails, propagate the failure; never report a successful pause.
       await scheduler.invalidatePreview(c.ownerUid);
+      await scheduler.stopBackground(c.ownerUid, 'owner_unavailable');
       throw fail('GMAIL_OWNER_REQUIRED');
     }
     await scheduler.invalidatePreview(c.ownerUid);
+    await scheduler.stopBackground(c.ownerUid, 'automation_disabled');
     return { status: 'automation_disabled' };
   }
 
