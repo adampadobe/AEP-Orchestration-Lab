@@ -242,13 +242,13 @@ test('history projects bounded message details and removes links and private ext
   h.deps.scheduler.getHistory = h.record('schedule.history', () => ({
     entries: [{ at: '2026-12-07T12:00:00.000Z', event: 'run', runType: 'scheduled', status: 'completed',
       messages: [{ subject: 'Offer https://example.test/?secret=1', sender: 'sender@example.test',
-        status: 'completed', click2xx: 1, unsubscribe2xx: 0, skipped: 2, duplicate: 0, unsupported: 0,
+        status: 'completed', click2xx: 1, unsubscribe2xx: 0, skipped: 2, duplicate: 0, unsupported: 0, trashStatus: 'trashed',
         id: SECRET, body: SECRET }] }], incomplete: false,
   }));
   const res = await h.request('history');
   assert.equal(res.httpStatus, 200);
   assert.deepEqual(res.body.entries[0].messages, [{ subject: 'Offer [link omitted]', sender: 'sender@example.test',
-    status: 'completed', click2xx: 1, unsubscribe2xx: 0, skipped: 2, duplicate: 0, unsupported: 0 }]);
+    status: 'completed', click2xx: 1, unsubscribe2xx: 0, skipped: 2, duplicate: 0, unsupported: 0, trashStatus: 'trashed' }]);
   assert.doesNotMatch(JSON.stringify(res.body), /secret=1|sensitive-refresh/);
   h.deps.scheduler.getHistory = async () => ({ entries: [{ at: '2026-12-07T12:00:00.000Z', event: 'run',
     runType: 'scheduled', status: 'completed', messages: Array(51).fill({}) }], incomplete: false });
@@ -282,8 +282,9 @@ test('history exposes a stopped redirect as an observation without destination d
 
 test('sample returns URL-free per-link outcomes from independent probabilities without executing', async () => {
   const h = harness();
-  h.state.config = { ...DEFAULT_CONFIG, clickProbability: 0, unsubscribeProbability: 1, markAsRead: true };
+  h.state.config = { ...DEFAULT_CONFIG, clickProbability: 0, unsubscribeProbability: 1, markAsRead: true, trashAfterEngagement: true };
   h.deps.actions.markAsRead = h.record('actions.markAsRead', () => { throw new Error('must not mutate'); });
+  h.deps.actions.trashProcessed = h.record('actions.trashProcessed', () => { throw new Error('must not mutate'); });
   h.deps.actions.candidates = h.record('actions.candidates', () => ({ status: 'complete', links: [
     { kind: 'click', id: 'a'.repeat(64), label: 'Read more', url: 'https://private.example/landing?token=secret' },
     { kind: 'click', id: 'b'.repeat(64), label: 'View offer' },
@@ -305,6 +306,7 @@ test('sample returns URL-free per-link outcomes from independent probabilities w
   assert.equal(res.body.status, 'complete');
   assert.equal(h.calls.some((item) => item[0] === 'actions.execute'), false);
   assert.equal(h.calls.some((item) => item[0] === 'actions.markAsRead'), false);
+  assert.equal(h.calls.some((item) => item[0] === 'actions.trashProcessed'), false);
   assert.equal(h.calls.some((item) => item[0] === 'schedule.mark'), false);
   assert.equal(h.calls.find((item) => item[0] === 'schedule.recordSample')[2], 'complete');
   assert.doesNotMatch(JSON.stringify(h.calls.find((item) => item[0] === 'schedule.recordSample')),
@@ -439,10 +441,13 @@ test('configure enforces paused, bounded configuration and cannot enable automat
 test('preview uses trusted owner/config, surfaces incomplete and gates start on complete preview', async () => {
   const h = harness();
   h.state.config.markAsRead = true;
+  h.state.config.trashAfterEngagement = true;
   h.deps.actions.markAsRead = h.record('actions.markAsRead', () => { throw new Error('must not mutate'); });
+  h.deps.actions.trashProcessed = h.record('actions.trashProcessed', () => { throw new Error('must not mutate'); });
   safeFailure(await h.request('start'), 409, 'GMAIL_SCHEDULER_PREVIEW_REQUIRED');
   const preview = await h.request('preview');
   assert.equal(h.calls.some((item) => item[0] === 'actions.markAsRead'), false);
+  assert.equal(h.calls.some((item) => item[0] === 'actions.trashProcessed'), false);
   assert.equal(preview.body.incomplete, false); assert.equal(preview.body.previewReady, true);
   assert.equal(JSON.stringify(preview.body).includes(SECRET), false);
   assert.deepEqual(h.calls.find((c) => c[0] === 'actions.list')[1], {

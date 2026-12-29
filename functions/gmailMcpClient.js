@@ -234,7 +234,31 @@ function createGmailMcpClient({ getAccessToken, fetchImpl = fetch }) {
       subject: header('subject'), sender: header('from') };
   }
 
-  return { callTool, searchMessages, getDraftMetadata };
+  async function trashMessage(messageId) {
+    if (typeof messageId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(messageId)) {
+      throw failure('GMAIL_TRASH_INVALID_REQUEST', 'Invalid Gmail message ID.');
+    }
+    const token = await getAccessToken();
+    if (typeof token !== 'string' || !token.trim()) {
+      throw failure('GMAIL_MCP_AUTH_REQUIRED', 'Gmail authorization is required.');
+    }
+    const response = await fetchImpl(
+      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}/trash`,
+      { method: 'POST', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        redirect: 'error', signal: AbortSignal.timeout(30000) });
+    if (!response.ok) {
+      throw Object.assign(failure('GMAIL_TRASH_HTTP_ERROR', 'Gmail could not move the message to Trash.'),
+        { status: response.status });
+    }
+    const message = parseResponse(await readResponse(response), response.headers.get('content-type') || '');
+    if (!message || message.id !== messageId || !Array.isArray(message.labelIds) ||
+        message.labelIds.some((label) => typeof label !== 'string') || !message.labelIds.includes('TRASH')) {
+      throw failure('GMAIL_TRASH_INVALID_RESPONSE', 'Gmail did not confirm the message was moved to Trash.');
+    }
+    return { status: 'complete' };
+  }
+
+  return { callTool, searchMessages, getDraftMetadata, trashMessage };
 }
 
 module.exports = { createGmailMcpClient };

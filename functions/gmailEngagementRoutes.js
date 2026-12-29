@@ -268,6 +268,10 @@ function safeHistory(result) {
             if (!Number.isSafeInteger(message[key]) || message[key] < 0 || message[key] > 50) invalidResult();
             item[key] = message[key];
           }
+          if (message.trashStatus !== undefined) {
+            if (!['trashed', 'previously_recorded'].includes(message.trashStatus)) invalidResult();
+            item.trashStatus = message.trashStatus;
+          }
           return item;
         });
       }
