@@ -68,6 +68,32 @@ test('draft metadata rejects malformed results and surfaces request failures', a
     error.code === 'GMAIL_SEARCH_HTTP_ERROR' && error.status === 403 && !error.message.includes('private'));
 });
 
+test('moves a message to Trash via Gmail REST only when the returned message confirms it', async () => {
+  const { client, requests } = fixture([Response.json({ id: 'm1', labelIds: ['TRASH'] })]);
+  assert.deepEqual(await client.trashMessage('m1'), { status: 'complete' });
+  assert.equal(requests[0].url, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/m1/trash');
+  assert.equal(requests[0].options.method, 'POST');
+  assert.equal(requests[0].options.headers.Authorization, 'Bearer test-token');
+  assert.equal(requests[0].options.redirect, 'error');
+  assert.equal(requests[0].options.body, undefined);
+});
+
+test('rejects invalid IDs, failed requests and unconfirmed Trash responses', async () => {
+  const { client, requests } = fixture([
+    new Response('private response', { status: 403 }),
+    Response.json({ id: 'other', labelIds: ['TRASH'] }),
+    Response.json({ id: 'm', labelIds: ['INBOX'] }),
+    new Response('not json'),
+  ]);
+  await assert.rejects(client.trashMessage('../m'), { code: 'GMAIL_TRASH_INVALID_REQUEST' });
+  assert.equal(requests.length, 0);
+  await assert.rejects(client.trashMessage('m'), (err) =>
+    err.code === 'GMAIL_TRASH_HTTP_ERROR' && err.status === 403 && !err.message.includes('private'));
+  await assert.rejects(client.trashMessage('m'), { code: 'GMAIL_TRASH_INVALID_RESPONSE' });
+  await assert.rejects(client.trashMessage('m'), { code: 'GMAIL_TRASH_INVALID_RESPONSE' });
+  await assert.rejects(client.trashMessage('m'), { code: 'GMAIL_MCP_INVALID_RESPONSE' });
+});
+
 function reply(result, contentType = 'application/json') {
   const message = JSON.stringify({ jsonrpc: '2.0', id: 1, result });
   return new Response(contentType === 'text/event-stream' ? `data: ${message}\n\n` : message, {

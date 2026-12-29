@@ -59,7 +59,7 @@ function createGmailEngagementExecution({ ownerId, verifyOwner, getAccountBindin
       await scheduler.invalidatePreview(ownerId);
       throw fail('GMAIL_REVIEW_EXPIRED');
     }
-    const boundActions = Object.fromEntries(['listMessages', 'candidates', 'execute', 'markAsRead'].map((name) =>
+    const boundActions = Object.fromEntries(['listMessages', 'candidates', 'execute', 'markAsRead', 'trashProcessed'].map((name) =>
       [name, (input) => actions[name]({ ...input, accountId })]));
     return createGmailScheduler({ ...options, actions: boundActions }).run(ownerId);
   }

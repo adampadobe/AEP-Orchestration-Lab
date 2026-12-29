@@ -194,7 +194,23 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     return { status: confirmed ? 'complete' : 'unknown' };
   }
 
-  return { listMessages, candidates, execute, markAsRead };
+  async function trashProcessed({ ownerId, accountId, messageId }) {
+    if (typeof ownerId !== 'string' || !ownerId || typeof messageId !== 'string' ||
+        !/^[A-Za-z0-9_-]{1,256}$/.test(messageId)) throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
+    const client = await createClient(ownerId, accountId);
+    const message = await readMessage(client, messageId, 'MINIMAL');
+    if (message.status === 'draft') return { status: 'unsupported' };
+    if (message.status !== 'complete') return message;
+    const data = message.data;
+    if (data.id !== messageId || !Array.isArray(data.labelIds) ||
+        data.labelIds.some((label) => typeof label !== 'string')) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
+    if (!data.labelIds.includes('INBOX') || data.labelIds.includes('SPAM') || data.labelIds.includes('TRASH')) {
+      return { status: 'unsupported' };
+    }
+    return client.trashMessage(messageId);
+  }
+
+  return { listMessages, candidates, execute, markAsRead, trashProcessed };
 }
 
 module.exports = { createGmailEngagementActions };

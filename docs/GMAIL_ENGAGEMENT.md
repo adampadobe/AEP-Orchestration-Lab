@@ -53,11 +53,21 @@ verified engagement or changed consent.
 The optional **Mark processed messages as read** setting defaults to off,
 including for existing configurations. When saved and enabled, scheduled,
 manual and batch runs remove the `UNREAD` label after processing each eligible
-inbox message; they never delete it. Read messages can be deleted manually.
+inbox message; this setting alone does not move or delete it.
 Preview and sampling never change mail. Marking is recorded per message and
 not automatically repeated; an approval request or uncertain outcome stops and
 blocks the run for review. During a rolling deployment, older backends omit
 this setting, so the UI disables it and does not send it when saving.
+
+The separate **Move processed messages to Trash** setting also defaults to off,
+including for existing configurations. When enabled, manual, batch and scheduled
+runs recheck that a successfully processed message is still in the inbox, then
+use Gmail's Trash API; preview and sampling never move mail. Gmail may later
+permanently delete messages in Trash. The action is recorded per message and is
+not automatically repeated. An unconfirmed result stops and blocks the run for
+review; unsupported or uncertain link outcomes do not trigger Trash. Older
+backends omit the setting, so the UI disables it and does not send it.
+Saving this setting does not start automation.
 
 Public HTTPS and DNS restrictions prevent access to private network
 destinations, but do not establish that an email link is harmless. An

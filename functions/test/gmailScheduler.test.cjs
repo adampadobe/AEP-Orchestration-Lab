@@ -105,9 +105,177 @@ test('default is paused, owners isolated, and config validated', async () => {
     { days: [1, 1] }, { clickProbability: NaN }, { unsubscribeProbability: 1.1 },
     { maxMessages: 51 }, { queryWindowHours: -1 }, { delayMs: -1 }, { intervalMinutes: 0 },
     { searchQuery: 'x'.repeat(1025) }, { searchQuery: 'a\nb' }, { searchQuery: 1 },
-    { scheduleMode: 'invalid' }, { markAsRead: 'true' }, { extra: true }]) {
+    { scheduleMode: 'invalid' }, { markAsRead: 'true' }, { trashAfterEngagement: 'true' }, { extra: true }]) {
     assert.throws(() => validateGmailSchedulerConfig(invalid), { code: 'GMAIL_SCHEDULER_INVALID_CONFIG' });
   }
+});
+
+test('Trash defaults off and follows link actions for scheduled runs with bound credentials', async () => {
+  assert.equal(validateGmailSchedulerConfig({}).trashAfterEngagement, false);
+  const f = fixture();
+  const order = [];
+  const binding = 'b'.repeat(43);
+  const actions = {
+    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+    candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+    execute: async () => { order.push('link'); return { status: 'http_2xx' }; },
+    trashProcessed: async (input) => { order.push(['trash', input.accountId]); return { status: 'complete' }; },
+  };
+  const execution = createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
+    verifyOwner: async () => true, getAccountBinding: async () => binding,
+    clock: () => new Date('2026-12-07T12:00:00Z'), logger: { info() {} } });
+  await configureAndStart(execution.scheduler, 'owner', { clickProbability: 1, trashAfterEngagement: true });
+  assert.equal((await execution.dispatch()).status, 'completed');
+  assert.deepEqual(order, ['link', ['trash', binding]]);
+  const history = await execution.scheduler.getHistory('owner', 2026, 12);
+  assert.equal(history.entries[0].messages[0].trashStatus, 'trashed');
+  assert.equal([...f.db.docs.values()].find((v) => v.kind === 'trash').status, 'http_2xx');
+});
+
+test('manual and batch Trash is opt-in, bound and not repeated', async () => {
+  for (const runType of ['manual', 'batch']) {
+    for (const enabledTrash of [false, true]) {
+      const f = fixture();
+      const calls = [];
+      const accountId = 'a'.repeat(43);
+      const actions = {
+        listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+        candidates: async () => ({ status: 'complete', links: [] }),
+        trashProcessed: async (input) => { calls.push(input); return { status: 'complete' }; },
+      };
+      await f.scheduler.saveConfig('owner', { trashAfterEngagement: enabledTrash });
+      const runner = createGmailImmediateRunner({ store: f.store, actions, clock: () => new Date('2026-12-07T12:00:00Z') });
+      for (let i = 0; i < 2; i++) {
+        const { revision } = await f.scheduler.beginPreview('owner');
+        await f.scheduler.markPreview('owner', revision);
+        assert.equal((await runner.run({ ownerId: 'owner', accountId, runType, messageIds: ['m'] })).status, 'completed');
+      }
+      assert.equal(calls.length, enabledTrash ? 1 : 0);
+      if (enabledTrash) assert.equal(calls[0].accountId, accountId);
+      const history = await f.scheduler.getHistory('owner', 2026, 12);
+      if (enabledTrash) assert.deepEqual(history.entries.map((entry) => entry.messages[0].trashStatus).sort(),
+        ['previously_recorded', 'trashed']);
+      else assert.equal(history.entries[0].messages[0].trashStatus, undefined);
+    }
+  }
+});
+
+test('uncertain Trash outcomes stop and block further attempts', async () => {
+  for (const status of ['approval_required', 'unknown', 'throws']) {
+    const f = fixture();
+    let calls = 0;
+    await f.scheduler.saveConfig('owner', { trashAfterEngagement: true });
+    const { revision } = await f.scheduler.beginPreview('owner');
+    await f.scheduler.markPreview('owner', revision);
+    const runner = createGmailImmediateRunner({ store: f.store, clock: () => new Date('2026-12-07T12:00:00Z'),
+      actions: {
+        listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+        candidates: async () => ({ status: 'complete', links: [] }),
+        trashProcessed: async () => { calls++; if (status === 'throws') throw new Error('network'); return { status }; },
+      } });
+    const input = { ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] };
+    assert.equal((await runner.run(input)).status, status === 'throws' ? 'unknown' : status);
+    assert.equal((await f.scheduler.getConfig('owner')).blocked, true);
+    assert.notEqual((await runner.run(input)).status, 'completed');
+    assert.equal(calls, 1);
+  }
+});
+
+test('unsupported link actions never trigger Trash', async () => {
+  for (const runType of ['scheduled', 'manual']) {
+    const f = fixture();
+    let trashCalls = 0;
+    const actions = {
+      listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+      candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+      execute: async () => ({ status: 'unsupported' }),
+      trashProcessed: async () => { trashCalls++; return { status: 'complete' }; },
+    };
+    if (runType === 'scheduled') {
+      const scheduler = createGmailScheduler({ store: f.store, actions, random: () => 0,
+        clock: () => new Date('2026-12-07T12:00:00Z'), logger: { info() {} } });
+      await configureAndStart(scheduler, 'owner', { trashAfterEngagement: true, clickProbability: 1 });
+      await scheduler.run('owner');
+      assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].messages[0].status, 'unsupported');
+    } else {
+      await f.scheduler.saveConfig('owner', { trashAfterEngagement: true, clickProbability: 1 });
+      const { revision } = await f.scheduler.beginPreview('owner');
+      await f.scheduler.markPreview('owner', revision);
+      const runner = createGmailImmediateRunner({ store: f.store, actions, random: () => 0,
+        clock: () => new Date('2026-12-07T12:00:00Z') });
+      assert.equal((await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43),
+        runType, messageIds: ['m'] })).status, 'incomplete');
+    }
+    assert.equal(trashCalls, 0);
+  }
+});
+
+test('a previously uncertain link is not followed by Trash after recovery', async () => {
+  const f = fixture();
+  let time = new Date('2026-12-07T12:00:00Z');
+  let trashCalls = 0;
+  const actions = {
+    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+    candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+    execute: async () => ({ status: 'unknown' }),
+    trashProcessed: async () => { trashCalls++; return { status: 'complete' }; },
+  };
+  await f.scheduler.saveConfig('owner', { trashAfterEngagement: true, clickProbability: 1 });
+  let preview = await f.scheduler.beginPreview('owner');
+  await f.scheduler.markPreview('owner', preview.revision);
+  const runner = createGmailImmediateRunner({ store: f.store, actions, random: () => 0, clock: () => time });
+  const input = { ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] };
+  assert.equal((await runner.run(input)).status, 'unknown');
+  time = new Date(time.getTime() + LEASE_MS);
+  f.setTime(time);
+  await f.scheduler.recover('owner', { acknowledgeUnknownOutcomes: true });
+  preview = await f.scheduler.beginPreview('owner');
+  await f.scheduler.markPreview('owner', preview.revision);
+  assert.equal((await runner.run(input)).status, 'incomplete');
+  assert.equal(trashCalls, 0);
+});
+
+test('a previously uncertain mark-as-read is not followed by Trash after recovery', async () => {
+  const f = fixture();
+  let time = new Date('2026-12-07T12:00:00Z');
+  let trashCalls = 0;
+  const actions = {
+    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+    candidates: async () => ({ status: 'complete', links: [] }),
+    markAsRead: async () => ({ status: 'unknown' }),
+    trashProcessed: async () => { trashCalls++; return { status: 'complete' }; },
+  };
+  await f.scheduler.saveConfig('owner', { trashAfterEngagement: true, markAsRead: true });
+  let preview = await f.scheduler.beginPreview('owner');
+  await f.scheduler.markPreview('owner', preview.revision);
+  const runner = createGmailImmediateRunner({ store: f.store, actions, clock: () => time });
+  const input = { ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] };
+  assert.equal((await runner.run(input)).status, 'unknown');
+  time = new Date(time.getTime() + LEASE_MS);
+  f.setTime(time);
+  await f.scheduler.recover('owner', { acknowledgeUnknownOutcomes: true });
+  preview = await f.scheduler.beginPreview('owner');
+  await f.scheduler.markPreview('owner', preview.revision);
+  assert.equal((await runner.run(input)).status, 'incomplete');
+  assert.equal(trashCalls, 0);
+});
+
+test('pausing a scheduled run before Trash reservation prevents the mutation', async () => {
+  const f = fixture();
+  let trashCalls = 0;
+  const actions = {
+    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+    candidates: async () => {
+      await f.store.invalidatePreview('owner');
+      return { status: 'complete', links: [] };
+    },
+    trashProcessed: async () => { trashCalls++; return { status: 'complete' }; },
+  };
+  const scheduler = createGmailScheduler({ store: f.store, actions, clock: () => new Date('2026-12-07T12:00:00Z'),
+    logger: { info() {} } });
+  await configureAndStart(scheduler, 'owner', { trashAfterEngagement: true });
+  assert.equal((await scheduler.run('owner')).status, 'stopped');
+  assert.equal(trashCalls, 0);
 });
 
 test('completed and interrupted runs retain bounded owner-only message details without links or identifiers', async () => {

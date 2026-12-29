@@ -35,9 +35,9 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 function setup({ verified = true, replies = {}, confirm = true, verificationError = false, callback, oauthPending, now } = {}) {
   const ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-simulate', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next', 'gmail-auth-status', 'gmail-verify-email', 'gmail-signin', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-preview-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval'];
   const inboxIds = ['gmail-schedule-mode-status', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list', 'gmail-summary-status', 'gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last'];
-  const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link', 'gmail-search-help', 'gmail-preview-help', 'gmail-mark-read-help', inboxIds).map((id) => [id, new Element()]));
+  const elements = Object.fromEntries(ids.concat('gmail-diagnostics-link', 'gmail-search-help', 'gmail-preview-help', 'gmail-mark-read-help', 'gmail-trash-after-help', inboxIds).map((id) => [id, new Element()]));
   const form = elements['gmail-config'];
-  form.elements = Object.fromEntries(['scheduleMode', 'searchQuery', 'markAsRead', 'timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
+  form.elements = Object.fromEntries(['scheduleMode', 'searchQuery', 'markAsRead', 'trashAfterEngagement', 'timezone', 'start', 'end', 'maxMessages', 'queryWindowHours', 'clickProbability', 'unsubscribeProbability', 'delayMs', 'intervalMinutes'].map((name) => [name, new Element('input')]));
   for (let i = 0; i < 7; i++) { const day = new Element('input'); day.name = 'day'; day.value = String(i); form.appendChild(day); }
   let verificationRequests = 0;
   const user = { emailVerified: verified, isAnonymous: false, getIdToken: async () => 'firebase-token',
@@ -246,6 +246,7 @@ test('older servers save fixed settings without an unsupported schedule mode', a
   await settle();
   const mode = ui.elements['gmail-config'].elements.scheduleMode;
   assert.equal(ui.elements['gmail-config'].elements.markAsRead.disabled, true);
+  assert.equal(ui.elements['gmail-config'].elements.trashAfterEngagement.disabled, true);
   assert.equal(mode.value, 'fixed');
   assert.equal(mode.disabled, true);
   assert.match(ui.elements['gmail-schedule-mode-status'].textContent, /automatic scheduling is unavailable/i);
@@ -253,6 +254,7 @@ test('older servers save fixed settings without an unsupported schedule mode', a
   await settle();
   assert.equal(Object.hasOwn(ui.calls.find((call) => call.body.action === 'configure').body.config, 'scheduleMode'), false);
   assert.equal(Object.hasOwn(ui.calls.find((call) => call.body.action === 'configure').body.config, 'markAsRead'), false);
+  assert.equal(Object.hasOwn(ui.calls.find((call) => call.body.action === 'configure').body.config, 'trashAfterEngagement'), false);
   assert.match(ui.elements['gmail-result'].textContent, /configuration saved/i);
   mode.value = 'automatic';
   ui.elements['gmail-config'].fire('submit');
@@ -274,13 +276,31 @@ test('mark as read is opt-in and saved only on a supporting server', async () =>
   assert.equal(ui.calls.find((call) => call.body.action === 'configure').body.config.markAsRead, true);
 });
 
+test('Trash is opt-in, saved on supported servers and disclosed before automation', async () => {
+  const ui = setup({ confirm: false, replies: { status: { ok: true, connected: true,
+    config: { ...config, trashAfterEngagement: false }, previewReady: true, automationAvailable: true } } });
+  await settle();
+  const field = ui.elements['gmail-config'].elements.trashAfterEngagement;
+  assert.equal(field.disabled, false);
+  assert.equal(field.checked, false);
+  field.checked = true;
+  ui.elements['gmail-config'].fire('submit');
+  await settle();
+  assert.equal(ui.calls.find((call) => call.body.action === 'configure').body.config.trashAfterEngagement, true);
+  const enabled = setup({ confirm: false, replies: { status: { ok: true, connected: true,
+    config: { ...config, trashAfterEngagement: true }, previewReady: true, automationAvailable: true } } });
+  await settle();
+  enabled.elements['gmail-start'].fire();
+  assert.match(enabled.confirmations[0], /moved to Gmail Trash/i);
+});
+
 test('start confirmation describes the saved mark-as-read choice', async () => {
   for (const markAsRead of [false, true]) {
     const ui = setup({ confirm: false, replies: { status: { ok: true, connected: true,
       config: { ...config, markAsRead }, previewReady: true, automationAvailable: true } } });
     await settle();
     ui.elements['gmail-start'].fire();
-    assert.match(ui.confirmations[0], markAsRead ? /marked as read; delete them manually/i : /will not be marked as read/i);
+    assert.match(ui.confirmations[0], markAsRead ? /will be marked as read/i : /will not be marked as read/i);
   }
 });
 
@@ -976,7 +996,7 @@ test('manual confirmation discloses the saved mark-as-read choice', async () => 
   const input = descendants(ui.elements['gmail-preview-list']).find((node) => node.tag === 'input');
   input.checked = true; input.fire('change');
   ui.elements['gmail-engage-manual'].fire();
-  assert.match(ui.confirmations[0], /marked as read; delete them manually/i);
+  assert.match(ui.confirmations[0], /will be marked as read/i);
 });
 
 test('a stopped first-hop redirect is not presented as a confirmed click', async () => {

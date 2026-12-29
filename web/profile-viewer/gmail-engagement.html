@@ -191,7 +191,14 @@
                 <label><input name="markAsRead" type="checkbox" aria-describedby="gmail-mark-read-help"> Mark processed messages as read</label>
                 <details class="gmail-info-tip">
                   <summary aria-label="More about marking messages as read"><span aria-hidden="true">i</span></summary>
-                  <div class="gmail-info-tip-content"><p id="gmail-mark-read-help">After processing an eligible inbox message, remove its UNREAD label. This does not delete mail; delete read messages manually. Preview and samples never change mail. Off unless enabled and saved.</p></div>
+                  <div class="gmail-info-tip-content"><p id="gmail-mark-read-help">After processing an eligible inbox message, remove its UNREAD label. Preview and samples never change mail. Off unless enabled and saved.</p></div>
+                </details>
+              </div>
+              <div class="gmail-setting-toggle">
+                <label><input name="trashAfterEngagement" type="checkbox" aria-describedby="gmail-trash-after-help"> Move processed messages to Trash</label>
+                <details class="gmail-info-tip">
+                  <summary aria-label="More about moving processed messages to Trash"><span aria-hidden="true">i</span></summary>
+                  <div class="gmail-info-tip-content"><p id="gmail-trash-after-help">After successful processing, move eligible inbox messages to Gmail Trash in manual, batch and scheduled runs. Gmail may later permanently delete messages in Trash. Preview and samples never change mail. Off unless enabled and saved.</p></div>
                 </details>
               </div>
               <div class="gmail-field">
@@ -258,7 +265,7 @@
             <details class="gmail-info-tip">
               <summary aria-label="More about automation side effects"><span aria-hidden="true">i</span></summary>
               <div class="gmail-info-tip-content">
-                <p>Before starting, pause the older simulator using this mailbox to prevent duplicate activity. Link actions can visit public HTTPS destinations and redirects, causing real actions including purchases; unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. The scheduler never moves mail to Trash.</p>
+                <p>Before starting, pause the older simulator using this mailbox to prevent duplicate activity. Link actions can visit public HTTPS destinations and redirects, causing real actions including purchases; unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. Processed inbox messages move to Trash only if that setting is enabled.</p>
               </div>
             </details>
           </div>
@@ -356,7 +363,7 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261229-ux"></script>
+  <script src="gmail-engagement.js?v=20261229-trash"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>

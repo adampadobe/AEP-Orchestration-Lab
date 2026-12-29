@@ -25,11 +25,30 @@ function fixture(replies) {
       calls.push({ name, args });
       assert.ok(replies.length);
       return replies.shift();
+    }, trashMessage: async (messageId) => {
+      calls.push({ name: 'trashMessage', args: messageId });
+      assert.ok(replies.length);
+      return replies.shift();
     } }),
     executeLink: async (url) => { links.push(url); return { statusCode: 200 }; },
   });
   return { service, calls, links };
 }
+
+test('Trash rechecks inbox eligibility and uses the selected account', async () => {
+  const f = fixture([complete({ id: 'm', labelIds: ['INBOX'] }), { status: 'complete' }]);
+  assert.deepEqual(await f.service.trashProcessed({ ownerId: 'owner', accountId: 'account', messageId: 'm' }),
+    { status: 'complete' });
+  assert.deepEqual(f.calls.map((call) => call.name), ['get_message', 'trashMessage']);
+  for (const labels of [[], ['TRASH'], ['INBOX', 'SPAM'], ['INBOX', 'TRASH']]) {
+    const ineligible = fixture([complete({ id: 'm', labelIds: labels })]);
+    assert.equal((await ineligible.service.trashProcessed({ ownerId: 'owner', messageId: 'm' })).status, 'unsupported');
+    assert.equal(ineligible.calls.length, 1);
+  }
+  const approval = fixture([{ resultType: 'input_required' }]);
+  assert.equal((await approval.service.trashProcessed({ ownerId: 'owner', messageId: 'm' })).status, 'approval_required');
+  assert.equal(approval.calls.length, 1);
+});
 
 test('mark as read uses only the documented UNREAD label mutation and skips already-read mail', async () => {
   const f = fixture([complete({ id: 'm', labelIds: ['INBOX', 'UNREAD'] }),
