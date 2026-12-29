@@ -7,7 +7,8 @@ const HISTORY_LIMIT = 30;
 const DEFAULT_CONFIG = Object.freeze({
   enabled: false, timezone: 'UTC', days: [0, 1, 2, 3, 4, 5, 6],
   startMinute: 0, endMinute: 1440, maxMessages: 10, queryWindowHours: 0, searchQuery: '',
-  clickProbability: 0, unsubscribeProbability: 0, markAsRead: false, delayMs: 0, intervalMinutes: 15, scheduleMode: 'fixed',
+  clickProbability: 0, unsubscribeProbability: 0, markAsRead: false, trashAfterEngagement: false,
+  delayMs: 0, intervalMinutes: 15, scheduleMode: 'fixed',
 });
 const error = (code) => Object.assign(new Error(code), { code });
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -23,7 +24,8 @@ function validateGmailSchedulerConfig(input = {}) {
   if (Object.keys(input).some((key) => !keys.includes(key))) throw error('GMAIL_SCHEDULER_INVALID_CONFIG');
   const c = { ...DEFAULT_CONFIG, ...input };
   const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
-  if (typeof c.enabled !== 'boolean' || typeof c.markAsRead !== 'boolean' || !['fixed', 'automatic'].includes(c.scheduleMode) ||
+  if (typeof c.enabled !== 'boolean' || typeof c.markAsRead !== 'boolean' || typeof c.trashAfterEngagement !== 'boolean' ||
+      !['fixed', 'automatic'].includes(c.scheduleMode) ||
       typeof c.timezone !== 'string' || c.timezone.length > 100 ||
       !Array.isArray(c.days) || !c.days.length || c.days.length > 7 ||
       c.days.some((day) => !integer(day, 0, 6)) || new Set(c.days).size !== c.days.length ||
@@ -286,7 +288,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
   async function reserve(ownerId, lease, messageId, kind, now, id, probability = 1, random = Math.random) {
     const time = nowMs(now);
     if (typeof messageId !== 'string' || !messageId || messageId.length > 256 ||
-        !['click', 'unsubscribe', 'mark_read'].includes(kind) ||
+        !['click', 'unsubscribe', 'mark_read', 'trash'].includes(kind) ||
         (id !== undefined && (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id))) ||
         typeof probability !== 'number' || !Number.isFinite(probability) || probability < 0 || probability > 1 ||
         typeof random !== 'function') throw error('GMAIL_SCHEDULER_INVALID_ACTION');
@@ -307,7 +309,9 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
             : state.config.enabled || state.previewRevision !== state.revision)) {
         return { status: 'stopped' };
       }
-      if (action.exists || legacy?.exists) return { status: 'duplicate' };
+      if (action.exists || legacy?.exists) {
+        return { status: 'duplicate', previousStatus: (action.exists ? action : legacy).data().status };
+      }
       const sample = random();
       if (typeof sample !== 'number' || !Number.isFinite(sample) || sample < 0 || sample >= 1) {
         throw error('GMAIL_SCHEDULER_INVALID_RANDOM');
@@ -431,10 +435,12 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
     beginCredentialTransition, finishCredentialTransition, claim, claimImmediate, reserve, finishAction, end, recover, getHistory, getSummary, recordSample, recordMessage };
 }
 
-async function markProcessedRead({ store, actions, binding, lease, messageId, clock, counts }) {
+async function markProcessedRead({ store, actions, binding, lease, messageId, clock, counts, requireConfirmed = false }) {
   const { ownerId } = binding;
   const reservation = await store.reserve(ownerId, lease, messageId, 'mark_read', clock());
-  if (reservation.status === 'duplicate') return 'complete';
+  if (reservation.status === 'duplicate') {
+    return requireConfirmed && reservation.previousStatus !== 'http_2xx' ? 'unsupported' : 'complete';
+  }
   if (reservation.status !== 'reserved') return 'stopped';
   let outcome;
   try {
@@ -444,6 +450,26 @@ async function markProcessedRead({ store, actions, binding, lease, messageId, cl
   } catch { outcome = 'unknown'; }
   await store.finishAction(ownerId, lease, messageId, 'mark_read', outcome, clock(), undefined, counts);
   return outcome === 'http_2xx' ? 'complete' : outcome;
+}
+
+async function trashProcessedMessage({ store, actions, binding, lease, messageId, clock, counts }) {
+  const { ownerId } = binding;
+  const reservation = await store.reserve(ownerId, lease, messageId, 'trash', clock());
+  if (reservation.status === 'duplicate') {
+    if (reservation.previousStatus === 'http_2xx') return 'previously_recorded';
+    if (reservation.previousStatus === 'unsupported') return 'unsupported';
+    await store.end(ownerId, lease, 'unknown', clock(), counts);
+    return 'unknown';
+  }
+  if (reservation.status !== 'reserved') return 'stopped';
+  let outcome;
+  try {
+    const result = await actions.trashProcessed({ ...binding, messageId });
+    outcome = result?.status === 'complete' ? 'http_2xx'
+      : ['approval_required', 'unsupported'].includes(result?.status) ? result.status : 'unknown';
+  } catch { outcome = 'unknown'; }
+  await store.finishAction(ownerId, lease, messageId, 'trash', outcome, clock(), undefined, counts);
+  return outcome === 'http_2xx' ? 'trashed' : outcome;
 }
 
 function createGmailScheduler({ store, actions, clock = () => new Date(), random = Math.random,
@@ -495,6 +521,7 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
         counts.examined++;
         const index = counts.examined - 1;
         const detail = { status: 'in_progress', click2xx: 0, unsubscribe2xx: 0, skipped: 0, duplicate: 0, unsupported: 0 };
+        let safeToTrash = true;
         await store.recordMessage(ownerId, lease, index, message, detail, clock());
         const candidates = await actions.candidates({ ownerId, messageId: message.id });
         if (candidates?.status === 'unsupported') {
@@ -516,7 +543,10 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
         for (const { kind, id } of candidates.links) {
           const probability = kind === 'click' ? config.clickProbability : config.unsubscribeProbability;
           const reservation = await store.reserve(ownerId, lease, message.id, kind, clock(), id, probability, random);
-          if (reservation.status === 'duplicate') { counts.duplicate++; detail.duplicate++; continue; }
+          if (reservation.status === 'duplicate') {
+            if (!['http_2xx', 'skipped'].includes(reservation.previousStatus)) safeToTrash = false;
+            counts.duplicate++; detail.duplicate++; continue;
+          }
           if (reservation.status === 'skipped') { counts.skipped++; detail.skipped++; continue; }
           if (reservation.status !== 'reserved') {
             await store.end(ownerId, lease, 'stopped', clock(), counts);
@@ -536,12 +566,12 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
           }
           counts[outcome]++;
           if (outcome === 'http_2xx') detail[kind === 'click' ? 'click2xx' : 'unsubscribe2xx']++;
-          else detail.unsupported++;
+          else { detail.unsupported++; safeToTrash = false; }
           if (config.delayMs) await sleep(config.delayMs);
         }
         if (config.markAsRead) {
           const outcome = await markProcessedRead({ store, actions, binding: { ownerId }, lease,
-            messageId: message.id, clock, counts });
+            messageId: message.id, clock, counts, requireConfirmed: config.trashAfterEngagement });
           if (outcome === 'stopped') {
             await store.end(ownerId, lease, 'stopped', clock(), counts);
             return { status: 'stopped', counts };
@@ -552,6 +582,25 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
             continue;
           }
           if (outcome !== 'complete') return { status: outcome, counts };
+        }
+        if (config.trashAfterEngagement) {
+          if (!safeToTrash) {
+            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
+            continue;
+          }
+          const outcome = await trashProcessedMessage({ store, actions, binding: { ownerId }, lease,
+            messageId: message.id, clock, counts });
+          if (outcome === 'stopped') {
+            await store.end(ownerId, lease, 'stopped', clock(), counts);
+            return { status: 'stopped', counts };
+          }
+          if (outcome === 'unsupported') {
+            counts.unsupported++;
+            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
+            continue;
+          }
+          if (!['trashed', 'previously_recorded'].includes(outcome)) return { status: outcome, counts };
+          detail.trashStatus = outcome;
         }
         await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'completed' }, clock());
       }
@@ -627,6 +676,7 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
         const index = counts.examined - 1;
         const message = available.get(messageId);
         const detail = { status: 'in_progress', click2xx: 0, unsubscribe2xx: 0, skipped: 0, duplicate: 0, unsupported: 0 };
+        let safeToTrash = true;
         await store.recordMessage(ownerId, lease, index, message, detail, clock());
         const candidates = await actions.candidates({ ...binding, messageId });
         if (candidates?.status !== 'complete') {
@@ -646,7 +696,10 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
         for (const { kind, id } of candidates.links) {
           const probability = kind === 'click' ? config.clickProbability : config.unsubscribeProbability;
           const reservation = await store.reserve(ownerId, lease, messageId, kind, clock(), id, probability, random);
-          if (reservation.status === 'duplicate') { counts.duplicate++; detail.duplicate++; continue; }
+          if (reservation.status === 'duplicate') {
+            if (!['http_2xx', 'skipped'].includes(reservation.previousStatus)) safeToTrash = false;
+            counts.duplicate++; detail.duplicate++; continue;
+          }
           if (reservation.status === 'skipped') { counts.skipped++; detail.skipped++; continue; }
           if (reservation.status !== 'reserved') return await stop('stopped');
           let outcome;
@@ -669,7 +722,8 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
           if (config.delayMs) await sleep(config.delayMs);
         }
         if (config.markAsRead) {
-          const outcome = await markProcessedRead({ store, actions, binding, lease, messageId, clock, counts });
+          const outcome = await markProcessedRead({ store, actions, binding, lease, messageId, clock, counts,
+            requireConfirmed: config.trashAfterEngagement });
           if (outcome === 'stopped') return await stop('stopped');
           if (outcome === 'unsupported') {
             counts.unsupported++;
@@ -677,6 +731,21 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
             return await stop('incomplete');
           }
           if (outcome !== 'complete') return { status: outcome, counts };
+        }
+        if (config.trashAfterEngagement) {
+          if (!safeToTrash) {
+            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
+            return await stop('incomplete');
+          }
+          const outcome = await trashProcessedMessage({ store, actions, binding, lease, messageId, clock, counts });
+          if (outcome === 'stopped') return await stop('stopped');
+          if (outcome === 'unsupported') {
+            counts.unsupported++;
+            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
+            return await stop('incomplete');
+          }
+          if (!['trashed', 'previously_recorded'].includes(outcome)) return { status: outcome, counts };
+          detail.trashStatus = outcome;
         }
         await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'completed' }, clock());
       }

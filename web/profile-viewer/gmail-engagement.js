@@ -159,16 +159,30 @@
     var parts = value.split(':').map(Number);
     return parts.length === 2 ? parts[0] * 60 + parts[1] : NaN;
   }
+  function mailboxActionWarning() {
+    var read = config && config.markAsRead === true
+      ? 'Processed messages will be marked as read.' : 'Messages will not be marked as read.';
+    var trash = config && config.trashAfterEngagement === true
+      ? ' Eligible processed inbox messages will be moved to Gmail Trash; Gmail may later permanently delete them.'
+      : ' Messages will not be moved to Trash automatically.';
+    return read + trash;
+  }
   function populateConfig(value) {
     var form = el['gmail-config'];
     var supportsScheduleMode = Object.prototype.hasOwnProperty.call(value, 'scheduleMode');
     var supportsSearch = Object.prototype.hasOwnProperty.call(value, 'searchQuery');
     var supportsMarkAsRead = Object.prototype.hasOwnProperty.call(value, 'markAsRead');
+    var supportsTrash = Object.prototype.hasOwnProperty.call(value, 'trashAfterEngagement');
     form.elements.markAsRead.disabled = !supportsMarkAsRead;
     form.elements.markAsRead.checked = supportsMarkAsRead && value.markAsRead === true;
     document.getElementById('gmail-mark-read-help').textContent = supportsMarkAsRead
-      ? 'After processing an eligible inbox message, remove its UNREAD label. This does not delete mail; delete read messages manually. Preview and samples never change mail. Off unless enabled and saved.'
+      ? 'After processing an eligible inbox message, remove its UNREAD label. Preview and samples never change mail. Off unless enabled and saved.'
       : 'Mark as read is unavailable on this server. Preview and samples never change mail.';
+    form.elements.trashAfterEngagement.disabled = !supportsTrash;
+    form.elements.trashAfterEngagement.checked = supportsTrash && value.trashAfterEngagement === true;
+    document.getElementById('gmail-trash-after-help').textContent = supportsTrash
+      ? 'After successful processing, move eligible inbox messages to Gmail Trash in manual, batch and scheduled runs. Gmail may later permanently delete messages in Trash. Preview and samples never change mail. Off unless enabled and saved.'
+      : 'Moving processed messages to Trash is unavailable on this server.';
     form.elements.searchQuery.disabled = !supportsSearch;
     form.elements.searchQuery.value = supportsSearch ? value.searchQuery : '';
     form.elements.queryWindowHours.min = supportsSearch ? '0' : '1';
@@ -212,6 +226,9 @@
     var scheduleMode = form.elements.scheduleMode.value;
     if (config && Object.prototype.hasOwnProperty.call(config, 'markAsRead')) {
       value.markAsRead = form.elements.markAsRead.checked;
+    }
+    if (config && Object.prototype.hasOwnProperty.call(config, 'trashAfterEngagement')) {
+      value.trashAfterEngagement = form.elements.trashAfterEngagement.checked;
     }
     if (config && Object.prototype.hasOwnProperty.call(config, 'searchQuery')) {
       value.searchQuery = form.elements.searchQuery.value.trim();
@@ -412,6 +429,8 @@
                 ' unsubscribe HTTP 2xx · ' + message.skipped + ' skipped · ' + message.duplicate +
                 ' previously recorded · ' + message.unsupported + ' unsupported'
               : message.status === 'unsupported' ? 'Not fully processed: unsupported' : 'Processing incomplete or outcome unknown';
+            if (message.trashStatus === 'trashed') outcome.textContent += ' · moved to Trash';
+            if (message.trashStatus === 'previously_recorded') outcome.textContent += ' · Trash action previously recorded';
             item.appendChild(title); item.appendChild(sender); item.appendChild(outcome);
             messages.appendChild(item);
           });
@@ -959,7 +978,7 @@
     var messageIds = Array.from(selectedEngagement);
     if (!automationAvailable || !previewReady || viewingMailboxPage || !messageIds.length ||
         (action === 'engage_manual' && messageIds.length !== 1)) return;
-    if (!window.confirm('Process ' + messageIds.length + ' selected message(s)? Public HTTPS links and redirects may cause real external actions and unsubscribes affect real subscriptions. ' + (config && config.markAsRead === true ? 'Processed messages will be marked as read; delete them manually.' : 'Messages will not be marked as read.'))) return;
+    if (!window.confirm('Process ' + messageIds.length + ' selected message(s)? Public HTTPS links and redirects may cause real external actions and unsubscribes affect real subscriptions. ' + mailboxActionWarning())) return;
     run(async function () {
       previewReady = false; clearPreview();
       var result;
@@ -975,7 +994,7 @@
   el['gmail-engage-batch'].addEventListener('click', function () { engageSelected('engage_batch'); });
   el['gmail-start'].addEventListener('click', function () {
     if (viewingMailboxPage) return;
-    if (!window.confirm('Before starting, pause the older simulator on this mailbox. Links may cause real external actions, including purchases. Unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. ' + (config && config.markAsRead === true ? 'Processed messages will be marked as read; delete them manually. ' : 'Messages will not be marked as read. ') + 'Start automation?')) return;
+    if (!window.confirm('Before starting, pause the older simulator on this mailbox. Links may cause real external actions, including purchases. Unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. ' + mailboxActionWarning() + ' Start automation?')) return;
     run(async function () { previewReady = false; await request('start'); await refresh(); });
   });
   el['gmail-pause'].addEventListener('click', function () { run(async function () { await request('pause'); await refresh(); }); });
