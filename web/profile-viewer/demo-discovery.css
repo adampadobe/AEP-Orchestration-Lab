@@ -13,6 +13,8 @@
 .demo-discovery-advanced { padding: 1rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius-sm); }
 .demo-discovery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 1rem; margin: 1.5rem 0; }
 .demo-discovery-card { padding: 1.25rem; border: 1px solid var(--dash-border); border-radius: var(--dash-radius); background: var(--dash-surface); color: var(--dash-text); }
+.gmail-tools-page .demo-discovery-card { display: flex; flex-direction: column; }
+.gmail-tools-page .demo-discovery-card > .btn { align-self: flex-start; margin-top: auto; }
 .demo-discovery-card h3 { margin-top: 0; }
 .demo-discovery-card p { color: var(--dash-text-secondary); }
 .demo-discovery-card a { color: var(--dash-blue); }
