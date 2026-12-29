@@ -806,11 +806,19 @@ try {
         'both tiles use the real local Gmail mark, not a missing or hotlinked image');
       const layout = await hubResults.locator('article').evaluateAll((cards) => cards.map((card) => {
         const box = card.getBoundingClientRect();
+        const button = card.querySelector('a').getBoundingClientRect();
+        const style = getComputedStyle(card);
         return { top: box.top, left: box.left, right: box.right, width: box.width,
+          buttonBottom: button.bottom,
+          bottomGap: box.bottom - button.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth),
           scroll: card.scrollWidth, client: card.clientWidth };
       }));
       assert.ok(layout.every((box) => box.width > 0 && box.left >= 0 && box.right <= width && box.scroll <= box.client + 1));
       assert.equal(layout[0].top === layout[1].top, width === 1440, 'tiles wrap into one column on mobile');
+      assert.ok(layout.every((box) => Math.abs(box.bottomGap) < 1), 'each button is aligned to the bottom of its card');
+      if (width === 1440) {
+        assert.ok(Math.abs(layout[0].buttonBottom - layout[1].buttonBottom) < 1, 'side-by-side buttons share a baseline');
+      }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
       assert.equal(await gmailHubLink.getAttribute('aria-current'), 'page');
       await inboxTile.focus();
