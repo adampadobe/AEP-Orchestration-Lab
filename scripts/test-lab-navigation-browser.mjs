@@ -795,6 +795,13 @@ try {
       assert.equal(await hubResults.locator('article').count(), 2);
       assert.deepEqual(await hubResults.locator('h3').allTextContents(), ['Inbox automation', 'Diagnostics']);
       assert.equal(await hubResults.locator('img[src="images/gmail.png"][alt=""]').count(), 2);
+      for (const tile of [inboxTile, diagnosticsTile]) {
+        assert.equal(await tile.evaluate((link) =>
+          link.classList.contains('btn') && link.classList.contains('btn-primary') &&
+          getComputedStyle(link).textDecorationLine === 'none' &&
+          getComputedStyle(link).backgroundColor !== 'rgba(0, 0, 0, 0)'), true,
+        'each tool link is displayed as a button inside its card');
+      }
       assert.ok(await hubResults.locator('img').evaluateAll((images) => images.every((image) => image.complete && image.naturalWidth === 96)),
         'both tiles use the real local Gmail mark, not a missing or hotlinked image');
       const layout = await hubResults.locator('article').evaluateAll((cards) => cards.map((card) => {
