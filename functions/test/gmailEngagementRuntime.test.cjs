@@ -247,6 +247,28 @@ test('runtime uses its owner-bound token for Gmail search and MCP message reads'
   assert.equal((await f.request({ action: 'start' })).body.code, 'GMAIL_ENGAGEMENT_AUTOMATION_DISABLED');
 });
 
+test('background job can run after the initiating request ends without enabling the schedule', async () => {
+  const f = fixture({ linkExecutor: async () => ({ statusCode: 200 }) });
+  await f.connect();
+  const start = await f.request({ action: 'start_background_batch', batchCount: 1, settings: {
+    queryWindowHours: 720, clickProbability: 0, unsubscribeProbability: 0,
+    markAsRead: false, trashAfterEngagement: false,
+  } });
+  assert.equal(start.body.status, 'started');
+  const message = { id: 'm1', subject: 'Demo', sender: 'sender@example.test',
+    date: new Date().toISOString(), labelIds: ['INBOX'] };
+  f.mcpResults.push({ resultType: 'complete', structuredContent: message },
+    { resultType: 'complete', structuredContent: message });
+  const restarted = createGmailEngagementRuntime({ ...f.opts, linkExecutor: async () => ({ statusCode: 200 }) });
+  const outcome = await restarted.dispatch();
+  assert.equal(outcome.status, 'completed');
+  const status = await f.request({ action: 'status' });
+  assert.equal(status.body.backgroundJob.status, 'completed');
+  assert.equal(status.body.backgroundJob.processedMessages, 1);
+  assert.equal(status.body.config.enabled, false);
+  assert.equal(f.calls.some((url) => url.includes('/trash')), false);
+});
+
 test('injected execution composes authenticated preview, manual actions and scheduled dispatch', async () => {
   const calls = [];
   const f = fixture({ linkExecutor: async (url, options) => {

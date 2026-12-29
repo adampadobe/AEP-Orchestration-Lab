@@ -12,7 +12,7 @@
 
   var ids = ['gmail-connect', 'gmail-disconnect', 'gmail-refresh', 'gmail-reconcile-credential', 'gmail-preview', 'gmail-preview-next', 'gmail-engage-manual', 'gmail-engage-batch', 'gmail-simulate', 'gmail-start', 'gmail-pause', 'gmail-recover', 'gmail-review', 'gmail-review-next'];
   var el = {};
-  ids.concat(['gmail-auth-status', 'gmail-verify-email', 'gmail-signin', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-schedule-mode-status', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list', 'gmail-summary-status', 'gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last']).forEach(function (id) { el[id] = document.getElementById(id); });
+  ids.concat(['gmail-run-form', 'gmail-run-fields', 'gmail-run-manual', 'gmail-run-background', 'gmail-stop-background', 'gmail-background-status', 'gmail-auth-status', 'gmail-verify-email', 'gmail-signin', 'gmail-state', 'gmail-result', 'gmail-trace', 'gmail-config', 'gmail-config-fields', 'gmail-schedule-mode-status', 'gmail-preview-list', 'gmail-preview-count', 'gmail-preview-status', 'gmail-engagement-selection', 'gmail-engagement-availability', 'gmail-simulation-status', 'gmail-simulation-list', 'gmail-review-list', 'gmail-review-status', 'gmail-recovery-status', 'gmail-credential-recovery-help', 'gmail-approval', 'gmail-select-all', 'gmail-selection-status', 'gmail-trash-selected', 'gmail-batch-summary', 'gmail-batch-status', 'gmail-batch-results', 'gmail-batch-check', 'gmail-batch-resume', 'gmail-click-attempt', 'gmail-click-skip', 'gmail-unsubscribe-attempt', 'gmail-unsubscribe-skip', 'gmail-history-previous', 'gmail-history-today', 'gmail-history-next', 'gmail-history-status', 'gmail-history-month', 'gmail-history-timezone', 'gmail-history-overview', 'gmail-calendar', 'gmail-history-list', 'gmail-summary-status', 'gmail-summary-runs', 'gmail-summary-processed', 'gmail-summary-responses', 'gmail-summary-last']).forEach(function (id) { el[id] = document.getElementById(id); });
   var callback = window.gmailEngagementCallback;
   delete window.gmailEngagementCallback;
   var storageKey = 'aepGmailEngagementOAuth';
@@ -24,6 +24,7 @@
   var batchResults = new Map(), consumedContinuations = new Set();
   var historyEntries = [], historyLoaded = false, historyMonth = null, historyIncomplete = false, historyError = '', historyRequestId = 0;
   var summaryRequestId = 0;
+  var backgroundJob = null, backgroundSupported = false, backgroundRefreshId = 0;
   var dismissHistoryTooltip = null;
   function helpTipFromEvent(event) {
     return event.target && event.target.closest ? event.target.closest('.gmail-info-tip') : null;
@@ -71,6 +72,7 @@
     GMAIL_SEARCH_ACCESS_DENIED: 'Gmail message search was denied. Check the connected account and Gmail API access.',
     GMAIL_SEARCH_HTTP_ERROR: 'Gmail message search failed. Try again after checking Gmail service access.',
     GMAIL_ENGAGEMENT_AUTOMATION_DISABLED: 'Automated link actions and scheduled engagement are disabled.',
+    GMAIL_SCHEDULER_BATCH_ACTIVE: 'A background batch job is already running. Stop it before starting another.',
     GMAIL_CREDENTIAL_RECOVERY_UNAVAILABLE: 'Credential recovery is unavailable for this transition. Sent revocations, pending disconnects and legacy transitions cannot be safely reconciled, even if Google accepted the request. Check the refreshed status; do not clear any remaining lock manually or rely on a timeout or retry.',
     GMAIL_CREDENTIAL_REVOCATION_UNKNOWN: 'Google revocation was not confirmed. The credential transition remains locked; do not clear it manually or rely on a timeout or retry.',
     GMAIL_CREDENTIAL_REVOCATION_PENDING: 'Google accepted the revocation request, but full effect is not verified. Local credentials were removed and the transition remains locked. Do not clear it manually or rely on a timeout or retry.',
@@ -82,6 +84,7 @@
   function setControls() {
     var ready = !!user && available && !busy && !credentialTransitionActive;
     var batchActive = !!batchReviewId;
+    var backgroundActive = !!backgroundJob && backgroundJob.status === 'running';
     el['gmail-signin'].hidden = !!user || !!verificationUser;
     el['gmail-verify-email'].disabled = !verificationUser || busy;
     el['gmail-refresh'].disabled = !user || busy;
@@ -91,6 +94,12 @@
     el['gmail-connect'].disabled = !ready || connected;
     el['gmail-disconnect'].disabled = true;
     el['gmail-config-fields'].disabled = !ready || !connected || enabled || blocked || batchActive;
+    el['gmail-run-fields'].disabled = !user || !available || busy;
+    el['gmail-run-manual'].disabled = !ready || !connected || !automationAvailable || !backgroundSupported ||
+      enabled || blocked || !previewReady || viewingMailboxPage || approvalPending || batchActive;
+    el['gmail-run-background'].disabled = !ready || !connected || !automationAvailable || !backgroundSupported ||
+      blocked || backgroundActive || approvalPending || batchActive;
+    el['gmail-stop-background'].disabled = !user || !available || busy || !backgroundSupported || !backgroundActive;
     el['gmail-preview'].disabled = !ready || !connected || approvalPending || batchActive;
     el['gmail-preview-next'].disabled = !ready || !connected || !mailboxNext || approvalPending || batchActive;
     var canEngage = ready && automationAvailable && connected && !enabled && !blocked && previewReady && !viewingMailboxPage && !approvalPending && !batchActive;
@@ -107,9 +116,9 @@
     el['gmail-start'].disabled = !ready || !automationAvailable || !connected || enabled || blocked || !previewReady || viewingMailboxPage || !config || approvalPending || batchActive;
     el['gmail-pause'].disabled = !ready || !connected || !enabled;
     el['gmail-recover'].disabled = !ready || !blocked;
-    el['gmail-review'].disabled = !ready || !connected || approvalPending || batchActive;
-    el['gmail-review-next'].disabled = !ready || !connected || !nextPageToken || approvalPending;
-    var canSelect = ready && connected && !!reviewId && !approvalPending && !batchActive;
+    el['gmail-review'].disabled = !ready || !connected || approvalPending || batchActive || backgroundActive;
+    el['gmail-review-next'].disabled = !ready || !connected || !nextPageToken || approvalPending || backgroundActive;
+    var canSelect = ready && connected && !!reviewId && !approvalPending && !batchActive && !backgroundActive;
     el['gmail-review-list'].querySelectorAll('input').forEach(function (input) { input.disabled = !canSelect; });
     el['gmail-select-all'].disabled = !canSelect || !reviewMessages.length;
     el['gmail-select-all'].checked = !!reviewMessages.length && selectedMessages.size === reviewMessages.length;
@@ -120,8 +129,8 @@
     el['gmail-batch-check'].hidden = !batchActive;
     el['gmail-batch-check'].disabled = !ready || !batchActive;
     el['gmail-batch-resume'].hidden = !batchRecoverable;
-    el['gmail-batch-resume'].disabled = !ready || !connected || !batchRecoverable || batchUncertain || approvalPending || !continuationId;
-    el['gmail-approval'].querySelectorAll('button').forEach(function (button) { button.disabled = !ready; });
+    el['gmail-batch-resume'].disabled = !ready || !connected || !batchRecoverable || batchUncertain || approvalPending || !continuationId || backgroundActive;
+    el['gmail-approval'].querySelectorAll('button').forEach(function (button) { button.disabled = !ready || backgroundActive; });
   }
 
   async function request(action, payload) {
@@ -242,7 +251,7 @@
     }
     if (!value.timezone || !value.days.length || !Number.isInteger(value.startMinute) || !Number.isInteger(value.endMinute) || value.startMinute >= value.endMinute ||
         !Number.isInteger(value.maxMessages) || value.maxMessages < 1 || value.maxMessages > 50 ||
-        !Number.isInteger(value.queryWindowHours) || value.queryWindowHours < (Object.hasOwn(value, 'searchQuery') ? 0 : 1) || value.queryWindowHours > 168 ||
+        !Number.isInteger(value.queryWindowHours) || value.queryWindowHours < (Object.hasOwn(value, 'searchQuery') ? 0 : 1) || value.queryWindowHours > 720 ||
         !Number.isFinite(value.clickProbability) || value.clickProbability < 0 || value.clickProbability > 1 ||
         !Number.isFinite(value.unsubscribeProbability) || value.unsubscribeProbability < 0 || value.unsubscribeProbability > 1 ||
         !Number.isInteger(value.delayMs) || value.delayMs < 0 || value.delayMs > 30000 ||
@@ -504,7 +513,7 @@
       clearSummary('Activity summary unavailable. ' + error.message);
     }
   }
-  function status(data) {
+  function status(data, refreshFields) {
     if (typeof data.connected !== 'boolean' || !data.config || typeof data.config.enabled !== 'boolean') throw new Error('Gmail engagement returned an incomplete status. Controls remain disabled.');
     if (!config || config.timezone !== data.config.timezone) historyMonth = null;
     connected = data.connected;
@@ -516,6 +525,9 @@
     if (!connected || credentialTransitionActive || !previewReady) clearPreview();
     if (!connected || credentialTransitionActive) clearSample();
     automationAvailable = data.automationAvailable === true;
+    backgroundRefreshId++;
+    backgroundSupported = Object.hasOwn(data, 'backgroundJob');
+    renderBackgroundJob(data.backgroundJob);
     available = true;
     el['gmail-state'].textContent = (connected ? 'Gmail connected' : 'Gmail disconnected') + ' · Automation ' + (credentialTransitionActive ? 'locked during credential transition; operator reconciliation required if interrupted' : blocked ? 'blocked' : !automationAvailable ? 'disabled on this server' : enabled ? 'enabled' : 'paused');
     el['gmail-auth-status'].textContent = 'Verified Lab sign-in.';
@@ -524,10 +536,39 @@
       ? 'Review any unknown prior actions before recovery. Pausing or recovery cannot cancel an HTTP request already in flight.' +
         (typeof eligible === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(eligible) ? ' Recovery eligible after: ' + eligible + '.' : '')
       : '';
-    populateConfig(config);
-    renderTrace(data.trace || data.history);
-    loadHistory();
-    loadSummary();
+    if (refreshFields !== false) {
+      populateConfig(config);
+      renderTrace(data.trace || data.history);
+      loadHistory();
+      loadSummary();
+    }
+  }
+  function renderBackgroundJob(job) {
+    if (job != null && (!job || !['running', 'completed', 'stopped', 'failed'].includes(job.status) ||
+        !Number.isInteger(job.completedBatches) || !Number.isInteger(job.requestedBatches) ||
+        !Number.isInteger(job.processedMessages) || !Number.isFinite(Date.parse(job.nextRunAt)))) {
+      backgroundSupported = false; backgroundJob = null;
+      el['gmail-background-status'].textContent = 'Background batch status is invalid. Refresh status before continuing.';
+      return;
+    }
+    backgroundJob = job || null;
+    if (!backgroundSupported) el['gmail-background-status'].textContent = 'Background batches are not available on this server.';
+    else if (!job) el['gmail-background-status'].textContent = 'No background batch job has been started.';
+    else {
+      var label = { running: 'Running', completed: 'Completed', stopped: 'Stopped', failed: 'Stopped: attention required' }[job.status];
+      var reasons = { approval_required: 'Google approval is required.', list_failed: 'The mailbox could not be read.',
+        incomplete: 'The mailbox or message data was incomplete.', credential_changed: 'Gmail credentials changed or became unavailable.',
+        owner_unavailable: 'Owner authorization could not be verified.', automation_disabled: 'Automation is unavailable.',
+        interrupted: 'The previous batch was interrupted.', unknown: 'An action outcome is unknown.',
+        policy_denied: 'A destination was denied.', http_non_2xx: 'A link request failed.',
+        http_redirect: 'A link redirect was not confirmed.', internal_error: 'The batch encountered an internal error.' };
+      el['gmail-background-status'].textContent = label + ' · ' + job.completedBatches + ' of ' + job.requestedBatches +
+        ' batches · ' + job.processedMessages + ' emails processed.' +
+        (job.status === 'running' ? ' Next batch no earlier than ' + new Date(job.nextRunAt).toLocaleString() + '.' : '') +
+        (job.reason === 'mailbox_exhausted' ? ' No more matching inbox messages were found.' : '') +
+        (job.status === 'failed' ? ' ' + (reasons[job.reason] || 'The job could not continue.') +
+          ' Check Gmail and run history before starting another job.' : '');
+    }
   }
   function clearReviewRows() {
     selectedMessages.clear(); reviewMessages = []; nextPageToken = null;
@@ -794,6 +835,8 @@
     if (!approvalPending) { reviewId = null; el['gmail-review-status'].textContent = 'Status refreshed. Load a fresh read-message review before selecting mail.'; }
     available = false; setControls();
     try { status(await request('status')); } catch (error) {
+      backgroundRefreshId++; backgroundJob = null; backgroundSupported = false;
+      el['gmail-background-status'].textContent = 'Background batch status is unavailable. Refresh status to check the job.';
       connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; automationAvailable = false; config = null;
       historyRequestId++; historyEntries = []; historyLoaded = false; historyError = ''; renderHistory();
       clearSummary('Activity summary unavailable until status is refreshed.');
@@ -992,6 +1035,105 @@
   }
   el['gmail-engage-manual'].addEventListener('click', function () { engageSelected('engage_manual'); });
   el['gmail-engage-batch'].addEventListener('click', function () { engageSelected('engage_batch'); });
+  function runSettings(includeCount) {
+    var form = el['gmail-run-form'];
+    if (!form.reportValidity()) throw new Error('Check the run settings.');
+    var values = {
+      queryWindowHours: Number(form.elements.lookbackDays.value) * 24,
+      clickProbability: Number(form.elements.clickProbability.value) / 100,
+      unsubscribeProbability: Number(form.elements.unsubscribeProbability.value) / 100,
+      markAsRead: form.elements.markAsRead.checked,
+      trashAfterEngagement: form.elements.trashAfterEngagement.checked,
+    };
+    if (includeCount) values.maxMessages = Number(form.elements.maxMessages.value);
+    if (!Number.isInteger(values.queryWindowHours) || values.queryWindowHours < 0 || values.queryWindowHours > 720 ||
+        [values.clickProbability, values.unsubscribeProbability].some(function (value) {
+          return !Number.isFinite(value) || value < 0 || value > 1;
+        }) || (includeCount && (!Number.isInteger(values.maxMessages) || values.maxMessages < 1 || values.maxMessages > 20))) {
+      throw new Error('Check the run settings.');
+    }
+    return values;
+  }
+  function runWarning(settings) {
+    return 'Lookback: ' + (settings.queryWindowHours ? settings.queryWindowHours / 24 + ' days' : 'all time') +
+      '; click probability: ' + (settings.clickProbability * 100) + '%; unsubscribe probability: ' +
+      (settings.unsubscribeProbability * 100) + '%. ' +
+      (config && config.searchQuery ? 'The saved Gmail search filter applies. ' : 'The saved search is empty, so all inbox mail may match. ') +
+      'Links and redirects can cause real actions; unsubscribes may stop real subscriptions. ' +
+      (settings.markAsRead ? 'Processed messages will be marked as read. ' : 'Messages will not be marked as read. ') +
+      (settings.trashAfterEngagement ? 'Eligible messages will be moved to Gmail Trash and may later be permanently deleted.'
+        : 'Messages will not be moved to Trash automatically.');
+  }
+  el['gmail-run-form'].addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (el['gmail-run-manual'].disabled) return;
+    var settings;
+    try { settings = runSettings(true); }
+    catch (error) { el['gmail-result'].textContent = error.message; return; }
+    if (!window.confirm('Process up to ' + settings.maxMessages + ' matching inbox emails? ' + runWarning(settings))) return;
+    run(async function () {
+      var result;
+      try { result = await request('run_manual', { settings: settings }); }
+      catch (_) { throw new Error('The manual run outcome is unknown. Check Gmail, history and external systems before retrying.'); }
+      await refresh();
+      el['gmail-result'].textContent = result.status === 'no_messages' ? 'No matching inbox emails were found.'
+        : 'Manual run: ' + (historyLabels[result.status] || result.status) + '. HTTP 2xx responses: ' +
+          result.counts.http_2xx + '. Responses do not prove an AJO event or completed unsubscribe.';
+    });
+  });
+  el['gmail-run-background'].addEventListener('click', function () {
+    if (el['gmail-run-background'].disabled) return;
+    var settings, batchCount;
+    try {
+      settings = runSettings(false);
+      batchCount = Number(el['gmail-run-form'].elements.batchCount.value);
+      if (![1, 5, 10, 20, 50, 100].includes(batchCount)) throw new Error('Choose a valid batch count.');
+    } catch (error) { el['gmail-result'].textContent = error.message; return; }
+    if (!window.confirm('Start ' + batchCount + ' background batch(es) of up to 15 emails, at least five minutes apart? ' +
+        'They continue when this page closes. ' + runWarning(settings))) return;
+    run(async function () {
+      backgroundRefreshId++;
+      try {
+        var result = await request('start_background_batch', { settings: settings, batchCount: batchCount });
+        if (result.status !== 'started') throw new Error('The server did not confirm the job.');
+      } catch (_) {
+        await refresh();
+        throw new Error('The start outcome was not confirmed. Check background batch status before retrying.');
+      }
+      await refresh();
+      el['gmail-result'].textContent = 'Background batch job started. The dispatcher will pick up the first batch.';
+    });
+  });
+  el['gmail-stop-background'].addEventListener('click', function () {
+    if (el['gmail-stop-background'].disabled) return;
+    if (!window.confirm('Stop background batches? A request already in flight cannot be cancelled.')) return;
+    run(async function () {
+      backgroundRefreshId++;
+      try {
+        var result = await request('stop_background_batch');
+        if (!['stopped', 'not_running'].includes(result.status)) throw new Error('The server did not confirm the stop.');
+      } catch (_) {
+        await refresh();
+        throw new Error('The stop outcome was not confirmed. Check background batch status before retrying.');
+      }
+      await refresh();
+      el['gmail-result'].textContent = 'Background batches stopped. An action already in flight may still complete.';
+    });
+  });
+  if (typeof window.setInterval === 'function') window.setInterval(function () {
+    if (!user || !available || busy || !backgroundJob || backgroundJob.status !== 'running') return;
+    var stamp = ++backgroundRefreshId;
+    request('status').then(function (data) {
+      if (stamp !== backgroundRefreshId || busy) return;
+      var previous = backgroundJob && backgroundJob.status;
+      status(data, false);
+      if (previous !== (backgroundJob && backgroundJob.status)) { loadHistory(); loadSummary(); }
+      setControls();
+    }).catch(function () {
+      if (stamp !== backgroundRefreshId || busy) return;
+      el['gmail-background-status'].textContent = 'Background status could not be refreshed. Use Refresh status to check the job.';
+    });
+  }, 30000);
   el['gmail-start'].addEventListener('click', function () {
     if (viewingMailboxPage) return;
     if (!window.confirm('Before starting, pause the older simulator on this mailbox. Links may cause real external actions, including purchases. Unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. ' + mailboxActionWarning() + ' Start automation?')) return;
@@ -1115,6 +1257,7 @@
     user = current && !current.isAnonymous && current.emailVerified === true ? current : null;
     verificationUser = current && !current.isAnonymous && current.emailVerified !== true ? current : null;
     el['gmail-verify-email'].hidden = !verificationUser;
+    backgroundRefreshId++; backgroundJob = null; backgroundSupported = false; renderBackgroundJob(null);
     historyRequestId++; historyError = ''; available = false; connected = false; enabled = false; blocked = false; previewReady = false; credentialTransitionActive = false; config = null; historyEntries = []; historyLoaded = false; historyMonth = null; renderHistory(); clearSummary('Sign in and refresh status to load activity.'); clearReview(); clearPreview(); clearSample(); clearBatchSummary(); el['gmail-recovery-status'].textContent = '';
     if (!user) {
       el['gmail-auth-status'].textContent = verificationUser

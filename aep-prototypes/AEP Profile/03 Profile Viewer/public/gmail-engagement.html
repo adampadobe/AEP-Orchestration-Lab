@@ -94,6 +94,49 @@
           <p id="gmail-engagement-availability" role="status">Checking whether link actions are available.</p>
           <ul id="gmail-preview-list" class="gmail-message-list" aria-label="Inbox previews" aria-describedby="gmail-preview-help"></ul>
         </section>
+        <section class="gmail-engagement-panel" aria-labelledby="gmail-runs-heading">
+          <h2 id="gmail-runs-heading">Manual and background runs</h2>
+          <p>These settings apply only to the run you start here. Both use the saved Gmail search filter; an empty filter includes all inbox mail. They do not change the schedule. Reading a message does not load tracking images or guarantee an open event.</p>
+          <form id="gmail-run-form" aria-labelledby="gmail-runs-heading" method="post" action="/api/gmail-engagement">
+            <fieldset id="gmail-run-fields" disabled>
+              <legend class="gmail-visually-hidden">Run settings</legend>
+              <div class="gmail-grid">
+                <label class="gmail-field">Manual run: maximum emails
+                  <input name="maxMessages" type="number" min="1" max="20" value="5" required>
+                </label>
+                <label class="gmail-field">Lookback (days; 0 for all time)
+                  <input name="lookbackDays" type="number" min="0" max="30" value="7" required>
+                </label>
+                <label class="gmail-field">Click probability (%)
+                  <input name="clickProbability" type="number" min="0" max="100" step="any" value="0" required>
+                </label>
+                <label class="gmail-field">Unsubscribe probability (%)
+                  <input name="unsubscribeProbability" type="number" min="0" max="100" step="any" value="0" required>
+                </label>
+                <label class="gmail-field">Background batches
+                  <select name="batchCount">
+                    <option value="1">1 batch (up to 15 emails)</option>
+                    <option value="5">5 batches (up to 75 emails)</option>
+                    <option value="10">10 batches (up to 150 emails)</option>
+                    <option value="20">20 batches (up to 300 emails)</option>
+                    <option value="50">50 batches (up to 750 emails)</option>
+                    <option value="100">100 batches (up to 1,500 emails)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="gmail-setting-toggle"><label><input name="markAsRead" type="checkbox"> Mark processed messages as read</label></div>
+              <div class="gmail-setting-toggle"><label><input name="trashAfterEngagement" type="checkbox"> Move processed messages to Trash</label></div>
+              <p>Trash is off unless selected. Gmail may later permanently delete messages in Trash. Unsubscribes can stop real subscriptions.</p>
+              <div class="gmail-actions">
+                <button type="submit" class="btn" id="gmail-run-manual" disabled>Run manual processing</button>
+                <button type="button" class="btn" id="gmail-run-background" disabled>Start background batches</button>
+                <button type="button" class="btn" id="gmail-stop-background" disabled>Stop background batches</button>
+              </div>
+            </fieldset>
+          </form>
+          <p id="gmail-background-status" role="status">No background batch job has been started.</p>
+          <p>Background batches continue after you close this page, with at least five minutes between batches. Scheduled and background runs do not overlap. Avoid Trash reviews in other tabs while batches are running; review actions use a separate lock. Stop prevents new actions but cannot cancel one already in flight.</p>
+        </section>
         <details class="gmail-engagement-panel gmail-settings">
           <summary>Automation settings</summary>
           <div class="gmail-panel-heading">
@@ -150,10 +193,10 @@
                     <label for="gmail-lookback">Lookback (hours)</label>
                     <details class="gmail-info-tip">
                       <summary aria-label="More about lookback"><span aria-hidden="true">i</span></summary>
-                      <div class="gmail-info-tip-content"><p>Limits which messages are eligible. Set to 0 to include all available history; the maximum window is 168 hours.</p></div>
+                      <div class="gmail-info-tip-content"><p>Limits which messages are eligible. Set to 0 to include all available history; the maximum window is 720 hours.</p></div>
                     </details>
                   </div>
-                  <input id="gmail-lookback" name="queryWindowHours" type="number" min="0" max="168" required>
+                  <input id="gmail-lookback" name="queryWindowHours" type="number" min="0" max="720" required>
                 </div>
                 <div class="gmail-field">
                   <div class="gmail-field-label">
@@ -363,7 +406,7 @@
   <script src="firebase-database-config.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="gmail-engagement.js?v=20261229-trash"></script>
+  <script src="gmail-engagement.js?v=20261229-background-batches"></script>
   <script defer src="aep-theme.js"></script>
   <script defer src="aep-theme-prefs.js?v=20260416d"></script>
   <script defer src="aep-lab-nav.js?v=20261218-gmail-recipes"></script>

@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const {
   createGmailScheduler, createGmailSchedulerStore, createGmailImmediateRunner, validateGmailSchedulerConfig, LEASE_MS,
 } = require('../gmailScheduler');
@@ -80,6 +81,7 @@ function fixture(overrides = {}) {
   return { db, store, scheduler, calls, logs, setTime: (date) => { time = date; } };
 }
 const enabled = { enabled: true, clickProbability: 1, unsubscribeProbability: 1 };
+const messageHash = (id) => createHash('sha256').update(id).digest('hex');
 async function commitTransition(db, owner, transitionId) {
   const store = createGmailCredentialStore(db, owner);
   const id = 'a'.repeat(64);
@@ -94,6 +96,212 @@ async function configureAndStart(scheduler, owner, config = enabled) {
   await scheduler.start(owner);
 }
 
+test('background batches survive dispatcher restart, exclude processed mail and interleave scheduled runs', async () => {
+  const f = fixture();
+  let time = new Date('2026-12-07T12:00:00Z');
+  const accountId = 'a'.repeat(43);
+  const ids = Array.from({ length: 75 }, (_, index) => `message_${index}`);
+  const batchReads = [], scheduledReads = [];
+  const actions = {
+    listMessages: async (input) => {
+      if (!input.excludeMessageHashes) {
+        scheduledReads.push(input);
+        return { status: 'complete', messages: [], incomplete: false };
+      }
+      const excluded = new Set(input.excludeMessageHashes);
+      const selected = ids.filter((id) => !excluded.has(messageHash(id))).slice(0, input.maxMessages);
+      batchReads.push(selected);
+      return { status: 'complete', messages: selected.map((id) => ({ id })), incomplete: false };
+    },
+    candidates: async () => ({ status: 'complete', links: [] }),
+    execute: async () => { throw new Error('No links expected'); },
+  };
+  const execution = () => createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
+    verifyOwner: async () => true, getAccountBinding: async () => accountId, clock: () => time,
+    logger: { info() {} } });
+  let worker = execution();
+  await configureAndStart(worker.scheduler, 'owner', { intervalMinutes: 1 });
+  const scheduledConfig = (await worker.scheduler.getConfig('owner')).config;
+  await worker.scheduler.startBackground('owner', accountId,
+    { ...scheduledConfig, enabled: false, maxMessages: 15 }, 5);
+  for (let batch = 0; batch < 5; batch++) {
+    time = new Date(Date.parse('2026-12-07T12:00:00Z') + batch * 5 * 60000);
+    worker = execution();
+    assert.equal((await worker.dispatch()).status, 'completed');
+    if (batch < 4) {
+      time = new Date(time.getTime() + 60000);
+      assert.equal((await worker.dispatch()).status, 'completed');
+    }
+  }
+  const state = await worker.scheduler.getConfig('owner');
+  assert.equal(state.backgroundJob.status, 'completed');
+  assert.equal(state.backgroundJob.completedBatches, 5);
+  assert.equal(state.backgroundJob.processedMessages, 75);
+  assert.equal(new Set(batchReads.flat()).size, 75);
+  assert.equal(scheduledReads.length, 4);
+  assert.equal(state.config.enabled, true);
+  assert.equal(JSON.stringify(state).includes(accountId), false);
+  assert.equal(JSON.stringify(state).includes('message_0'), false);
+});
+
+test('stopping an in-flight background batch prevents the next action', async () => {
+  const f = fixture();
+  const now = new Date('2026-12-07T12:00:00Z');
+  const accountId = 'a'.repeat(43);
+  let release, started;
+  const entered = new Promise((resolve) => { started = resolve; });
+  const wait = new Promise((resolve) => { release = resolve; });
+  const called = [];
+  const actions = {
+    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm1' }, { id: 'm2' }], incomplete: false }),
+    candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+    execute: async ({ messageId }) => { called.push(messageId); started(); await wait; return { status: 'http_2xx' }; },
+  };
+  const worker = createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
+    verifyOwner: async () => true, getAccountBinding: async () => accountId, clock: () => now,
+    logger: { info() {} } });
+  await worker.scheduler.startBackground('owner', accountId,
+    { maxMessages: 15, clickProbability: 1 }, 5);
+  const running = worker.dispatch();
+  await entered;
+  assert.equal((await worker.scheduler.stopBackground('owner')).status, 'stopped');
+  release();
+  assert.equal((await running).status, 'stopped');
+  assert.deepEqual(called, ['m1']);
+  assert.equal((await worker.scheduler.getConfig('owner')).backgroundJob.status, 'stopped');
+});
+
+test('interrupted or changed-account background jobs fail closed', async () => {
+  for (const changedAccount of [false, true]) {
+    const f = fixture();
+    let time = new Date('2026-12-07T12:00:00Z');
+    const accountId = 'a'.repeat(43);
+    const actions = {
+      listMessages: async () => { throw new Error('Must not read mail'); },
+      candidates: async () => ({ status: 'complete', links: [] }),
+      execute: async () => ({ status: 'http_2xx' }),
+    };
+    const worker = createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
+      verifyOwner: async () => true, getAccountBinding: async () => changedAccount ? 'b'.repeat(43) : accountId,
+      clock: () => time, logger: { info() {} } });
+    await worker.scheduler.startBackground('owner', accountId, { maxMessages: 15 }, 5);
+    if (!changedAccount) {
+      assert.equal((await f.store.claimBackground('owner', accountId, time)).status, 'claimed');
+      time = new Date(time.getTime() + LEASE_MS + 1);
+    }
+    assert.equal((await worker.dispatch()).status, 'attention_required');
+    const state = await worker.scheduler.getConfig('owner');
+    assert.equal(state.blocked, true);
+    assert.equal(state.backgroundJob.status, 'failed');
+  }
+});
+
+test('duplicate dispatcher delivery cannot run two background batches at once', async () => {
+  const f = fixture();
+  const now = new Date('2026-12-07T12:00:00Z');
+  const accountId = 'a'.repeat(43);
+  let release, entered;
+  const waiting = new Promise((resolve) => { release = resolve; });
+  const started = new Promise((resolve) => { entered = resolve; });
+  let lists = 0;
+  const actions = {
+    listMessages: async () => { lists++; entered(); await waiting; return { status: 'complete', messages: [], incomplete: false }; },
+    candidates: async () => ({ status: 'complete', links: [] }),
+    execute: async () => ({ status: 'http_2xx' }),
+  };
+  const worker = createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
+    verifyOwner: async () => true, getAccountBinding: async () => accountId, clock: () => now,
+    logger: { info() {} } });
+  await worker.scheduler.startBackground('owner', accountId, { maxMessages: 15 }, 5);
+  const first = worker.dispatch();
+  await started;
+  assert.equal((await worker.dispatch()).status, 'busy');
+  release();
+  assert.equal((await first).status, 'completed');
+  assert.equal(lists, 1);
+});
+
+test('a background action with unknown outcome blocks the job and schedule', async () => {
+  const f = fixture();
+  const accountId = 'a'.repeat(43);
+  const calls = [];
+  const actions = {
+    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm1' }, { id: 'm2' }], incomplete: false }),
+    candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+    execute: async ({ messageId }) => { calls.push(messageId); return { status: 'unknown' }; },
+  };
+  const worker = createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
+    verifyOwner: async () => true, getAccountBinding: async () => accountId,
+    clock: () => new Date('2026-12-07T12:00:00Z'), random: () => 0.1, logger: { info() {} } });
+  await configureAndStart(worker.scheduler, 'owner');
+  await worker.scheduler.startBackground('owner', accountId, { maxMessages: 15, clickProbability: 1 }, 5);
+  assert.equal((await worker.dispatch()).status, 'unknown');
+  const state = await worker.scheduler.getConfig('owner');
+  assert.equal(state.blocked, true);
+  assert.equal(state.backgroundJob.status, 'failed');
+  assert.equal(state.config.enabled, false);
+  assert.deepEqual(calls, ['m1']);
+});
+
+test('background listing incomplete or unexpectedly repeats a processed ID stops before actions', async () => {
+  for (const repeated of [false, true]) {
+    const f = fixture();
+    const accountId = 'a'.repeat(43);
+    let time = new Date('2026-12-07T12:00:00Z');
+    let calls = 0;
+    const actions = {
+      listMessages: async () => ({ status: 'complete', messages: [{ id: 'm1' }], incomplete: !repeated }),
+      candidates: async () => { calls++; return { status: 'complete', links: [] }; },
+      execute: async () => assert.fail('No link should execute'),
+    };
+    const worker = createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
+      verifyOwner: async () => true, getAccountBinding: async () => accountId, clock: () => time,
+      logger: { info() {} } });
+    await worker.scheduler.startBackground('owner', accountId, { maxMessages: 15 }, 5);
+    if (repeated) {
+      assert.equal((await worker.dispatch()).status, 'completed');
+      time = new Date(time.getTime() + 5 * 60000);
+      assert.equal((await worker.dispatch()).status, 'internal_error');
+      assert.equal(calls, 1);
+    } else {
+      assert.equal((await worker.dispatch()).status, 'incomplete');
+      assert.equal(calls, 0);
+    }
+    const state = await worker.scheduler.getConfig('owner');
+    assert.equal(state.blocked, true);
+    assert.equal(state.backgroundJob.status, 'failed');
+  }
+});
+
+test('configured manual run uses a fresh preview and does not change scheduled settings', async () => {
+  const f = fixture();
+  const now = new Date('2026-12-07T12:00:00Z');
+  const settings = { maxMessages: 20, queryWindowHours: 720, clickProbability: 1,
+    unsubscribeProbability: 0, markAsRead: false, trashAfterEngagement: false, delayMs: 0 };
+  await f.scheduler.saveConfig('owner', { searchQuery: 'from:example.test', clickProbability: 0 });
+  const preview = await f.scheduler.beginPreview('owner');
+  await f.scheduler.markPreview('owner', preview.revision);
+  const reads = [], clicks = [];
+  const runner = createGmailImmediateRunner({ store: f.store, clock: () => now, random: () => 0.1,
+    actions: {
+      listMessages: async (input) => { reads.push(input); return { status: 'complete',
+        messages: [{ id: 'm1' }, { id: 'm2' }], incomplete: false }; },
+      candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+      execute: async ({ messageId }) => { clicks.push(messageId); return { status: 'http_2xx' }; },
+    } });
+  const outcome = await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual',
+    messageIds: ['m1', 'm2'], expectedRevision: preview.revision, settings });
+  assert.equal(outcome.status, 'completed');
+  assert.deepEqual(clicks, ['m1', 'm2']);
+  assert.equal(reads[0].queryWindowHours, 720);
+  assert.equal(reads[0].inboxOnly, true);
+  assert.equal(reads[0].searchQuery, 'from:example.test');
+  assert.equal((await f.scheduler.getConfig('owner')).config.clickProbability, 0);
+  await f.scheduler.saveConfig('owner', { searchQuery: 'from:other.test' });
+  assert.equal((await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual',
+    messageIds: ['m1'], expectedRevision: preview.revision, settings })).status, 'preview_required');
+});
+
 test('default is paused, owners isolated, and config validated', async () => {
   const { scheduler, calls } = fixture();
   assert.equal((await scheduler.getConfig('owner-a')).config.enabled, false);
@@ -103,7 +311,7 @@ test('default is paused, owners isolated, and config validated', async () => {
   assert.equal(calls.length, 0);
   for (const invalid of [{ enabled: 'true' }, { timezone: 'not/a-zone' }, { startMinute: 20, endMinute: 20 },
     { days: [1, 1] }, { clickProbability: NaN }, { unsubscribeProbability: 1.1 },
-    { maxMessages: 51 }, { queryWindowHours: -1 }, { delayMs: -1 }, { intervalMinutes: 0 },
+    { maxMessages: 51 }, { queryWindowHours: -1 }, { queryWindowHours: 721 }, { delayMs: -1 }, { intervalMinutes: 0 },
     { searchQuery: 'x'.repeat(1025) }, { searchQuery: 'a\nb' }, { searchQuery: 1 },
     { scheduleMode: 'invalid' }, { markAsRead: 'true' }, { trashAfterEngagement: 'true' }, { extra: true }]) {
     assert.throws(() => validateGmailSchedulerConfig(invalid), { code: 'GMAIL_SCHEDULER_INVALID_CONFIG' });

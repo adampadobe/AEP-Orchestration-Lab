@@ -40,6 +40,14 @@ test('message search reports rejected queries and permissions without exposing G
   }
 });
 
+test('message search can restrict results to inbox without changing the saved query', async () => {
+  const { client, requests } = fixture([Response.json({ messages: [] })]);
+  await client.searchMessages({ query: 'from:example.test OR subject:offer', pageSize: 100, inboxOnly: true });
+  const url = new URL(requests[0].url);
+  assert.equal(url.searchParams.get('labelIds'), 'INBOX');
+  assert.equal(url.searchParams.get('q'), 'from:example.test OR subject:offer');
+});
+
 test('draft metadata uses Gmail REST without fetching a message body', async () => {
   const { client, requests } = fixture([Response.json({
     id: 'draft1', labelIds: ['DRAFT'], internalDate: '1760000000000',

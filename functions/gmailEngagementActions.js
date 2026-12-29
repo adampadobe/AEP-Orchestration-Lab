@@ -52,11 +52,16 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
       time >= cutoff && time <= upperBound;
   }
 
-  async function listMessages({ ownerId, accountId, queryWindowHours, maxMessages, searchQuery = '', pageToken: initialPageToken }) {
+  async function listMessages({ ownerId, accountId, queryWindowHours, maxMessages, searchQuery = '', pageToken: initialPageToken,
+    excludeMessageHashes, inboxOnly = false }) {
     if (typeof ownerId !== 'string' || !ownerId ||
-        !Number.isInteger(queryWindowHours) || queryWindowHours < 0 || queryWindowHours > 168 ||
+        !Number.isInteger(queryWindowHours) || queryWindowHours < 0 || queryWindowHours > 720 ||
         !Number.isInteger(maxMessages) || maxMessages < 1 || maxMessages > 50 ||
         typeof searchQuery !== 'string' || searchQuery.length > 1024 || /[\r\n]/.test(searchQuery) ||
+        typeof inboxOnly !== 'boolean' ||
+        (excludeMessageHashes !== undefined && (!Array.isArray(excludeMessageHashes) ||
+          excludeMessageHashes.length > 1500 || excludeMessageHashes.some((value) =>
+            typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value)))) ||
         (initialPageToken !== undefined && (typeof initialPageToken !== 'string' || !initialPageToken || initialPageToken.length > 4096))) {
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
@@ -66,13 +71,17 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     const client = await createClient(ownerId, accountId);
     const messages = [];
     const seenMessages = new Set();
+    const excluded = new Set(excludeMessageHashes || []);
     const seenPages = new Set(initialPageToken ? [initialPageToken] : []);
     let examined = 0;
     let pageToken = initialPageToken;
     let incomplete = false;
-    for (let page = 0; page < MAX_PAGES && messages.length < maxMessages; page++) {
+    const maxPages = excludeMessageHashes === undefined ? MAX_PAGES : 25;
+    for (let page = 0; page < maxPages && messages.length < maxMessages; page++) {
       const args = {
-        query: searchQuery.trim(), pageSize: Math.min(PAGE_SIZE, maxMessages - messages.length, MAX_EXAMINED - examined),
+        query: searchQuery.trim(), pageSize: excludeMessageHashes === undefined
+          ? Math.min(PAGE_SIZE, maxMessages - messages.length, MAX_EXAMINED - examined) : 100,
+        ...(inboxOnly ? { inboxOnly: true } : {}),
         ...(pageToken ? { pageToken } : {}),
       };
       const result = await client.searchMessages(args);
@@ -88,13 +97,14 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
         }
         if (seenMessages.has(item.id)) continue;
         seenMessages.add(item.id);
+        if (excluded.has(linkId(item.id))) continue;
         if (++examined > MAX_EXAMINED) return { status: 'complete', messages, incomplete: true };
         const individual = await readMessage(client, item.id, 'MINIMAL');
         if (!['complete', 'draft'].includes(individual.status)) return individual;
         if (individual.data.id !== item.id) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
         const metadata = individual.data;
         if (metadata.omittedContent) incomplete = true;
-        if (eligible(metadata, cutoff, current)) {
+        if (eligible(metadata, cutoff, current) && (!inboxOnly || metadata.labelIds.includes('INBOX'))) {
           messages.push({
             id: metadata.id,
             subject: typeof metadata.subject === 'string' ? metadata.subject : '',
