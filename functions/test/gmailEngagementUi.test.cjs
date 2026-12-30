@@ -67,23 +67,24 @@ function setup({ verified = true, replies = {}, confirm = true, verificationErro
       : replies[body.action];
     if (typeof reply === 'function') reply = reply(body);
     if (reply instanceof Error) throw reply;
-    return { ok: reply.httpStatus ? reply.httpStatus < 400 : true, status: reply.httpStatus || 200, json: async () => reply };
+    return { ok: reply.httpStatus ? reply.httpStatus < 400 : true, status: reply.httpStatus || 200, json: async () => { if (reply.html) throw new SyntaxError('html'); return reply; } };
   };
   const windowListeners = {};
   let interval;
   const confirmations = [];
   const window = { firebase, firebaseDatabaseConfig: {}, confirm: (message) => { confirmations.push(message); return confirm; }, gmailEngagementCallback: callback,
-    addEventListener(type, fn) { windowListeners[type] = fn; }, setInterval(fn) { interval = fn; } };
+    addEventListener(type, fn) { windowListeners[type] = fn; }, setInterval(fn) { interval = fn; }, setTimeout(fn) { setImmediate(fn); } };
+  let clock = now ? new Date(now).getTime() : 0;
   const TestDate = now ? class extends Date {
-    constructor(...args) { super(...(args.length ? args : [now])); }
-    static now() { return new Date(now).getTime(); }
+    constructor(...args) { super(...(args.length ? args : [clock])); }
+    static now() { return clock; }
   } : Date;
   vm.runInNewContext(script, {
     window, firebase, fetch, URL, Date: TestDate,
     document: { getElementById: (id) => elements[id], querySelectorAll: () => [], createElement: (tag) => new Element(tag) },
     sessionStorage: { getItem(key) { return storage.get(key) || null; }, setItem(key, value) { storage.set(key, value); }, removeItem(key) { storage.delete(key); } }, location,
   });
-  return { elements, calls, storage, location, window, windowListeners, confirmations, poll: () => interval(), authChanged: (value) => authChanged(value), authError: () => authError(), verificationRequests: () => verificationRequests };
+  return { elements, calls, storage, location, window, windowListeners, confirmations, poll: () => interval(), advance: (ms) => { clock += ms; }, authChanged: (value) => authChanged(value), authError: () => authError(), verificationRequests: () => verificationRequests };
 }
 function descendants(element) { return element.children.flatMap((child) => [child, ...descendants(child)]); }
 function chooseMessage(ui, id, checked = true) {
@@ -155,6 +156,23 @@ test('background polling updates blocked controls without overwriting edited set
   assert.equal(ui.elements['gmail-start'].disabled, true);
   assert.equal(ui.elements['gmail-recover'].disabled, false);
   assert.equal(ui.elements['gmail-config'].elements.maxMessages.value, '42');
+});
+
+test('a manual run that outlives the gateway timeout is reported from history', async () => {
+  let ui, reads = 0;
+  ui = setup({ now: '2026-04-15T12:00:00Z', replies: {
+    status: { ok: true, connected: true, config, previewReady: true, automationAvailable: true, backgroundJob: null },
+    run_manual: () => { ui.advance(60000); return { httpStatus: 504, html: true }; },
+    history: () => ({ ok: true, incomplete: false, entries: ++reads < 3 ? [] : [
+      { event: 'run', runType: 'manual', timestamp: '2026-04-15T12:02:00Z', status: 'completed', counts: { http_2xx: 7 } },
+    ] }),
+  } });
+  await settle();
+  reads = 0;
+  ui.elements['gmail-run-form'].fire('submit');
+  for (let i = 0; i < 20; i++) await settle();
+  assert.match(ui.elements['gmail-result'].textContent, /Manual run: Completed\. Link actions recorded: 7/);
+  assert.equal(ui.calls.filter((call) => call.body.action === 'run_manual').length, 1);
 });
 
 test('manual count and lookback are sent without changing scheduled configuration', async () => {

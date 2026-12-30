@@ -111,6 +111,8 @@ after confirmation. It does not need a preview and can run while the schedule
 stays enabled; the shared lease makes overlapping runs report busy. These
 controls reuse the saved Gmail search filter but do not change scheduled
 settings. They do not use the schedule's between-action delay. Link requests use browser-like headers.
+Hosting `/api` rewrites time out after 60 seconds, so for a longer manual run
+the page waits for the result from run history while the server finishes.
 
 A confirmed background job runs 1, 5, 10, 20, 50, or 100 batches of up to 15
 messages, at least five minutes apart. Its state is stored on the server and
