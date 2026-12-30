@@ -246,6 +246,8 @@ async function main() {
     await shell.waitForFunction(() => !!window.TuiDecisioningDrawer.getSignals() &&
       document.getElementById('tuiPhSignal-booking').textContent === 'Dreaming');
     assert.equal(await shell.locator('#tuiPhSignal-booking').textContent(), 'Dreaming');
+    // Signals render before the lookup releases its busy flag.
+    await shell.waitForFunction(() => !document.getElementById('tuiRunDecision').disabled);
     const sharedRunFailure = await shell.evaluate(async () => {
       const runtime = window.DecisioningProfileRuntime;
       const toggle = document.getElementById('siteCloneDecisioningEnabledToggle');
