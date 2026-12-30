@@ -29,6 +29,18 @@ test('exposes bounded, URL-free labels only when requested', () => {
   assert.equal(extractGmailLinks(message).links[0].label, undefined);
 });
 
+test('optionally extracts bounded, deduplicated HTTPS images from active content', () => {
+  const message = { htmlBody: '<script><img src="https://example.test/hidden"></script>' +
+    '<img src="http://example.test/insecure"><img src="https://example.test/one">' +
+    '<img src="https://example.test/one"><a href="https://example.test/link"><img src="https://example.test/pixel?a=1&amp;b=2"></a>' };
+  assert.equal(Object.hasOwn(extractGmailLinks(message), 'images'), false);
+  assert.deepEqual(extractGmailLinks(message, { includeImages: true }).images,
+    ['https://example.test/one', 'https://example.test/pixel?a=1&b=2']);
+  const many = { htmlBody: Array.from({ length: 22 }, (_, i) => `<img src="https://example.test/${i}">`).join('') };
+  assert.deepEqual(extractGmailLinks(many, { includeImages: true }).images,
+    Array.from({ length: 20 }, (_, i) => `https://example.test/${i + 2}`));
+});
+
 test('extracts readable anchors, decodes entities and classifies unsubscribe independently', () => {
   const result = extractGmailLinks({
     htmlBody: `<html><body>

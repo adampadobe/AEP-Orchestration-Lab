@@ -540,10 +540,9 @@ test('preview returns a page cursor tied to its saved configuration revision', a
   assert.equal(res.body.previewReady, true);
 });
 
-test('approval-required, incomplete, invalid or failed previews never authorize start or answer approvals', async () => {
+test('approval-required, invalid or failed previews never authorize start or answer approvals', async () => {
   const previews = [
     { status: 'approval_required', requestState: SECRET },
-    { status: 'complete', incomplete: true, messages: [] },
     { status: 'complete', incomplete: false, messages: [{ id: 'invalid id' }] },
     { status: 'complete', messages: [] }, { status: 'failed' },
   ];
@@ -561,6 +560,15 @@ test('approval-required, incomplete, invalid or failed previews never authorize 
   const h = harness();
   h.deps.actions.listMessages = async () => { throw error('GMAIL_ENGAGEMENT_READ_FAILED'); };
   safeFailure(await h.request('preview'), 502, 'GMAIL_ENGAGEMENT_READ_FAILED');
+});
+
+test('partial preview authorizes start with available messages', async () => {
+  const h = harness();
+  h.deps.actions.listMessages = h.record('actions.list', () => ({ status: 'complete', incomplete: true, messages: [{ id: 'm' }] }));
+  const res = await h.request('preview');
+  assert.equal(res.body.previewReady, true);
+  assert.equal(h.state.previewReady, true);
+  assert.equal(h.calls.some((c) => c[0] === 'schedule.mark'), true);
 });
 
 test('a changed account binding during preview cannot authorize a start', async () => {

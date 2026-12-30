@@ -211,8 +211,8 @@ test('activity summary has its own panel and scheduler controls stay visible out
   assert.match(html, /<\/form>\s*<\/details>\s*<section class="gmail-engagement-panel gmail-scheduler"[\s\S]*?<p id="gmail-state"/);
   assert.match(html, /id="gmail-start"/);
   assert.match(html, /id="gmail-pause"/);
-  assert.match(html, /Starting may visit real links or submit unsubscribe requests\./);
-  assert.match(html, /<details class="gmail-info-tip">[\s\S]*?More about automation side effects[\s\S]*?real actions including purchases/);
+  assert.match(html, /Starting may load tracking images, visit links, or submit unsubscribe requests\./);
+  assert.match(html, /<details class="gmail-info-tip">[\s\S]*?More about automation side effects[\s\S]*?real actions, including purchases/);
   assert.match(html, /aria-label="More about unsubscribe probability"/);
   assert.match(html, /<summary>Technical trace<\/summary>/);
   assert.match(css, /\.gmail-info-tip:hover > \.gmail-info-tip-content/);
@@ -319,7 +319,7 @@ test('automatic scheduling can be saved without implying execution is enabled', 
   await settle();
   assert.equal(ui.calls.find((call) => call.body.action === 'configure').body.config.scheduleMode, 'automatic');
   assert.match(html, /pause the older simulator/i);
-  assert.match(html, /public HTTPS destinations and redirects, causing real actions/i);
+  assert.match(html, /public HTTPS destinations and redirects can cause real actions/i);
 });
 
 test('older servers save fixed settings without an unsupported schedule mode', async () => {
@@ -465,7 +465,7 @@ test('calendar discloses truncated and unavailable history instead of claiming n
   assert.match(failed.elements['gmail-history-status'].textContent, /could not be loaded/i);
 });
 
-test('monthly overview separates observed HTTP responses from hypothetical decisions', async () => {
+test('monthly overview separates recorded link actions from hypothetical decisions', async () => {
   const ui = setup({ now: '2026-04-15T12:00:00Z', replies: { history: { ok: true, incomplete: true, entries: [
     { event: 'run', runType: 'scheduled', timestamp: '2026-04-14T12:00:00Z', status: 'completed', counts: { http_2xx: 2 } },
     { event: 'run', runType: 'sample', timestamp: '2026-04-13T12:00:00Z', status: 'complete',
@@ -474,7 +474,7 @@ test('monthly overview separates observed HTTP responses from hypothetical decis
   ] } } });
   await settle();
   assert.equal(ui.elements['gmail-history-overview'].textContent,
-    'Partial history — 1 scheduled, 0 manual, 0 batch attempts · 2 HTTP 2xx responses · 1 hypothetical sample · 3 hypothetical click selections · 1 hypothetical unsubscribe selections.');
+    'Partial history — 1 scheduled, 0 manual, 0 batch attempts · 2 link actions recorded · 1 hypothetical sample · 3 hypothetical click selections · 1 hypothetical unsubscribe selections.');
   ui.authChanged(null);
   assert.match(ui.elements['gmail-history-overview'].textContent, /unavailable/);
 });
@@ -486,7 +486,7 @@ test('monthly overview does not invent totals when counts or history are missing
       counts: { clickSelected: 0 } },
   ] } } });
   await settle();
-  assert.match(ui.elements['gmail-history-overview'].textContent, /unavailable HTTP 2xx responses/);
+  assert.match(ui.elements['gmail-history-overview'].textContent, /unavailable link actions recorded/);
   assert.match(ui.elements['gmail-history-overview'].textContent, /unavailable hypothetical unsubscribe selections/);
   const failed = setup({ replies: { history: { ok: false, httpStatus: 503 } } });
   await settle();
@@ -499,7 +499,7 @@ test('manual and batch history are labeled separately from samples', async () =>
     { event: 'run', runType: 'batch', timestamp: '2026-04-13T12:00:00Z', status: 'unknown', counts: { http_2xx: 0 } },
   ] } } });
   await settle();
-  assert.match(ui.elements['gmail-history-overview'].textContent, /0 scheduled, 1 manual, 1 batch attempts · 2 HTTP 2xx/);
+  assert.match(ui.elements['gmail-history-overview'].textContent, /0 scheduled, 1 manual, 1 batch attempts · 2 link actions recorded/);
   assert.match(elementText(ui.elements['gmail-history-list']), /Manual attempt · Completed/);
   assert.match(elementText(ui.elements['gmail-history-list']), /Batch attempt · Outcome unknown/);
 });
@@ -518,7 +518,7 @@ test('history displays processed subjects as text and distinguishes incomplete a
   const list = ui.elements['gmail-history-list'];
   assert.match(elementText(list), /<img src=x onerror=alert\(1\)>/);
   assert.equal(descendants(list).some((item) => item.tag === 'img'), false);
-  assert.match(elementText(list), /2 click HTTP 2xx · 1 unsubscribe HTTP 2xx/);
+  assert.match(elementText(list), /2 click actions recorded · 1 unsubscribe actions recorded/);
   assert.match(elementText(list), /Processing incomplete or outcome unknown/);
   assert.match(elementText(list), /Email details were not recorded for this attempt/);
 });
@@ -1058,7 +1058,7 @@ test('engagement requires an available policy, explicit selection and confirmati
     button.fire(); await settle(); await settle();
     assert.deepEqual(Array.from(ui.calls.find((call) => call.body.action === action).body.messageIds),
       count === 1 ? ['m1'] : ['m1', 'm2']);
-    assert.match(ui.elements['gmail-result'].textContent, /does not prove an AJO event/i);
+    assert.match(ui.elements['gmail-result'].textContent, /does not verify its destination or an AJO click event/i);
     assert.equal(ui.elements['gmail-preview-list'].children.length, 0);
     assert.equal(ui.confirmations.length, 1);
     assert.match(ui.confirmations[0], /will not be marked as read/i);
@@ -1094,8 +1094,8 @@ test('a stopped first-hop redirect is not presented as a confirmed click', async
   const input = descendants(ui.elements['gmail-preview-list']).find((node) => node.tag === 'input');
   input.checked = true; input.fire('change');
   ui.elements['gmail-engage-manual'].fire(); await settle(); await settle();
-  assert.match(ui.elements['gmail-result'].textContent, /First-hop redirect observed; click not confirmed/);
-  assert.match(ui.elements['gmail-result'].textContent, /HTTP 2xx responses: 0/);
+  assert.match(ui.elements['gmail-result'].textContent, /Click sent; destination response not verified/);
+  assert.match(ui.elements['gmail-result'].textContent, /Link actions recorded: 0/);
 });
 
 test('page selection has a native indeterminate state and preparing a batch never answers its confirmation', async () => {
@@ -1330,7 +1330,7 @@ test('probability matrix illustrates settings without fabricating or requesting 
   assert.match(html, /Illustration only — no inbox actions or outcomes/);
   assert.match(html, /decisions are made separately for each eligible link/);
   assert.match(html, /does not fetch links, sample actual decisions or execute actions/);
-  assert.match(html, /public HTTPS destinations and redirects, causing real actions/i);
+  assert.match(html, /public HTTPS destinations and redirects can cause real actions/i);
 });
 
 test('confirmed batches continue sequentially once per definitive token and pause for provider approval', async () => {

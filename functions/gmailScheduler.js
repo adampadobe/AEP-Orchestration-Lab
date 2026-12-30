@@ -310,14 +310,14 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
     const time = nowMs(now);
     return db.runTransaction(async (tx) => {
       const ref = root(ownerId);
-      const state = ensure((await tx.get(ref)).data() || {});
+      let state = ensure((await tx.get(ref)).data() || {});
       if (state.lease) {
-        if (!Number.isFinite(state.lease.expiresAt) || state.lease.expiresAt <= time) {
-          tx.set(ref, block(state, 'interrupted', now));
-          recordRun(tx, ref, state.lease, 'interrupted', now);
-          return { status: 'attention_required' };
-        }
-        return { status: 'busy' };
+        if (Number.isFinite(state.lease.expiresAt) && state.lease.expiresAt > time) return { status: 'busy' };
+        // A timed-out run is released so later runs continue; completed actions stay recorded.
+        recordRun(tx, ref, state.lease, 'interrupted', now);
+        state = { ...state, lease: null, history: history(state, {
+          at: now.toISOString(), event: 'run', runType: runType(state.lease), status: 'interrupted' }) };
+        tx.set(ref, state);
       }
       if (state.blocked) return { status: 'attention_required' };
       if (state.credentialTransition) return { status: 'credential_transition' };
@@ -371,7 +371,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
   async function reserve(ownerId, lease, messageId, kind, now, id, probability = 1, random = Math.random) {
     const time = nowMs(now);
     if (typeof messageId !== 'string' || !messageId || messageId.length > 256 ||
-        !['click', 'unsubscribe', 'mark_read', 'trash'].includes(kind) ||
+        !['open', 'click', 'unsubscribe', 'mark_read', 'trash'].includes(kind) ||
         (id !== undefined && (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id))) ||
         typeof probability !== 'number' || !Number.isFinite(probability) || probability < 0 || probability > 1 ||
         typeof random !== 'function') throw error('GMAIL_SCHEDULER_INVALID_ACTION');
@@ -420,12 +420,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
       if (!state.lease || state.lease.id !== lease.id || !action.exists || action.data().status !== 'pending') {
         throw error('GMAIL_SCHEDULER_LEASE_LOST');
       }
-      const safe = ['http_2xx', 'unsupported'].includes(outcome);
       tx.set(actionRef, { status: outcome, kind, at: now.toISOString() });
-      if (!safe) {
-        tx.set(ref, block(state, outcome, now, counts));
-        recordRun(tx, ref, state.lease, outcome, now, counts);
-      }
     });
   }
   async function end(ownerId, lease, reason, now, counts, completedIds) {
@@ -438,28 +433,33 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
       const ref = root(ownerId);
       const state = ensure((await tx.get(ref)).data() || {});
       if (!state.lease || state.lease.id !== lease.id) return;
-      if (reason !== 'completed' && reason !== 'stopped') {
+      if (reason === 'approval_required') {
         tx.set(ref, block(state, reason, now, counts));
-      } else {
-        let job = state.backgroundJob;
-        if (lease.backgroundJobId && job?.id === lease.backgroundJobId && job.status === 'running') {
-          if (reason !== 'completed' || !completedIds) {
-            job = { ...job, status: 'failed', reason: 'interrupted' };
-          } else {
-            const hashes = completedIds.map(hash);
-            if (hashes.some((value) => job.seenHashes.includes(value))) throw error('GMAIL_SCHEDULER_INVALID_MESSAGES');
-            const completedBatches = job.completedBatches + 1;
-            job = { ...job, completedBatches, processedMessages: job.processedMessages + completedIds.length,
-              seenHashes: [...job.seenHashes, ...hashes], nextRunAt: now.getTime() + BACKGROUND_INTERVAL_MS,
-              status: !completedIds.length || completedBatches >= job.requestedBatches ? 'completed' : 'running',
-              ...(!completedIds.length ? { reason: 'mailbox_exhausted' } : {}) };
-          }
-        }
-        tx.set(ref, { ...state, backgroundJob: job, lease: null, history: history(state, {
-          at: now.toISOString(), event: 'run', runType: runType(state.lease), status: reason,
-          ...(counts ? { counts } : {}),
-        }) });
+        recordRun(tx, ref, state.lease, reason, now, counts);
+        return;
       }
+      let job = state.backgroundJob;
+      if (lease.backgroundJobId && job?.id === lease.backgroundJobId && job.status === 'running') {
+        if (reason === 'completed' && completedIds) {
+          const hashes = completedIds.map(hash);
+          if (hashes.some((value) => job.seenHashes.includes(value))) throw error('GMAIL_SCHEDULER_INVALID_MESSAGES');
+          const completedBatches = job.completedBatches + 1;
+          job = { ...job, completedBatches, failures: 0, processedMessages: job.processedMessages + completedIds.length,
+            seenHashes: [...job.seenHashes, ...hashes], nextRunAt: now.getTime() + BACKGROUND_INTERVAL_MS,
+            status: !completedIds.length || completedBatches >= job.requestedBatches ? 'completed' : 'running',
+            ...(!completedIds.length ? { reason: 'mailbox_exhausted' } : {}) };
+        } else {
+          // Transient failures retry on the next interval instead of ending the job.
+          const failures = (job.failures || 0) + 1;
+          job = ['list_failed', 'internal_error'].includes(reason) && failures < 3
+            ? { ...job, failures, nextRunAt: now.getTime() + BACKGROUND_INTERVAL_MS }
+            : { ...job, status: 'failed', reason: reason === 'stopped' ? 'interrupted' : reason };
+        }
+      }
+      tx.set(ref, { ...state, backgroundJob: job, lease: null, history: history(state, {
+        at: now.toISOString(), event: 'run', runType: runType(state.lease), status: reason,
+        ...(counts ? { counts } : {}),
+      }) });
       recordRun(tx, ref, state.lease, reason, now, counts);
     });
   }
@@ -539,19 +539,50 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
     claimImmediate, reserve, finishAction, end, recover, getHistory, getSummary, recordSample, recordMessage };
 }
 
-async function markProcessedRead({ store, actions, binding, lease, messageId, clock, counts, requireConfirmed = false }) {
+// Account changes are preconditions, not ordinary email or link failures.
+function rethrowAccountChange(error) {
+  if (error?.code === 'GMAIL_REVIEW_EXPIRED') throw error;
+}
+
+// Loading images registers the open once per email; failures never stop a run.
+async function openMessage({ store, actions, binding, lease, messageId, clock }) {
+  if (typeof actions.open !== 'function') return 'complete';
+  const { ownerId } = binding;
+  const reservation = await store.reserve(ownerId, lease, messageId, 'open', clock());
+  if (reservation.status === 'duplicate') return 'complete';
+  if (reservation.status !== 'reserved') return 'stopped';
+  let result;
+  try { result = await actions.open({ ...binding, messageId }); } catch (error) { rethrowAccountChange(error); result = null; }
+  await store.finishAction(ownerId, lease, messageId, 'open',
+    result?.status === 'complete' ? 'http_2xx' : 'unsupported', clock());
+  return result?.status === 'approval_required' ? 'approval_required' : 'complete';
+}
+
+function attemptOutcome(status) {
+  if (status === 'approval_required') return 'approval_required';
+  if (status === 'unsupported' || status === 'policy_denied') return 'unsupported';
+  // A sent click counts as done; the landing page response is not verified.
+  return 'http_2xx';
+}
+
+function validLinks(links) {
+  return Array.isArray(links) && links.length <= 50 &&
+    links.every((link) => link && ['click', 'unsubscribe'].includes(link.kind) &&
+      typeof link.id === 'string' && /^[0-9a-f]{64}$/.test(link.id)) &&
+    new Set(links.map((link) => link.id)).size === links.length;
+}
+
+async function markProcessedRead({ store, actions, binding, lease, messageId, clock, counts }) {
   const { ownerId } = binding;
   const reservation = await store.reserve(ownerId, lease, messageId, 'mark_read', clock());
-  if (reservation.status === 'duplicate') {
-    return requireConfirmed && reservation.previousStatus !== 'http_2xx' ? 'unsupported' : 'complete';
-  }
+  if (reservation.status === 'duplicate') return 'complete';
   if (reservation.status !== 'reserved') return 'stopped';
   let outcome;
   try {
     const result = await actions.markAsRead({ ...binding, messageId });
     outcome = result?.status === 'complete' ? 'http_2xx'
       : ['approval_required', 'unsupported'].includes(result?.status) ? result.status : 'unknown';
-  } catch { outcome = 'unknown'; }
+  } catch (error) { rethrowAccountChange(error); outcome = 'unknown'; }
   await store.finishAction(ownerId, lease, messageId, 'mark_read', outcome, clock(), undefined, counts);
   return outcome === 'http_2xx' ? 'complete' : outcome;
 }
@@ -560,10 +591,7 @@ async function trashProcessedMessage({ store, actions, binding, lease, messageId
   const { ownerId } = binding;
   const reservation = await store.reserve(ownerId, lease, messageId, 'trash', clock());
   if (reservation.status === 'duplicate') {
-    if (reservation.previousStatus === 'http_2xx') return 'previously_recorded';
-    if (reservation.previousStatus === 'unsupported') return 'unsupported';
-    await store.end(ownerId, lease, 'unknown', clock(), counts);
-    return 'unknown';
+    return reservation.previousStatus === 'http_2xx' ? 'previously_recorded' : 'unsupported';
   }
   if (reservation.status !== 'reserved') return 'stopped';
   let outcome;
@@ -571,9 +599,58 @@ async function trashProcessedMessage({ store, actions, binding, lease, messageId
     const result = await actions.trashProcessed({ ...binding, messageId });
     outcome = result?.status === 'complete' ? 'http_2xx'
       : ['approval_required', 'unsupported'].includes(result?.status) ? result.status : 'unknown';
-  } catch { outcome = 'unknown'; }
+  } catch (error) { rethrowAccountChange(error); outcome = 'unknown'; }
   await store.finishAction(ownerId, lease, messageId, 'trash', outcome, clock(), undefined, counts);
   return outcome === 'http_2xx' ? 'trashed' : outcome;
+}
+
+// Behaves like a reader: a bad link or email is recorded and skipped, never blocking later runs.
+async function engageMessage({ store, actions, binding, lease, message, index, config, counts, clock, random, sleep }) {
+  const { ownerId } = binding;
+  const messageId = message.id;
+  const detail = { status: 'in_progress', click2xx: 0, unsubscribe2xx: 0, skipped: 0, duplicate: 0, unsupported: 0 };
+  const record = (status) => store.recordMessage(ownerId, lease, index, message, { ...detail, status }, clock());
+  const unsupported = () => { counts.unsupported++; detail.unsupported++; };
+  if ((await record('in_progress'))?.status === 'stopped') return 'stopped';
+  const opened = await openMessage({ store, actions, binding, lease, messageId, clock });
+  if (opened !== 'complete') return opened;
+  let candidates;
+  try { candidates = await actions.candidates({ ...binding, messageId }); } catch (error) { rethrowAccountChange(error); candidates = null; }
+  if (candidates?.status === 'approval_required') return 'approval_required';
+  if (candidates?.status !== 'complete' || !validLinks(candidates.links)) {
+    unsupported();
+    return (await record('unsupported'))?.status === 'stopped' ? 'stopped' : 'completed';
+  }
+  for (const { kind, id } of candidates.links) {
+    const probability = kind === 'click' ? config.clickProbability : config.unsubscribeProbability;
+    const reservation = await store.reserve(ownerId, lease, messageId, kind, clock(), id, probability, random);
+    if (reservation.status === 'duplicate') { counts.duplicate++; detail.duplicate++; continue; }
+    if (reservation.status === 'skipped') { counts.skipped++; detail.skipped++; continue; }
+    if (reservation.status !== 'reserved') return 'stopped';
+    let outcome;
+    try {
+      outcome = attemptOutcome((await actions.execute({ ...binding, messageId, kind, id }))?.status);
+    } catch (error) { rethrowAccountChange(error); outcome = error?.code === 'POLICY_DENIED' ? 'unsupported' : 'http_2xx'; }
+    await store.finishAction(ownerId, lease, messageId, kind,
+      outcome === 'approval_required' ? 'unknown' : outcome, clock(), id);
+    if (outcome === 'approval_required') return 'approval_required';
+    if (outcome === 'unsupported') unsupported();
+    else {
+      counts.http_2xx++;
+      detail[kind === 'click' ? 'click2xx' : 'unsubscribe2xx']++;
+    }
+    if (config.delayMs) await sleep(config.delayMs);
+  }
+  if (config.markAsRead) {
+    const outcome = await markProcessedRead({ store, actions, binding, lease, messageId, clock, counts });
+    if (outcome === 'stopped' || outcome === 'approval_required') return outcome;
+  }
+  if (config.trashAfterEngagement) {
+    const outcome = await trashProcessedMessage({ store, actions, binding, lease, messageId, clock, counts });
+    if (outcome === 'stopped' || outcome === 'approval_required') return outcome;
+    if (['trashed', 'previously_recorded'].includes(outcome)) detail.trashStatus = outcome;
+  }
+  return (await record('completed'))?.status === 'stopped' ? 'stopped' : 'completed';
 }
 
 function createGmailScheduler({ store, actions, clock = () => new Date(), random = Math.random,
@@ -612,11 +689,6 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
         return { status, counts };
       }
       if (typeof list.incomplete !== 'boolean') throw error('GMAIL_SCHEDULER_INVALID_MESSAGES');
-      if (list.incomplete) {
-        await store.end(ownerId, lease, 'incomplete', clock(), counts);
-        log('run', 'incomplete', counts);
-        return { status: 'incomplete', counts };
-      }
       if (!Array.isArray(list.messages) || list.messages.length > config.maxMessages ||
           list.messages.some((m) => !m || typeof m.id !== 'string' || !m.id || m.id.length > 256)) {
         throw error('GMAIL_SCHEDULER_INVALID_MESSAGES');
@@ -631,126 +703,12 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
         if (seen.has(message.id)) continue;
         seen.add(message.id);
         counts.examined++;
-        const index = counts.examined - 1;
-        const detail = { status: 'in_progress', click2xx: 0, unsubscribe2xx: 0, skipped: 0, duplicate: 0, unsupported: 0 };
-        let safeToTrash = true;
-        const recorded = await store.recordMessage(ownerId, lease, index, message, detail, clock());
-        if (recorded?.status === 'stopped') {
-          await store.end(ownerId, lease, 'stopped', clock(), counts);
-          return { status: 'stopped', counts };
-        }
-        const candidates = await actions.candidates({ ownerId, messageId: message.id });
-        if (candidates?.status === 'unsupported') {
-          counts.unsupported++;
-          await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-          if (background) {
-            await store.end(ownerId, lease, 'incomplete', clock(), counts);
-            return { status: 'incomplete', counts };
-          }
-          continue;
-        }
-        if (candidates?.status !== 'complete') {
-          const status = candidates?.status === 'approval_required' ? 'approval_required' : 'list_failed';
-          await store.end(ownerId, lease, status, clock(), counts);
-          return { status, counts };
-        }
-        if (!Array.isArray(candidates.links) || candidates.links.length > 50 ||
-            candidates.links.some((link) => !link || !['click', 'unsubscribe'].includes(link.kind) ||
-              typeof link.id !== 'string' || !/^[0-9a-f]{64}$/.test(link.id)) ||
-            new Set(candidates.links.map((link) => link.id)).size !== candidates.links.length) {
-          throw error('GMAIL_SCHEDULER_INVALID_LINKS');
-        }
-        for (const { kind, id } of candidates.links) {
-          const probability = kind === 'click' ? config.clickProbability : config.unsubscribeProbability;
-          const reservation = await store.reserve(ownerId, lease, message.id, kind, clock(), id, probability, random);
-          if (reservation.status === 'duplicate') {
-            if (!['http_2xx', 'skipped'].includes(reservation.previousStatus)) {
-              safeToTrash = false;
-              if (background) {
-                await store.end(ownerId, lease, 'unknown', clock(), counts);
-                return { status: 'unknown', counts };
-              }
-            }
-            counts.duplicate++; detail.duplicate++; continue;
-          }
-          if (reservation.status === 'skipped') { counts.skipped++; detail.skipped++; continue; }
-          if (reservation.status !== 'reserved') {
-            await store.end(ownerId, lease, 'stopped', clock(), counts);
-            log('run', 'stopped', counts);
-            return { status: 'stopped', counts };
-          }
-          let outcome;
-          try {
-            const result = await actions.execute({ ownerId, messageId: message.id, kind, id });
-            outcome = ['http_2xx', 'http_redirect', 'unsupported', 'approval_required', 'http_non_2xx', 'unknown'].includes(result?.status)
-              ? result.status : 'unknown';
-          } catch (error) { outcome = error?.code === 'POLICY_DENIED' ? 'policy_denied' : 'unknown'; }
-          await store.finishAction(ownerId, lease, message.id, kind, outcome, clock(), id, counts);
-          if (outcome !== 'http_2xx' && outcome !== 'unsupported') {
-            log('run', outcome, counts);
-            return { status: outcome, counts };
-          }
-          counts[outcome]++;
-          if (outcome === 'http_2xx') detail[kind === 'click' ? 'click2xx' : 'unsubscribe2xx']++;
-          else {
-            detail.unsupported++; safeToTrash = false;
-            if (background) {
-              await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-              await store.end(ownerId, lease, 'incomplete', clock(), counts);
-              return { status: 'incomplete', counts };
-            }
-          }
-          if (config.delayMs) await sleep(config.delayMs);
-        }
-        if (config.markAsRead) {
-          const outcome = await markProcessedRead({ store, actions, binding: { ownerId }, lease,
-            messageId: message.id, clock, counts, requireConfirmed: config.trashAfterEngagement });
-          if (outcome === 'stopped') {
-            await store.end(ownerId, lease, 'stopped', clock(), counts);
-            return { status: 'stopped', counts };
-          }
-          if (outcome === 'unsupported') {
-            counts.unsupported++;
-            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-            if (background) {
-              await store.end(ownerId, lease, 'incomplete', clock(), counts);
-              return { status: 'incomplete', counts };
-            }
-            continue;
-          }
-          if (outcome !== 'complete') return { status: outcome, counts };
-        }
-        if (config.trashAfterEngagement) {
-          if (!safeToTrash) {
-            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-            if (background) {
-              await store.end(ownerId, lease, 'incomplete', clock(), counts);
-              return { status: 'incomplete', counts };
-            }
-            continue;
-          }
-          const outcome = await trashProcessedMessage({ store, actions, binding: { ownerId }, lease,
-            messageId: message.id, clock, counts });
-          if (outcome === 'stopped') {
-            await store.end(ownerId, lease, 'stopped', clock(), counts);
-            return { status: 'stopped', counts };
-          }
-          if (outcome === 'unsupported') {
-            counts.unsupported++;
-            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-            if (background) {
-              await store.end(ownerId, lease, 'incomplete', clock(), counts);
-              return { status: 'incomplete', counts };
-            }
-            continue;
-          }
-          if (!['trashed', 'previously_recorded'].includes(outcome)) return { status: outcome, counts };
-          detail.trashStatus = outcome;
-        }
-        const completedRecord = await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'completed' }, clock());
-        if (completedRecord?.status === 'stopped') {
-          await store.end(ownerId, lease, 'stopped', clock(), counts);
-          return { status: 'stopped', counts };
+        const outcome = await engageMessage({ store, actions, binding: { ownerId }, lease, message,
+          index: counts.examined - 1, config, counts, clock, random, sleep });
+        if (outcome !== 'completed') {
+          await store.end(ownerId, lease, outcome, clock(), counts);
+          log('run', outcome, counts);
+          return { status: outcome, counts };
         }
       }
       await store.end(ownerId, lease, 'completed', clock(), counts,
@@ -819,7 +777,6 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
       }
       if (list?.status !== 'complete') return await stop(list?.status === 'approval_required' ? 'approval_required' : 'list_failed');
       if (typeof list.incomplete !== 'boolean') throw error('GMAIL_SCHEDULER_INVALID_MESSAGES');
-      if (list.incomplete) return await stop('incomplete');
       if (!Array.isArray(list.messages) || list.messages.length > config.maxMessages ||
           list.messages.some((m) => !m || typeof m.id !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(m.id)) ||
           new Set(list.messages.map((m) => m.id)).size !== list.messages.length) throw error('GMAIL_SCHEDULER_INVALID_MESSAGES');
@@ -827,81 +784,9 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
       if (messageIds.some((id) => !available.has(id))) return await stop('selection_changed');
       for (const messageId of messageIds) {
         counts.examined++;
-        const index = counts.examined - 1;
-        const message = available.get(messageId);
-        const detail = { status: 'in_progress', click2xx: 0, unsubscribe2xx: 0, skipped: 0, duplicate: 0, unsupported: 0 };
-        let safeToTrash = true;
-        await store.recordMessage(ownerId, lease, index, message, detail, clock());
-        const candidates = await actions.candidates({ ...binding, messageId });
-        if (candidates?.status !== 'complete') {
-          if (candidates?.status === 'unsupported') {
-            counts.unsupported++;
-            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-          }
-          return await stop(candidates?.status === 'approval_required' ? 'approval_required' :
-            candidates?.status === 'unsupported' ? 'incomplete' : 'list_failed');
-        }
-        if (!Array.isArray(candidates.links) || candidates.links.length > 50 ||
-            candidates.links.some((link) => !link || !['click', 'unsubscribe'].includes(link.kind) ||
-              typeof link.id !== 'string' || !/^[0-9a-f]{64}$/.test(link.id)) ||
-            new Set(candidates.links.map((link) => link.id)).size !== candidates.links.length) {
-          throw error('GMAIL_SCHEDULER_INVALID_LINKS');
-        }
-        for (const { kind, id } of candidates.links) {
-          const probability = kind === 'click' ? config.clickProbability : config.unsubscribeProbability;
-          const reservation = await store.reserve(ownerId, lease, messageId, kind, clock(), id, probability, random);
-          if (reservation.status === 'duplicate') {
-            if (!['http_2xx', 'skipped'].includes(reservation.previousStatus)) safeToTrash = false;
-            counts.duplicate++; detail.duplicate++; continue;
-          }
-          if (reservation.status === 'skipped') { counts.skipped++; detail.skipped++; continue; }
-          if (reservation.status !== 'reserved') return await stop('stopped');
-          let outcome;
-          try {
-            const result = await actions.execute({ ...binding, messageId, kind, id });
-            outcome = ['http_2xx', 'http_redirect', 'unsupported', 'approval_required', 'http_non_2xx', 'unknown'].includes(result?.status)
-              ? result.status : 'unknown';
-          } catch (error) { outcome = error?.code === 'POLICY_DENIED' ? 'policy_denied' : 'unknown'; }
-          await store.finishAction(ownerId, lease, messageId, kind, outcome, clock(), id, counts);
-          if (outcome !== 'http_2xx') {
-            if (outcome === 'unsupported') {
-              counts.unsupported++; detail.unsupported++;
-              await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-              return await stop('incomplete');
-            }
-            return { status: outcome, counts };
-          }
-          counts.http_2xx++;
-          detail[kind === 'click' ? 'click2xx' : 'unsubscribe2xx']++;
-          if (config.delayMs) await sleep(config.delayMs);
-        }
-        if (config.markAsRead) {
-          const outcome = await markProcessedRead({ store, actions, binding, lease, messageId, clock, counts,
-            requireConfirmed: config.trashAfterEngagement });
-          if (outcome === 'stopped') return await stop('stopped');
-          if (outcome === 'unsupported') {
-            counts.unsupported++;
-            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-            return await stop('incomplete');
-          }
-          if (outcome !== 'complete') return { status: outcome, counts };
-        }
-        if (config.trashAfterEngagement) {
-          if (!safeToTrash) {
-            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-            return await stop('incomplete');
-          }
-          const outcome = await trashProcessedMessage({ store, actions, binding, lease, messageId, clock, counts });
-          if (outcome === 'stopped') return await stop('stopped');
-          if (outcome === 'unsupported') {
-            counts.unsupported++;
-            await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'unsupported' }, clock());
-            return await stop('incomplete');
-          }
-          if (!['trashed', 'previously_recorded'].includes(outcome)) return { status: outcome, counts };
-          detail.trashStatus = outcome;
-        }
-        await store.recordMessage(ownerId, lease, index, message, { ...detail, status: 'completed' }, clock());
+        const outcome = await engageMessage({ store, actions, binding, lease, message: available.get(messageId),
+          index: counts.examined - 1, config, counts, clock, random, sleep });
+        if (outcome !== 'completed') return await stop(outcome);
       }
       return await stop('completed');
     } catch {

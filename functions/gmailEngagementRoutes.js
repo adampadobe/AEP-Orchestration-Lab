@@ -508,10 +508,8 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
               result.nextPageToken = preview.nextPageToken;
               result.pageRevision = snapshot.revision;
             }
-            if (!preview.incomplete) {
-              if ((await call(scheduler, 'markPreview', ownerId, snapshot.revision))?.status !== 'preview_ready') invalidResult();
-              result.previewReady = true;
-            }
+            if ((await call(scheduler, 'markPreview', ownerId, snapshot.revision))?.status !== 'preview_ready') invalidResult();
+            result.previewReady = true;
           }
           break;
         }
@@ -635,10 +633,6 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
             break;
           }
           if (list?.status !== 'complete' || typeof list.incomplete !== 'boolean') invalidResult();
-          if (list.incomplete) {
-            result = { status: 'incomplete', counts: { examined: 0, http_2xx: 0, unsupported: 0, duplicate: 0, skipped: 0 } };
-            break;
-          }
           const ids = messages(list.messages, settings.maxMessages).map((message) => message.id);
           if (!ids.length) {
             result = { status: 'no_messages', counts: { examined: 0, http_2xx: 0, unsupported: 0, duplicate: 0, skipped: 0 } };

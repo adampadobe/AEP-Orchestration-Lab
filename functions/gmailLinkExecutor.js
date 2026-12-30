@@ -5,8 +5,16 @@ const https = require('node:https');
 const net = require('node:net');
 const tls = require('node:tls');
 
-const LIMITS = Object.freeze({ timeoutMs: 10000, maxRedirects: 4, maxRequests: 5, maxBytes: 65536, maxUrlLength: 8192 });
+const LIMITS = Object.freeze({ timeoutMs: 10000, maxRedirects: 9, maxRequests: 10, maxBytes: 65536, maxUrlLength: 8192 });
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const KINDS = ['click', 'unsubscribe', 'open'];
+// Requests mimic a customer reading in Gmail so tracking treats them like real engagement.
+const BROWSER_HEADERS = Object.freeze({
+  accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/*,*/*;q=0.8',
+  'accept-language': 'en-GB,en;q=0.9',
+  referer: 'https://mail.google.com/',
+  'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+});
 
 function failure(code) {
   const error = new Error(`Gmail link request failed: ${code}`);
@@ -89,7 +97,7 @@ function parseTarget(input, base) {
 }
 
 function authorizeGmailPublicLink({ url, redirectFrom, kind } = {}) {
-  if (!['click', 'unsubscribe'].includes(kind) || typeof url !== 'string' ||
+  if (!KINDS.includes(kind) || typeof url !== 'string' ||
       (redirectFrom !== null && typeof redirectFrom !== 'string')) return false;
   try {
     const target = new URL(url);
@@ -189,7 +197,7 @@ function createGmailLinkExecutor(dependencies = {}) {
       try {
         req = request(target.url, {
           method: 'GET', agent, signal, maxHeaderSize: 16384,
-          headers: { accept: '*/*', 'user-agent': 'AEP-Lab-Gmail-Link-Executor/1.0' },
+          headers: { ...BROWSER_HEADERS },
         }, response => {
           responseStream = response;
           if (done) { response.destroy(); return; }
@@ -205,8 +213,9 @@ function createGmailLinkExecutor(dependencies = {}) {
           response.on('data', chunk => {
             bytes += chunk.length;
             if (bytes > maxBytes) {
+              // The request has been tracked by now; stop downloading the landing page.
+              finish(null, { statusCode, responseBytes: maxBytes });
               response.destroy();
-              finish(failure('BODY_LIMIT'));
             }
           });
           response.once('aborted', () => finish(failure('NETWORK_FAILED')));
@@ -240,7 +249,7 @@ function createGmailLinkExecutor(dependencies = {}) {
       const redirectMode = options.redirectMode === undefined ? 'follow' : options.redirectMode;
       if (!['follow', 'stop'].includes(redirectMode)) throw failure('INVALID_LIMIT');
       const kind = options.kind;
-      if (kind !== undefined && !['click', 'unsubscribe'].includes(kind)) throw failure('INVALID_LIMIT');
+      if (kind !== undefined && !KINDS.includes(kind)) throw failure('INVALID_LIMIT');
       const controller = new AbortController();
       timer = setTimeout(() => controller.abort(), timeoutMs);
       let target = parseTarget(input);

@@ -5,6 +5,7 @@ const MAX_BODY_CHARS = 256 * 1024;
 const MAX_HEADER_CHARS = 8192;
 const MAX_URL_CHARS = 4096;
 const MAX_LINKS = 50;
+const MAX_IMAGES = 20;
 const MAX_TAGS = 10000;
 const MAX_LABEL_CHARS = 120;
 const DISPLAY_CONTROLS = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
@@ -113,6 +114,7 @@ function extractGmailLinks(message, options = {}) {
     invalidLinks: 0,
   };
   const links = new Map();
+  const images = new Set();
   const postUrls = new Set();
   const headers = options?.headers;
   const oneClick = headerValues(headers, 'list-unsubscribe-post').some((value) =>
@@ -214,8 +216,15 @@ function extractGmailLinks(message, options = {}) {
         }
         continue;
       }
-      if (name === 'img' && !closing && anchor) {
-        const alt = attribute(tag, 'alt');
+      if (name === 'img' && !closing) {
+        const src = httpsUrl(attribute(tag, 'src'));
+        // Open-tracking pixels usually sit at the end of the body, so keep the latest ones.
+        if (src) {
+          images.delete(src);
+          images.add(src);
+          if (images.size > MAX_IMAGES) images.delete(images.values().next().value);
+        }
+        const alt = anchor && attribute(tag, 'alt');
         if (alt) appendText('altText', ` ${alt} `);
       }
       if (name !== 'a') continue;
@@ -258,6 +267,7 @@ function extractGmailLinks(message, options = {}) {
     links: options?.includeLabels === true
       ? resultLinks
       : resultLinks.map(({ url, kind, source }) => ({ url, kind, source })),
+    ...(options?.includeImages === true ? { images: [...images] } : {}),
     diagnostics,
   };
 }

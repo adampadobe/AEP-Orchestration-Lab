@@ -412,11 +412,24 @@ test('inspects and executes selected inbox messages from any sender', async () =
   assert.deepEqual(await f.service.execute({ ownerId: 'owner', messageId: 'm',
     kind: 'click', id: candidates.links[0].id }), { status: 'http_2xx' });
 });
-test('truncated link extraction is an explicit failure', async () => {
-  for (const data of [{ htmlBody: 'x'.repeat(256 * 1024 + 1) }, { omittedContent: true }]) {
+test('truncated and omitted content still exposes available links', async () => {
+  for (const data of [{ htmlBody: '<a href="https://example.test/a">Read</a>' + 'x'.repeat(256 * 1024) },
+    { htmlBody: '<a href="https://example.test/a">Read</a>', omittedContent: true }]) {
     const f = fixture([complete({ id: 'm', labelIds: ['INBOX'], ...data })]);
-    await assert.rejects(f.service.candidates({ ownerId: 'owner', messageId: 'm' }), {
-      code: 'GMAIL_ENGAGEMENT_INCOMPLETE_LINKS',
-    });
+    const result = await f.service.candidates({ ownerId: 'owner', messageId: 'm' });
+    assert.equal(result.status, 'complete');
+    assert.equal(result.links[0].id, id('https://example.test/a'));
   }
+});
+
+test('open loads eligible image URLs and ignores individual request failures', async () => {
+  const calls = [];
+  const service = createGmailEngagementActions({
+    createClient: async () => ({ callTool: async () => complete({ id: 'm', labelIds: ['INBOX'],
+      htmlBody: '<img src="https://example.test/one"><img src="https://example.test/two">' }) }),
+    executeLink: async (url, options) => { calls.push([url, options]); if (url.endsWith('one')) throw new Error('network'); },
+  });
+  assert.deepEqual(await service.open({ ownerId: 'owner', accountId: 'account', messageId: 'm' }),
+    { status: 'complete', images: 2 });
+  assert.deepEqual(calls, [['https://example.test/one', { kind: 'open' }], ['https://example.test/two', { kind: 'open' }]]);
 });

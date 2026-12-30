@@ -292,7 +292,7 @@ test('injected execution composes authenticated preview, manual actions and sche
   };
   pushReads(1);
   assert.equal((await f.request({ action: 'preview' })).body.previewReady, true);
-  pushReads(4);
+  pushReads(5);
   const manual = await f.request({ action: 'engage_manual', messageIds: ['m1'] });
   assert.equal(manual.body.status, 'completed');
   assert.equal(manual.body.counts.http_2xx, 2);
