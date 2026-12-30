@@ -97,6 +97,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
       messages[index] = {
         subject: historyText(message.subject, 200),
         sender: historyText(message.sender, 300),
+        ...(message.recipient ? { recipient: historyText(message.recipient, 320) } : {}),
         ...detail,
       };
       tx.set(runRef, { at: now.toISOString(), event: 'run', runType: runType(lease),

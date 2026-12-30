@@ -128,6 +128,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
             subject: typeof metadata.subject === 'string' ? metadata.subject : '',
             sender: typeof metadata.sender === 'string' ? metadata.sender : '',
             date: metadata.date,
+            ...(typeof metadata.toRecipients?.[0] === 'string' ? { recipient: metadata.toRecipients[0] } : {}),
           });
           if (messages.length === maxMessages) {
             if (nextPageToken && seenPages.has(nextPageToken)) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
