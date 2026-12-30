@@ -1,14 +1,19 @@
 # Gmail engagement simulator
 
-The engagement simulator reads the configured Gmail mailbox and can attempt
-click and unsubscribe links manually, in batches, or on a schedule. Disconnect
-and Google revocation remain disabled. Existing Google grants are not revoked
-by the Lab.
+The engagement simulator mimics a customer reading inbox messages. For each
+eligible inbox email, it loads message images (which can register an open), then
+samples eligible links independently using the configured click and unsubscribe
+probabilities. A click is recorded as sent without verifying the landing-page
+response; unsubscribe requests can affect real subscriptions. Unsupported emails
+and bad links are skipped so later messages continue. Disconnect and Google
+revocation remain disabled. Existing Google grants are not revoked by the Lab.
+The Gmail engagement Function has a 540-second (9-minute) timeout.
 
 The scheduler must start paused and requires a fresh preview before starting.
-During a rolling deployment, an older server that does not return a schedule
-mode accepts fixed-window settings only. The UI disables automatic mode and
-omits the unsupported field when saving; this does not enable scheduling.
+A partial message list can still be previewed and the returned emails are
+processed. During a rolling deployment, an older server that does not return a
+schedule mode accepts fixed-window settings only. The UI disables automatic
+mode and omits the unsupported field when saving; this does not enable scheduling.
 Google may request approval for reads. The preview does not yet support
 continuing an approval-required read; it must not treat one as a completed
 preview. In the review flow, selecting messages and choosing **Move to Trash**
@@ -42,33 +47,35 @@ previewed messages may therefore be unsupported in a sample. During a rolling
 deployment, older backends omit the search setting; the UI disables the field
 and identifies the older sender-filtered preview.
 
-The scheduler records a separate decision for each
-eligible link, using the click or unsubscribe probability as appropriate; both
-probabilities default to 0%. Recorded decisions, including skips, remain fixed
-across later runs and configuration changes. Older message-level unsubscribe
-records block all unsubscribe links for that message to avoid repeat actions.
-These settings do not start the scheduler or prove that a message's sender or
-destination is safe. A successful HTTP response is recorded as such, not as
-verified engagement or changed consent.
+The scheduler records a separate decision for each eligible link, using the
+click or unsubscribe probability as appropriate; both probabilities default to
+0%. Recorded decisions, including skips, remain fixed across later runs and
+configuration changes. Older message-level unsubscribe records block all
+unsubscribe links for that message to avoid repeat actions. Bad links and
+unsupported emails are skipped without blocking later messages. A click counts
+as done once sent; its landing-page response is not verified. An unsubscribe
+request is not proof that consent changed. These settings do not start the
+scheduler or prove that a message's sender or destination is safe.
 
 The optional **Mark processed messages as read** setting defaults to off,
 including for existing configurations. When saved and enabled, scheduled,
 manual and batch runs remove the `UNREAD` label after processing each eligible
 inbox message; this setting alone does not move or delete it.
 Preview and sampling never change mail. Marking is recorded per message and
-not automatically repeated; an approval request or uncertain outcome stops and
-blocks the run for review. During a rolling deployment, older backends omit
+not automatically repeated; an approval request or uncertain read-label
+outcome stops and blocks the run for review. Link response failures do not need
+scheduler recovery. During a rolling deployment, older backends omit
 this setting, so the UI disables it and does not send it when saving.
 
 The separate **Move processed messages to Trash** setting also defaults to off,
 including for existing configurations. When enabled, manual, batch and scheduled
-runs recheck that a successfully processed message is still in the inbox, then
-use Gmail's Trash API; preview and sampling never move mail. Gmail may later
-permanently delete messages in Trash. The action is recorded per message and is
-not automatically repeated. An unconfirmed result stops and blocks the run for
-review; unsupported or uncertain link outcomes do not trigger Trash. Older
-backends omit the setting, so the UI disables it and does not send it.
-Saving this setting does not start automation.
+runs recheck that a processed message is still in the inbox, then use Gmail's
+Trash API; preview and sampling never move mail. Gmail may later permanently
+delete messages in Trash. The action is recorded per message and is not
+automatically repeated. A bad or unsupported link is skipped and does not by
+itself block processing or Trash; an unconfirmed Trash result still stops the
+run for review. Older backends omit the setting, so the UI disables it and does
+not send it. Saving this setting does not start automation.
 
 Public HTTPS and DNS restrictions prevent access to private network
 destinations, but do not establish that an email link is harmless. An
@@ -95,9 +102,9 @@ configured manual runs also require a fresh preview and explicit confirmation.
 **Manual and background runs** have independent per-run click and unsubscribe
 probabilities, a 0–30 day lookback (zero means all time), and opt-in read and
 Trash actions. A manual run processes up to 20 matching inbox messages and
-requires the schedule to be paused and a fresh preview. These controls reuse the
-saved Gmail search filter but do not change scheduled settings. They do not use
-the schedule's between-action delay.
+requires the schedule to be paused and a fresh preview. These controls reuse the saved Gmail
+search filter but do not change scheduled settings. They do not use the
+schedule's between-action delay. Link requests use browser-like headers.
 
 A confirmed background job runs 1, 5, 10, 20, 50, or 100 batches of up to 15
 messages, at least five minutes apart. Its state is stored on the server and
@@ -106,12 +113,16 @@ Scheduled runs can execute between batches; both share the same transactional
 lease and action ledger. A batch that is due takes priority. Each batch searches
 the current inbox again and excludes hashes of messages already processed by
 that job, including when Trash is off. Newly arriving matching mail can be
-included. The search is bounded; incomplete listing, unknown results, approval
-requests, changed credentials, and interruptions stop the job instead of
-automatically retrying. An empty result ends the job early. The status shows
-completed batches and processed messages; stopping prevents new actions but
-cannot cancel one already in flight. Inspect Gmail and run history before
-recovering from an uncertain outcome. Job settings and hashes are retained in
+included. The search is bounded, and a partial listing processes the messages
+that were returned. A transient list failure may be retried by the dispatcher;
+bad links and unsupported emails are skipped without blocking later messages.
+List or link errors and timed-out runs do not require manual scheduler recovery.
+Google approval, a changed Gmail account or credentials, and a user stop still
+pause or stop work and require attention before an explicit restart. An empty
+result ends the job early. The status shows completed batches and processed
+messages; stopping prevents new actions but cannot cancel one already in flight.
+Check status and run history before starting another job after an uncertain
+client-side outcome. Job settings and hashes are retained in
 owner-scoped server state until a later job replaces them; history does not
 contain message IDs. No job starts merely by saving settings or deploying.
 The separate read-message Trash review is disabled in this page while a job is
@@ -140,9 +151,11 @@ write failures may not appear.
 The history calendar reads an owner-scoped archive of scheduled, manual and
 batch attempts and explicitly labeled samples, grouped in the configured time
 zone. New execution records include up to 50 message subjects and senders per
-run, together with per-message HTTP 2xx, skipped and duplicate counts. Subjects
-and senders are truncated and visible URL-shaped text is removed; no message
-IDs, bodies or link destinations are stored. These metadata are retained in
+run, together with per-message link-action, skipped and duplicate counts.
+New runs count a click once its request is sent, not after verifying the landing
+response; older records may reflect earlier response-based counts. Subjects and
+senders are truncated and visible URL-shaped text is removed; no message IDs,
+bodies or link destinations are stored. These metadata are retained in
 the owner-only archive even after an email is deleted; there is no automatic
 retention period configured by this feature. Samples still store only totals.
 The history records are saved incrementally, so a message left in progress
@@ -153,16 +166,17 @@ backfilled; attempts predating the archive may be missing. Each month query retu
 truncation; the range includes two days on either side for time-zone boundaries.
 The top activity cards use a separate owner-scoped query of the latest 500
 archive records across all months, excluding samples from the displayed run
-and response counts. A plus sign marks a lower bound when the query is
+and link-action counts. A plus sign marks a lower bound when the query is
 truncated or an older record lacks the relevant count. Processed-email totals
 include only messages whose processing completed and were recorded by the
 message-history implementation; examined emails and hypothetical samples are
-not counted as processed. HTTP 2xx totals include responses from click and
-unsubscribe requests, not verified clicks or unsubscribes.
+not counted as processed. Link-action totals are recorded actions, not verified
+destination loads, AJO click events, or completed unsubscribes.
 Manual and batch selection controls require a fresh preview and confirmation.
 No mock activity is displayed. The calendar does not mean scheduling is
-enabled. An incomplete provider listing stops a scheduler attempt rather than
-reporting completion.
+enabled. A partial provider listing does not prevent processing the emails it
+returned. A list error or timed-out run does not require manual scheduler
+recovery.
 
 ## Proposed link-safety policy (not implemented)
 
@@ -207,10 +221,10 @@ unsubscribe consent in an authorized test environment.
 References: [OWASP SSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 and [Adobe email opt-out](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/channels/email/email-opt-out).
 
-Gmail MCP's `get_message` is a read-only metadata/content API; the integration
-does not establish that fetching a message records an AJO open. Open tracking
-depends on the email and client, including whether tracking is enabled and
-images are loaded. See Google's [message tool reference](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/get_message)
+Gmail MCP's `get_message` is a read-only metadata/content API; fetching a
+message alone does not establish an AJO open. During a run, the simulator also
+loads message image URLs, which can register open tracking when enabled; the
+tracking outcome is not independently verified. See Google's [message tool reference](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/get_message)
 and Adobe's [tracking overview](https://experienceleague.adobe.com/en/docs/journey-optimizer/using/monitor/get-started-tracking).
 Do not mark an open as recorded without verifying the actual tracking outcome.
 

@@ -282,7 +282,7 @@
     return { year: part('year'), month: part('month'), day: part('day') };
   }
   var historyLabels = { complete: 'Complete', completed: 'Completed', in_progress: 'In progress or interrupted', failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted — outcome unknown',
-    approval_required: 'Approval required', list_failed: 'Message listing failed', incomplete: 'Incomplete message list', http_non_2xx: 'HTTP request failed', http_redirect: 'First-hop redirect observed; click not confirmed', policy_denied: 'Destination or redirect denied; earlier requests may have occurred',
+    approval_required: 'Approval required', list_failed: 'Message list failed; no scheduler recovery is needed', incomplete: 'Partial message list processed', http_non_2xx: 'Link response not verified', http_redirect: 'Click sent; destination response not verified', policy_denied: 'Destination denied and skipped; remaining links continue',
     unknown: 'Outcome unknown', internal_error: 'Internal error' };
   function historyDetails(entry, zone) {
     var lines = [
@@ -295,7 +295,7 @@
       lines.push(counts.clickSelected + '/' + counts.clickCandidates + ' click links selected');
     if (entry.runType === 'sample' && Number.isSafeInteger(counts.unsubscribeSelected) && Number.isSafeInteger(counts.unsubscribeCandidates))
       lines.push(counts.unsubscribeSelected + '/' + counts.unsubscribeCandidates + ' unsubscribe links selected');
-    if (Number.isSafeInteger(counts.http_2xx)) lines.push(counts.http_2xx + ' HTTP 2xx responses');
+    if (Number.isSafeInteger(counts.http_2xx)) lines.push(counts.http_2xx + ' link actions recorded');
     if (Number.isSafeInteger(counts.skipped)) lines.push(counts.skipped + ' skipped');
     return lines;
   }
@@ -399,7 +399,7 @@
       el['gmail-history-overview'].textContent = historyLoaded && !historyError
         ? (historyIncomplete ? 'Partial history — ' : '') + scheduled.length + ' scheduled, ' +
           manual.length + ' manual, ' + batch.length + ' batch attempts · ' +
-          total(scheduled.concat(manual, batch), 'http_2xx') + ' HTTP 2xx responses · ' +
+          total(scheduled.concat(manual, batch), 'http_2xx') + ' link actions recorded · ' +
           samples.length + (samples.length === 1 ? ' hypothetical sample · ' : ' hypothetical samples · ') +
           total(samples, 'clickSelected') + ' hypothetical click selections · ' +
           total(samples, 'unsubscribeSelected') + ' hypothetical unsubscribe selections.'
@@ -434,10 +434,10 @@
             var outcome = document.createElement('div');
             outcome.className = 'gmail-history-outcome';
             outcome.textContent = message.status === 'completed'
-              ? 'Processed · ' + message.click2xx + ' click HTTP 2xx · ' + message.unsubscribe2xx +
-                ' unsubscribe HTTP 2xx · ' + message.skipped + ' skipped · ' + message.duplicate +
+              ? 'Processed · ' + message.click2xx + ' click actions recorded · ' + message.unsubscribe2xx +
+                ' unsubscribe actions recorded · ' + message.skipped + ' skipped · ' + message.duplicate +
                 ' previously recorded · ' + message.unsupported + ' unsupported'
-              : message.status === 'unsupported' ? 'Not fully processed: unsupported' : 'Processing incomplete or outcome unknown';
+              : message.status === 'unsupported' ? 'Unsupported email or link content skipped; later messages continued' : 'Processing incomplete or outcome unknown';
             if (message.trashStatus === 'trashed') outcome.textContent += ' · moved to Trash';
             if (message.trashStatus === 'previously_recorded') outcome.textContent += ' · Trash action previously recorded';
             item.appendChild(title); item.appendChild(sender); item.appendChild(outcome);
@@ -533,7 +533,7 @@
     el['gmail-auth-status'].textContent = 'Verified Lab sign-in.';
     var eligible = data.recoveryEligibleAt;
     el['gmail-recovery-status'].textContent = blocked
-      ? 'Review any unknown prior actions before recovery. Pausing or recovery cannot cancel an HTTP request already in flight.' +
+      ? 'Google approval, a Gmail account or credential change, or a requested stop can pause work and require attention. Link/list errors and timed-out runs do not need scheduler recovery. Recovery cannot cancel an action already in flight.' +
         (typeof eligible === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(eligible) ? ' Recovery eligible after: ' + eligible + '.' : '')
       : '';
     if (refreshFields !== false) {
@@ -555,13 +555,13 @@
     if (!backgroundSupported) el['gmail-background-status'].textContent = 'Background batches are not available on this server.';
     else if (!job) el['gmail-background-status'].textContent = 'No background batch job has been started.';
     else {
-      var label = { running: 'Running', completed: 'Completed', stopped: 'Stopped', failed: 'Stopped: attention required' }[job.status];
-      var reasons = { approval_required: 'Google approval is required.', list_failed: 'The mailbox could not be read.',
-        incomplete: 'The mailbox or message data was incomplete.', credential_changed: 'Gmail credentials changed or became unavailable.',
+      var label = { running: 'Running', completed: 'Completed', stopped: 'Stopped', failed: 'Stopped' }[job.status];
+      var reasons = { approval_required: 'Google approval is required.', list_failed: 'The mailbox could not be read; no scheduler recovery is needed.',
+        incomplete: 'A partial message list was processed.', credential_changed: 'Gmail credentials or account changed; attention is required.',
         owner_unavailable: 'Owner authorization could not be verified.', automation_disabled: 'Automation is unavailable.',
-        interrupted: 'The previous batch was interrupted.', unknown: 'An action outcome is unknown.',
-        policy_denied: 'A destination was denied.', http_non_2xx: 'A link request failed.',
-        http_redirect: 'A link redirect was not confirmed.', internal_error: 'The batch encountered an internal error.' };
+        interrupted: 'The previous run timed out or was interrupted; no scheduler recovery is needed.', unknown: 'An action outcome is unknown.',
+        policy_denied: 'A destination was denied and skipped.', http_non_2xx: 'A link response was not verified; processing continued.',
+        http_redirect: 'The click was sent; the destination response was not verified.', internal_error: 'The batch encountered an internal error; no scheduler recovery is needed.' };
       el['gmail-background-status'].textContent = label + ' · ' + job.completedBatches + ' of ' + job.requestedBatches +
         ' batches · ' + job.processedMessages + ' emails processed.' +
         (job.status === 'running' ? ' Next batch no earlier than ' + new Date(job.nextRunAt).toLocaleString() + '.' : '') +
@@ -806,9 +806,9 @@
         mailboxNext = data.nextPageToken; mailboxRevision = data.pageRevision;
       }
       el['gmail-preview-status'].textContent = count ? 'Text-only preview loaded. No mail was marked as read or moved to Trash.' : 'No messages in this preview. Nothing was changed.';
-      if (!previewReady && data.incomplete !== true) throw new Error('Preview completed but the server did not confirm it is ready for starting.');
+      if (!previewReady) throw new Error('Preview completed but the server did not confirm it is ready for starting.');
       el['gmail-result'].textContent = data.incomplete
-        ? 'Preview is incomplete; starting and engagement remain unavailable. Continue browsing or refresh.'
+        ? 'Preview loaded a partial list; runs process the emails that were returned.'
         : 'Preview completed; no engagement actions were executed.';
     } else if (data.status === 'complete' && Array.isArray(data.messages) && requestMode === 'review') {
       if (typeof data.reviewId !== 'string' || !data.reviewId) { clearReview(); throw new Error('The server did not confirm a read-message review. Load a fresh review.'); }
@@ -1026,11 +1026,11 @@
       previewReady = false; clearPreview();
       var result;
       try { result = await request(action, { messageIds: messageIds }); }
-      catch (_) { throw new Error('The processing outcome is unknown. Check history and external systems before retrying.'); }
+      catch (_) { throw new Error('The processing outcome is unclear. Link/list errors and timed-out runs do not need scheduler recovery; refresh status and history before deciding whether to run again.'); }
       await refresh();
       var counts = result.counts || {};
-      el['gmail-result'].textContent = 'Processing status: ' + (historyLabels[result.status] || result.status) + '. HTTP 2xx responses: ' +
-        counts.http_2xx + '. A response does not prove an AJO event or completed unsubscribe. Refresh the inbox preview before another selection.';
+      el['gmail-result'].textContent = 'Processing status: ' + (historyLabels[result.status] || result.status) + '. Link actions recorded: ' +
+        counts.http_2xx + '. A sent click does not verify its destination or an AJO click event; an unsubscribe request does not verify changed consent. Refresh the inbox preview before another selection.';
     });
   }
   el['gmail-engage-manual'].addEventListener('click', function () { engageSelected('engage_manual'); });
@@ -1074,11 +1074,11 @@
     run(async function () {
       var result;
       try { result = await request('run_manual', { settings: settings }); }
-      catch (_) { throw new Error('The manual run outcome is unknown. Check Gmail, history and external systems before retrying.'); }
+      catch (_) { throw new Error('The manual run outcome is unclear. Link/list errors and timed-out runs do not need scheduler recovery; refresh Gmail and history before deciding whether to run again.'); }
       await refresh();
       el['gmail-result'].textContent = result.status === 'no_messages' ? 'No matching inbox emails were found.'
-        : 'Manual run: ' + (historyLabels[result.status] || result.status) + '. HTTP 2xx responses: ' +
-          result.counts.http_2xx + '. Responses do not prove an AJO event or completed unsubscribe.';
+        : 'Manual run: ' + (historyLabels[result.status] || result.status) + '. Link actions recorded: ' +
+          result.counts.http_2xx + '. A sent click does not verify its destination or an AJO click event; an unsubscribe request does not verify changed consent.';
     });
   });
   el['gmail-run-background'].addEventListener('click', function () {
@@ -1098,7 +1098,7 @@
         if (result.status !== 'started') throw new Error('The server did not confirm the job.');
       } catch (_) {
         await refresh();
-        throw new Error('The start outcome was not confirmed. Check background batch status before retrying.');
+        throw new Error('The start outcome was not confirmed. No scheduler recovery is needed after a timeout; refresh background batch status before trying again.');
       }
       await refresh();
       el['gmail-result'].textContent = 'Background batch job started. The dispatcher will pick up the first batch.';
@@ -1136,7 +1136,7 @@
   }, 30000);
   el['gmail-start'].addEventListener('click', function () {
     if (viewingMailboxPage) return;
-    if (!window.confirm('Before starting, pause the older simulator on this mailbox. Links may cause real external actions, including purchases. Unsubscribes affect real subscriptions. An HTTP response does not prove an AJO event or completed unsubscribe. ' + mailboxActionWarning() + ' Start automation?')) return;
+    if (!window.confirm('Before starting, pause the older simulator on this mailbox. The simulator loads message images and may register opens. Links may cause real external actions, including purchases; unsubscribes affect real subscriptions. A sent click is counted without verifying its landing response. ' + mailboxActionWarning() + ' Start automation?')) return;
     run(async function () { previewReady = false; await request('start'); await refresh(); });
   });
   el['gmail-pause'].addEventListener('click', function () { run(async function () { await request('pause'); await refresh(); }); });

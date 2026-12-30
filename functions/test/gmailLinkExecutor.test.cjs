@@ -89,6 +89,21 @@ test('public-link policy requires an explicit engagement action and HTTPS withou
   ]) assert.equal(authorizeGmailPublicLink(input), false);
 });
 
+test('open requests use the same public policy and follow up to nine redirects', async () => {
+  const redirects = Array.from({ length: 9 }, (_, i) => ({ status: 302, location: `/hop${i}` }));
+  const h = harness({ authorize: authorizeGmailPublicLink, responses: [...redirects, { status: 200, body: 'ok' }] });
+  assert.deepEqual(await h.execute('https://first.example/pixel', { kind: 'open' }),
+    { statusCode: 200, redirectCount: 9, responseBytes: 2 });
+  assert.equal(h.calls.length, 10);
+  assert.equal(h.calls[0].options.headers.referer, 'https://mail.google.com/');
+  assert.match(h.calls[0].options.headers['accept-language'], /^en/);
+  assert.match(h.calls[0].options.headers['user-agent'], /Mozilla/);
+  const limited = harness({ authorize: authorizeGmailPublicLink,
+    responses: [...redirects, { status: 302, location: '/one-too-many' }] });
+  await rejectsCode(limited.execute('https://first.example/pixel', { kind: 'open' }), 'REDIRECT_LIMIT');
+  assert.equal(limited.calls.length, 10);
+});
+
 test('public-link policy retains DNS and redirect protections', async () => {
   const h = harness({
     authorize: authorizeGmailPublicLink,
@@ -247,7 +262,7 @@ test('uses GET and authenticated TLS without cookies or ambient authorization', 
   const result = await h.execute('https://public.example:8443/path?token=secret', { onDiagnostic: e => events.push(e) });
   assert.deepEqual(result, { statusCode: 200, redirectCount: 0, responseBytes: 2 });
   assert.equal(h.calls[0].options.method, 'GET');
-  assert.deepEqual(Object.keys(h.calls[0].options.headers).sort(), ['accept', 'user-agent']);
+  assert.deepEqual(Object.keys(h.calls[0].options.headers).sort(), ['accept', 'accept-language', 'referer', 'user-agent']);
   assert.equal(h.connections[0].port, 8443);
   assert.equal(h.tlsOptions[0].servername, 'public.example');
   assert.equal(h.tlsOptions[0].rejectUnauthorized, true);
@@ -341,10 +356,11 @@ test('limits redirects, requests, bytes and elapsed time with sanitized diagnost
   assert.equal(redirects.calls.length, 2);
   const bytes = harness({ responses: [{ status: 200, body: 'secret body' }] });
   const events = [];
-  await rejectsCode(bytes.execute('https://first.example/secret', { maxBytes: 3, onDiagnostic: e => events.push(e) }), 'BODY_LIMIT');
-  assert.deepEqual(events, [{ event: 'request_failed', code: 'BODY_LIMIT' }]);
+  assert.deepEqual(await bytes.execute('https://first.example/secret', { maxBytes: 3, onDiagnostic: e => events.push(e) }),
+    { statusCode: 200, redirectCount: 0, responseBytes: 3 });
+  assert.deepEqual(events, [{ event: 'request_completed', statusCode: 200, redirectCount: 0, responseBytes: 3 }]);
   await rejectsCode(harness({ hangDns: true }).execute('https://first.example', { timeoutMs: 20 }), 'TIMEOUT');
   await rejectsCode(harness({ hangConnection: true }).execute('https://first.example', { timeoutMs: 20 }), 'TIMEOUT');
   await rejectsCode(harness({ responses: [{ status: 200, hang: true }] }).execute('https://first.example', { timeoutMs: 20 }), 'TIMEOUT');
-  await rejectsCode(harness().execute('https://first.example', { maxRequests: 6 }), 'INVALID_LIMIT');
+  await rejectsCode(harness().execute('https://first.example', { maxRequests: 11 }), 'INVALID_LIMIT');
 });

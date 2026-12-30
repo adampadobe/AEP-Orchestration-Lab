@@ -5707,7 +5707,7 @@ exports.gmailEngagement = onRequest({
   region: REGION,
   invoker: 'public',
   secrets: gmailEngagementSecrets,
-  timeoutSeconds: 120,
+  timeoutSeconds: 540,
 }, async (req, res) => {
   const { randomUUID } = require('node:crypto');
   const requestId = randomUUID();

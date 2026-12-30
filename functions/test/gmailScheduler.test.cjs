@@ -171,16 +171,14 @@ test('stopping an in-flight background batch prevents the next action', async ()
   assert.equal((await worker.scheduler.getConfig('owner')).backgroundJob.status, 'stopped');
 });
 
-test('interrupted or changed-account background jobs fail closed', async () => {
+test('expired background leases resume; changed accounts remain blocked', async () => {
   for (const changedAccount of [false, true]) {
     const f = fixture();
     let time = new Date('2026-12-07T12:00:00Z');
     const accountId = 'a'.repeat(43);
-    const actions = {
-      listMessages: async () => { throw new Error('Must not read mail'); },
-      candidates: async () => ({ status: 'complete', links: [] }),
-      execute: async () => ({ status: 'http_2xx' }),
-    };
+    let lists = 0;
+    const actions = { listMessages: async () => { lists++; return { status: 'complete', messages: [], incomplete: false }; },
+      candidates: async () => ({ status: 'complete', links: [] }), execute: async () => ({ status: 'http_2xx' }) };
     const worker = createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
       verifyOwner: async () => true, getAccountBinding: async () => changedAccount ? 'b'.repeat(43) : accountId,
       clock: () => time, logger: { info() {} } });
@@ -189,11 +187,112 @@ test('interrupted or changed-account background jobs fail closed', async () => {
       assert.equal((await f.store.claimBackground('owner', accountId, time)).status, 'claimed');
       time = new Date(time.getTime() + LEASE_MS + 1);
     }
-    assert.equal((await worker.dispatch()).status, 'attention_required');
+    assert.equal((await worker.dispatch()).status, changedAccount ? 'attention_required' : 'completed');
     const state = await worker.scheduler.getConfig('owner');
-    assert.equal(state.blocked, true);
-    assert.equal(state.backgroundJob.status, 'failed');
+    assert.equal(state.blocked, changedAccount);
+    assert.equal(state.backgroundJob.status, changedAccount ? 'failed' : 'completed');
+    assert.equal(lists, changedAccount ? 0 : 1);
+    if (!changedAccount) assert.ok(state.history.some((entry) => entry.status === 'interrupted'));
   }
+});
+
+test('background transient list and internal errors retry twice and fail on the third', async () => {
+  for (const kind of ['list_failed', 'internal_error']) {
+    const f = fixture();
+    let time = new Date('2026-12-07T12:00:00Z');
+    const accountId = 'a'.repeat(43);
+    const actions = {
+      listMessages: async () => { if (kind === 'list_failed') throw new Error('network');
+        return { status: 'complete', incomplete: false, messages: [{ id: '' }] }; },
+      candidates: async () => ({ status: 'complete', links: [] }), execute: async () => ({ status: 'http_2xx' }),
+    };
+    const worker = createGmailEngagementExecution({ ownerId: 'owner', store: f.store, actions,
+      verifyOwner: async () => true, getAccountBinding: async () => accountId, clock: () => time, logger: { info() {} } });
+    await worker.scheduler.startBackground('owner', accountId, { maxMessages: 15 }, 5);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      assert.equal((await worker.dispatch()).status, kind);
+      const state = await worker.scheduler.getConfig('owner');
+      assert.equal(state.blocked, false);
+      assert.equal(state.backgroundJob.status, attempt < 3 ? 'running' : 'failed');
+      if (attempt < 3) time = new Date(time.getTime() + 5 * 60000);
+    }
+  }
+});
+
+test('open runs once per message across manual and scheduled runs even on image failures', async () => {
+  const f = fixture();
+  let opens = 0;
+  const actions = { listMessages: async () => ({ status: 'complete', incomplete: false, messages: [{ id: 'm' }] }),
+    open: async () => { opens++; throw new Error('image failed'); },
+    candidates: async () => ({ status: 'complete', links: [] }), execute: async () => ({ status: 'http_2xx' }) };
+  const now = new Date('2026-12-07T12:00:00Z');
+  const scheduler = createGmailScheduler({ store: f.store, actions, clock: () => now, logger: { info() {} } });
+  await scheduler.saveConfig('owner', { enabled: false });
+  const preview = await scheduler.beginPreview('owner');
+  await scheduler.markPreview('owner', preview.revision);
+  const runner = createGmailImmediateRunner({ store: f.store, actions, clock: () => now });
+  assert.equal((await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] })).status, 'completed');
+  await scheduler.start('owner');
+  assert.equal((await scheduler.run('owner')).status, 'completed');
+  assert.equal(opens, 1);
+  assert.equal([...f.db.docs.values()].filter((entry) => entry.kind === 'open').length, 1);
+});
+
+test('account changes during open, candidates, click, read or trash stop subsequent messages', async () => {
+  for (const step of ['open', 'candidates', 'execute', 'markAsRead', 'trashProcessed']) {
+    const f = fixture();
+    const visited = [];
+    const fail = async ({ messageId }) => { visited.push(messageId); throw Object.assign(new Error('changed'), { code: 'GMAIL_REVIEW_EXPIRED' }); };
+    const actions = { listMessages: async () => ({ status: 'complete', incomplete: false, messages: [{ id: 'm1' }, { id: 'm2' }] }),
+      open: async () => ({ status: 'complete' }),
+      candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
+      execute: async () => ({ status: 'http_2xx' }), markAsRead: async () => ({ status: 'complete' }),
+      trashProcessed: async () => ({ status: 'complete' }), [step]: fail };
+    await f.scheduler.saveConfig('owner', { clickProbability: 1, markAsRead: true, trashAfterEngagement: true });
+    const preview = await f.scheduler.beginPreview('owner');
+    await f.scheduler.markPreview('owner', preview.revision);
+    const runner = createGmailImmediateRunner({ store: f.store, actions, random: () => 0,
+      clock: () => new Date('2026-12-07T12:00:00Z') });
+    const result = await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'batch', messageIds: ['m1', 'm2'] });
+    assert.equal(result.status, 'internal_error', step);
+    assert.deepEqual(visited, ['m1'], step);
+  }
+});
+
+test('approval during image open blocks subsequent runs until recovery', async () => {
+  const f = fixture({ open: async () => ({ status: 'approval_required' }) });
+  await configureAndStart(f.scheduler, 'owner');
+  assert.equal((await f.scheduler.run('owner')).status, 'approval_required');
+  assert.equal((await f.scheduler.getConfig('owner')).blocked, true);
+  assert.equal((await f.scheduler.run('owner')).status, 'attention_required');
+  assert.equal(f.calls.length, 0);
+});
+
+test('approval recovery requires acknowledgment and the original lease expiry', async () => {
+  const f = fixture({ execute: async () => ({ status: 'approval_required' }) });
+  await configureAndStart(f.scheduler, 'owner');
+  assert.equal((await f.scheduler.run('owner')).status, 'approval_required');
+  await assert.rejects(() => f.scheduler.recover('owner', {}), { code: 'GMAIL_SCHEDULER_ACK_REQUIRED' });
+  await assert.rejects(() => f.scheduler.recover('owner', { acknowledgeUnknownOutcomes: true }),
+    { code: 'GMAIL_SCHEDULER_RECOVERY_UNAVAILABLE' });
+  f.setTime(new Date('2026-12-07T12:10:00Z'));
+  assert.deepEqual(await f.scheduler.recover('owner', { acknowledgeUnknownOutcomes: true }),
+    { status: 'recovered', enabled: false });
+  assert.equal((await f.scheduler.getConfig('owner')).previewReady, false);
+  assert.equal((await f.scheduler.run('owner')).status, 'paused');
+});
+
+test('manual run processes a selected message from a partial list', async () => {
+  const f = fixture();
+  const preview = await f.scheduler.beginPreview('owner');
+  await f.scheduler.markPreview('owner', preview.revision);
+  let inspected = 0;
+  const runner = createGmailImmediateRunner({ store: f.store, clock: () => new Date('2026-12-07T12:00:00Z'), actions: {
+    listMessages: async () => ({ status: 'complete', incomplete: true, messages: [{ id: 'm' }] }),
+    candidates: async () => { inspected++; return { status: 'complete', links: [] }; },
+  } });
+  assert.equal((await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] })).status, 'completed');
+  assert.equal(inspected, 1);
 });
 
 test('duplicate dispatcher delivery cannot run two background batches at once', async () => {
@@ -221,7 +320,7 @@ test('duplicate dispatcher delivery cannot run two background batches at once', 
   assert.equal(lists, 1);
 });
 
-test('a background action with unknown outcome blocks the job and schedule', async () => {
+test('a background action with unknown outcome completes and continues the job', async () => {
   const f = fixture();
   const accountId = 'a'.repeat(43);
   const calls = [];
@@ -235,15 +334,15 @@ test('a background action with unknown outcome blocks the job and schedule', asy
     clock: () => new Date('2026-12-07T12:00:00Z'), random: () => 0.1, logger: { info() {} } });
   await configureAndStart(worker.scheduler, 'owner');
   await worker.scheduler.startBackground('owner', accountId, { maxMessages: 15, clickProbability: 1 }, 5);
-  assert.equal((await worker.dispatch()).status, 'unknown');
+  assert.equal((await worker.dispatch()).status, 'completed');
   const state = await worker.scheduler.getConfig('owner');
-  assert.equal(state.blocked, true);
-  assert.equal(state.backgroundJob.status, 'failed');
-  assert.equal(state.config.enabled, false);
-  assert.deepEqual(calls, ['m1']);
+  assert.equal(state.blocked, false);
+  assert.equal(state.backgroundJob.status, 'running');
+  assert.equal(state.config.enabled, true);
+  assert.deepEqual(calls, ['m1', 'm2']);
 });
 
-test('background listing incomplete or unexpectedly repeats a processed ID stops before actions', async () => {
+test('background processes partial listings but rejects repeated IDs without blocking', async () => {
   for (const repeated of [false, true]) {
     const f = fixture();
     const accountId = 'a'.repeat(43);
@@ -264,12 +363,12 @@ test('background listing incomplete or unexpectedly repeats a processed ID stops
       assert.equal((await worker.dispatch()).status, 'internal_error');
       assert.equal(calls, 1);
     } else {
-      assert.equal((await worker.dispatch()).status, 'incomplete');
-      assert.equal(calls, 0);
+      assert.equal((await worker.dispatch()).status, 'completed');
+      assert.equal(calls, 1);
     }
     const state = await worker.scheduler.getConfig('owner');
-    assert.equal(state.blocked, true);
-    assert.equal(state.backgroundJob.status, 'failed');
+    assert.equal(state.blocked, false);
+    assert.equal(state.backgroundJob.status, 'running');
   }
 });
 
@@ -368,7 +467,7 @@ test('manual and batch Trash is opt-in, bound and not repeated', async () => {
   }
 });
 
-test('uncertain Trash outcomes stop and block further attempts', async () => {
+test('Trash approval stops while failures do not block later runs', async () => {
   for (const status of ['approval_required', 'unknown', 'throws']) {
     const f = fixture();
     let calls = 0;
@@ -382,91 +481,44 @@ test('uncertain Trash outcomes stop and block further attempts', async () => {
         trashProcessed: async () => { calls++; if (status === 'throws') throw new Error('network'); return { status }; },
       } });
     const input = { ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] };
-    assert.equal((await runner.run(input)).status, status === 'throws' ? 'unknown' : status);
-    assert.equal((await f.scheduler.getConfig('owner')).blocked, true);
-    assert.notEqual((await runner.run(input)).status, 'completed');
+    assert.equal((await runner.run(input)).status, status === 'approval_required' ? 'approval_required' : 'completed');
+    assert.equal((await f.scheduler.getConfig('owner')).blocked, status === 'approval_required');
+    assert.equal((await runner.run(input)).status, status === 'approval_required' ? 'attention_required' : 'completed');
     assert.equal(calls, 1);
   }
 });
 
-test('unsupported link actions never trigger Trash', async () => {
+test('unsupported links are counted and do not block processing', async () => {
   for (const runType of ['scheduled', 'manual']) {
     const f = fixture();
     let trashCalls = 0;
-    const actions = {
-      listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
+    const actions = { listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
       candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
       execute: async () => ({ status: 'unsupported' }),
-      trashProcessed: async () => { trashCalls++; return { status: 'complete' }; },
-    };
+      trashProcessed: async () => { trashCalls++; return { status: 'complete' }; } };
+    let result;
     if (runType === 'scheduled') {
       const scheduler = createGmailScheduler({ store: f.store, actions, random: () => 0,
         clock: () => new Date('2026-12-07T12:00:00Z'), logger: { info() {} } });
       await configureAndStart(scheduler, 'owner', { trashAfterEngagement: true, clickProbability: 1 });
-      await scheduler.run('owner');
-      assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].messages[0].status, 'unsupported');
+      result = await scheduler.run('owner');
     } else {
       await f.scheduler.saveConfig('owner', { trashAfterEngagement: true, clickProbability: 1 });
       const { revision } = await f.scheduler.beginPreview('owner');
       await f.scheduler.markPreview('owner', revision);
-      const runner = createGmailImmediateRunner({ store: f.store, actions, random: () => 0,
-        clock: () => new Date('2026-12-07T12:00:00Z') });
-      assert.equal((await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43),
-        runType, messageIds: ['m'] })).status, 'incomplete');
+      result = await createGmailImmediateRunner({ store: f.store, actions, random: () => 0,
+        clock: () => new Date('2026-12-07T12:00:00Z') }).run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType, messageIds: ['m'] });
     }
-    assert.equal(trashCalls, 0);
+    assert.equal(result.status, 'completed');
+    assert.equal(result.counts.unsupported, 1);
+    assert.equal(trashCalls, 1);
+    assert.equal((await f.scheduler.getConfig('owner')).blocked, false);
   }
 });
 
-test('a previously uncertain link is not followed by Trash after recovery', async () => {
-  const f = fixture();
-  let time = new Date('2026-12-07T12:00:00Z');
-  let trashCalls = 0;
-  const actions = {
-    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
-    candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
-    execute: async () => ({ status: 'unknown' }),
-    trashProcessed: async () => { trashCalls++; return { status: 'complete' }; },
-  };
-  await f.scheduler.saveConfig('owner', { trashAfterEngagement: true, clickProbability: 1 });
-  let preview = await f.scheduler.beginPreview('owner');
-  await f.scheduler.markPreview('owner', preview.revision);
-  const runner = createGmailImmediateRunner({ store: f.store, actions, random: () => 0, clock: () => time });
-  const input = { ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] };
-  assert.equal((await runner.run(input)).status, 'unknown');
-  time = new Date(time.getTime() + LEASE_MS);
-  f.setTime(time);
-  await f.scheduler.recover('owner', { acknowledgeUnknownOutcomes: true });
-  preview = await f.scheduler.beginPreview('owner');
-  await f.scheduler.markPreview('owner', preview.revision);
-  assert.equal((await runner.run(input)).status, 'incomplete');
-  assert.equal(trashCalls, 0);
-});
 
-test('a previously uncertain mark-as-read is not followed by Trash after recovery', async () => {
-  const f = fixture();
-  let time = new Date('2026-12-07T12:00:00Z');
-  let trashCalls = 0;
-  const actions = {
-    listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: false }),
-    candidates: async () => ({ status: 'complete', links: [] }),
-    markAsRead: async () => ({ status: 'unknown' }),
-    trashProcessed: async () => { trashCalls++; return { status: 'complete' }; },
-  };
-  await f.scheduler.saveConfig('owner', { trashAfterEngagement: true, markAsRead: true });
-  let preview = await f.scheduler.beginPreview('owner');
-  await f.scheduler.markPreview('owner', preview.revision);
-  const runner = createGmailImmediateRunner({ store: f.store, actions, clock: () => time });
-  const input = { ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] };
-  assert.equal((await runner.run(input)).status, 'unknown');
-  time = new Date(time.getTime() + LEASE_MS);
-  f.setTime(time);
-  await f.scheduler.recover('owner', { acknowledgeUnknownOutcomes: true });
-  preview = await f.scheduler.beginPreview('owner');
-  await f.scheduler.markPreview('owner', preview.revision);
-  assert.equal((await runner.run(input)).status, 'incomplete');
-  assert.equal(trashCalls, 0);
-});
+
+
 
 test('pausing a scheduled run before Trash reservation prevents the mutation', async () => {
   const f = fixture();
@@ -507,12 +559,12 @@ test('completed and interrupted runs retain bounded owner-only message details w
   const failed = fixture({
     listMessages: async () => ({ status: 'complete', incomplete: false, messages: [{ id: 'm', subject: 'Interrupted' }] }),
     candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'b'.repeat(64) }] }),
-    execute: async () => ({ status: 'unknown' }),
+    execute: async () => ({ status: 'approval_required' }),
   });
   await configureAndStart(failed.scheduler, 'owner');
-  assert.equal((await failed.scheduler.run('owner')).status, 'unknown');
+  assert.equal((await failed.scheduler.run('owner')).status, 'approval_required');
   history = await failed.scheduler.getHistory('owner', 2026, 12);
-  assert.equal(history.entries[0].status, 'unknown');
+  assert.equal(history.entries[0].status, 'approval_required');
   assert.equal(history.entries[0].messages[0].status, 'in_progress');
   assert.equal(history.entries[0].messages[0].subject, 'Interrupted');
 });
@@ -583,7 +635,7 @@ test('mark as read defaults off for existing settings and runs after processing 
   assert.equal(readRecord.status, 'http_2xx');
 });
 
-test('manual mark as read binds the account, and uncertain outcomes block without retry', async () => {
+test('manual mark as read retains account binding and tolerates failures', async () => {
   for (const status of ['approval_required', 'unknown', 'throws']) {
     const seen = [];
     const f = fixture();
@@ -597,10 +649,10 @@ test('manual mark as read binds the account, and uncertain outcomes block withou
         markAsRead: async (input) => { seen.push(input); if (status === 'throws') throw new Error('failed'); return { status }; },
       } });
     const input = { ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] };
-    assert.equal((await immediate.run(input)).status, status === 'throws' ? 'unknown' : status);
+    assert.equal((await immediate.run(input)).status, status === 'approval_required' ? 'approval_required' : 'completed');
     assert.equal(seen[0].accountId, input.accountId);
-    assert.equal((await f.scheduler.getConfig('owner')).blocked, true);
-    assert.notEqual((await immediate.run(input)).status, 'completed');
+    assert.equal((await f.scheduler.getConfig('owner')).blocked, status === 'approval_required');
+    assert.equal((await immediate.run(input)).status, status === 'approval_required' ? 'attention_required' : 'completed');
     assert.equal(seen.length, 1);
   }
 });
@@ -648,15 +700,15 @@ test('scheduled marking retains account binding and respects a pause before rese
   }
 });
 
-test('scheduled marking blocks on an approval or unknown outcome', async () => {
+test('scheduled marking stops for approval but ignores unknown outcome', async () => {
   for (const status of ['approval_required', 'unknown']) {
     const f = fixture({ candidates: async () => ({ status: 'complete', links: [] }),
       markAsRead: async () => ({ status }) });
     await configureAndStart(f.scheduler, 'owner', { markAsRead: true });
-    assert.equal((await f.scheduler.run('owner')).status, status);
+    assert.equal((await f.scheduler.run('owner')).status, status === 'approval_required' ? status : 'completed');
     const state = await f.scheduler.getConfig('owner');
-    assert.equal(state.blocked, true);
-    assert.equal(state.config.enabled, false);
+    assert.equal(state.blocked, status === 'approval_required');
+    assert.equal(state.config.enabled, status !== 'approval_required');
   }
 });
 
@@ -1073,10 +1125,9 @@ test('immediate runs recheck account-bound selections and share durable decision
   assert.deepEqual((await scheduler.getHistory('owner', 2026, 12)).entries.map((entry) => entry.runType).sort(), ['batch', 'manual']);
 });
 
-test('immediate runs fail closed for invalid, stale, incomplete and approval-required selections', async () => {
+test('immediate runs fail closed for invalid, stale and approval-required selections', async () => {
   for (const [listing, expected] of [
     [{ status: 'complete', incomplete: false, messages: [{ id: 'other' }] }, 'selection_changed'],
-    [{ status: 'complete', incomplete: true, messages: [{ id: 'm' }] }, 'incomplete'],
     [{ status: 'approval_required' }, 'approval_required'],
   ]) {
     const { scheduler, store } = fixture();
@@ -1101,7 +1152,7 @@ test('immediate runs fail closed for invalid, stale, incomplete and approval-req
   ]) await assert.rejects(() => runner.run(input), { code: 'GMAIL_SCHEDULER_INVALID_SELECTION' });
 });
 
-test('immediate batch stops on unknown execution and never processes remaining links', async () => {
+test('immediate batch counts thrown link attempts and processes remaining messages', async () => {
   const { scheduler, store } = fixture();
   await scheduler.saveConfig('owner', { ...enabled, enabled: false });
   const preview = await scheduler.beginPreview('owner');
@@ -1113,14 +1164,14 @@ test('immediate batch stops on unknown execution and never processes remaining l
     execute: async () => { executed++; throw new Error('private'); },
   } });
   const result = await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'batch', messageIds: ['m1', 'm2'] });
-  assert.equal(result.status, 'unknown');
-  assert.equal(result.counts.http_2xx, 0);
-  assert.equal(executed, 1);
-  assert.equal((await scheduler.getConfig('owner')).blocked, true);
-  assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].status, 'unknown');
+  assert.equal(result.status, 'completed');
+  assert.equal(result.counts.http_2xx, 2);
+  assert.equal(executed, 2);
+  assert.equal((await scheduler.getConfig('owner')).blocked, false);
+  assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].status, 'completed');
 });
 
-test('destination policy denial is distinguished from unknown outcomes and blocks further actions', async () => {
+test('destination policy denial is unsupported and processing continues', async () => {
   const { scheduler, store } = fixture();
   await scheduler.saveConfig('owner', { ...enabled, enabled: false });
   const preview = await scheduler.beginPreview('owner');
@@ -1132,25 +1183,26 @@ test('destination policy denial is distinguished from unknown outcomes and block
     execute: async () => { executed++; throw Object.assign(new Error('private'), { code: 'POLICY_DENIED' }); },
   } });
   const result = await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'batch', messageIds: ['m1', 'm2'] });
-  assert.equal(result.status, 'policy_denied');
-  assert.equal(executed, 1);
-  assert.equal((await scheduler.getConfig('owner')).blocked, true);
-  assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].status, 'policy_denied');
+  assert.equal(result.status, 'completed');
+  assert.equal(executed, 2);
+  assert.equal(result.counts.unsupported, 2);
+  assert.equal((await scheduler.getConfig('owner')).blocked, false);
+  assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].status, 'completed');
 });
 
-test('an observed redirect stops without recording a successful response or processing another link', async () => {
+test('a scheduled redirect is counted and processing continues', async () => {
   let executed = 0;
   const { scheduler } = fixture({ execute: async () => { executed++; return { status: 'http_redirect' }; } });
   await configureAndStart(scheduler, 'owner');
   const result = await scheduler.run('owner');
-  assert.equal(result.status, 'http_redirect');
-  assert.equal(result.counts.http_2xx, 0);
-  assert.equal(executed, 1);
-  assert.equal((await scheduler.getConfig('owner')).blocked, true);
-  assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].status, 'http_redirect');
+  assert.equal(result.status, 'completed');
+  assert.equal(result.counts.http_2xx, 2);
+  assert.equal(executed, 2);
+  assert.equal((await scheduler.getConfig('owner')).blocked, false);
+  assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].status, 'completed');
 });
 
-test('a manual redirect observation is durable and never reported as 2xx', async () => {
+test('a manual redirect is counted and recorded as an attempted click', async () => {
   const { scheduler, store } = fixture();
   await scheduler.saveConfig('owner', { ...enabled, enabled: false });
   const preview = await scheduler.beginPreview('owner');
@@ -1161,10 +1213,10 @@ test('a manual redirect observation is durable and never reported as 2xx', async
     execute: async () => ({ status: 'http_redirect' }),
   } });
   const result = await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] });
-  assert.equal(result.status, 'http_redirect');
-  assert.equal(result.counts.http_2xx, 0);
-  assert.equal((await scheduler.getConfig('owner')).blocked, true);
-  assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].status, 'http_redirect');
+  assert.equal(result.status, 'completed');
+  assert.equal(result.counts.http_2xx, 1);
+  assert.equal((await scheduler.getConfig('owner')).blocked, false);
+  assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].status, 'completed');
 });
 
 test('immediate runner stops before executing after configuration changes', async () => {
@@ -1185,10 +1237,10 @@ test('immediate runner stops before executing after configuration changes', asyn
   assert.equal(executed, 0);
 });
 
-test('immediate runner records skipped decisions and blocks malformed or approval-required candidates', async () => {
+test('immediate runner records skipped decisions and skips malformed candidates and stops for approval', async () => {
   for (const [candidate, expected] of [
     [{ status: 'approval_required' }, 'approval_required'],
-    [{ status: 'complete', links: [{ kind: 'click', id: 'bad' }] }, 'internal_error'],
+    [{ status: 'complete', links: [{ kind: 'click', id: 'bad' }] }, 'completed'],
     [{ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }, 'completed'],
   ]) {
     const { scheduler, store } = fixture();
@@ -1202,41 +1254,32 @@ test('immediate runner records skipped decisions and blocks malformed or approva
     } });
     const result = await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m'] });
     assert.equal(result.status, expected);
-    assert.equal(result.counts.skipped, expected === 'completed' ? 1 : 0);
+    assert.equal(result.counts.skipped, candidate.links?.[0]?.id === 'a'.repeat(64) ? 1 : 0);
     assert.equal(executed, 0);
   }
 });
 
-test('immediate leases fail closed on pause changes, interruption and unknown outcomes', async () => {
+test('immediate leases respect preview invalidation and release on expiry', async () => {
   for (const type of ['manual', 'batch']) {
-    const { scheduler, store, setTime } = fixture();
+    const { scheduler, store } = fixture();
     const now = new Date('2026-12-07T12:00:00Z');
     await configureAndStart(scheduler, 'owner');
     assert.equal((await store.claimImmediate('owner', type, now)).status, 'pause_required');
     await scheduler.invalidatePreview('owner');
-    const preview = await scheduler.beginPreview('owner');
+    let preview = await scheduler.beginPreview('owner');
     await scheduler.markPreview('owner', preview.revision);
-    const lease = (await store.claimImmediate('owner', type, now)).lease;
+    const first = await store.claimImmediate('owner', type, now);
     await scheduler.invalidatePreview('owner');
-    assert.equal((await store.reserve('owner', lease, 'm', 'click', now)).status, 'stopped');
-    setTime(new Date(now.getTime() + LEASE_MS));
-    assert.equal((await store.claimImmediate('owner', type, new Date(now.getTime() + LEASE_MS))).status, 'attention_required');
-    assert.equal((await scheduler.getHistory('owner', 2026, 12)).entries[0].runType, type);
-    await scheduler.recover('owner', { acknowledgeUnknownOutcomes: true });
-    const next = await scheduler.beginPreview('owner');
-    await scheduler.markPreview('owner', next.revision);
-    const second = (await store.claimImmediate('owner', type, new Date(now.getTime() + LEASE_MS))).lease;
-    assert.equal((await store.reserve('owner', second, 'm', 'click', new Date(now.getTime() + LEASE_MS))).status, 'reserved');
-    await store.finishAction('owner', second, 'm', 'click', 'unknown', new Date(now.getTime() + LEASE_MS));
-    assert.equal((await scheduler.getConfig('owner')).blocked, true);
-    const entries = (await scheduler.getHistory('owner', 2026, 12)).entries;
-    assert.equal(entries.find((entry) => entry.status === 'unknown').runType, type);
-    setTime(new Date(now.getTime() + LEASE_MS * 2));
-    await scheduler.recover('owner', { acknowledgeUnknownOutcomes: true });
-    const refreshed = await scheduler.beginPreview('owner');
-    await scheduler.markPreview('owner', refreshed.revision);
-    const third = (await store.claimImmediate('owner', type, new Date(now.getTime() + LEASE_MS * 2))).lease;
-    assert.equal((await store.reserve('owner', third, 'm', 'click', new Date(now.getTime() + LEASE_MS * 2))).status, 'duplicate');
+    assert.equal((await store.reserve('owner', first.lease, 'm', 'click', now)).status, 'stopped');
+    preview = await scheduler.beginPreview('owner');
+    await scheduler.markPreview('owner', preview.revision);
+    const later = new Date(now.getTime() + LEASE_MS);
+    const second = await store.claimImmediate('owner', type, later);
+    assert.equal(second.status, 'claimed');
+    assert.equal((await scheduler.getConfig('owner')).blocked, false);
+    assert.ok((await scheduler.getHistory('owner', 2026, 12)).entries.some((entry) => entry.status === 'interrupted'));
+    await assert.rejects(() => store.finishAction('owner', first.lease, 'm', 'click', 'http_2xx', later),
+      { code: 'GMAIL_SCHEDULER_LEASE_LOST' });
   }
 });
 
@@ -1273,19 +1316,18 @@ test('overlapping runs use one lease and changed configuration stops the next ac
   assert.equal((await scheduler.run('a')).status, 'paused');
 });
 
-test('unknown outcome pauses and cannot be restarted or repeated', async () => {
+test('thrown attempts are counted without leaking details or blocking', async () => {
   let calls = 0;
   const { scheduler, logs } = fixture({ execute: async () => { calls++; throw new Error('sensitive URL and content'); } });
   await configureAndStart(scheduler, 'a');
-  assert.equal((await scheduler.run('a')).status, 'unknown');
-  assert.equal((await scheduler.getConfig('a')).blocked, true);
-  assert.equal((await scheduler.run('a')).status, 'attention_required');
-  await assert.rejects(() => scheduler.start('a'), { code: 'GMAIL_SCHEDULER_ATTENTION_REQUIRED' });
-  assert.equal(calls, 1);
+  assert.equal((await scheduler.run('a')).status, 'completed');
+  assert.equal((await scheduler.getConfig('a')).blocked, false);
+  assert.equal((await scheduler.run('a')).status, 'backoff');
+  assert.equal(calls, 2);
   assert.ok(!JSON.stringify(logs).includes('sensitive'));
   const history = (await scheduler.getConfig('a')).history;
   assert.equal(history.at(-1).event, 'run');
-  assert.equal(history.at(-1).status, 'unknown');
+  assert.equal(history.at(-1).status, 'completed');
   assert.equal(history.at(-1).counts.examined, 1);
   assert.ok(!JSON.stringify(history).includes('sensitive'));
 });
@@ -1303,87 +1345,63 @@ test('completed attempts persist sanitized counts without message identifiers', 
   assert.ok(!JSON.stringify(entry).includes('secret-message-id'));
 });
 
-test('only observed 2xx is counted, while non-2xx or legacy completed outcomes pause', async () => {
-  for (const [result, expected] of [['http_2xx', 'completed'], ['http_non_2xx', 'http_non_2xx'], ['completed', 'unknown']]) {
-    const { scheduler, db } = fixture({ execute: async () => ({ status: result }) });
-    await configureAndStart(scheduler, 'owner', { ...enabled, unsubscribeProbability: 0 });
+test('click outcomes count as attempts and never block the next link or run', async () => {
+  for (const result of ['http_2xx', 'http_non_2xx', 'http_redirect', 'unknown', 'completed']) {
+    let attempts = 0;
+    const { scheduler, db, setTime } = fixture({ execute: async () => { attempts++; return { status: result }; } });
+    await configureAndStart(scheduler, 'owner');
     const run = await scheduler.run('owner');
-    assert.equal(run.status, expected);
-    assert.equal(run.counts.http_2xx, result === 'http_2xx' ? 1 : 0);
-    const action = [...db.docs.entries()].find(([path]) => path.includes('/actions/'))[1];
-    assert.equal(action.status, result === 'completed' ? 'unknown' : result);
-    assert.equal((await scheduler.getConfig('owner')).blocked, result !== 'http_2xx');
+    assert.equal(run.status, 'completed');
+    assert.equal(run.counts.http_2xx, 2);
+    assert.equal(attempts, 2);
+    assert.ok([...db.docs.values()].filter((entry) => ['click', 'unsubscribe'].includes(entry.kind))
+      .every((entry) => entry.status === 'http_2xx'));
+    assert.equal((await scheduler.getConfig('owner')).blocked, false);
+    setTime(new Date('2026-12-07T12:15:00Z'));
+    assert.equal((await scheduler.run('owner')).status, 'completed');
   }
 });
 
-test('abandoned lease never replays and pauses on expiry', async () => {
-  const { scheduler, store, setTime } = fixture();
+test('expired lease is recorded interrupted and the next claim proceeds', async () => {
+  const { scheduler, store } = fixture();
   await configureAndStart(scheduler, 'a');
-  const now = new Date('2026-12-07T12:00:00.000Z');
+  const now = new Date('2026-12-07T12:00:00Z');
   const claim = await store.claim('a', now);
   assert.equal(claim.status, 'claimed');
   await store.reserve('a', claim.lease, 'id', 'click', now);
-  setTime(new Date(now.getTime() + LEASE_MS));
-  assert.equal((await scheduler.run('a')).status, 'attention_required');
-  assert.equal((await scheduler.getConfig('a')).config.enabled, false);
-});
-
-test('manual recovery requires acknowledgement and lease expiry, and remains paused', async () => {
-  const { scheduler, setTime, calls } = fixture({ execute: async () => ({ status: 'unknown' }) });
-  await configureAndStart(scheduler, 'a');
-  assert.equal((await scheduler.run('a')).status, 'unknown');
-  assert.equal((await scheduler.getConfig('a')).recoveryEligibleAt, '2026-12-07T12:10:00.000Z');
-  await assert.rejects(() => scheduler.recover('a', {}), { code: 'GMAIL_SCHEDULER_ACK_REQUIRED' });
-  await assert.rejects(() => scheduler.recover('a', { acknowledgeUnknownOutcomes: true }), { code: 'GMAIL_SCHEDULER_RECOVERY_UNAVAILABLE' });
-  await assert.rejects(() => scheduler.recover('b', { acknowledgeUnknownOutcomes: true }), { code: 'GMAIL_SCHEDULER_RECOVERY_UNAVAILABLE' });
-  setTime(new Date('2026-12-07T12:10:00Z'));
-  assert.deepEqual(await scheduler.recover('a', { acknowledgeUnknownOutcomes: true }), { status: 'recovered', enabled: false });
+  const next = await store.claim('a', new Date(now.getTime() + LEASE_MS + 15 * 60000));
+  assert.equal(next.status, 'claimed');
+  assert.notEqual(next.lease.id, claim.lease.id);
+  assert.equal((await store.reserve('a', next.lease, 'id', 'click', new Date(now.getTime() + LEASE_MS + 15 * 60000))).status, 'duplicate');
   assert.equal((await scheduler.getConfig('a')).blocked, false);
-  assert.equal((await scheduler.run('a')).status, 'paused');
-  assert.equal(calls.length, 0);
+  assert.ok((await scheduler.getHistory('a', 2026, 12)).entries.some((entry) => entry.status === 'interrupted'));
 });
 
-test('recovery never removes or retries a stale pending action', async () => {
-  const { scheduler, store, db, setTime, calls } = fixture();
-  await configureAndStart(scheduler, 'a', { ...enabled, intervalMinutes: 1, unsubscribeProbability: 0 });
-  const now = new Date('2026-12-07T12:00:00Z');
-  const claim = await store.claim('a', now);
-  assert.equal((await store.reserve('a', claim.lease, 'secret-message-id', 'click', now)).status, 'reserved');
-  const actionKey = [...db.docs.keys()].find((key) => key.includes('/actions/'));
-  const before = structuredClone(db.docs.get(actionKey));
-  setTime(new Date(now.getTime() + LEASE_MS));
-  assert.equal((await scheduler.run('a')).status, 'attention_required');
-  await scheduler.recover('a', { acknowledgeUnknownOutcomes: true });
-  await assert.rejects(() => store.finishAction('a', claim.lease, 'secret-message-id', 'click', 'http_2xx',
-    new Date(now.getTime() + LEASE_MS)), { code: 'GMAIL_SCHEDULER_LEASE_LOST' });
-  await configureAndStart(scheduler, 'a', { ...enabled, intervalMinutes: 1, unsubscribeProbability: 0 });
-  assert.equal((await scheduler.run('a')).counts.duplicate, 1);
-  assert.deepEqual(db.docs.get(actionKey), before);
-  assert.equal(calls.length, 0);
-});
 
-test('read approval, action approval, and malformed results pause rather than succeed', async () => {
+
+
+
+test('approvals stop while malformed messages do not block scheduling', async () => {
   for (const [actions, expected] of [
     [{ listMessages: async () => ({ status: 'approval_required' }) }, 'approval_required'],
     [{ execute: async () => ({ status: 'approval_required' }) }, 'approval_required'],
-    [{ execute: async () => ({ status: 'something_else' }) }, 'unknown'],
-    [{ listMessages: async () => ({ status: 'complete', messages: [{ id: '' }] }) }, 'internal_error'],
+    [{ listMessages: async () => ({ status: 'complete', incomplete: false, messages: [{ id: '' }] }) }, 'internal_error'],
   ]) {
     const { scheduler } = fixture(actions);
     await configureAndStart(scheduler, 'a');
     assert.equal((await scheduler.run('a')).status, expected);
-    assert.equal((await scheduler.getConfig('a')).blocked, true);
+    assert.equal((await scheduler.getConfig('a')).blocked, expected === 'approval_required');
   }
 });
 
-test('incomplete message listings stop before any link action and are recorded distinctly', async () => {
+test('partial message listings process available messages', async () => {
   const { scheduler, calls } = fixture({
     listMessages: async () => ({ status: 'complete', messages: [{ id: 'm' }], incomplete: true }),
   });
   await configureAndStart(scheduler, 'a');
-  assert.equal((await scheduler.run('a')).status, 'incomplete');
-  assert.equal((await scheduler.getConfig('a')).history.at(-1).status, 'incomplete');
-  assert.equal(calls.length, 0);
+  assert.equal((await scheduler.run('a')).status, 'completed');
+  assert.equal((await scheduler.getConfig('a')).history.at(-1).status, 'completed');
+  assert.equal(calls.length, 2);
 });
 
 test('schedule honors timezone and bounds, including day and end-exclusive minute', async () => {
@@ -1406,7 +1424,7 @@ test('storage read errors are fail closed and never call actions', async () => {
   assert.equal(count, 0);
 });
 
-test('reservation failures and failed outcome persistence fail closed', async () => {
+test('reservation or persistence failures stop this run without blocking later runs', async () => {
   for (const failedMethod of ['reserve', 'finishAction']) {
     const db = memoryDb();
     const durable = createGmailSchedulerStore(db);
@@ -1422,8 +1440,8 @@ test('reservation failures and failed outcome persistence fail closed', async ()
     });
     await configureAndStart(scheduler, 'a');
     assert.equal((await scheduler.run('a')).status, 'internal_error');
-    assert.equal((await scheduler.getConfig('a')).blocked, true);
-    assert.equal((await scheduler.run('a')).status, 'attention_required');
+    assert.equal((await scheduler.getConfig('a')).blocked, false);
+    assert.equal((await scheduler.run('a')).status, 'backoff');
     assert.equal(attempts, failedMethod === 'reserve' ? 0 : 1);
   }
 });
@@ -1446,7 +1464,7 @@ test('unsupported is recorded without retry and oversized batches fail closed', 
   const second = fixture({ listMessages: async () => ({ status: 'complete', messages: [{ id: 'a' }, { id: 'b' }], incomplete: false }) });
   await configureAndStart(second.scheduler, 'a', { ...enabled, maxMessages: 1 });
   assert.equal((await second.scheduler.run('a')).status, 'internal_error');
-  assert.equal((await second.scheduler.getConfig('a')).blocked, true);
+  assert.equal((await second.scheduler.getConfig('a')).blocked, false);
 });
 
 test('scheduled selection requires an explicit completeness indication', async () => {
@@ -1456,7 +1474,7 @@ test('scheduled selection requires an explicit completeness indication', async (
   await configureAndStart(scheduler, 'owner');
   assert.equal((await scheduler.run('owner')).status, 'internal_error');
   assert.equal(calls.length, 0);
-  assert.equal((await scheduler.getConfig('owner')).blocked, true);
+  assert.equal((await scheduler.getConfig('owner')).blocked, false);
 });
 
 test('unregistered execution composition connects routes, runners and account-bound dispatch offline', async () => {
@@ -1589,10 +1607,10 @@ test('unregistered dispatch cannot switch accounts between list and execution', 
     logger: { info() {} } });
   assert.equal((await execution.dispatch()).status, 'internal_error');
   assert.equal(executions, 0);
-  assert.equal((await store.getConfig('owner')).blocked, true);
+  assert.equal((await store.getConfig('owner')).blocked, false);
 });
 
-test('unregistered dispatch stops on a mock destination-policy denial', async () => {
+test('unregistered dispatch counts mock destination-policy denial as unsupported', async () => {
   const { store, scheduler } = fixture();
   let attempts = 0;
   const actions = {
@@ -1606,14 +1624,13 @@ test('unregistered dispatch stops on a mock destination-policy denial', async ()
   const execution = createGmailEngagementExecution({ ownerId: 'owner', store, actions,
     verifyOwner: async () => true, getAccountBinding: async () => 'a'.repeat(43),
     logger: { info() {} } });
-  assert.equal((await execution.dispatch()).status, 'policy_denied');
-  assert.equal(attempts, 1);
-  assert.equal((await store.getConfig('owner')).blocked, true);
-  assert.deepEqual(await execution.dispatch(), { status: 'paused' });
-  assert.equal(attempts, 1);
+  assert.equal((await execution.dispatch()).status, 'completed');
+  assert.equal(attempts, 2);
+  assert.equal((await store.getConfig('owner')).blocked, false);
+  assert.equal(attempts, 2);
 });
 
-test('unregistered dispatch records a mock first-hop redirect without processing another message', async () => {
+test('unregistered dispatch counts first-hop redirects and processes both messages', async () => {
   const { store, scheduler } = fixture();
   const now = new Date('2026-12-07T12:00:00Z');
   let requests = 0;
@@ -1641,14 +1658,14 @@ test('unregistered dispatch records a mock first-hop redirect without processing
     verifyOwner: async () => true, getAccountBinding: async () => 'a'.repeat(43),
     clock: () => now, random: () => 0, logger: { info() {} } });
   const result = await execution.dispatch();
-  assert.equal(result.status, 'http_redirect');
-  assert.equal(result.counts.http_2xx, 0);
-  assert.equal(requests, 1);
+  assert.equal(result.status, 'completed');
+  assert.equal(result.counts.http_2xx, 2);
+  assert.equal(requests, 2);
   const history = await execution.scheduler.getHistory('owner', 2026, 12);
-  assert.equal(history.entries[0].status, 'http_redirect');
-  assert.equal(history.entries[0].counts.http_2xx, 0);
+  assert.equal(history.entries[0].status, 'completed');
+  assert.equal(history.entries[0].counts.http_2xx, 2);
   assert.equal(JSON.stringify(history).includes('example.test'), false);
-  assert.equal((await store.getConfig('owner')).blocked, true);
+  assert.equal((await store.getConfig('owner')).blocked, false);
 });
 
 test('click-only executor rejects unsubscribes and forces first-hop mode', async () => {

@@ -17,7 +17,7 @@ function createGmailClickOnlyExecutor({ execute } = {}) {
 function createGmailEngagementLinkExecutor({ execute } = {}) {
   if (typeof execute !== 'function') throw fail('CONFIGURATION_REQUIRED');
   return (url, context) => {
-    if (!['click', 'unsubscribe'].includes(context?.kind)) throw fail('POLICY_DENIED');
+    if (!['click', 'unsubscribe', 'open'].includes(context?.kind)) throw fail('POLICY_DENIED');
     return execute(url, { kind: context.kind, redirectMode: 'follow' });
   };
 }
@@ -64,8 +64,9 @@ function createGmailEngagementExecution({ ownerId, verifyOwner, getAccountBindin
       await scheduler.stopBackground(ownerId, 'credential_changed');
       throw fail('GMAIL_REVIEW_EXPIRED');
     }
-    const boundActions = Object.fromEntries(['listMessages', 'candidates', 'execute', 'markAsRead', 'trashProcessed'].map((name) =>
-      [name, (input) => actions[name]({ ...input, accountId })]));
+    const boundActions = Object.fromEntries(['listMessages', 'candidates', 'open', 'execute', 'markAsRead', 'trashProcessed']
+      .filter((name) => typeof actions[name] === 'function')
+      .map((name) => [name, (input) => actions[name]({ ...input, accountId })]));
     const currentTime = clock ? clock().getTime() : Date.now();
     const jobDue = job?.status === 'running' && Date.parse(job.nextRunAt) <= currentTime;
     if (!jobDue && !state.config.enabled) return { status: 'backoff' };

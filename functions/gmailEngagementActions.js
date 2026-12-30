@@ -126,6 +126,24 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     return { status: 'complete', messages, incomplete: true, ...(pageToken ? { nextPageToken: pageToken } : {}) };
   }
 
+  // Loading the images is what registers an email open, including the tracking pixel.
+  async function open({ ownerId, accountId, messageId }) {
+    if (typeof ownerId !== 'string' || !ownerId || typeof messageId !== 'string' ||
+        !messageId || messageId.length > 256) {
+      throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
+    }
+    const client = await createClient(ownerId, accountId);
+    const message = await readMessage(client, messageId, 'FULL_CONTENT');
+    if (message.status === 'draft') return { status: 'unsupported' };
+    if (message.status !== 'complete') return message;
+    const data = message.data;
+    if (data.id !== messageId || !Array.isArray(data.labelIds) || !data.labelIds.includes('INBOX') ||
+        data.labelIds.includes('SPAM') || data.labelIds.includes('TRASH')) return { status: 'unsupported' };
+    const { images } = extractGmailLinks(data, { includeImages: true });
+    await Promise.allSettled(images.map(async (url) => executeLink(url, { kind: 'open' })));
+    return { status: 'complete', images: images.length };
+  }
+
   async function candidates({ ownerId, accountId, messageId }) {
     if (typeof ownerId !== 'string' || !ownerId || typeof messageId !== 'string' ||
         !messageId || messageId.length > 256) {
@@ -140,9 +158,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
         data.labelIds.some((label) => typeof label !== 'string')) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
     if (!data.labelIds.includes('INBOX') || data.labelIds.includes('SPAM') ||
         data.labelIds.includes('TRASH')) return { status: 'unsupported' };
-    if (data.omittedContent) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
     const extracted = extractGmailLinks(data, { includeLabels: true });
-    if (extracted.diagnostics.truncated) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
     return { status: 'complete', links: extracted.links.map((link) =>
       ({ kind: link.kind, id: linkId(link.url), label: link.label })) };
   }
@@ -162,9 +178,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
         data.labelIds.some((label) => typeof label !== 'string')) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
     if (!data.labelIds.includes('INBOX') || data.labelIds.includes('SPAM') ||
         data.labelIds.includes('TRASH')) return { status: 'unsupported' };
-    if (data.omittedContent) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
     const extracted = extractGmailLinks(data);
-    if (extracted.diagnostics.truncated) throw failure('GMAIL_ENGAGEMENT_INCOMPLETE_LINKS');
     const link = extracted.links.find((candidate) => candidate.kind === kind && linkId(candidate.url) === id);
     if (!link) return { status: 'unsupported' };
     const response = await executeLink(link.url, { kind });
@@ -220,7 +234,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     return client.trashMessage(messageId);
   }
 
-  return { listMessages, candidates, execute, markAsRead, trashProcessed };
+  return { listMessages, candidates, open, execute, markAsRead, trashProcessed };
 }
 
 module.exports = { createGmailEngagementActions };
