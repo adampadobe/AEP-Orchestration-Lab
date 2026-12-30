@@ -624,8 +624,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
           const binding = await account();
           const state = await call(scheduler, 'getConfig', ownerId);
           if (state?.automationAvailable === false) fail('GMAIL_ENGAGEMENT_AUTOMATION_DISABLED');
-          const snapshot = await call(scheduler, 'beginPreview', ownerId);
-          const settings = validateGmailSchedulerConfig({ ...snapshot.config, ...body.settings, enabled: false });
+          const settings = validateGmailSchedulerConfig({ ...state.config, ...body.settings, enabled: false });
           const list = await call(actions, 'listMessages', { ...binding, queryWindowHours: settings.queryWindowHours,
             maxMessages: settings.maxMessages, searchQuery: settings.searchQuery, inboxOnly: true });
           if (list?.status === 'approval_required') {
@@ -639,7 +638,7 @@ function createGmailEngagementHandler({ getConfig, verifyToken, credentials, con
             break;
           }
           const outcome = await call(immediate, 'run', { ...binding, runType: 'manual', messageIds: ids,
-            settings: { ...body.settings, delayMs: 0 }, expectedRevision: snapshot.revision });
+            settings: { ...body.settings, delayMs: 0 } });
           if (!object(outcome) || !['completed', 'stopped', 'selection_changed', 'preview_required', 'pause_required',
             'busy', 'attention_required', 'credential_transition', 'approval_required', 'list_failed', 'incomplete',
             'http_non_2xx', 'http_redirect', 'policy_denied', 'unknown', 'internal_error'].includes(outcome.status) ||

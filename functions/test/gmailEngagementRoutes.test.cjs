@@ -191,7 +191,8 @@ test('manual and background run settings stay separate from the scheduled config
   assert.equal(manual.httpStatus, 200);
   assert.equal(manual.body.status, 'completed');
   const manualInput = h.calls.find((call) => call[0] === 'immediate.run')[1];
-  assert.equal(manualInput.expectedRevision, 7);
+  assert.equal(manualInput.expectedRevision, undefined);
+  assert.equal(h.calls.some((call) => call[0] === 'schedule.preview'), false);
   assert.equal(manualInput.settings.maxMessages, 20);
   assert.equal(manualInput.settings.queryWindowHours, 720);
   assert.equal(manualInput.settings.trashAfterEngagement, false);

@@ -340,7 +340,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
         }
         if (!inWindow(state.config, now)) return { status: 'outside_window' };
         if (state.nextRunAt > time) return { status: 'backoff' };
-      } else {
+      } else if (!options.direct) {
         if (state.config.enabled) return { status: 'pause_required' };
         if (state.previewRevision !== state.revision) return { status: 'preview_required' };
         if (options.revision !== undefined && options.revision !== state.revision) return { status: 'preview_required' };
@@ -355,6 +355,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
       }
       const lease = { id: randomUUID(), revision: state.revision, expiresAt: time + LEASE_MS,
         runType: type === 'background' ? 'batch' : type,
+        ...(options.direct ? { direct: true } : {}),
         ...(type === 'background' ? { backgroundJobId: state.backgroundJob.id } : {}) };
       tx.set(ref, { ...state, lease, nextRunAt: type === 'scheduled' ? time + delayMinutes * 60_000 : state.nextRunAt });
       return { status: 'claimed', lease, config: type === 'background' ? state.backgroundJob.config : state.config,
@@ -364,9 +365,10 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
   const claim = (ownerId, now) => claimRun(ownerId, now, 'scheduled');
   const claimBackground = (ownerId, accountId, now) => claimRun(ownerId, now, 'background', { accountId });
   // Internal ledger primitive: callers must independently authorize the owner, selection and destinations.
-  const claimImmediate = (ownerId, type, now, revision) => {
+  // direct: an explicitly confirmed "Run now" that may run while the schedule stays enabled.
+  const claimImmediate = (ownerId, type, now, revision, direct = false) => {
     if (!['manual', 'batch'].includes(type)) throw error('GMAIL_SCHEDULER_INVALID_RUN_TYPE');
-    return claimRun(ownerId, now, type, { revision });
+    return claimRun(ownerId, now, type, { revision, direct: direct && type === 'manual' });
   };
   async function reserve(ownerId, lease, messageId, kind, now, id, probability = 1, random = Math.random) {
     const time = nowMs(now);
@@ -391,7 +393,7 @@ function createGmailSchedulerStore(db, { random = Math.random } = {}) {
               state.backgroundJob.status !== 'running'
             : state.revision !== lease.revision || (runType(state.lease) === 'scheduled'
             ? !state.config.enabled || !inWindow(state.config, now)
-            : state.config.enabled || state.previewRevision !== state.revision))) {
+            : !state.lease.direct && (state.config.enabled || state.previewRevision !== state.revision)))) {
         return { status: 'stopped' };
       }
       if (action.exists || legacy?.exists) {
@@ -763,7 +765,7 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
       return { status, counts };
     }
     try {
-      const claim = await store.claimImmediate(ownerId, runType, clock(), expectedRevision);
+      const claim = await store.claimImmediate(ownerId, runType, clock(), expectedRevision, !!settings);
       if (claim.status !== 'claimed') return { status: claim.status, counts };
       lease = claim.lease;
       const config = validateGmailSchedulerConfig(settings ? { ...claim.config, ...settings, enabled: false } : claim.config);
