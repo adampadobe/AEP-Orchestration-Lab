@@ -783,7 +783,9 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
           list.messages.some((m) => !m || typeof m.id !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(m.id)) ||
           new Set(list.messages.map((m) => m.id)).size !== list.messages.length) throw error('GMAIL_SCHEDULER_INVALID_MESSAGES');
       const available = new Map(list.messages.map((message) => [message.id, message]));
-      if (messageIds.some((id) => !available.has(id))) return await stop('selection_changed');
+      // Server-selected runs carry on with whatever is still unread; an explicit selection must match.
+      if (settings) messageIds = messageIds.filter((id) => available.has(id));
+      else if (messageIds.some((id) => !available.has(id))) return await stop('selection_changed');
       for (const messageId of messageIds) {
         counts.examined++;
         const outcome = await engageMessage({ store, actions, binding, lease, message: available.get(messageId),
