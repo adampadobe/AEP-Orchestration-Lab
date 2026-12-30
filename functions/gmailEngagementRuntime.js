@@ -111,6 +111,7 @@ function createGmailEngagementRuntime({ db, auth, config, encryptionKey, fetchIm
 
   const automationAvailable = typeof linkExecutor === 'function';
   const actions = createGmailEngagementActions({
+    log,
     createClient: (ownerId, accountId) => clientFor(ownerId, accountId),
     executeLink: automationAvailable ? createGmailEngagementLinkExecutor({ execute: linkExecutor }) :
       createGmailClickOnlyExecutor({

@@ -1,9 +1,9 @@
 'use strict';
 
-// Gmail MCP FULL_CONTENT exposes decoded body strings, but not message headers.
+// Bodies arrive as decoded strings; message headers are not passed in.
 const MAX_BODY_CHARS = 256 * 1024;
 const MAX_HEADER_CHARS = 8192;
-const MAX_URL_CHARS = 4096;
+const MAX_URL_CHARS = 8192; // AJO tracking redirects routinely exceed 4096 characters.
 const MAX_LINKS = 50;
 const MAX_IMAGES = 20;
 const MAX_TAGS = 10000;

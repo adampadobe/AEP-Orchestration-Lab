@@ -422,6 +422,24 @@ test('truncated and omitted content still exposes available links', async () => 
   }
 });
 
+test('tracking requests use the delivered HTML, fall back to MCP, and log hosts only', async () => {
+  const calls = [], logs = [];
+  let raw = async () => ({ htmlBody: '<img src="https://track.example.test/open?secret=1">', plaintextBody: '' });
+  const service = createGmailEngagementActions({
+    createClient: async () => ({
+      callTool: async () => complete({ id: 'm', labelIds: ['INBOX'], htmlBody: '<img src="https://proxy.example.test/p">' }),
+      getRawBodies: () => raw(),
+    }),
+    executeLink: async (url) => { calls.push(url); return { statusCode: 200 }; },
+    log: { info: (_tag, entry) => logs.push(entry) },
+  });
+  await service.open({ ownerId: 'owner', messageId: 'm' });
+  raw = async () => { throw new Error('unavailable'); };
+  await service.open({ ownerId: 'owner', messageId: 'm' });
+  assert.deepEqual(calls, ['https://track.example.test/open?secret=1', 'https://proxy.example.test/p']);
+  assert.doesNotMatch(JSON.stringify(logs), /secret/);
+});
+
 test('open loads eligible image URLs and ignores individual request failures', async () => {
   const calls = [];
   const service = createGmailEngagementActions({
