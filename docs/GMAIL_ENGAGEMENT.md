@@ -42,6 +42,11 @@ Google project; access and invalid-query errors are reported without exposing
 the query or credentials. Lookback supports up to 720 hours (30 days). Existing
 saved lookback values are preserved.
 
+Opens, link inspection and link requests read the delivered message body with
+the Gmail API, because the MCP body is a processed rendering that may not keep
+tracking URLs intact. If that read fails, the MCP body is used instead.
+Function logs record only link hostnames and response codes.
+
 Link inspection and execution apply to inbox messages from any sender. Other
 previewed messages may therefore be unsupported in a sample. During a rolling
 deployment, older backends omit the search setting; the UI disables the field

@@ -102,6 +102,21 @@ test('rejects invalid IDs, failed requests and unconfirmed Trash responses', asy
   await assert.rejects(client.trashMessage('m'), { code: 'GMAIL_MCP_INVALID_RESPONSE' });
 });
 
+test('reads the delivered HTML and text bodies from a nested Gmail REST payload', async () => {
+  const data = (value) => Buffer.from(value).toString('base64url');
+  const { client, requests } = fixture([Response.json({ id: 'm1', payload: { mimeType: 'multipart/mixed', parts: [
+    { mimeType: 'multipart/alternative', parts: [
+      { mimeType: 'text/plain', body: { data: data('plain') } },
+      { mimeType: 'text/html', body: { data: data('<a href="https://example.test/t?a=1&amp;b=é">x</a>') } },
+    ] },
+    { mimeType: 'text/html', filename: 'attachment.html', body: { data: data('<a>ignored</a>') } },
+  ] } }), Response.json({ id: 'other' })]);
+  assert.deepEqual(await client.getRawBodies('m1'),
+    { htmlBody: '<a href="https://example.test/t?a=1&amp;b=é">x</a>', plaintextBody: 'plain' });
+  assert.equal(requests[0].url, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/m1?format=full');
+  await assert.rejects(client.getRawBodies('m1'), { code: 'GMAIL_ENGAGEMENT_INVALID_RESPONSE' });
+});
+
 function reply(result, contentType = 'application/json') {
   const message = JSON.stringify({ jsonrpc: '2.0', id: 1, result });
   return new Response(contentType === 'text/event-stream' ? `data: ${message}\n\n` : message, {

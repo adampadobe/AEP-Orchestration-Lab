@@ -236,6 +236,39 @@ function createGmailMcpClient({ getAccessToken, fetchImpl = fetch }) {
       subject: header('subject'), sender: header('from') };
   }
 
+  // The MCP body is a processed rendering; tracking links and pixels need the HTML as delivered.
+  async function getRawBodies(messageId) {
+    if (typeof messageId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(messageId)) {
+      throw failure('GMAIL_SEARCH_INVALID_REQUEST', 'Invalid Gmail message ID.');
+    }
+    const token = await getAccessToken();
+    if (typeof token !== 'string' || !token.trim()) {
+      throw failure('GMAIL_MCP_AUTH_REQUIRED', 'Gmail authorization is required.');
+    }
+    const url = `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}?format=full`;
+    const response = await fetchImpl(url, {
+      method: 'GET', headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      redirect: 'error', signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) {
+      throw Object.assign(failure('GMAIL_SEARCH_HTTP_ERROR', 'Gmail message request failed.'), { status: response.status });
+    }
+    const message = parseResponse(await readResponse(response), response.headers.get('content-type') || '');
+    if (!message || message.id !== messageId) {
+      throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE', 'Gmail returned an invalid message.');
+    }
+    const bodies = { 'text/html': '', 'text/plain': '' };
+    const visit = (part, depth) => {
+      if (!part || depth > 10) return;
+      if (!part.filename && typeof part.body?.data === 'string' && Object.hasOwn(bodies, part.mimeType)) {
+        bodies[part.mimeType] += Buffer.from(part.body.data, 'base64url').toString('utf8');
+      }
+      if (Array.isArray(part.parts)) part.parts.forEach((child) => visit(child, depth + 1));
+    };
+    visit(message.payload, 0);
+    return { htmlBody: bodies['text/html'], plaintextBody: bodies['text/plain'] };
+  }
+
   async function trashMessage(messageId) {
     if (typeof messageId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(messageId)) {
       throw failure('GMAIL_TRASH_INVALID_REQUEST', 'Invalid Gmail message ID.');
@@ -260,7 +293,7 @@ function createGmailMcpClient({ getAccessToken, fetchImpl = fetch }) {
     return { status: 'complete' };
   }
 
-  return { callTool, searchMessages, getDraftMetadata, trashMessage };
+  return { callTool, searchMessages, getDraftMetadata, getRawBodies, trashMessage };
 }
 
 module.exports = { createGmailMcpClient };

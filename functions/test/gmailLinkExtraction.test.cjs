@@ -151,7 +151,8 @@ test('bounds link count, body size and URL size and tolerates unexpected inputs'
   assert.equal(many.diagnostics.truncated, true);
   const huge = extractGmailLinks({ htmlBody: 'a'.repeat(256 * 1024 + 1) });
   assert.equal(huge.diagnostics.truncated, true);
-  assert.equal(extractGmailLinks({ htmlBody: `<a href="https://example.test/${'x'.repeat(4096)}">X</a>` }).links.length, 0);
+  assert.equal(extractGmailLinks({ htmlBody: `<a href="https://example.test/${'x'.repeat(8192)}">X</a>` }).links.length, 0);
+  assert.equal(extractGmailLinks({ htmlBody: `<a href="https://example.test/${'x'.repeat(6000)}">X</a>` }).links.length, 1);
   assert.equal(extractGmailLinks({ htmlBody: `<a href="https://example.test/">${'x'.repeat(513)} unsubscribe</a>` }).links.length, 0);
   assert.deepEqual(extractGmailLinks(null, null).links, []);
 });

@@ -12,9 +12,27 @@ function failure(code) {
   return Object.assign(new Error(code), { code });
 }
 
-function createGmailEngagementActions({ createClient, executeLink, clock = () => new Date() }) {
+const hostOf = (url) => { try { return new URL(url).hostname; } catch { return 'invalid'; } };
+
+function createGmailEngagementActions({ createClient, executeLink, clock = () => new Date(), log }) {
   if (typeof createClient !== 'function' || typeof executeLink !== 'function' || typeof clock !== 'function') {
     throw new TypeError('Invalid Gmail engagement action dependencies.');
+  }
+
+  // Hostnames and status codes only: full URLs carry recipient tracking tokens.
+  const trace = (event, details) => { try { log?.info?.('[gmail-engagement-link]', { event, ...details }); } catch { /* optional */ } };
+
+  async function readContent(client, messageId) {
+    const message = await readMessage(client, messageId, 'FULL_CONTENT');
+    if (message.status !== 'complete' || typeof client.getRawBodies !== 'function') return message;
+    try {
+      const raw = await client.getRawBodies(messageId);
+      if (!raw.htmlBody) return message;
+      return { ...message, data: { ...message.data, ...raw } };
+    } catch (error) {
+      trace('raw_body_unavailable', { code: typeof error?.code === 'string' ? error.code : 'UNKNOWN' });
+      return message;
+    }
   }
 
   async function read(client, name, args) {
@@ -133,14 +151,21 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
     const client = await createClient(ownerId, accountId);
-    const message = await readMessage(client, messageId, 'FULL_CONTENT');
+    const message = await readContent(client, messageId);
     if (message.status === 'draft') return { status: 'unsupported' };
     if (message.status !== 'complete') return message;
     const data = message.data;
     if (data.id !== messageId || !Array.isArray(data.labelIds) || !data.labelIds.includes('INBOX') ||
         data.labelIds.includes('SPAM') || data.labelIds.includes('TRASH')) return { status: 'unsupported' };
-    const { images } = extractGmailLinks(data, { includeImages: true });
-    await Promise.allSettled(images.map(async (url) => executeLink(url, { kind: 'open' })));
+    const { images, links, diagnostics } = extractGmailLinks(data, { includeImages: true });
+    const results = await Promise.allSettled(images.map(async (url) => executeLink(url, { kind: 'open' })));
+    trace('open', {
+      images: images.map((url, index) => `${hostOf(url)}:${results[index].value?.statusCode ??
+        results[index].reason?.code ?? 'failed'}`),
+      linkHosts: [...new Set(links.map((link) => hostOf(link.url)))],
+      invalidLinks: diagnostics.invalidLinks,
+      truncated: diagnostics.truncated,
+    });
     return { status: 'complete', images: images.length };
   }
 
@@ -150,7 +175,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
     const client = await createClient(ownerId, accountId);
-    const message = await readMessage(client, messageId, 'FULL_CONTENT');
+    const message = await readContent(client, messageId);
     if (message.status === 'draft') return { status: 'unsupported' };
     if (message.status !== 'complete') return message;
     const data = message.data;
@@ -170,7 +195,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
       throw failure('GMAIL_ENGAGEMENT_INVALID_REQUEST');
     }
     const client = await createClient(ownerId, accountId);
-    const message = await readMessage(client, messageId, 'FULL_CONTENT');
+    const message = await readContent(client, messageId);
     if (message.status === 'draft') return { status: 'unsupported' };
     if (message.status !== 'complete') return message;
     const data = message.data;
@@ -182,6 +207,7 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     const link = extracted.links.find((candidate) => candidate.kind === kind && linkId(candidate.url) === id);
     if (!link) return { status: 'unsupported' };
     const response = await executeLink(link.url, { kind });
+    trace(kind, { host: hostOf(link.url), statusCode: response?.statusCode, redirects: response?.redirectCount });
     if (!response || !Number.isInteger(response.statusCode) ||
         response.statusCode < 100 || response.statusCode > 599) return { status: 'unknown' };
     if (response.stoppedAtRedirect !== undefined) {
