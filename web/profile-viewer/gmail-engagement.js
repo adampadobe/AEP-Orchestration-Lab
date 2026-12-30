@@ -145,10 +145,12 @@
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify(Object.assign({ action: action }, payload || {})), cache: 'no-store',
       });
-    } catch (_) { throw new Error('Gmail engagement could not be reached.'); }
+    } catch (_) { throw Object.assign(new Error('Gmail engagement could not be reached.'), { responseLost: true }); }
     if (generation !== authGeneration || current !== user) throw new Error('Lab sign-in changed. Refresh status.');
     var data;
-    try { data = await response.json(); } catch (_) { throw new Error('Gmail engagement returned an invalid response (HTTP ' + response.status + ').'); }
+    try { data = await response.json(); } catch (_) {
+      throw Object.assign(new Error('Gmail engagement returned an invalid response (HTTP ' + response.status + ').'), { responseLost: response.status >= 500 });
+    }
     if (generation !== authGeneration || current !== user) throw new Error('Lab sign-in changed. Refresh status.');
     if (!response.ok || !data || data.ok !== true) {
       var details = [];
@@ -1064,6 +1066,21 @@
       (settings.trashAfterEngagement ? 'Eligible messages will be moved to Gmail Trash and may later be permanently deleted.'
         : 'Messages will not be moved to Trash automatically.');
   }
+  async function waitForManualRun(startedAt) {
+    el['gmail-result'].textContent = 'The manual run is still in progress on the server. Waiting for it to finish…';
+    var started = new Date(startedAt);
+    for (var attempt = 0; attempt < 60; attempt++) {
+      await new Promise(function (resolve) { window.setTimeout(resolve, 10000); });
+      var data;
+      try { data = await request('history', { year: started.getUTCFullYear(), month: started.getUTCMonth() + 1 }); }
+      catch (error) { if (error.responseLost) continue; throw error; }
+      var done = (data.entries || []).find(function (entry) {
+        return entry.runType === 'manual' && entry.status !== 'in_progress' && Date.parse(entry.timestamp) >= startedAt;
+      });
+      if (done) return { status: done.status, counts: Object.assign({ http_2xx: 0 }, done.counts) };
+    }
+    return null;
+  }
   el['gmail-run-form'].addEventListener('submit', function (event) {
     event.preventDefault();
     if (el['gmail-run-manual'].disabled) return;
@@ -1072,9 +1089,13 @@
     catch (error) { el['gmail-result'].textContent = error.message; return; }
     if (!window.confirm('Process up to ' + settings.maxMessages + ' matching inbox emails? ' + runWarning(settings))) return;
     run(async function () {
-      var result;
+      var result, startedAt = Date.now();
       try { result = await request('run_manual', { settings: settings }); }
-      catch (_) { throw new Error('The manual run outcome is unclear. Link/list errors and timed-out runs do not need scheduler recovery; refresh Gmail and history before deciding whether to run again.'); }
+      catch (error) {
+        // The Hosting rewrite drops replies after 60s while the server keeps running.
+        if (error.responseLost && Date.now() - startedAt >= 45000) result = await waitForManualRun(startedAt);
+        if (!result) throw new Error('The manual run outcome is unclear. Link/list errors and timed-out runs do not need scheduler recovery; refresh Gmail and history before deciding whether to run again.');
+      }
       await refresh();
       el['gmail-result'].textContent = result.status === 'no_messages' ? 'No matching inbox emails were found.'
         : 'Manual run: ' + (historyLabels[result.status] || result.status) + '. Link actions recorded: ' +
