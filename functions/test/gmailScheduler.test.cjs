@@ -1154,6 +1154,21 @@ test('immediate runs fail closed for invalid, stale and approval-required select
   ]) await assert.rejects(() => runner.run(input), { code: 'GMAIL_SCHEDULER_INVALID_SELECTION' });
 });
 
+test('server-selected manual runs skip messages that are no longer unread', async () => {
+  const { scheduler, store } = fixture();
+  await scheduler.saveConfig('owner', { ...enabled, enabled: false });
+  const clicked = [];
+  const runner = createGmailImmediateRunner({ store, clock: () => new Date('2026-12-07T12:00:00Z'), random: () => 0, actions: {
+    listMessages: async () => ({ status: 'complete', incomplete: false, messages: [{ id: 'm2' }] }),
+    candidates: async ({ messageId }) => { clicked.push(messageId); return { status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }; },
+    execute: async () => ({ status: 'http_2xx' }),
+  } });
+  const result = await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual', messageIds: ['m1', 'm2'], settings: enabled });
+  assert.equal(result.status, 'completed');
+  assert.equal(result.counts.examined, 1);
+  assert.deepEqual(clicked, ['m2']);
+});
+
 test('immediate batch counts thrown link attempts and processes remaining messages', async () => {
   const { scheduler, store } = fixture();
   await scheduler.saveConfig('owner', { ...enabled, enabled: false });
