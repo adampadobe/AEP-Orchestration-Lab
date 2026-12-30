@@ -372,7 +372,7 @@ test('background processes partial listings but rejects repeated IDs without blo
   }
 });
 
-test('configured manual run uses a fresh preview and does not change scheduled settings', async () => {
+test('configured manual run needs no preview and does not change scheduled settings', async () => {
   const f = fixture();
   const now = new Date('2026-12-07T12:00:00Z');
   const settings = { maxMessages: 20, queryWindowHours: 720, clickProbability: 1,
@@ -398,7 +398,9 @@ test('configured manual run uses a fresh preview and does not change scheduled s
   assert.equal((await f.scheduler.getConfig('owner')).config.clickProbability, 0);
   await f.scheduler.saveConfig('owner', { searchQuery: 'from:other.test' });
   assert.equal((await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual',
-    messageIds: ['m1'], expectedRevision: preview.revision, settings })).status, 'preview_required');
+    messageIds: ['m1'], settings })).status, 'completed');
+  assert.equal((await runner.run({ ownerId: 'owner', accountId: 'a'.repeat(43), runType: 'manual',
+    messageIds: ['m1'], expectedRevision: preview.revision })).status, 'preview_required');
 });
 
 test('default is paused, owners isolated, and config validated', async () => {
@@ -1257,6 +1259,19 @@ test('immediate runner records skipped decisions and skips malformed candidates 
     assert.equal(result.counts.skipped, candidate.links?.[0]?.id === 'a'.repeat(64) ? 1 : 0);
     assert.equal(executed, 0);
   }
+});
+
+test('direct manual run works while the schedule is enabled and blocks overlap', async () => {
+  const { scheduler, store } = fixture();
+  const now = new Date('2026-12-07T12:00:00Z');
+  await configureAndStart(scheduler, 'owner');
+  const direct = await store.claimImmediate('owner', 'manual', now, undefined, true);
+  assert.equal(direct.status, 'claimed');
+  assert.equal((await store.reserve('owner', direct.lease, 'm', 'click', now)).status, 'reserved');
+  assert.equal((await store.claim('owner', now)).status, 'busy');
+  assert.equal((await scheduler.getConfig('owner')).config.enabled, true);
+  await scheduler.invalidatePreview('owner');
+  assert.equal((await store.reserve('owner', direct.lease, 'n', 'click', now)).status, 'stopped');
 });
 
 test('immediate leases respect preview invalidation and release on expiry', async () => {

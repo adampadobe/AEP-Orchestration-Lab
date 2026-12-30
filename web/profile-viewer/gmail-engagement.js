@@ -96,7 +96,7 @@
     el['gmail-config-fields'].disabled = !ready || !connected || enabled || blocked || batchActive;
     el['gmail-run-fields'].disabled = !user || !available || busy;
     el['gmail-run-manual'].disabled = !ready || !connected || !automationAvailable || !backgroundSupported ||
-      enabled || blocked || !previewReady || viewingMailboxPage || approvalPending || batchActive;
+      blocked || approvalPending || batchActive;
     el['gmail-run-background'].disabled = !ready || !connected || !automationAvailable || !backgroundSupported ||
       blocked || backgroundActive || approvalPending || batchActive;
     el['gmail-stop-background'].disabled = !user || !available || busy || !backgroundSupported || !backgroundActive;

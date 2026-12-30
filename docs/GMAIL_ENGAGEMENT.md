@@ -101,15 +101,16 @@ consent. URLs and personalized query values are not stored in history or logs.
 
 The Firebase scheduled dispatcher checks for work every minute. An enabled
 schedule from an older runtime is paused on its first scheduled claim until a
-fresh preview and explicit start record the activation. Selected-message and
-configured manual runs also require a fresh preview and explicit confirmation.
+fresh preview and explicit start record the activation. Selected-message
+engagement also requires a fresh preview and explicit confirmation.
 
 **Manual and background runs** have independent per-run click and unsubscribe
 probabilities, a 0–30 day lookback (zero means all time), and opt-in read and
-Trash actions. A manual run processes up to 20 matching inbox messages and
-requires the schedule to be paused and a fresh preview. These controls reuse the saved Gmail
-search filter but do not change scheduled settings. They do not use the
-schedule's between-action delay. Link requests use browser-like headers.
+Trash actions. A manual **Run now** processes up to 20 matching inbox messages
+after confirmation. It does not need a preview and can run while the schedule
+stays enabled; the shared lease makes overlapping runs report busy. These
+controls reuse the saved Gmail search filter but do not change scheduled
+settings. They do not use the schedule's between-action delay. Link requests use browser-like headers.
 
 A confirmed background job runs 1, 5, 10, 20, 50, or 100 batches of up to 15
 messages, at least five minutes apart. Its state is stored on the server and
