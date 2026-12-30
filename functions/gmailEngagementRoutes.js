@@ -296,6 +296,10 @@ function safeHistory(result) {
           const item = { subject: message.subject.replace(/(?:https?:\/\/|www\.)[^\s<>"']+/gi, '[link omitted]'),
             sender: message.sender.replace(/(?:https?:\/\/|www\.)[^\s<>"']+/gi, '[link omitted]'),
             status: message.status };
+          if (message.recipient !== undefined) {
+            if (typeof message.recipient !== 'string' || message.recipient.length > 320) invalidResult();
+            item.recipient = message.recipient.replace(/(?:https?:\/\/|www\.)[^\s<>"']+/gi, '[link omitted]');
+          }
           for (const key of ['click2xx', 'unsubscribe2xx', 'skipped', 'duplicate', 'unsupported']) {
             if (!Number.isSafeInteger(message[key]) || message[key] < 0 || message[key] > 50) invalidResult();
             item[key] = message[key];

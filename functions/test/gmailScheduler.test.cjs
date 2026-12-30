@@ -544,7 +544,7 @@ test('completed and interrupted runs retain bounded owner-only message details w
   const f = fixture({
     listMessages: async () => ({ status: 'complete', incomplete: false, messages: [{
       id: 'private-id', subject: 'Offer https://example.test/personal?token=secret', sender: 'sender@example.test',
-      body: 'private body',
+      body: 'private body', recipient: 'reader+a1@example.test',
     }] }),
     candidates: async () => ({ status: 'complete', links: [{ kind: 'click', id: 'a'.repeat(64) }] }),
   });
@@ -552,7 +552,7 @@ test('completed and interrupted runs retain bounded owner-only message details w
   assert.equal((await f.scheduler.run('owner')).status, 'completed');
   let history = await f.scheduler.getHistory('owner', 2026, 12);
   assert.deepEqual(history.entries[0].messages, [{
-    subject: 'Offer [link omitted]', sender: 'sender@example.test', status: 'completed',
+    subject: 'Offer [link omitted]', sender: 'sender@example.test', recipient: 'reader+a1@example.test', status: 'completed',
     click2xx: 1, unsubscribe2xx: 0, skipped: 0, duplicate: 0, unsupported: 0,
   }]);
   assert.doesNotMatch(JSON.stringify(history), /private-id|private body|token=secret/);

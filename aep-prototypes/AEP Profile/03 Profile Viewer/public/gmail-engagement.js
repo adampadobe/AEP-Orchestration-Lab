@@ -432,7 +432,8 @@
             var title = document.createElement('strong');
             title.textContent = message.subject || '(No subject)';
             var sender = document.createElement('div');
-            sender.textContent = message.sender || 'Unknown sender';
+            sender.textContent = (message.sender || 'Unknown sender') +
+              (message.recipient ? ' · to ' + message.recipient : '');
             var outcome = document.createElement('div');
             outcome.className = 'gmail-history-outcome';
             outcome.textContent = message.status === 'completed'
