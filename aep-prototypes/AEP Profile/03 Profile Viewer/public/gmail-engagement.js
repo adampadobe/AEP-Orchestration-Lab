@@ -100,14 +100,17 @@
     el['gmail-run-background'].disabled = !ready || !connected || !automationAvailable || !backgroundSupported ||
       blocked || backgroundActive || approvalPending || batchActive;
     el['gmail-stop-background'].disabled = !user || !available || busy || !backgroundSupported || !backgroundActive;
-    el['gmail-preview'].disabled = !ready || !connected || approvalPending || batchActive;
-    el['gmail-preview-next'].disabled = !ready || !connected || !mailboxNext || approvalPending || batchActive;
+    el['gmail-preview'].disabled = !ready || !connected || enabled || approvalPending || batchActive;
+    el['gmail-preview-next'].disabled = !ready || !connected || enabled || !mailboxNext || approvalPending || batchActive;
+    el['gmail-preview'].title = el['gmail-preview-next'].title = enabled ? 'Pause automation to preview the mailbox.' : '';
     var canEngage = ready && automationAvailable && connected && !enabled && !blocked && previewReady && !viewingMailboxPage && !approvalPending && !batchActive;
     el['gmail-engagement-availability'].textContent = !available
       ? 'Link-action availability is unknown; controls are disabled.'
-      : automationAvailable
-        ? 'Manual and batch link actions are available.'
-        : 'Manual, batch and scheduled link actions are disabled on this server.';
+      : !automationAvailable
+        ? 'Manual, batch and scheduled link actions are disabled on this server.'
+        : enabled
+          ? 'Automation is on. Run manual and Start background batch still work; pause automation to preview and hand-pick messages.'
+          : 'Manual and batch link actions are available.';
     el['gmail-preview-list'].querySelectorAll('input').forEach(function (input) { input.disabled = !canEngage; });
     el['gmail-engagement-selection'].textContent = selectedEngagement.size + ' selected';
     el['gmail-engage-manual'].disabled = !canEngage || selectedEngagement.size !== 1;

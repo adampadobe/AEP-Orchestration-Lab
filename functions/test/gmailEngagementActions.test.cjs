@@ -166,6 +166,30 @@ test('does not hide Gmail errors when the failed message is not a draft', async 
     { code: 'GMAIL_ENGAGEMENT_READ_FAILED' });
 });
 
+test('falls back to Gmail REST when the MCP server cannot read messages', async () => {
+  const calls = [];
+  const inbox = { labelIds: ['INBOX', 'UNREAD'], date: '2026-12-07T09:00:00Z', subject: 'S', sender };
+  const service = createGmailEngagementActions({
+    clock: () => now,
+    createClient: async () => ({
+      searchMessages: async () => ({ messages: [{ id: 'gone' }, { id: 'm' }, { id: 'n' }] }),
+      callTool: async (name) => { calls.push(name); return { resultType: 'complete', isError: true }; },
+      getMessageMetadata: async (messageId) => {
+        if (messageId === 'gone') throw Object.assign(new Error('missing'), { status: 404 });
+        return { ...inbox, id: messageId };
+      },
+      markRead: async () => { calls.push('markRead'); return { status: 'complete' }; },
+    }),
+    executeLink: async () => assert.fail(),
+  });
+  const listed = await service.listMessages({ ownerId: 'owner', queryWindowHours: 0, maxMessages: 10 });
+  assert.deepEqual(listed.messages.map((message) => message.id), ['m', 'n']);
+  assert.deepEqual(calls, ['get_message', 'get_message']);
+  calls.length = 0;
+  assert.deepEqual(await service.markAsRead({ ownerId: 'owner', messageId: 'm' }), { status: 'complete' });
+  assert.deepEqual(calls, ['get_message', 'markRead']);
+});
+
 test('rejects invalid search inputs before reading Gmail', async () => {
   const f = fixture([]);
   for (const searchQuery of ['x'.repeat(1025), 'from:a\nis:unread', 3]) {

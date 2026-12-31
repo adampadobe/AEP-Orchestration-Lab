@@ -656,6 +656,12 @@ async function engageMessage({ store, actions, binding, lease, message, index, c
   return (await record('completed'))?.status === 'stopped' ? 'stopped' : 'completed';
 }
 
+// Logs only the error code so failed runs can be diagnosed without message data.
+function logListFailure(logger, cause) {
+  const code = typeof cause?.code === 'string' && /^[A-Z0-9_]{1,80}$/.test(cause.code) ? cause.code : 'UNKNOWN';
+  try { logger.warn?.({ component: 'gmail_scheduler', event: 'list_error', code }); } catch { /* Diagnostics cannot affect safety. */ }
+}
+
 function createGmailScheduler({ store, actions, clock = () => new Date(), random = Math.random,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), logger = console }) {
   const log = (event, status, counts) => {
@@ -680,8 +686,9 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
         list = await actions.listMessages({ ownerId, queryWindowHours: config.queryWindowHours, maxMessages: config.maxMessages,
           searchQuery: config.searchQuery,
           ...(background ? { excludeMessageHashes: claim.seenHashes, inboxOnly: true } : {}) });
-      } catch {
+      } catch (cause) {
         await store.end(ownerId, lease, 'list_failed', clock(), counts);
+        logListFailure(logger, cause);
         log('run', 'list_failed', counts);
         return { status: 'list_failed', counts };
       }
@@ -748,7 +755,7 @@ function createGmailScheduler({ store, actions, clock = () => new Date(), random
 }
 
 function createGmailImmediateRunner({ store, actions, clock = () => new Date(), random = Math.random,
-  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), logger = console }) {
   async function run({ ownerId, accountId, runType, messageIds, settings, expectedRevision }) {
     ownerKey(ownerId);
     if (typeof accountId !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(accountId) ||
@@ -775,7 +782,8 @@ function createGmailImmediateRunner({ store, actions, clock = () => new Date(), 
       try {
         list = await actions.listMessages({ ...binding, queryWindowHours: config.queryWindowHours, maxMessages: config.maxMessages,
           searchQuery: config.searchQuery, ...(settings ? { inboxOnly: true } : {}) });
-      } catch {
+      } catch (cause) {
+        logListFailure(logger, cause);
         return await stop('list_failed');
       }
       if (list?.status !== 'complete') return await stop(list?.status === 'approval_required' ? 'approval_required' : 'list_failed');
