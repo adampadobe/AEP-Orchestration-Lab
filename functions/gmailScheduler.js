@@ -10,7 +10,7 @@ const BACKGROUND_INTERVAL_MS = 5 * 60 * 1000;
 const DEFAULT_CONFIG = Object.freeze({
   enabled: false, timezone: 'UTC', days: [0, 1, 2, 3, 4, 5, 6],
   startMinute: 0, endMinute: 1440, maxMessages: 10, queryWindowHours: 0, searchQuery: '',
-  clickProbability: 0, unsubscribeProbability: 0, markAsRead: false, trashAfterEngagement: false,
+  clickProbability: 0, unsubscribeProbability: 0, markAsRead: false, trashAfterEngagement: true,
   delayMs: 0, intervalMinutes: 15, scheduleMode: 'fixed',
 });
 const error = (code) => Object.assign(new Error(code), { code });

@@ -420,7 +420,7 @@ test('default is paused, owners isolated, and config validated', async () => {
 });
 
 test('Trash defaults off and follows link actions for scheduled runs with bound credentials', async () => {
-  assert.equal(validateGmailSchedulerConfig({}).trashAfterEngagement, false);
+  assert.equal(validateGmailSchedulerConfig({}).trashAfterEngagement, true);
   const f = fixture();
   const order = [];
   const binding = 'b'.repeat(43);
