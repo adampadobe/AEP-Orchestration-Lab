@@ -22,15 +22,24 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
   // Hostnames and status codes only: full URLs carry recipient tracking tokens.
   const trace = (event, details) => { try { log?.info?.('[gmail-engagement-link]', { event, ...details }); } catch { /* optional */ } };
 
+  const errorDetails = (error) => ({
+    code: typeof error?.code === 'string' ? error.code : 'UNKNOWN',
+    ...Object.fromEntries(['status', 'googleStatus', 'rpcCode', 'categories']
+      .filter((key) => error?.[key] !== undefined).map((key) => [key, error[key]])),
+  });
+  // Once the MCP server fails for a normal message, stop calling it for the rest of this client's work.
+  const mcpUnavailable = new WeakSet();
+
   async function readContent(client, messageId) {
     const message = await readMessage(client, messageId, 'FULL_CONTENT');
     if (message.status !== 'complete' || typeof client.getRawBodies !== 'function') return message;
     try {
       const raw = await client.getRawBodies(messageId);
-      if (!raw.htmlBody) return message;
+      if (!raw.htmlBody && !message.rest) return message;
       return { ...message, data: { ...message.data, ...raw } };
     } catch (error) {
-      trace('raw_body_unavailable', { code: typeof error?.code === 'string' ? error.code : 'UNKNOWN' });
+      trace('raw_body_unavailable', errorDetails(error));
+      if (message.rest) throw error;
       return message;
     }
   }
@@ -45,10 +54,37 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
     return { status: 'complete', data: result.structuredContent };
   }
 
-  async function readMessage(client, messageId, messageFormat) {
+  const usable = (data, messageId, requireDate) => data.id === messageId && Array.isArray(data.labelIds) &&
+    data.labelIds.every((label) => typeof label === 'string') &&
+    (!requireDate || (typeof data.date === 'string' && Number.isFinite(Date.parse(data.date))));
+
+  // Gmail REST is the fallback when the MCP server cannot read a message.
+  async function readViaRest(client, messageId, mcpError) {
+    let data;
+    try { data = await client.getMessageMetadata(messageId); } catch (error) {
+      if (error?.status === 404) return { status: 'unsupported', gone: true };
+      throw error;
+    }
+    if (data.labelIds.includes('DRAFT')) return { status: 'draft', data };
+    if (!mcpUnavailable.has(client)) {
+      mcpUnavailable.add(client);
+      trace('mcp_read_fallback', errorDetails(mcpError));
+    }
+    return { status: 'complete', data, rest: true };
+  }
+
+  async function readMessage(client, messageId, messageFormat, { requireDate = false } = {}) {
+    const hasRest = typeof client.getMessageMetadata === 'function';
+    if (mcpUnavailable.has(client)) return readViaRest(client, messageId);
     try {
-      return await read(client, 'get_message', { messageId, messageFormat });
+      const result = await read(client, 'get_message', { messageId, messageFormat });
+      if (hasRest && result.status === 'complete' && !usable(result.data, messageId, requireDate)) {
+        throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
+      }
+      return result;
     } catch (error) {
+      if (error?.code === 'GMAIL_REVIEW_EXPIRED') throw error;
+      if (hasRest) return readViaRest(client, messageId, error);
       const couldBeDraft = error?.providerToolError ||
         (error?.code === 'GMAIL_MCP_HTTP_ERROR' && error.status === 400 && error.googleStatus === 'INVALID_ARGUMENT') ||
         (error?.code === 'GMAIL_MCP_RPC_ERROR' && error.rpcCode === -32602);
@@ -117,7 +153,9 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
         seenMessages.add(item.id);
         if (excluded.has(linkId(item.id))) continue;
         if (++examined > MAX_EXAMINED) return { status: 'complete', messages, incomplete: true };
-        const individual = await readMessage(client, item.id, 'MINIMAL');
+        const individual = await readMessage(client, item.id, 'MINIMAL', { requireDate: true });
+        // Deleted between the search and the read.
+        if (individual.gone) continue;
         if (!['complete', 'draft'].includes(individual.status)) return individual;
         if (individual.data.id !== item.id) throw failure('GMAIL_ENGAGEMENT_INVALID_RESPONSE');
         const metadata = individual.data;
@@ -233,7 +271,19 @@ function createGmailEngagementActions({ createClient, executeLink, clock = () =>
       return { status: 'unsupported' };
     }
     if (!data.labelIds.includes('UNREAD')) return { status: 'complete' };
-    const result = await client.callTool('update_message_labels', { messageId, removeLabelIds: ['UNREAD'] });
+    if (message.rest && typeof client.markRead === 'function') return client.markRead(messageId);
+    let result;
+    try {
+      result = await client.callTool('update_message_labels', { messageId, removeLabelIds: ['UNREAD'] });
+    } catch (error) {
+      if (error?.code === 'GMAIL_REVIEW_EXPIRED' || typeof client.markRead !== 'function') throw error;
+      trace('mcp_mark_read_fallback', errorDetails(error));
+      return client.markRead(messageId);
+    }
+    if (result?.isError && typeof client.markRead === 'function') {
+      trace('mcp_mark_read_fallback', { code: 'MCP_TOOL_ERROR' });
+      return client.markRead(messageId);
+    }
     if (result?.resultType === 'input_required') return { status: 'approval_required' };
     const updated = result?.structuredContent;
     const confirmed = result?.resultType === 'complete' &&

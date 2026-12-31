@@ -60,8 +60,22 @@ test('draft metadata uses Gmail REST without fetching a message body', async () 
   const url = new URL(requests[0].url);
   assert.equal(url.pathname, '/gmail/v1/users/me/messages/draft1');
   assert.equal(url.searchParams.get('format'), 'metadata');
-  assert.deepEqual(url.searchParams.getAll('metadataHeaders'), ['Subject', 'From']);
+  assert.deepEqual(url.searchParams.getAll('metadataHeaders'), ['Subject', 'From', 'To']);
   assert.equal(await client.getDraftMetadata('sent1'), null);
+});
+
+test('REST fallback reads inbox metadata and confirms mark-as-read', async () => {
+  const { client, requests } = fixture([
+    Response.json({ id: 'm', labelIds: ['INBOX'], internalDate: '1760000000000',
+      payload: { headers: [{ name: 'To', value: 'A Person <a@example.test>, b@example.test' }] } }),
+    Response.json({ id: 'm', labelIds: ['INBOX'] }),
+    Response.json({ id: 'm', labelIds: ['INBOX', 'UNREAD'] }),
+  ]);
+  assert.deepEqual((await client.getMessageMetadata('m')).toRecipients, ['a@example.test']);
+  assert.deepEqual(await client.markRead('m'), { status: 'complete' });
+  assert.equal(requests[1].url, 'https://gmail.googleapis.com/gmail/v1/users/me/messages/m/modify');
+  assert.deepEqual(requests[1].body, { removeLabelIds: ['UNREAD'] });
+  assert.deepEqual(await client.markRead('m'), { status: 'unknown' });
 });
 
 test('draft metadata rejects malformed results and surfaces request failures', async () => {
